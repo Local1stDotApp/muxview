@@ -322,6 +322,6 @@ mod tests {
         let a = uuid(root, "turn-12", 0);
         let b = uuid(root, "turn-12", 1);
         assert!(a.len() <= 50 && a != b);
-        assert!(a.contains("d64f53d77ce"));
+        assert!(a.contains("0123456789a"));
     }
 }

@@ -65,6 +65,10 @@ enum FloatingGlassChrome {
     /// Duo), or `nil` where it uses none. Reported even while the bar's strip
     /// is gone, e.g. with the status bar hidden.
     static func verticalBarOnRight(in view: UIView) -> Bool? {
+        // `verticalBarEdge` came with the iOS 27.1 SDK (Xcode 27.1, Swift 6.4.1):
+        // built with an older Xcode, the app can't see the bar and acts as if
+        // there were none.
+        #if compiler(>=6.4.1)
         guard #available(iOS 27.1, *) else { return nil }
         let edge = view.traitCollection.verticalBarEdge
         guard edge != .unspecified else { return nil }
@@ -73,6 +77,9 @@ enum FloatingGlassChrome {
         if insets.left != insets.right { return insets.right > insets.left }
         let rtl = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
         return (edge == .trailing) != rtl
+        #else
+        return nil
+        #endif
     }
 }
 #endif

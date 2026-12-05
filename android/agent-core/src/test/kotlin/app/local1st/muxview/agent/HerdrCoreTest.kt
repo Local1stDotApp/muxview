@@ -30,7 +30,11 @@ class HerdrCoreTest {
                 }.start()
                 return process.inputStream.bufferedReader().readText().also { process.waitFor() }
             }
-            val fallback = "${home.path}/.local/state/herdr-core/default/default.sock"
+            // With nothing set, the runtime folder is /run/user/<uid> where the host has
+            // one (most Linux machines), else the state folder (macOS, containers).
+            val uid = ProcessBuilder("id", "-u").start().inputStream.bufferedReader().readText().trim()
+            val fallback = if (java.io.File("/run/user/$uid").isDirectory) "/run/user/$uid/herdr-core/default.sock"
+                else "${home.path}/.local/state/herdr-core/default/default.sock"
             assertEquals(fallback, socket())
             config.writeText("notes = false\n  socket = '/tmp/my core.sock'   # mine\n")
             assertEquals("/tmp/my core.sock", socket())
