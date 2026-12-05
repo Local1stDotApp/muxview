@@ -61,7 +61,9 @@ them.
 
 - A bridge to a chat app follows the same rules: it reads the agent's log,
   and the person's words reach the real CLI through the multiplexer
-  unchanged.
+  unchanged. A message the person quotes, or a discussion they bring the
+  bridge into, goes along with their words, marked with who wrote it: they
+  chose it, as they chose their words.
 - It acts only for its owner, whose identity comes from its configuration,
   never from a message.
 - It adds words only to answer its own commands and to say that a message

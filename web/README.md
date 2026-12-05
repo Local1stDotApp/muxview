@@ -52,7 +52,9 @@ and a terminal view.
 2. Start it, from this folder:
 
    ```bash
-   MUXVIEW_TOKEN=$(openssl rand -base64 24) docker compose up -d
+   export MUXVIEW_TOKEN=$(openssl rand -base64 24)
+   echo "$MUXVIEW_TOKEN"                       # sign in with this
+   docker compose up -d
    ```
 
 3. Open <http://127.0.0.1:8080> and sign in with the token.
@@ -60,9 +62,9 @@ and a terminal view.
 Without Docker:
 
 ```bash
-(cd ui && npm ci && npm run build)
+(cd ui && npm ci && npm run build)            # Node 22+
 ./gradlew installDist                         # JDK 17+
-MUXVIEW_CONFIG=config/muxview.json MUXVIEW_DATA=data build/install/muxview-web/bin/muxview-web
+MUXVIEW_BIND=127.0.0.1 MUXVIEW_CONFIG=config/muxview.json MUXVIEW_DATA=data build/install/muxview-web/bin/muxview-web
 ```
 
 | Variable | Default | |
@@ -100,7 +102,7 @@ changes nothing there beyond what you do on the page.
 ```bash
 (cd ui && npm ci && npm run build)            # the page: TypeScript, no framework
 ./gradlew test installDist                    # the server: Kotlin, Ktor, sshj
-docker build -f web/Dockerfile -t muxview-web ..   # the image, from the muxview folder
+docker build -f Dockerfile -t muxview-web ..      # the image; its build context is the repository's root
 ```
 
 The server is built with the agent core in [`../android/agent-core`](../android/agent-core),

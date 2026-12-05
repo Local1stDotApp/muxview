@@ -2,9 +2,9 @@
 
 给终端复用器里的编程 agent 做的原生界面和 Web 界面。
 
-Muxview 把编程 agent 的会话显示成对话，你可以在手机、浏览器或聊天软件里跟进和回复。它只读取本来就有的东西：agent 自己的会话日志，以及复用器报告的 agent 所在窗格的状态。agent 一直在你的复用器里运行，就是你在桌前用的那个 CLI。Muxview 像你在键盘前一样启动它、发送你的话、回答它的对话框，不往对话里加任何东西。你可以随时在桌前和 Muxview 之间切换，也可以不再用 Muxview，agent 那边不受任何影响。
+Muxview 把编程 agent 的会话显示成对话，你可以在手机、浏览器或聊天软件里跟进和回复。它只读取本来就有的东西：agent 自己的会话日志，以及复用器报告的 agent 所在窗格的状态。agent 一直在你的复用器里运行，就是你在桌前用的那个 CLI。Muxview 像你在键盘前那样启动它、把你的话发给它、回应它弹出的对话框，不往对话里加任何东西。你可以随时在桌前和 Muxview 之间切换，也可以不再用 Muxview，agent 那边不受任何影响。
 
-**状态：尚未正式发布。** 下面的客户端都已经在这里，并且每天都在用：[XFiles](https://xfiles.local1st.app) 的 iOS 和 Android agent 应用就是用这套代码做的（见[用 Muxview 做的应用](#用-muxview-做的应用)）。给其他 app 用的接口还可能变化。
+**状态：尚未正式发布。** 下面的客户端都在这个仓库里，其中 iOS 和 Android 的代码每天都在 [XFiles](https://xfiles.local1st.app) 的 agent 应用里使用（见[用 Muxview 做的应用](#用-muxview-做的应用)）。给其他 app 用的接口还可能变化。
 
 ## 支持什么
 
@@ -12,28 +12,28 @@ Muxview 把编程 agent 的会话显示成对话，你可以在手机、浏览�
 | --- | --- |
 | 复用器 | [Herdr](https://github.com/herdrdev/herdr)（已验证 0.9.5）和 [herdr-core](https://github.com/herdrdev/herdr-core)（0.1.23），以后可能支持更多 |
 | Agent | Claude Code（`~/.claude`）、Codex（`~/.codex`）、Grok Build（`~/.grok`）、Antigravity CLI（`~/.gemini/antigravity-cli`） |
-| 主机 | 任何能通过 SSH 连上、装了复用器的机器，此外什么都不用装 |
+| 主机 | 任何能通过 SSH 连上、装了复用器的机器。手机和 Web 客户端不在上面装任何东西；飞书 / Lark 桥接服务直接运行在主机上 |
 
 ## 客户端
 
-| 客户端 | 目录 | 状态 |
+| 客户端 | 目录 | 内容 |
 | --- | --- | --- |
-| iOS（UIKit） | `apple/` | 已在，同一个 Swift 包：核心（[`MuxviewCore`](apple/Sources/MuxviewCore)）和界面（[`MuxviewUI`](apple/Sources/MuxviewUI)），以及[示例 app](apple/Example/README.md) |
-| Android（Jetpack Compose） | `android/` | 已在：核心（[`agent-core`](android/agent-core)）、界面（[`agent-ui`](android/agent-ui)）、SSH（[`agent-ssh`](android/agent-ssh)）和[示例 app](android/example/README.md) |
-| 飞书 / Lark 桥 | [`feishu-bridge/`](feishu-bridge/README.md) | 已在这里 |
-| Web（在 agent 旁边的 Docker 容器里运行） | [`web/`](web/README.md) | 已在：查看、回应、继续会话 |
+| iOS（UIKit） | `apple/` | 一个 Swift 包：核心（[`MuxviewCore`](apple/Sources/MuxviewCore)）和界面（[`MuxviewUI`](apple/Sources/MuxviewUI)），以及[示例 app](apple/Example/README.md) |
+| Android（Jetpack Compose） | `android/` | 核心（[`agent-core`](android/agent-core)）、界面（[`agent-ui`](android/agent-ui)）、SSH（[`agent-ssh`](android/agent-ssh)）和[示例 app](android/example/README.md) |
+| 飞书 / Lark 桥接服务 | [`feishu-bridge/`](feishu-bridge/README.md) | 用 Rust 写的服务，运行在 Herdr 所在的主机上 |
+| Web（在 Docker 容器里运行） | [`web/`](web/README.md) | 通过 SSH 连接主机的 Kotlin 服务端，以及一个 TypeScript 页面：跟进、回复和继续会话 |
 
 ## 用 Muxview 做的应用
 
-[XFiles](https://xfiles.local1st.app) 是 iPhone、iPad 和 Android 上的双栏文件管理器。XFiles Pro 把你服务器上的编程 agent 当作应用打开：agent 的文件夹（`~/.claude`、`~/.codex` 等）一打开，就是一段可以跟进、回复和继续的对话，用的正是这里的界面和核心。Muxview 是从 XFiles 里长出来的，XFiles 每天都在用它。
+[XFiles](https://xfiles.local1st.app) 是 iPhone、iPad 和 Android 上的双栏文件管理器。XFiles Pro（iOS 上通过 App 内购买开通，Android 上是单独的 Pro 应用）把你服务器上编程 agent 的文件夹（`~/.claude`、`~/.codex` 等）当作应用打开，在里面跟进、回复和继续 Herdr 或 herdr-core 里运行的会话。这些应用就是用 Muxview 的 iOS 和 Android 代码做的。Muxview 最初是 XFiles 的一部分，XFiles 每天都在用它。
 
-[App Store](https://apps.apple.com/app/id6796674895) · [Google Play](https://play.google.com/store/apps/details?id=app.local1st.files.pro)
+[App Store](https://apps.apple.com/app/id6796674895) · [Google Play（XFiles Pro）](https://play.google.com/store/apps/details?id=app.local1st.files.pro)
 
 ## 工作方式
 
-- **历史记录**来自 agent 自己的文件：Claude Code 和 Codex 的会话日志，Grok Build 和 Antigravity CLI 的记录。怎样区分人说的话和 CLI 插入的文字、每个客户端都要通过的样本，都在 [`spec/transcripts`](spec/transcripts/README.md)。
-- **实时部分**通过复用器完成：有哪些 agent 在跑、在做什么，它们的屏幕（对话框和"工作中"那一行从不进日志），发消息，按对话框的按键，开始或继续会话。Herdr 用它的 CLI（`herdr agent list|read|prompt|send-keys|start`）；herdr-core 用 `hc` 和 agent 通过 OSC 7501 报告的状态。
-- **手机客户端**通过 SSH 的 exec 通道执行同样的命令，飞书桥直接在主机上执行。
+- **历史记录**来自 agent 自己的文件：Claude Code 和 Codex 的会话日志，Grok Build 和 Antigravity CLI 的记录。区分人说的话和 CLI 插入文字的规则，以及每个客户端都要通过的样本，都在 [`spec/transcripts`](spec/transcripts/README.md)。
+- **实时部分**通过复用器完成：有哪些 agent 在跑、在做什么，它们的屏幕（用来读取从不进日志的对话框和“工作中”那一行），发消息，按对话框的按键，开始或继续会话。Herdr 用它的 CLI（`herdr agent list|read|prompt|send-keys|start`）；herdr-core 用 `hc` 和 agent 通过 OSC 7501 报告的状态。
+- **手机客户端和 Web 服务端**通过 SSH 的 exec 通道执行同样的命令，飞书桥接服务直接在主机上执行。
 
 ## 在你的 app 里用 Android 界面
 
@@ -51,11 +51,11 @@ AgentApp(home, remote, object : AgentAppHost {
 })
 ```
 
-宿主的可选部分（文件浏览器、终端、Herdr 安装指引）提供了才会出现对应的行和菜单项；不提供时界面就不显示它们，agent 的文本文件改用界面自带的页面打开。[示例 app](android/example/README.md) 用三个文件就做了一个完整的宿主。
+宿主的可选部分（文件浏览器、终端、Herdr 安装指引）提供了才会出现对应的入口和菜单项；不提供时界面就不显示它们，agent 的文本文件改用界面自带的页面打开。[示例 app](android/example/README.md) 用三个文件就做了一个完整的宿主。
 
 ## 在你的 app 里用 iOS 界面
 
-`MuxviewUI` 是用 UIKit 写成的同一个 agent 应用。把这个仓库作为 Swift 包加进来，再给界面一个 agent 目录和一个 `AgentAppHost`。其中的 `remote` 包着你自己的 `AgentHost`，它通过 SSH 的 exec 通道执行命令：
+`MuxviewUI` 是用 UIKit 写成的同一个 agent 应用。把这个仓库作为 Swift 包加进来，再给界面一个 agent 目录和一个 `AgentAppHost`。其中的 `remote` 封装了你自己的 `AgentHost`，它通过 SSH 的 exec 通道执行命令：
 
 ```swift
 import MuxviewCore
@@ -83,7 +83,7 @@ app.presenter = self
 present(AgentApp.viewController(home: home, host: app), animated: true)
 ```
 
-和 Android 一样，可选部分（`showFiles`、`openFile`、`openTerminal`、`keepSessions`）只有提供了才会出现对应的行和菜单项。[示例 app](apple/Example/README.md) 是一个带 SSH 的完整宿主。`MuxviewUI` 产品里自带一份核心：如果你的 app 还把 `MuxviewCore` 链进了自己的某个 framework，就改为在项目里把 `apple/Sources/MuxviewUI` 编成一个 framework，这样核心只有一份。
+和 Android 一样，可选部分（`showFiles`、`openFile`、`openTerminal`、`keepSessions`）只有提供了才会出现对应的入口和菜单项。[示例 app](apple/Example/README.md) 是一个带 SSH 的完整宿主。Swift 包的 `MuxviewUI` product 里自带一份核心：如果你的 app 还把 `MuxviewCore` 链进了自己的某个 framework，就改为在项目里把 `apple/Sources/MuxviewUI` 编成一个 framework，这样核心只有一份。
 
 ## 原则
 

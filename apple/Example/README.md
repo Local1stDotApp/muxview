@@ -11,8 +11,8 @@ The smallest app around Muxview's agent screens:
   concurrency pool.
 - [`ExampleAppHost.swift`](Sources/ExampleAppHost.swift): the `AgentAppHost`,
   with the agent's files as shell commands on the same connection. It has no
-  file browser, viewer, terminal or Herdr guide, so the screens leave those
-  out.
+  file browser, file viewer, terminal or keep-sessions setting, so the
+  screens leave those out.
 - [`HostsViewController.swift`](Sources/HostsViewController.swift) and
   [`AgentsViewController.swift`](Sources/AgentsViewController.swift): the
   hosts list, the form, the host key question and the agents on a host, then
@@ -24,9 +24,12 @@ password.
 
 ## Run it
 
+From this folder, with Docker, XcodeGen (`brew install xcodegen`) and Xcode 26
+or later:
+
 ```bash
 ../../fixtures/agent-host/start.sh   # a throwaway host on 127.0.0.1:2223
-xcodegen                             # in this folder: makes MuxviewExample.xcodeproj
+xcodegen                             # makes MuxviewExample.xcodeproj
 open MuxviewExample.xcodeproj        # run the MuxviewExample scheme on a simulator
 ```
 
@@ -34,7 +37,7 @@ Add a host at `127.0.0.1`, port `2223`, user `xfiles`, password `xfiles`. The
 app shows the host's key the first time; compare it with
 `docker exec muxview-agent-host ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
 and tap Trust. On an iPhone, the host must be on your network (or reachable
-otherwise), and iOS asks once for the local network.
+otherwise), and iOS asks once for local network access.
 
 The scheme's UI test walks it all against the fixture: add the host, trust
 its key, open Claude Code, follow a session, send a message and answer the

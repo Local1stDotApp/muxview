@@ -1,5 +1,5 @@
-# Muxview web: write config/muxview.json first (see README.md), then
-#   MUXVIEW_TOKEN=$(openssl rand -base64 24) docker compose up -d
+# Muxview web: write config/muxview.json first, then set MUXVIEW_TOKEN and
+# start it as README.md shows.
 services:
   muxview-web:
     build:

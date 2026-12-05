@@ -11,10 +11,10 @@ its dialogs the way you would at the keyboard, and adds nothing to the
 conversation. You can switch between the desk and Muxview at any moment,
 or stop using Muxview, and nothing changes for the agent.
 
-**Status: pre-release.** Every client below is here and in daily use: the
-agent apps of [XFiles](https://xfiles.local1st.app) for iOS and Android are
-built on this code (see [Built with Muxview](#built-with-muxview)). The
-interfaces for other apps may still change.
+**Status: pre-release.** Every client below is in this repository, and the
+iOS and Android code is in daily use in the agent apps of
+[XFiles](https://xfiles.local1st.app) (see [Built with Muxview](#built-with-muxview)).
+The interfaces for other apps may still change.
 
 ## What it works with
 
@@ -22,27 +22,29 @@ interfaces for other apps may still change.
 | --- | --- |
 | Multiplexers | [Herdr](https://github.com/herdrdev/herdr) (checked with 0.9.5) and [herdr-core](https://github.com/herdrdev/herdr-core) (0.1.23). More may follow. |
 | Agents | Claude Code (`~/.claude`), Codex (`~/.codex`), Grok Build (`~/.grok`), Antigravity CLI (`~/.gemini/antigravity-cli`) |
-| Hosts | Any machine you can reach over SSH, with the multiplexer installed. Nothing else is installed there. |
+| Hosts | Any machine you can reach over SSH, with the multiplexer installed. The phone and web clients install nothing there; the Feishu / Lark bridge runs on the host itself. |
 
 ## Clients
 
-| Client | Folder | State |
+| Client | Folder | Contents |
 | --- | --- | --- |
-| iOS (UIKit) | `apple/` | here, as one Swift package: the core ([`MuxviewCore`](apple/Sources/MuxviewCore)) and the screens ([`MuxviewUI`](apple/Sources/MuxviewUI)), and an [example app](apple/Example/README.md) |
-| Android (Jetpack Compose) | `android/` | here: the core ([`agent-core`](android/agent-core)), the screens ([`agent-ui`](android/agent-ui)), SSH ([`agent-ssh`](android/agent-ssh)) and an [example app](android/example/README.md) |
-| Feishu / Lark bridge | [`feishu-bridge/`](feishu-bridge/README.md) | here |
-| Web, in a Docker container beside your agents | [`web/`](web/README.md) | here: follow, answer and continue sessions |
+| iOS (UIKit) | `apple/` | one Swift package: the core ([`MuxviewCore`](apple/Sources/MuxviewCore)) and the screens ([`MuxviewUI`](apple/Sources/MuxviewUI)), and an [example app](apple/Example/README.md) |
+| Android (Jetpack Compose) | `android/` | the core ([`agent-core`](android/agent-core)), the screens ([`agent-ui`](android/agent-ui)), SSH ([`agent-ssh`](android/agent-ssh)) and an [example app](android/example/README.md) |
+| Feishu / Lark bridge | [`feishu-bridge/`](feishu-bridge/README.md) | a Rust service that runs on the Herdr host |
+| Web, in a Docker container | [`web/`](web/README.md) | a Kotlin server that reaches your hosts over SSH, and a TypeScript page: follow, answer and continue sessions |
 
 ## Built with Muxview
 
 [XFiles](https://xfiles.local1st.app) is a dual-pane file manager for
-iPhone, iPad and Android. XFiles Pro opens the coding agents on your servers
-as apps: an agent's folder (`~/.claude`, `~/.codex` and more) opens as a
-conversation you can follow, answer and continue, through these screens and
-this core. Muxview grew out of XFiles, and XFiles uses it every day.
+iPhone, iPad and Android. XFiles Pro (an in-app purchase on iOS, a separate
+app on Android) opens the coding agents' folders on your servers
+(`~/.claude`, `~/.codex` and more) as apps, where you follow, answer and
+continue the sessions running in Herdr or herdr-core. Those apps are built on
+Muxview's iOS and Android code. Muxview grew out of XFiles, and XFiles uses
+it every day.
 
 [App Store](https://apps.apple.com/app/id6796674895) ·
-[Google Play](https://play.google.com/store/apps/details?id=app.local1st.files.pro)
+[Google Play (XFiles Pro)](https://play.google.com/store/apps/details?id=app.local1st.files.pro)
 
 ## How it works
 
@@ -79,7 +81,7 @@ AgentApp(home, remote, object : AgentAppHost {
 })
 ```
 
-The host's optional parts, a file browser, a terminal, a Herdr setup guide,
+The host's optional parts (a file browser, a terminal, a Herdr setup guide)
 add rows and menu entries when you provide them; without them the screens
 leave those out, and open the agent's text files on a page of their own. The
 [example app](android/example/README.md) is a complete host in three files.

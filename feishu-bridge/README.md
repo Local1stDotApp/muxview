@@ -6,8 +6,10 @@ follows their rules: it reads the agent's own log, and the person's words
 reach the real CLI unchanged.
 
 - The bot can be a plain member of any number of groups. It acts only on the
-  owner's messages and card clicks (`owner_open_id` in the config). It drops
-  everyone else's without reading them.
+  owner's messages and card clicks (`owner_open_id` in the config); everyone
+  else's do nothing. It reads other people's messages only as context the
+  owner brings in: a message the owner quotes, or the discussion in a topic
+  where the owner @-mentions the bot (see Use).
 - Every @-mention of the bot opens a topic, and every topic is a Claude Code
   session of its own, started in a tab of the Herdr session `flow`. Its
   `.jsonl` log is what the topic shows, including what was typed at the
@@ -128,15 +130,9 @@ target/release/feishu-bridge run      # logs to stderr; RUST_LOG=debug for more
   in its pane) is refused, and the bridge never starts a second one on
   the same log.
 
-**Status (2026-11-18):** the first real run started Claude Code in a tab,
-then took Herdr's silent answer to the session report for a failure and
-dropped the topic; that is fixed, and the second real run is next. Not done
-yet:
-- taking over desk tabs;
-- answers streaming in as they are written;
-- a folder picker card;
-- following `/new` without Herdr's Claude hook;
-- a systemd unit for the bridge itself.
+Not here yet: a folder picker card (the bot asks for `//dir` instead),
+following `/new` without Herdr's Claude hook, and a systemd unit for the
+bridge itself.
 
 ## Build
 
@@ -184,20 +180,21 @@ the bridge sends the card as a message and edits it.
 
 `im:chat.members:read` gives the names of a group's people, so a quoted
 message or a topic's discussion reaches Claude Code saying who wrote each
-part. Without it they read "Member 1", "Member 2"; an app set up before
-2026-11-20 gets it with `feishu-bridge grant`.
+part. Without it they read "Member 1", "Member 2"; an app made without it
+gets it with `feishu-bridge grant`.
 
 `im:message.group_msg` is needed because a reply inside a topic carries no
 @-mention. With only the @ scope, Feishu pushes the first message and none
-of the replies; the spike showed this. With it, every group message reaches
-the bot, and the bridge drops everyone else's messages unread.
+of the replies. With it, every group message reaches the bot, and everyone
+else's messages do nothing unless the owner brings them in, as above.
 
 To set an app up by hand instead:
 1. Create a custom app (企业自建应用) with the Bot capability.
 2. Grant the scopes above.
-3. Under 事件与回调, choose 使用长连接 and add the event and the callback.
+3. Under Events & Callbacks (事件与回调), choose the long connection
+   (使用长连接) and add the event and the callback.
 4. Publish the app.
-5. Write the config yourself (see below).
+5. Write `~/.config/xfiles-feishu-bridge/config.toml` yourself (see below).
 
 ## Config
 
@@ -212,39 +209,27 @@ domain = "https://open.feishu.cn"   # https://open.larksuite.com for Lark
 
 The file must be readable only by you (`chmod 600`), or the bridge refuses
 it. `default_dir` must name an existing folder, or the bridge refuses to
-start. With `owner_open_id` empty, the spike logs each sender's `open_id` and
-does nothing else.
+start. `run` refuses to start without `owner_open_id`; with it empty,
+`feishu-bridge spike` logs each sender's `open_id` and does nothing else,
+which is one way to find yours.
 
 Only one bridge runs per app. Feishu is taken to hand each push to only one
 of an app's connections (not verified), so a second copy could take some of
 the messages. A lock in `~/.local/state/xfiles-feishu-bridge/` stops a
 second copy from starting.
 
-## Spike checklist
+## Checking a new app
 
-Done on 2026-11-17 with an ordinary group and the @ scope only:
-
-| Question | Answer |
-| --- | --- |
-| A scan-made app joins a group as a plain member | yes |
-| The `open_id` from the scan is the one on the owner's messages | yes |
-| @-mentions arrive | yes |
-| A thread reply opens a topic and returns `thread_id` (root = the @ message) | yes |
-| Reactions work as a plain member | yes |
-| Card clicks arrive over the long connection, with the clicker's `open_id` | yes |
-| Un-@'d replies in the topic arrive | only with `im:message.group_msg`: yes after `grant` |
-| A reply in a topic names the topic (`thread_id`) and the @ message (`root_id`, `parent_id`) | yes |
-| A card in JSON 2.0 (markdown, folded panel, `callback` button) is accepted, and its click arrives | yes |
-| A `post` with an `md` paragraph is accepted | yes |
-| The bot's own messages come back as events | no (only its reactions do) |
-
-Still open: a topic-mode group; someone else's @-mention and click.
+`feishu-bridge spike` connects to Feishu and answers the owner without
+touching Herdr or any agent. Use it to check that a new app gets what the
+bridge relies on:
 
 1. @-mention the bot with a line of text. Expect a thumbs-up reaction and a
    card in a new topic.
 2. In that topic, reply without @. Expect `owner message …` in the log.
 3. Press the card's button. Expect a toast and `card click from …`.
 4. Have someone else @-mention the bot and press the button. Expect
-   `dropped a message from …`, and an "only the owner" toast.
+   `dropped a message from …`, and an "Only the bridge's owner can use this"
+   toast.
 5. Send `//help` and `/model` in the topic. The first is answered by the
    bridge, and the second is reported as going to the agent.

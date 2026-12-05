@@ -21,10 +21,10 @@ behaviour; it decides what the clients may and may not do.
 | `android/agent-ssh/` | Plain JVM: `SshHost`, an `AgentHost` over one sshj connection, with host keys pinned, asked about (`UnknownHostKey`) or kept in a `known_hosts` file. The web server and the example use it. |
 | `android/example/` | A minimal Android app around `agent-ui`: add a host, trust its key, open an agent. |
 | `spec/l10n/` | The screens' strings in 18 languages (`strings.json`, iOS format specifiers) and the generator that writes them for each platform. |
-| `apple/Sources/MuxviewCore/` | Swift, the `MuxviewCore` library of `Package.swift` (at this folder's root, so the package can be added by the repository's URL): the same work as `agent-core`, for iOS. Reaches a server only through `AgentHost`. Words its failures in English with a code; a client puts them in its own language. |
+| `apple/Sources/MuxviewCore/` | Swift, the `MuxviewCore` library of `Package.swift` (at the repository's root, so the package can be added by the repository's URL): the same work as `agent-core`, for iOS. Reaches a server only through `AgentHost`. Words its failures in English with a code; a client puts them in its own language. |
 | `apple/Sources/MuxviewUI/` | Swift, the `MuxviewUI` library: the agent app's UIKit screens, entry point `AgentApp.viewController(home:host:)`. Reaches the app around it only through `AgentAppHost` (memory, files, and the optional file browser, file opener, terminal, keep-sessions setting and rating moments). `Support/VisualTokens.swift`, `Support/FloatingGlassChrome.swift` and `Attachments/AgentPasteboard.swift` are copies of XFiles' code; keep them in step. Its files are empty outside iOS. |
 | `apple/Example/` | A minimal iOS app around `MuxviewUI`: add a host, trust its key, open an agent. SSH over Apple's SwiftNIO SSH; its own XcodeGen project, with a UI test that walks it against the fixture. |
-| `web/` | The web client: a Kotlin server (Ktor, sshj) built on `android/agent-core`, with an SSH `AgentHost`, and one TypeScript page in `web/ui` with no framework. Ships as a Docker image (`web/Dockerfile`, built from this folder). |
+| `web/` | The web client: a Kotlin server (Ktor, sshj) built on `android/agent-core`, with an SSH `AgentHost`, and one TypeScript page in `web/ui` with no framework. Ships as a Docker image (`web/Dockerfile`, built from the repository's root). |
 
 ## Commands
 
@@ -72,8 +72,9 @@ fixtures/agent-host/start.sh                   # Docker host on 127.0.0.1:2223, 
   with `git commit -s`.
 - The Android modules also build inside an app's own Gradle build under the
   same project names (`:muxview-agent-core`), with that app's version catalog.
-  Keep `android/gradle/libs.versions.toml` in step with it, and give a module
-  only the dependencies it really needs.
+  XFiles builds them that way, so maintainers keep
+  `android/gradle/libs.versions.toml` in step with XFiles' catalog. Give a
+  module only the dependencies it really needs.
 - The screens' strings live in `spec/l10n/strings.json`; never edit the
   generated `res/values*/strings.xml` or `apple/Sources/MuxviewUI/Resources`.
   A new string comes in all 18 languages. Copy that names the app says
