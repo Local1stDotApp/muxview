@@ -9,6 +9,7 @@ plugins {
 android {
     namespace = "app.local1st.muxview.ui"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 26
@@ -35,8 +36,6 @@ dependencies {
     implementation(libs.compose.icons.extended)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.activity.compose)
-    // Blur of the content passing under the floating bars (Apache-2.0, no permissions).
-    implementation(libs.haze.blur)
 
     testImplementation("junit:junit:4.13.2")
 }

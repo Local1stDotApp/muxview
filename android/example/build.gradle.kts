@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "app.local1st.muxview.example"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "app.local1st.muxview.example"

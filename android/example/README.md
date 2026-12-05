@@ -18,7 +18,7 @@ From `android/`, with an emulator running:
 
 ```bash
 ../fixtures/agent-host/start.sh                 # a throwaway host on 127.0.0.1:2223 (Docker)
-./gradlew :muxview-example:installDebug         # JDK 17+, Android SDK platform 37
+./gradlew :muxview-example:installDebug         # JDK 17+, Android SDK platform 37.2
 ```
 
 Add a host at `10.0.2.2`, port `2223`, user `xfiles`, password `xfiles`. The

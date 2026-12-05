@@ -53,7 +53,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      # The runner's Android SDK (ANDROID_HOME); Gradle fetches platform 37 if it is missing.
+      # The runner's Android SDK (ANDROID_HOME); Gradle fetches platform 37.2 if it is missing.
       - name: Core, SSH and screen tests
         run: ./gradlew :muxview-agent-core:test :muxview-agent-ssh:test :muxview-agent-ui:testDebugUnitTest
       - name: Screens library and example app

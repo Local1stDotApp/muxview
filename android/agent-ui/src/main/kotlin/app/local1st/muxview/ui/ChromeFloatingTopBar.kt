@@ -148,7 +148,7 @@ internal fun FloatingTopAppBar(
  *
  * As on iOS the bar has no block of colour: its rows float over the content, and behind them, from
  * the top of the screen to the bar's foot (or the status bar's, once the bar is gone), the content
- * shows through a progressive blur ([LocalBackdrop], Android 12 and later) and a light tint of the
+ * shows through a progressive blur ([LocalBackdrop], Android 13 and later) and a light tint of the
  * page colour ([TopAppBarColors.containerColor]), both strongest at the top of the screen and gone
  * at the bar's foot. The rows inside should be transparent.
  *
@@ -236,7 +236,7 @@ internal fun BlurredTopBar(
  * page's [LocalBackdrop] unless given) through a progressive blur and a light tint of [page], both
  * strongest at the screen's edge (the top for a bar at the top, [atTop], else the bottom) and gone
  * at the bar's inner edge, so the content stays in sight and nothing reads as a block of colour.
- * Without a blur (before Android 12) the tint is stronger. Draw it with its own size: a gradient
+ * Without a blur (before Android 13) the tint is stronger. Draw it with its own size: a gradient
  * drawn in no size paints solid black.
  */
 @Composable

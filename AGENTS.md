@@ -40,7 +40,7 @@ python3 spec/l10n/generate.py --check          # CI: generated strings are curre
 
 cd android && ./gradlew :muxview-agent-core:test   # JDK 17+
 cd android && ./gradlew :muxview-agent-ssh:test :muxview-agent-ui:testDebugUnitTest :muxview-example:assembleDebug
-                                               # plus the Android SDK with platform 37 (ANDROID_HOME)
+                                               # plus the Android SDK with platform 37.2 (ANDROID_HOME)
 
 swift test                                     # MuxviewCore, on macOS (Xcode 16+)
 xcodebuild -scheme MuxviewUI -destination 'generic/platform=iOS Simulator' build
