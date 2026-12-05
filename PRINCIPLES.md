@@ -6,83 +6,82 @@ them.
 
 ## Read and parse what is there
 
-- Muxview reads the agent's own files and what the multiplexer reports. It
-  changes nothing on the host unless there is no other way, and then it asks
-  first (see "Your files").
-- It talks to the real CLIs running in the multiplexer, the same programs
-  you use at the desk. No `claude -p`, no headless or relay mode, no wrapper.
-- Muxview is an add-on, never a place to move to. You keep your own setup
-  and may use Muxview or not, switching between the desk and Muxview at any
-  moment. The agent lives in the multiplexer, so dropping Muxview changes
-  nothing. Muxview never asks anyone to move their sessions or tools into it.
+- Muxview reads the agent's own files and what the multiplexer reports, and
+  talks to the real CLIs running there, the same programs you use at the
+  desk: no `claude -p`, no headless or relay mode, no wrapper.
+- It is an add-on, not a place to move to. The agent lives in the
+  multiplexer, so you can switch between the desk and Muxview at any moment,
+  lose nothing by dropping it, and are never asked to move your sessions or
+  tools into it.
 
 ## Nothing between you and the agent
 
-- Muxview never adds context to the agent: no system prompt, no appended
-  instructions, no text around your message, and no hooks, MCP servers or
-  settings that inject anything. Your words reach the CLI unchanged.
+- Your words reach the CLI unchanged. Muxview adds no system prompt, no
+  appended instructions, no text around your message, and no hooks, MCP
+  servers or settings that inject anything. The model is unpredictable
+  enough; every added layer makes it harder to tell why it did what it did.
 - Start flags are only the ones you picked, plus a session id flag where the
-  CLI takes one, which only names the session.
-- A hook that can't be avoided adds nothing to the conversation either.
-- What you do on purpose is your own change and doesn't count: sending a
-  message, answering a question, starting or continuing a session, saving a
-  settings form, deleting from settings.
-- Anything else that writes to the host (a hook, a config change, a script,
-  a log written by a second process) is a last resort. Otherwise Muxview
-  falls back to the read-only way, the terminal screen, even if it shows
-  less.
+  CLI takes one.
 
 ## Everything the terminal shows
 
-- Everything the CLI can display at the desk, in its main view or its
-  detailed view, shows in every client. That includes what lives only on
-  the screen and never reaches the log, such as the working line
-  ("✽ Processing… (2m 5s · ↓ 9.2k tokens)"), which is read off the pane.
-- Nothing is cut without a way to open the rest; at most it is folded behind
-  a tap. What the CLI shows whole is shown whole. Leaving something out
-  needs a stated reason, such as the CLI itself hiding it or the log keeping
-  it encrypted.
-- Whatever the CLI can do, the clients do too wherever they can, such as
-  switching the permission mode, effort or model inside a running session.
-  When the CLI's own way also writes a file, the client says so (see "Your
-  files") rather than leaving the feature out.
-- The CLI's own habits keep working, such as `/new` in a running session,
-  instead of being replaced by a button.
+- Whatever the CLI displays at the desk, in its main or detailed view, shows
+  in every client: thinking and reasoning summaries, and what never reaches
+  the log, such as the working line read off the pane ("✽ Processing… (2m
+  5s · ↓ 9.2k tokens)"). At most it is folded behind a tap, never cut, and
+  what the CLI shows whole, such as a thought, is shown whole. Leaving
+  something out needs a stated reason, such as the CLI hiding it or the log
+  keeping it encrypted. A person once stopped an agent over a thought their
+  phone hadn't shown.
+- Whatever the CLI can do, the clients do too where they can, such as
+  switching a running session's mode, model or effort, and what you do at
+  the desk keeps working, such as typing `/new`, instead of becoming a
+  button. When the CLI's way also writes a file (Claude Code's `/model`
+  saves to `settings.json`), the client says so as "Your files" asks, rather
+  than leaving the feature out.
 
 ## Sessions and tabs
 
-- Every device uses the same multiplexer session (Herdr's default session),
-  so the desk and every client see the same agents. A bridge may use a named
-  session of its own; the Feishu bridge's is `flow` unless configured.
+- Every device uses the same multiplexer session (Herdr's default), so the
+  desk and every client see the same agents. A bridge may use a named
+  session of its own (the Feishu bridge's is `flow` by default).
 - Tabs Muxview opened close by themselves once the agent has sat idle past
-  its prompt cache. Muxview never closes a tab it did not open.
+  its prompt cache; that is tidying, not a change to your host. Muxview
+  closes no other tab, except a desk tab that a bridge's owner hands to the
+  bridge.
 
 ## Bridges
 
-- A bridge to a chat app follows the same rules: it reads the agent's log,
-  and the person's words reach the real CLI through the multiplexer
-  unchanged. A message the person quotes, or a discussion they bring the
-  bridge into, goes along with their words, marked with who wrote it: they
-  chose it, as they chose their words.
-- It acts only for its owner, whose identity comes from its configuration,
-  never from a message.
-- It adds words only to answer its own commands and to say that a message
-  did not reach the agent. Everything else it posts is the conversation.
+- A bridge to a chat app follows all of these principles. It acts only for
+  its owner, whose identity comes from its configuration, never from a
+  message.
+- It reaches the agent only through the multiplexer's CLI. It never runs the
+  agent itself, never answers a dialog on its own, never posts as the
+  person, and writes only its own configuration and state.
+- A message the person quotes, or a discussion they bring the bridge into,
+  goes along with their words, marked with who wrote it: they chose it, as
+  they chose their words.
+- Its own words are only answers to its commands, the folder a new session
+  starts in, and a note that a message did not reach the agent. An early
+  version posted "Starting Claude Code…" and "Typed in the terminal:";
+  every such line is noise in the conversation.
 
 ## Your files
 
-- Muxview defaults to read-only. When it has to create or change something
-  beyond the action you took, it asks first, at the moment the feature needs
-  it. It never writes silently and never shows a standing card that nudges
-  you to allow a change.
-- The question says plainly that your files will change. It names the host,
-  the command, every file and folder, and how to undo the change.
-- A delete that can be undone doesn't ask and offers Undo. Only an
-  irreversible delete asks.
-- Tests never run commands that change settings (`/model`, `/effort`,
-  `/config`, `herdr integration install`) against a real `~/.claude` or
-  `~/.codex`. Use the fixture, or back the files up, diff them and restore
-  them.
+- Muxview defaults to read-only. What you do on purpose is your own change:
+  sending a message, answering a question, starting or continuing a session,
+  saving or deleting in settings. Any other change to your files (a hook, a
+  config change, a script, a log written by a second process) is a last
+  resort, for when no read-only way works, such as reading the terminal
+  screen, even if that shows less; Muxview then asks first, at the moment
+  the feature needs it. Today the one such change is Herdr's integration
+  hook, for a session Herdr can't tie to its log; it prints nothing and only
+  reports the session id to Herdr.
+- When Muxview asks, it says plainly that your files will change, and names
+  the host, the command, every file and folder, and how to undo it. No
+  standing card nudges you to allow a change.
+- Only an irreversible delete asks; one that can be undone offers Undo
+  instead.
 
 ## Interface
 
@@ -90,13 +89,21 @@ them.
   spinner straight away, never blocks other taps, and ends with a reason.
 - A feature that is hard to find gets a hint, not a new permanent entry
   point.
-- Bars and composers float over the content instead of taking fixed rows.
-  Content runs under them and under the system bars, blurred and faded,
-  never behind a block of solid colour. A bar that gets out of the way moves
-  with the content, never ahead of it.
+- Bars and composers float over the content, which runs under them and
+  under the system bars, blurred and faded, never behind a block of solid
+  colour.
+- A bar that gets out of the way moves exactly as far as the content
+  scrolls, with the platform's own behaviour (on Android, Material's
+  `enterAlwaysScrollBehavior`). A hand-tuned bar once moved faster than the
+  list.
+- Floating controls sit one safe area from the screen's edge, with no margin
+  added to it; only an edge without a safe area, such as the keyboard's,
+  gets an extra gap. Removing the extra gaps once took the one above the
+  keyboard with them.
 
 ## Third-party content
 
 - No logos or other assets of third-party products are fetched from the web
   or included as image files. An agent's mark is redrawn from the characters
-  its CLI prints in the terminal, and follows the CLI when that changes.
+  its CLI prints in the terminal, in the same colours, and follows the CLI
+  when that changes.

@@ -57,17 +57,19 @@ fixtures/agent-host/start.sh                   # Docker host on 127.0.0.1:2223, 
 
 ## Rules for changes
 
-- Never add context to what the agent sees: no prompts, hooks or settings
-  that inject text. The person's words reach the CLI unchanged.
-- Never write to a host beyond what the person asked for without asking
-  first, naming every file and how to undo it.
-- Never test commands that change settings (`/model`, `/effort`, `/config`,
-  `herdr integration install`) on a real `~/.claude` or `~/.codex`. Use the
-  fixture, or a throwaway `CLAUDE_CONFIG_DIR` / `CODEX_HOME`.
+- Test commands that change settings (`/model`, `/effort`, `/config`,
+  `herdr integration install`) on the fixture or a throwaway
+  `CLAUDE_CONFIG_DIR` / `CODEX_HOME`, not on a real `~/.claude` or
+  `~/.codex`; if a real one must be touched, back the files up, diff them
+  and restore them. Don't copy `~/.codex/auth.json` into a throwaway home:
+  its refresh token rotates, so the copy signs the original out.
 - Tests, samples and docs use made-up words only. No real sessions, paths,
-  host names, people or tokens.
+  host names, people or tokens: before Muxview went public, its tests still
+  held session ids copied from a real machine.
 - When a CLI changes what it writes or draws, add a case to
-  `spec/transcripts/cases.json` and fix every reader, not only one.
+  `spec/transcripts/cases.json` and fix every reader, not only one. To see
+  what a CLI draws for a log, resume a made-up log in a throwaway
+  `CLAUDE_CONFIG_DIR` or `CODEX_HOME` and read the pane.
 - Commit subjects are sentence-case imperatives with no type prefix; sign off
   with `git commit -s`.
 - The Android modules also build inside an app's own Gradle build under the
@@ -79,15 +81,15 @@ fixtures/agent-host/start.sh                   # Docker host on 127.0.0.1:2223, 
   generated `res/values*/strings.xml` or `apple/Sources/MuxviewUI/Resources`.
   A new string comes in all 18 languages. Copy that names the app says
   `{app}`, filled in from `AgentAppHost.appName`. Every name starts with
-  `agent_`, so it never meets one of the host app's own (`nonTransitiveRClass`
-  would let the app's win). `generate.py --check` also fails on an `agent_`
+  `agent_`, so it never collides with one of the host app's own
+  (`nonTransitiveRClass` would let the app's win). `generate.py --check` also fails on an `agent_`
   key the Swift screens use that `strings.json` lacks.
 - Android test tags keep their `xfiles_agent_` names and the iOS
   accessibility identifiers theirs: XFiles' UI tests and smoke find the
   screens by them.
-- A part of the host that the app may not have (`showFiles`, `openFile`,
-  `openTerminal`, `installHerdr`, `keepSessions`) hides its rows and menu
-  entries when it is null. Never leave a control that does nothing when
+- Rows and menu entries for a part of the host an app may not have
+  (`showFiles`, `openFile`, `openTerminal`, `installHerdr`, `keepSessions`)
+  are hidden when it is null. Never leave a control that does nothing when
   tapped.
 - The web page loads nothing from elsewhere and sets no inline styles or
   scripts: the server's Content-Security-Policy refuses them. Every API call
