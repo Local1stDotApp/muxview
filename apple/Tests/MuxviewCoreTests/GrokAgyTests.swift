@@ -543,14 +543,44 @@ final class GrokAgyTests: XCTestCase {
         XCTAssertFalse(command.contains("xf_sid codex"), "Codex keeps no record of its processes")
         XCTAssertTrue(command.contains("'\\''--session'\\'' '\\''flow'\\''"), command)
         let pids = AgentProcessSession.pidCommand([(id: "t1", kind: .claude, pid: 4242), (id: "t2", kind: .codex, pid: 7)])
-        XCTAssertTrue(pids.contains("xf_sid claude 4242"), pids)
+        XCTAssertTrue(pids.contains("xf_rec 4242"), pids)
         XCTAssertFalse(pids.contains("xf_sid codex"), pids)
+    }
+
+    /// Claude Code merges each change into the record it reads back, so one
+    /// short write over a longer record leaves bytes after the JSON, and the
+    /// record names the same session from then on, through every `/clear`
+    /// and `/resume`. Such a record is not read.
+    func testAClaudeCodeRecordIsReadOnlyWhenItIsWholeJSON() {
+        let old = "5a1b2c3d-0000-4000-8000-000000000000"
+        let now = "c0ffee01-0000-4000-8000-000000000000"
+        let output = """
+        xf-rec default/w1:p1 {"pid":101,"sessionId":"\(old)","cwd":"/work/demo","kind":"interactive"}87,"waitingFor":"input needed"}
+        xf-rec default/w1:p1 {"pid":102,"sessionId":"\(now)","procStart":"Sat Dec  5 10:00:00 2026","kind":"interactive","name":"a \\"quoted\\" name"}
+        xf-rec default/w1:p2 {"pid":201,"sessionId":"\(old)","kind":"print"}
+        xf-rec default/w1:p3 {"pid":301,"sessionId":"\(old.uppercased())"}
+        xf-rec default/w1:p3 {"pid":302,"sessionId":"\(now)","kind":"interactive"}
+        xf-rec default/w1:p4 {"pid":401,"sessionId":"not-a-session","kind":"interactive"}
+        xf-done
+        """
+        XCTAssertEqual(AgentProcessSession.parse(output), [
+            "default/w1:p1": now,
+            "default/w1:p3": old,
+        ], "the record with bytes after it, another Claude Code's task and a broken id are passed over; the first whole one counts")
+        let pane = HerdrAgent(paneId: "w1:p1", agent: "claude", sessionId: old, session: "default")
+        let command = AgentProcessSession.herdrCommand([pane])
+        XCTAssertTrue(command.contains(#"r=$(xf_rec "$p")"#), command)
+        XCTAssertFalse(command.contains("break"), "every process's record is printed: the first whole one counts")
+        XCTAssertTrue(AgentProcessSession.lookup.contains(#"tr -d '\n\r'"#), AgentProcessSession.lookup)
     }
 
     func testNewSessionsInTheSameProcess() {
         XCTAssertTrue(AgentProcessSession.movesOn(.grok))
         XCTAssertTrue(AgentProcessSession.movesOn(.agy))
         XCTAssertFalse(AgentProcessSession.movesOn(.claude), "Herdr's hook follows Claude Code's /clear")
+        XCTAssertTrue(AgentProcessSession.asksAgain(.claude), "without the hook, its record tells of a /clear or a /resume")
+        XCTAssertTrue(AgentProcessSession.asksAgain(.grok))
+        XCTAssertFalse(AgentProcessSession.asksAgain(.codex))
         XCTAssertTrue(AgentProcessSession.startsNew("/new", kind: .grok))
         XCTAssertTrue(AgentProcessSession.startsNew("  /new  \n", kind: .grok))
         XCTAssertFalse(AgentProcessSession.startsNew("/newer", kind: .grok))
@@ -585,6 +615,26 @@ final class GrokAgyTests: XCTestCase {
         // Herdr caught up with the move.
         memory.remember("c", agent: pane, named: nil, session: old)
         XCTAssertNil(memory.session("c", agent: pane))
+    }
+
+    func testAPaneThatLeftItsSessionRunsNoKnownOneUntilHerdrNamesAnother() {
+        let memory = PaneSessionMemory()
+        let left = "11111111-1111-4111-8111-111111111111"
+        let pane = HerdrAgent(paneId: "w1:p1", agent: "claude", sessionId: left, session: "default")
+        memory.rememberUnknown("c", agent: pane, named: left)
+        XCTAssertEqual(memory.look("c", agent: pane), .unknown)
+        XCTAssertNil(memory.session("c", agent: pane), "no session to show")
+        XCTAssertEqual(memory.unknownBasis("c", agentId: pane.id), left, "its logs are read from there")
+        XCTAssertNil(memory.unknownBasis("other", agentId: pane.id))
+        // Herdr was told the session the pane took up.
+        let told = HerdrAgent(paneId: "w1:p1", agent: "claude", sessionId: "22222222-2222-4222-8222-222222222222", session: "default")
+        XCTAssertEqual(memory.look("c", agent: told), .herdr)
+        XCTAssertNil(memory.unknownBasis("c", agentId: pane.id), "forgotten")
+        // A move found later replaces it.
+        memory.rememberUnknown("c", agent: pane, named: left)
+        memory.remember("c", agent: pane, named: nil, session: "33333333-3333-4333-8333-333333333333")
+        XCTAssertEqual(memory.look("c", agent: pane), .session("33333333-3333-4333-8333-333333333333"))
+        XCTAssertNil(memory.unknownBasis("c", agentId: pane.id))
     }
 
     // MARK: - Grok's dialog keys

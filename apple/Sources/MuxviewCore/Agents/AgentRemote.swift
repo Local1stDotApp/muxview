@@ -149,7 +149,8 @@ public final class AgentRemote: @unchecked Sendable {
     /// keeps that in memory, no file is written. herdr-core keeps none and
     /// names each terminal's process, so its agents are looked up by process
     /// and remembered here. Each one is looked up now and then, not on every
-    /// poll.
+    /// poll; a Claude Code's also while Herdr names a session, as without
+    /// the hook its `/clear` and `/resume` reach Herdr no other way.
     private func withProcessSessions(_ listed: [HerdrAgent]) -> [HerdrAgent] {
         let memory = CoreSessionMemory.shared
         let moved = PaneSessionMemory.shared
@@ -162,17 +163,20 @@ public final class AgentRemote: @unchecked Sendable {
                 guard agent.sessionId == nil, let known = memory.session(host.id, agent: agent) else { return agent }
                 return agent.running(sessionId: known)
             }
-            guard let now = moved.session(host.id, agent: agent) else { return agent }
-            return agent.running(sessionId: now)
+            switch moved.look(host.id, agent: agent) {
+            case .herdr: return agent
+            case .session(let now): return agent.running(sessionId: now)
+            case .unknown: return agent.withoutSession()
+            }
         }
         let now = Date()
         // As with Herdr, a session once known stays until the process
-        // changes; a `/new` is followed as it is without the hook. A Grok
-        // Build or an Antigravity CLI is asked again now and then: Herdr
-        // does not follow their own `/new`.
+        // changes; a `/new` is followed as it is without the hook. A Claude
+        // Code, a Grok Build or an Antigravity CLI is asked again now and
+        // then: Herdr does not follow their own `/new` without the hook.
         let due = agents.filter { agent in
             guard let kind = agent.kind, AgentProcessSession.reads(kind),
-                  agent.sessionId == nil || AgentProcessSession.movesOn(kind),
+                  agent.sessionId == nil || AgentProcessSession.asksAgain(kind),
                   !agent.isCore || agent.processId != nil
             else { return false }
             return ProcessSessionClock.shared.claim(host.id, agent: agent.id, now: now)
@@ -205,8 +209,9 @@ public final class AgentRemote: @unchecked Sendable {
                     moved.drop(host.id, agent: agent)
                     return agent.running(sessionId: id)
                 }
-                // Moved on with its own /new. Herdr moves a pane only for a
-                // report that says so; Grok Build's it does not take at all.
+                // Moved on with its own /new (or a Claude Code's /resume).
+                // Herdr moves a pane only for a report that says so; Grok
+                // Build's it does not take at all.
                 moved.remember(host.id, agent: agent, named: herdrNames, session: id)
                 if agent.sessionId?.lowercased() != id {
                     _ = try? report(agent, kind: kind, sessionId: id, startSource: "clear")
@@ -557,14 +562,32 @@ public final class AgentRemote: @unchecked Sendable {
     /// and the one the pane runs would look as if nothing ran it, so
     /// Continue would start a second Claude Code on it. XFiles' own panes
     /// and the desk's alike. Each move is followed through the logs (see
-    /// `AgentIdleTabs.current`), not through Claude Code's record of its
-    /// process, which can lag its `/clear`. Herdr is told, as the hook would
-    /// tell it, and the move is remembered until Herdr names it. The logs
-    /// are read at most every few seconds for a server unless `force`d; in
-    /// between, `agents` come back as they are.
+    /// `AgentIdleTabs.current`); Claude Code's record of its process says it
+    /// sooner, but a record that is not whole JSON says nothing
+    /// (`AgentProcessSession.recordSession`). Herdr is told, as the hook
+    /// would tell it, and the move is remembered until Herdr names it.
+    ///
+    /// Where the logs end in one Claude Code has left, the pane went on
+    /// elsewhere, with a `/resume` say: the session it took up is the one
+    /// log since then whose title is the pane's title (see
+    /// `AgentIdleTabs.resumed`), and Herdr is told so. Without one, the pane
+    /// comes back with no session rather than one it no longer runs, until
+    /// Herdr names another.
+    ///
+    /// The logs are read at most every few seconds for a server unless
+    /// `force`d; in between, `agents` come back as they are.
     public func followClears(home: AgentHome, in agents: [HerdrAgent], force: Bool = false, now: Date = Date()) -> [HerdrAgent] {
         guard home.kind == .claude else { return agents }
-        let panes = AgentIdleTabs.followed(agents)
+        // A pane found running a session nothing names comes without one:
+        // its logs are read from the session Herdr names for it.
+        let bases = Dictionary(agents.compactMap { agent -> (String, String)? in
+            guard !agent.isCore, agent.kind == .claude, agent.sessionId == nil,
+                  let basis = PaneSessionMemory.shared.unknownBasis(host.id, agentId: agent.id)
+            else { return nil }
+            return (agent.id, basis)
+        }, uniquingKeysWith: { first, _ in first })
+        let looked = agents.map { agent in bases[agent.id].map { agent.running(sessionId: $0) } ?? agent }
+        let panes = AgentIdleTabs.followed(looked)
         guard !panes.isEmpty,
               IdleTabClock.shared.claim(
                 "follow/" + host.id + "/" + home.path, now: now, force: force, interval: AgentIdleTabs.followInterval
@@ -574,18 +597,27 @@ public final class AgentRemote: @unchecked Sendable {
               ),
               let logs = AgentIdleTabs.parseLogs(output, kind: .claude)
         else { return agents }
-        let moves = reportMoves(agents, logs: logs)
-        guard !moves.isEmpty else { return agents }
-        return agents.map { agent in moves[agent.id].map { agent.running(sessionId: $0) } ?? agent }
+        var found = reportMoves(looked, logs: logs)
+        found.merge(resolveStranded(looked, logs: logs, home: home)) { _, resolved in resolved }
+        // Back on the session Herdr names (taken up again in the same pane).
+        for agent in looked where bases[agent.id] != nil && found[agent.id] == nil {
+            PaneSessionMemory.shared.drop(host.id, agent: agent)
+            found[agent.id] = agent.sessionId
+        }
+        guard !found.isEmpty else { return agents }
+        return agents.map { agent in
+            guard let now = found[agent.id] else { return agent }
+            return now.map { agent.running(sessionId: $0) } ?? agent.withoutSession()
+        }
     }
 
     /// Tells Herdr about each pane `logs` show moved on with a `/new` it was
     /// not told of, and remembers the move until Herdr names it. By agent
     /// id, the session each runs now.
     @discardableResult
-    private func reportMoves(_ agents: [HerdrAgent], logs: [String: AgentIdleTabs.Log]) -> [String: String] {
+    private func reportMoves(_ agents: [HerdrAgent], logs: [String: AgentIdleTabs.Log]) -> [String: String?] {
         let claimed = Set(agents.compactMap { $0.sessionId?.lowercased() })
-        var moves: [String: String] = [:]
+        var moves: [String: String?] = [:]
         for (agent, sessionId) in AgentIdleTabs.moved(agents, logs: logs, claimed: claimed) {
             if !agent.isCore {
                 PaneSessionMemory.shared.remember(host.id, agent: agent, named: nil, session: sessionId)
@@ -595,6 +627,42 @@ public final class AgentRemote: @unchecked Sendable {
             moves[agent.id] = sessionId
         }
         return moves
+    }
+
+    /// The panes whose logs end in one Claude Code has left
+    /// (`AgentIdleTabs.stranded`), by agent id: the session each took up,
+    /// where its title tells (Herdr is told, and the move remembered), else
+    /// nil, remembered until Herdr names another session.
+    private func resolveStranded(_ agents: [HerdrAgent], logs: [String: AgentIdleTabs.Log], home: AgentHome) -> [String: String?] {
+        let claimed = Set(agents.compactMap { $0.sessionId?.lowercased() })
+        let stranded = AgentIdleTabs.stranded(agents, logs: logs, claimed: claimed)
+        guard !stranded.isEmpty else { return [:] }
+        // Only a pane whose title says something can be matched.
+        let ends = stranded.filter { $0.agent.sessionTitle != nil }.map(\.end.id)
+        var candidates: [String: [AgentIdleTabs.Resumable]] = [:]
+        if !ends.isEmpty,
+           let output = try? run(AgentIdleTabs.resumeCommand(home: home, ends: ends), timeout: 20),
+           let read = AgentIdleTabs.parseResumable(output) {
+            candidates = read
+        }
+        let picks = AgentIdleTabs.resumed(stranded, candidates: candidates, claimed: claimed)
+        var found: [String: String?] = [:]
+        for (agent, _) in stranded {
+            if let id = picks[agent.id] {
+                if !agent.isCore {
+                    PaneSessionMemory.shared.remember(host.id, agent: agent, named: nil, session: id)
+                }
+                _ = try? report(agent, kind: .claude, sessionId: id, startSource: "resume")
+                found[agent.id] = id
+            } else if agent.isCore {
+                CoreSessionMemory.shared.drop(host.id, agent: agent)
+                found[agent.id] = .some(nil)
+            } else if let named = agent.sessionId {
+                PaneSessionMemory.shared.rememberUnknown(host.id, agent: agent, named: named)
+                found[agent.id] = .some(nil)
+            }
+        }
+        return found
     }
 
     // MARK: - New conversation in the same process

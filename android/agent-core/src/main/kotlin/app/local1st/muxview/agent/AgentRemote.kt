@@ -116,7 +116,9 @@ class AgentRemote(val host: AgentHost) {
      * Herdr is told, as the hook would tell it; it keeps that in memory, no
      * file is written. herdr-core keeps none and names each terminal's
      * process, so its agents are looked up by process and remembered here.
-     * Each one is looked up now and then, not on every poll.
+     * Each one is looked up now and then, not on every poll; a Claude Code's
+     * also while Herdr names a session, as without the hook its `/clear` and
+     * `/resume` reach Herdr no other way.
      */
     private fun withProcessSessions(listed: List<HerdrAgent>): List<HerdrAgent> {
         val memory = CoreSessionMemory.shared
@@ -131,17 +133,21 @@ class AgentRemote(val host: AgentHost) {
                 if (agent.sessionId != null) return@map agent
                 return@map memory.session(host.id, agent)?.let { agent.running(it) } ?: agent
             }
-            moved.session(host.id, agent)?.let { agent.running(it) } ?: agent
+            when (val look = moved.look(host.id, agent)) {
+                PaneSessionMemory.Look.Herdr -> agent
+                is PaneSessionMemory.Look.Session -> agent.running(look.id)
+                PaneSessionMemory.Look.Unknown -> agent.withoutSession()
+            }
         }
         val now = System.currentTimeMillis()
         // As with Herdr, a session once known stays until the process
-        // changes; a `/new` is followed as it is without the hook. A Grok
-        // Build or an Antigravity CLI is asked again now and then: Herdr does
-        // not follow their own `/new`.
+        // changes; a `/new` is followed as it is without the hook. A Claude
+        // Code, a Grok Build or an Antigravity CLI is asked again now and
+        // then: Herdr does not follow their own `/new` without the hook.
         val due = agents.filter { agent ->
             val kind = agent.kind
             kind != null && AgentProcessSession.reads(kind) &&
-                (agent.sessionId == null || AgentProcessSession.movesOn(kind)) &&
+                (agent.sessionId == null || AgentProcessSession.asksAgain(kind)) &&
                 (!agent.isCore || agent.processId != null) &&
                 ProcessSessionClock.shared.claim(host.id, agent.id, now)
         }
@@ -177,8 +183,9 @@ class AgentRemote(val host: AgentHost) {
                         moved.drop(host.id, agent)
                         return@map agent.running(id)
                     }
-                    // Moved on with its own /new. Herdr moves a pane only for a
-                    // report that says so; Grok Build's it does not take at all.
+                    // Moved on with its own /new (or a Claude Code's /resume).
+                    // Herdr moves a pane only for a report that says so; Grok
+                    // Build's it does not take at all.
                     moved.remember(host.id, agent, herdrNames, id)
                     if (agent.sessionId?.lowercase() != id) runCatching { report(agent, kind, id, startSource = "clear") }
                 }
@@ -673,24 +680,52 @@ class AgentRemote(val host: AgentHost) {
      * without its hook Herdr goes on naming the session before, and the one the
      * pane runs would look as if nothing ran it, so Continue would start a
      * second Claude Code on it. XFiles' own panes and the desk's alike. Each
-     * move is followed through the logs (see [AgentIdleTabs.current]), not
-     * through Claude Code's record of its process, which can lag its `/clear`.
-     * Herdr is told, as the hook would tell it, and the move is remembered
-     * until Herdr names it. The logs are read at most every few seconds for a
-     * server unless [force]d; in between, [agents] come back as they are.
+     * move is followed through the logs (see [AgentIdleTabs.current]); Claude
+     * Code's record of its process says it sooner, but a record that is not
+     * whole JSON says nothing ([AgentProcessSession.recordSession]). Herdr is
+     * told, as the hook would tell it, and the move is remembered until Herdr
+     * names it.
+     *
+     * Where the logs end in one Claude Code has left, the pane went on
+     * elsewhere, with a `/resume` say: the session it took up is the one log
+     * since then whose title is the pane's title (see [AgentIdleTabs.resumed]),
+     * and Herdr is told so. Without one, the pane comes back with no session
+     * rather than one it no longer runs, until Herdr names another.
+     *
+     * The logs are read at most every few seconds for a server unless
+     * [force]d; in between, [agents] come back as they are.
      */
     fun followClears(home: AgentHome, agents: List<HerdrAgent>, force: Boolean = false, nowMs: Long = System.currentTimeMillis()): List<HerdrAgent> {
         if (home.kind != AgentKind.CLAUDE) return agents
-        val panes = AgentIdleTabs.followed(agents)
+        // A pane found running a session nothing names comes without one: its
+        // logs are read from the session Herdr names for it.
+        val bases = HashMap<String, String>()
+        for (agent in agents) {
+            if (agent.isCore || agent.kind != AgentKind.CLAUDE || agent.sessionId != null || agent.id in bases) continue
+            PaneSessionMemory.shared.unknownBasis(host.id, agent.id)?.let { bases[agent.id] = it }
+        }
+        val looked = agents.map { agent -> bases[agent.id]?.let { agent.running(it) } ?: agent }
+        val panes = AgentIdleTabs.followed(looked)
         if (panes.isEmpty()) return agents
         if (!IdleTabClock.claim("follow/" + host.id + "/" + home.path, nowMs, force, AgentIdleTabs.FOLLOW_INTERVAL_MS)) return agents
         val output = runCatching {
             run(AgentIdleTabs.logCommand(home, panes.mapNotNull { it.sessionId }, tokens = false), timeoutSeconds = 20)
         }.getOrNull() ?: return agents
         val logs = AgentIdleTabs.parseLogs(output, AgentKind.CLAUDE) ?: return agents
-        val moves = reportMoves(agents, logs)
-        if (moves.isEmpty()) return agents
-        return agents.map { agent -> moves[agent.id]?.let { agent.running(it) } ?: agent }
+        val found = LinkedHashMap<String, String?>()
+        found.putAll(reportMoves(looked, logs))
+        found.putAll(resolveStranded(looked, logs, home))
+        // Back on the session Herdr names (taken up again in the same pane).
+        for (agent in looked) {
+            if (agent.id !in bases || agent.id in found) continue
+            PaneSessionMemory.shared.drop(host.id, agent)
+            found[agent.id] = agent.sessionId
+        }
+        if (found.isEmpty()) return agents
+        return agents.map { agent ->
+            if (agent.id !in found) return@map agent
+            found[agent.id]?.let { agent.running(it) } ?: agent.withoutSession()
+        }
     }
 
     /**
@@ -708,6 +743,48 @@ class AgentRemote(val host: AgentHost) {
             moves[agent.id] = sessionId
         }
         return moves
+    }
+
+    /**
+     * The panes whose logs end in one Claude Code has left
+     * ([AgentIdleTabs.stranded]), by agent id: the session each took up, where
+     * its title tells (Herdr is told, and the move remembered), else null,
+     * remembered until Herdr names another session.
+     */
+    private fun resolveStranded(agents: List<HerdrAgent>, logs: Map<String, AgentIdleTabs.Log>, home: AgentHome): Map<String, String?> {
+        val claimed = agents.mapNotNull { it.sessionId?.lowercase() }.toSet()
+        val stranded = AgentIdleTabs.stranded(agents, logs, claimed)
+        if (stranded.isEmpty()) return emptyMap()
+        // Only a pane whose title says something can be matched.
+        val ends = stranded.filter { (agent, _) -> agent.sessionTitle != null }.map { (_, end) -> end.id }
+        val candidates = if (ends.isEmpty()) {
+            emptyMap()
+        } else {
+            runCatching { run(AgentIdleTabs.resumeCommand(home, ends), timeoutSeconds = 20) }.getOrNull()
+                ?.let { AgentIdleTabs.parseResumable(it) }.orEmpty()
+        }
+        val picks = AgentIdleTabs.resumed(stranded, candidates, claimed)
+        val found = LinkedHashMap<String, String?>()
+        for ((agent, _) in stranded) {
+            val id = picks[agent.id]
+            when {
+                id != null -> {
+                    if (!agent.isCore) PaneSessionMemory.shared.remember(host.id, agent, named = null, session = id)
+                    runCatching { report(agent, AgentKind.CLAUDE, id, startSource = "resume") }
+                    found[agent.id] = id
+                }
+                agent.isCore -> {
+                    CoreSessionMemory.shared.drop(host.id, agent)
+                    found[agent.id] = null
+                }
+                else -> {
+                    val named = agent.sessionId ?: continue
+                    PaneSessionMemory.shared.rememberUnknown(host.id, agent, named)
+                    found[agent.id] = null
+                }
+            }
+        }
+        return found
     }
 
     // ---- New conversation in the same process ----

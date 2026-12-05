@@ -35,6 +35,9 @@ sealed class JsonVal {
 object Json {
     fun parse(text: String): JsonVal = Parser(text).parseValue()
 
+    /** Like [parse], but only a text that is one JSON value and nothing more. */
+    fun parseWhole(text: String): JsonVal = Parser(text).parseWhole()
+
     fun obj(vararg pairs: Pair<String, Any?>): String = stringify(pairs.toMap())
 
     fun stringify(value: Any?): String = when (value) {
@@ -84,6 +87,13 @@ object Json {
 
     private class Parser(private val src: String) {
         private var i = 0
+
+        fun parseWhole(): JsonVal {
+            val value = parseValue()
+            skip()
+            if (i != src.length) error("JSON has more after the value at $i")
+            return value
+        }
 
         fun parseValue(): JsonVal {
             skip()

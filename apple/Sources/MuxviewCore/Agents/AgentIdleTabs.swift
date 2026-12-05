@@ -66,13 +66,62 @@ public enum AgentIdleTabs {
     /// and the desk's. Claude Code only: its new log says it began with the
     /// command, and when; Codex's says neither, so a Codex is never reported
     /// as moved on a guess. Nor is a Claude Code: only a step its log or its
-    /// birth time ties to the one before counts.
+    /// birth time ties to the one before counts. A log Claude Code has left
+    /// is no pane's (see `stranded`).
     public static func moved(_ agents: [HerdrAgent], logs: [String: Log], claimed: Set<String>) -> [(agent: HerdrAgent, sessionId: String)] {
         followed(agents).compactMap { agent in
             guard let id = agent.sessionId?.lowercased(), let log = logs[id] else { return nil }
-            let now = current(log, claimed: claimed.subtracting([id]), sure: true).id
-            return now == id ? nil : (agent, now)
+            let now = current(log, claimed: claimed.subtracting([id]), sure: true)
+            return now.id == id || now.left ? nil : (agent, now.id)
         }
+    }
+
+    /// Panes whose conversation, followed as `moved` follows it, ends in a
+    /// log Claude Code has left (`LogFile.left`), with that log. The pane
+    /// runs another session now, one no `/clear` leads to, such as one it
+    /// took up with `/resume` (see `resumed`).
+    public static func stranded(_ agents: [HerdrAgent], logs: [String: Log], claimed: Set<String>) -> [(agent: HerdrAgent, end: LogFile)] {
+        followed(agents).compactMap { agent in
+            guard let id = agent.sessionId?.lowercased(), let log = logs[id] else { return nil }
+            let end = current(log, claimed: claimed.subtracting([id]), sure: true)
+            return end.left ? (agent, end) : nil
+        }
+    }
+
+    /// A log a pane that left another may have taken up (see `resumed`).
+    public struct Resumable: Equatable, Sendable {
+        public let file: LogFile
+        /// The session's title as Claude Code shows it: the one given with
+        /// `/rename`, else the one it made up.
+        public let title: String?
+
+        public init(file: LogFile, title: String?) {
+            self.file = file
+            self.title = title
+        }
+    }
+
+    /// The sessions the `stranded` panes took up, by agent id. For each
+    /// pane, the one log of its `candidates` (changed since it left its own,
+    /// see `resumeCommand`) whose title is the pane's: Claude Code shows the
+    /// session's title as its terminal title. No title, a title two logs
+    /// share, or a log two panes would take: nothing. Logs other agents run
+    /// (`claimed`) are left out.
+    public static func resumed(
+        _ stranded: [(agent: HerdrAgent, end: LogFile)],
+        candidates: [String: [Resumable]],
+        claimed: Set<String>
+    ) -> [String: String] {
+        var picks: [String: String] = [:]
+        for (agent, end) in stranded {
+            guard let title = agent.sessionTitle else { continue }
+            let matches = (candidates[end.id] ?? []).filter {
+                $0.file.id != end.id && !$0.file.left && !claimed.contains($0.file.id) && $0.title == title
+            }
+            if matches.count == 1, let only = matches.first { picks[agent.id] = only.file.id }
+        }
+        let counts = Dictionary(picks.values.map { ($0, 1) }, uniquingKeysWith: +)
+        return picks.filter { counts[$0.value] == 1 }
     }
 
     /// One log file, as `logCommand` read it.
@@ -87,13 +136,19 @@ public enum AgentIdleTabs {
         /// The session a `/clear` began this one from, where the log says:
         /// Claude Code 2.1.330 and later write a `derived-from` line first.
         public let parent: String?
+        /// Claude Code has left this session: the log ends with the
+        /// `cost-state` line it writes as it moves to another one (`/clear`,
+        /// `/resume`) or quits. One that takes the session up again writes
+        /// after it.
+        public let left: Bool
 
-        public init(id: String, born: Date? = nil, modified: Date, contextTokens: Int?, parent: String? = nil) {
+        public init(id: String, born: Date? = nil, modified: Date, contextTokens: Int?, parent: String? = nil, left: Bool = false) {
             self.id = id
             self.born = born
             self.modified = modified
             self.contextTokens = contextTokens
             self.parent = parent
+            self.left = left
         }
     }
 
@@ -156,8 +211,9 @@ public enum AgentIdleTabs {
 
     /// Each session's log: `xf-log <id> <birth> <mtime>`, then the newer
     /// logs in its folder a `/clear` began, `xf-sib <id> <birth> <mtime>
-    /// [<session it was cleared from>]` each; after every header, unless
-    /// `tokens` is off, the token counts of that log's last answer
+    /// [<session it was cleared from>]` each; after every header `xf-left`
+    /// where Claude Code has left that log (`LogFile.left`) and, unless
+    /// `tokens` is off, the token counts of its last answer
     /// (`"input_tokens":2` …). Claude Code's logs carry large request lines,
     /// so only the tail is read.
     public static func logCommand(home: AgentHome, sessionIds: [String], tokens: Bool = true) -> String {
@@ -171,19 +227,92 @@ public enum AgentIdleTabs {
             #"t() { if stat -c %Y . >/dev/null 2>&1; then stat -c '%W %Y' "$1"; else stat -f '%B %m' "$1"; fi; }"#,
             // The session a /clear began this log from, where it names one.
             #"p() { head -n 12 "$1" | grep '"type":"derived-from"' | grep -o '"id":"[0-9a-fA-F-]*","via":"clear"' | head -n 1 | cut -d'"' -f4; }"#,
+            leftCommand,
         ]
         for raw in sessionIds {
             let id = raw.lowercased().filter { $0.isASCII && ($0.isHexDigit || $0 == "-") }
             guard !id.isEmpty else { continue }
             lines.append(
-                #"for f in \#(home.kind.sessionDirGlob)\#(id).jsonl; do [ -f "$f" ] || continue; echo "xf-log \#(id) $(t "$f")"; u "$f"; "#
+                #"for f in \#(home.kind.sessionDirGlob)\#(id).jsonl; do [ -f "$f" ] || continue; echo "xf-log \#(id) $(t "$f")"; xl "$f"; u "$f"; "#
                     + #"for g in $(find "${f%/*}" -maxdepth 1 -type f -name '*.jsonl' -newer "$f" 2>/dev/null); do "#
-                    + #"head -n 12 "$g" | grep -q '<command-name>/clear</command-name>' || continue; n=${g##*/}; echo "xf-sib ${n%.jsonl} $(t "$g") $(p "$g")"; u "$g"; done; "#
+                    + #"head -n 12 "$g" | grep -q '<command-name>/clear</command-name>' || continue; n=${g##*/}; echo "xf-sib ${n%.jsonl} $(t "$g") $(p "$g")"; xl "$g"; u "$g"; done; "#
                     + "break; done"
             )
         }
         lines.append("echo \(doneMarker)")
         return AgentShell.posix(lines)
+    }
+
+    /// `xl <file>` prints `xf-left` where Claude Code has left the session
+    /// (see `LogFile.left`): the last line is the `cost-state` it writes as
+    /// it moves on or quits.
+    static let leftCommand = #"xl() { tail -c 65536 "$1" 2>/dev/null | tail -n 1 | grep -q '^{"type":"cost-state"' && echo xf-left; }"#
+
+    /// How much of a log's end is searched for its title.
+    static let titleBytes = 256 * 1024
+
+    /// For each log a pane left (`ends`, see `stranded`): the logs in its
+    /// folder changed since, which Claude Code has not left, `xf-res <log
+    /// it left> <id> <birth> <mtime>` each, then the last title each gives
+    /// (`"customTitle":…`, `"aiTitle":…`). Only the end of each is read:
+    /// Claude Code writes the titles again as it takes a session up.
+    public static func resumeCommand(home: AgentHome, ends: [String]) -> String {
+        let string = #""(\\.|[^"\\])*""#
+        var lines = [
+            "cd \(AgentShell.quote(home.path)) 2>/dev/null || { echo \(doneMarker); exit 0; }",
+            #"t() { if stat -c %Y . >/dev/null 2>&1; then stat -c '%W %Y' "$1"; else stat -f '%B %m' "$1"; fi; }"#,
+            leftCommand,
+        ]
+        for raw in ends {
+            let id = raw.lowercased().filter { $0.isASCII && ($0.isHexDigit || $0 == "-") }
+            guard !id.isEmpty else { continue }
+            lines.append(
+                #"for f in \#(home.kind.sessionDirGlob)\#(id).jsonl; do [ -f "$f" ] || continue; "#
+                    + #"for g in $(find "${f%/*}" -maxdepth 1 -type f -name '*.jsonl' -newer "$f" 2>/dev/null); do "#
+                    + #"[ -n "$(xl "$g")" ] && continue; n=${g##*/}; echo "xf-res \#(id) ${n%.jsonl} $(t "$g")"; "#
+                    + #"tail -c \#(titleBytes) "$g" 2>/dev/null | LC_ALL=C grep -E -o '"customTitle": ?\#(string)' | tail -n 1; "#
+                    + #"tail -c \#(titleBytes) "$g" 2>/dev/null | LC_ALL=C grep -E -o '"aiTitle": ?\#(string)' | tail -n 1; done; "#
+                    + "break; done"
+            )
+        }
+        lines.append("echo \(doneMarker)")
+        return AgentShell.posix(lines)
+    }
+
+    /// What `resumeCommand` printed, by the log each pane left; nil when it
+    /// did not finish.
+    public static func parseResumable(_ output: String) -> [String: [Resumable]]? {
+        var found: [String: [Resumable]] = [:]
+        var entry: (end: String, file: LogFile, custom: String?, ai: String?)?
+        var complete = false
+        func close() {
+            guard let read = entry else { return }
+            found[read.end, default: []].append(Resumable(file: read.file, title: read.custom ?? read.ai))
+            entry = nil
+        }
+        for raw in output.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: CharacterSet(charactersIn: "\r "))
+            if line == doneMarker {
+                close()
+                complete = true
+            } else if line.hasPrefix("xf-res ") {
+                close()
+                let parts = line.split(separator: " ")
+                guard parts.count == 5, let modified = TimeInterval(parts[4]) else { continue }
+                let born = TimeInterval(parts[3]).flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0) : nil }
+                let file = LogFile(
+                    id: String(parts[2]).lowercased(), born: born, modified: Date(timeIntervalSince1970: modified), contextTokens: nil
+                )
+                entry = (String(parts[1]).lowercased(), file, nil, nil)
+            } else if entry != nil {
+                if let title = AgentSessionScan.jsonValue(line, key: "customTitle") {
+                    entry?.custom = title
+                } else if let title = AgentSessionScan.jsonValue(line, key: "aiTitle") {
+                    entry?.ai = title
+                }
+            }
+        }
+        return complete ? found : nil
     }
 
     /// Codex's logs (`sessions/<y>/<m>/<d>/rollout-<time>-<id>.jsonl`):
@@ -236,7 +365,7 @@ public enum AgentIdleTabs {
     public static func parseLogs(_ output: String, kind: AgentKind = .claude) -> [String: Log]? {
         var logs: [String: Log] = [:]
         var owner: String?
-        var file: (id: String, born: Date?, modified: Date, tokens: [String: Int], parent: String?)?
+        var file: (id: String, born: Date?, modified: Date, tokens: [String: Int], parent: String?, left: Bool)?
         var isSibling = false
         var complete = false
         func close() {
@@ -244,7 +373,7 @@ public enum AgentIdleTabs {
             let counts = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].compactMap { entry.tokens[$0] }
             let read = LogFile(
                 id: entry.id, born: entry.born, modified: entry.modified,
-                contextTokens: counts.isEmpty ? nil : counts.reduce(0, +), parent: entry.parent
+                contextTokens: counts.isEmpty ? nil : counts.reduce(0, +), parent: entry.parent, left: entry.left
             )
             if isSibling {
                 if let log = logs[owner] { logs[owner] = Log(file: log.file, cleared: log.cleared + [read], kind: kind) }
@@ -268,7 +397,9 @@ public enum AgentIdleTabs {
                 // A Codex sibling comes as its file name.
                 let id = AgentSessionScan.sessionId(fileName: String(parts[1])) ?? String(parts[1]).lowercased()
                 let parent = parts.count == 5 && isSibling ? String(parts[4]).lowercased() : nil
-                file = (id, born, Date(timeIntervalSince1970: modified), [:], parent)
+                file = (id, born, Date(timeIntervalSince1970: modified), [:], parent, false)
+            } else if line == "xf-left" {
+                file?.left = true
             } else if file != nil, line.hasPrefix("\""), let colon = line.lastIndex(of: ":") {
                 let key = line[line.index(after: line.startIndex)..<colon].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
                 // The first of each: the totals come before the per-call breakdown.
@@ -310,6 +441,8 @@ public enum AgentIdleTabs {
     /// the sessions every other agent runs.
     public static func isIdle(_ log: Log, claimed: Set<String>, now: Date) -> Bool {
         let file = current(log, claimed: claimed)
+        // A log Claude Code left says nothing of the session the pane runs now.
+        guard !file.left else { return false }
         return now.timeIntervalSince(file.modified) >= idleLimit(file)
     }
 

@@ -175,7 +175,7 @@ class AgentIdleTabsTest {
     @Test
     fun theLogCommandSaysWhereEachClearedLogCameFrom() {
         val command = AgentIdleTabs.logCommand(home, listOf("3abc0001-ab12-4cde-8f01-23456789abcd"), tokens = false)
-        assertFalse("following reads no token counts", command.contains("tail -c"))
+        assertFalse("following reads no token counts", command.contains("tail -c 1000000"))
         assertTrue(command.contains("\"type\":\"derived-from\""))
         assertTrue(AgentIdleTabs.logCommand(home, listOf("a")).contains("tail -c 1000000"))
 
@@ -201,6 +201,121 @@ class AgentIdleTabsTest {
         assertEquals(AgentIdleTabs.IDLE_AFTER_SECONDS, AgentIdleTabs.idleLimit(file(null)))
         assertEquals(AgentIdleTabs.BIG_IDLE_AFTER_SECONDS, AgentIdleTabs.idleLimit(file(120_000)))
     }
+
+    // region Left logs and /resume
+
+    /**
+     * A `/clear` typed at the desk, then a `/resume` seven seconds later,
+     * without Herdr's hook, and a process record that no longer changes. The
+     * `/clear` was followed to its new log, which Claude Code left at once, and
+     * the pane went on in the session it resumed: the app showed that running
+     * session as a lone `/clear`.
+     */
+    @Test
+    fun aClearThenAResumeFindsTheSessionByItsTitle() {
+        val cleared = now - 3_600
+        val old = AgentIdleTabs.LogFile("5a1b2c3d", cleared - 9_000, cleared, null, left = true)
+        val brief = AgentIdleTabs.LogFile("7e5f6071", cleared, cleared + 7, null, parent = "5a1b2c3d", left = true)
+        val pane = HerdrAgent(
+            paneId = "w2:p5", agent = "claude", status = HerdrAgentStatus.IDLE, title = "Garden plan", sessionId = "5a1b2c3d", session = "default",
+        )
+        val logs = mapOf("5a1b2c3d" to AgentIdleTabs.Log(old, listOf(brief)))
+        assertTrue("a log Claude Code left is no pane's", AgentIdleTabs.moved(listOf(pane), logs, setOf("5a1b2c3d")).isEmpty())
+        val stranded = AgentIdleTabs.stranded(listOf(pane), logs, setOf("5a1b2c3d"))
+        assertEquals(listOf(pane), stranded.map { it.first })
+        assertEquals("the /clear is still followed as far as it goes", listOf("7e5f6071"), stranded.map { it.second.id })
+
+        fun candidate(id: String, title: String?, left: Boolean = false) =
+            AgentIdleTabs.Resumable(AgentIdleTabs.LogFile(id, null, now, null, left = left), title)
+        val resumed = candidate("c0ffee01", "Garden plan")
+        val other = candidate("d00d0002", "Kitchen list")
+        assertEquals(mapOf(pane.id to "c0ffee01"), AgentIdleTabs.resumed(stranded, mapOf("7e5f6071" to listOf(other, resumed)), emptySet()))
+        assertTrue("another pane runs it", AgentIdleTabs.resumed(stranded, mapOf("7e5f6071" to listOf(resumed)), setOf("c0ffee01")).isEmpty())
+        assertTrue(
+            "two logs with the title: a guess",
+            AgentIdleTabs.resumed(stranded, mapOf("7e5f6071" to listOf(resumed, candidate("e0e0e003", "Garden plan"))), emptySet()).isEmpty(),
+        )
+        assertTrue(
+            "left too",
+            AgentIdleTabs.resumed(stranded, mapOf("7e5f6071" to listOf(candidate("c0ffee01", "Garden plan", left = true))), emptySet()).isEmpty(),
+        )
+        val bare = pane.copy(title = "Claude Code")
+        assertTrue(
+            "the title says nothing yet",
+            AgentIdleTabs.resumed(listOf(bare to brief), mapOf("7e5f6071" to listOf(resumed)), emptySet()).isEmpty(),
+        )
+        // Two panes with one title would take the same log: neither does.
+        val twin = pane.copy(paneId = "w2:p6", sessionId = "9a9a9a9a")
+        val twinEnd = AgentIdleTabs.LogFile("9a9a9a9a", null, cleared, null, left = true)
+        assertTrue(
+            AgentIdleTabs.resumed(
+                stranded + (twin to twinEnd), mapOf("7e5f6071" to listOf(resumed), "9a9a9a9a" to listOf(resumed)), emptySet(),
+            ).isEmpty(),
+        )
+
+        // Herdr was told the brief log once: it is left, and nothing follows it.
+        val told = pane.copy(sessionId = "7e5f6071")
+        val tellsBrief = mapOf("7e5f6071" to AgentIdleTabs.Log(brief))
+        assertTrue(AgentIdleTabs.moved(listOf(told), tellsBrief, setOf("7e5f6071")).isEmpty())
+        assertEquals(listOf("7e5f6071"), AgentIdleTabs.stranded(listOf(told), tellsBrief, setOf("7e5f6071")).map { it.second.id })
+        // A log the pane writes is not stranded.
+        val live = AgentIdleTabs.LogFile("c0ffee01", null, now, null)
+        val running = pane.copy(title = null, sessionId = "c0ffee01")
+        assertTrue(AgentIdleTabs.stranded(listOf(running), mapOf("c0ffee01" to AgentIdleTabs.Log(live)), setOf("c0ffee01")).isEmpty())
+    }
+
+    @Test
+    fun theLogCommandSaysWhichLogsClaudeCodeLeft() {
+        val command = AgentIdleTabs.logCommand(home, listOf("5a1b2c3d-0000-4000-8000-000000000000"), tokens = false)
+        assertTrue(command, command.contains("""'^{"type":"cost-state"'"""))
+        assertTrue("only the end of a log is read", command.contains("tail -c 65536"))
+        val output = """
+            xf-log 5a1b2c3d-0000-4000-8000-000000000000 1799990000 1799996000
+            xf-left
+            xf-sib 7e5f6071-0000-4000-8000-000000000000 1799996000 1799996007 5a1b2c3d-0000-4000-8000-000000000000
+            xf-left
+            xf-sib 9b9b9b9b-0000-4000-8000-000000000000 1799996100 1799999000
+            xf-done
+        """.trimIndent()
+        val log = AgentIdleTabs.parseLogs(output)!!["5a1b2c3d-0000-4000-8000-000000000000"]!!
+        assertTrue(log.file.left)
+        assertEquals(listOf(true, false), log.cleared.map { it.left })
+        assertEquals("5a1b2c3d-0000-4000-8000-000000000000", log.cleared.first().parent)
+    }
+
+    @Test
+    fun resumedLogsComeWithTheTitleClaudeCodeShows() {
+        val command = AgentIdleTabs.resumeCommand(home, listOf("7E5F6071-0000-4000-8000-000000000000", "../../etc"))
+        assertTrue(command, command.contains("projects/*/7e5f6071-0000-4000-8000-000000000000.jsonl"))
+        assertTrue(command.contains(""" -newer "${'$'}f""""))
+        assertTrue(command.contains("tail -c ${AgentIdleTabs.TITLE_BYTES}"))
+        assertFalse("only hex digits and dashes reach the shell", command.contains("etc"))
+
+        val output = """
+            xf-res 7e5f6071-0000-4000-8000-000000000000 c0ffee01-0000-4000-8000-000000000000 0 1799999000
+            "aiTitle":"Garden \"plan\" 花园"
+            xf-res 7e5f6071-0000-4000-8000-000000000000 d00d0002-0000-4000-8000-000000000000 W 1799999100
+            "customTitle":"Named by hand"
+            "aiTitle":"Garden \"plan\" 花园"
+            xf-res 7e5f6071-0000-4000-8000-000000000000 e0e0e003-0000-4000-8000-000000000000 1799990000 1799999200
+            xf-done
+        """.trimIndent()
+        val found = AgentIdleTabs.parseResumable(output)!!["7e5f6071-0000-4000-8000-000000000000"]!!
+        assertEquals(listOf("c0ffee01", "d00d0002", "e0e0e003"), found.map { it.file.id.take(8) })
+        assertEquals("a name given with /rename comes first", listOf("Garden \"plan\" 花园", "Named by hand", null), found.map { it.title })
+        assertEquals("BusyBox's stat keeps no birth time", listOf(true, true, false), found.map { it.file.born == null })
+        assertNull("cut off", AgentIdleTabs.parseResumable("xf-res a b 0 1\n"))
+    }
+
+    @Test
+    fun aLogClaudeCodeLeftNeverLooksIdle() {
+        val left = AgentIdleTabs.LogFile("a", null, now - 7 * 3_600, 1, left = true)
+        assertFalse("the pane runs something else now", AgentIdleTabs.isIdle(AgentIdleTabs.Log(left), emptySet(), now))
+        val stale = AgentIdleTabs.LogFile("a", null, now - 7 * 3_600, 1)
+        assertTrue(AgentIdleTabs.isIdle(AgentIdleTabs.Log(stale), emptySet(), now))
+    }
+
+    // endregion
 
     @Test
     fun anIdleTabWithAnEmptyBoxCloses() {

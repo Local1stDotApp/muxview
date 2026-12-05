@@ -183,7 +183,7 @@ final class AgentIdleTabsTests: XCTestCase {
 
     func testTheLogCommandSaysWhereEachClearedLogCameFrom() throws {
         let command = AgentIdleTabs.logCommand(home: Self.home, sessionIds: ["3abc0001-ab12-4cde-8f01-23456789abcd"], tokens: false)
-        XCTAssertFalse(command.contains("tail -c"), "following reads no token counts")
+        XCTAssertFalse(command.contains("tail -c 1000000"), "following reads no token counts")
         XCTAssertTrue(command.contains(#""type":"derived-from""#))
         XCTAssertTrue(AgentIdleTabs.logCommand(home: Self.home, sessionIds: ["a"]).contains("tail -c 1000000"))
 
@@ -196,6 +196,115 @@ final class AgentIdleTabsTests: XCTestCase {
         let log = try XCTUnwrap(AgentIdleTabs.parseLogs(output)?["3abc0001-ab12-4cde-8f01-23456789abcd"])
         XCTAssertEqual(log.cleared.map(\.parent), ["3abc0001-ab12-4cde-8f01-23456789abcd", nil])
         XCTAssertEqual(log.cleared.map(\.id), ["cabc0002-cd34-4ef0-9a12-3456789abcde", "7a7a7a7a-0000-0000-0000-000000000000"])
+    }
+
+    // MARK: - Left logs and /resume
+
+    /// A `/clear` typed at the desk, then a `/resume` seven seconds later,
+    /// without Herdr's hook, and a process record that no longer changes.
+    /// The `/clear` was followed to its new log, which Claude Code left at
+    /// once, and the pane went on in the session it resumed: the app showed
+    /// that running session as a lone `/clear`.
+    func testAClearThenAResumeFindsTheSessionByItsTitle() {
+        let cleared = Self.now.addingTimeInterval(-3_600)
+        let old = AgentIdleTabs.LogFile(id: "5a1b2c3d", born: cleared.addingTimeInterval(-9_000), modified: cleared, contextTokens: nil, left: true)
+        let brief = AgentIdleTabs.LogFile(
+            id: "7e5f6071", born: cleared, modified: cleared.addingTimeInterval(7), contextTokens: nil, parent: "5a1b2c3d", left: true
+        )
+        let pane = HerdrAgent(paneId: "w2:p5", agent: "claude", status: .idle, title: "Garden plan", sessionId: "5a1b2c3d", session: "default")
+        let logs = ["5a1b2c3d": AgentIdleTabs.Log(file: old, cleared: [brief])]
+        XCTAssertTrue(AgentIdleTabs.moved([pane], logs: logs, claimed: ["5a1b2c3d"]).isEmpty, "a log Claude Code left is no pane's")
+        let stranded = AgentIdleTabs.stranded([pane], logs: logs, claimed: ["5a1b2c3d"])
+        XCTAssertEqual(stranded.map(\.agent), [pane])
+        XCTAssertEqual(stranded.map(\.end.id), ["7e5f6071"], "the /clear is still followed as far as it goes")
+
+        func candidate(_ id: String, _ title: String?, left: Bool = false) -> AgentIdleTabs.Resumable {
+            .init(file: .init(id: id, modified: Self.now, contextTokens: nil, left: left), title: title)
+        }
+        let resumed = candidate("c0ffee01", "Garden plan")
+        let other = candidate("d00d0002", "Kitchen list")
+        XCTAssertEqual(AgentIdleTabs.resumed(stranded, candidates: ["7e5f6071": [other, resumed]], claimed: []), [pane.id: "c0ffee01"])
+        XCTAssertTrue(
+            AgentIdleTabs.resumed(stranded, candidates: ["7e5f6071": [resumed]], claimed: ["c0ffee01"]).isEmpty,
+            "another pane runs it"
+        )
+        XCTAssertTrue(
+            AgentIdleTabs.resumed(stranded, candidates: ["7e5f6071": [resumed, candidate("e0e0e003", "Garden plan")]], claimed: []).isEmpty,
+            "two logs with the title: a guess"
+        )
+        XCTAssertTrue(
+            AgentIdleTabs.resumed(stranded, candidates: ["7e5f6071": [candidate("c0ffee01", "Garden plan", left: true)]], claimed: []).isEmpty,
+            "left too"
+        )
+        let bare = HerdrAgent(paneId: "w2:p5", agent: "claude", status: .idle, title: "Claude Code", sessionId: "5a1b2c3d", session: "default")
+        XCTAssertTrue(
+            AgentIdleTabs.resumed([(bare, brief)], candidates: ["7e5f6071": [resumed]], claimed: []).isEmpty,
+            "the title says nothing yet"
+        )
+        // Two panes with one title would take the same log: neither does.
+        let twin = HerdrAgent(paneId: "w2:p6", agent: "claude", status: .idle, title: "Garden plan", sessionId: "9a9a9a9a", session: "default")
+        let twinEnd = AgentIdleTabs.LogFile(id: "9a9a9a9a", modified: cleared, contextTokens: nil, left: true)
+        XCTAssertTrue(AgentIdleTabs.resumed(
+            stranded + [(twin, twinEnd)], candidates: ["7e5f6071": [resumed], "9a9a9a9a": [resumed]], claimed: []
+        ).isEmpty)
+
+        // Herdr was told the brief log once: it is left, and nothing follows it.
+        let told = HerdrAgent(paneId: "w2:p5", agent: "claude", status: .idle, title: "Garden plan", sessionId: "7e5f6071", session: "default")
+        let tellsBrief = ["7e5f6071": AgentIdleTabs.Log(file: brief)]
+        XCTAssertTrue(AgentIdleTabs.moved([told], logs: tellsBrief, claimed: ["7e5f6071"]).isEmpty)
+        XCTAssertEqual(AgentIdleTabs.stranded([told], logs: tellsBrief, claimed: ["7e5f6071"]).map(\.end.id), ["7e5f6071"])
+        // A log the pane writes is not stranded.
+        let live = AgentIdleTabs.LogFile(id: "c0ffee01", modified: Self.now, contextTokens: nil)
+        let running = HerdrAgent(paneId: "w2:p5", agent: "claude", status: .idle, sessionId: "c0ffee01", session: "default")
+        XCTAssertTrue(AgentIdleTabs.stranded([running], logs: ["c0ffee01": .init(file: live)], claimed: ["c0ffee01"]).isEmpty)
+    }
+
+    func testTheLogCommandSaysWhichLogsClaudeCodeLeft() throws {
+        let command = AgentIdleTabs.logCommand(home: Self.home, sessionIds: ["5a1b2c3d-0000-4000-8000-000000000000"], tokens: false)
+        XCTAssertTrue(command.contains(#"'^{"type":"cost-state"'"#), command)
+        XCTAssertTrue(command.contains("tail -c 65536"), "only the end of a log is read")
+        let output = """
+        xf-log 5a1b2c3d-0000-4000-8000-000000000000 1799990000 1799996000
+        xf-left
+        xf-sib 7e5f6071-0000-4000-8000-000000000000 1799996000 1799996007 5a1b2c3d-0000-4000-8000-000000000000
+        xf-left
+        xf-sib 9b9b9b9b-0000-4000-8000-000000000000 1799996100 1799999000
+        xf-done
+        """
+        let log = try XCTUnwrap(AgentIdleTabs.parseLogs(output)?["5a1b2c3d-0000-4000-8000-000000000000"])
+        XCTAssertTrue(log.file.left)
+        XCTAssertEqual(log.cleared.map(\.left), [true, false])
+        XCTAssertEqual(log.cleared.first?.parent, "5a1b2c3d-0000-4000-8000-000000000000")
+    }
+
+    func testResumedLogsComeWithTheTitleClaudeCodeShows() throws {
+        let command = AgentIdleTabs.resumeCommand(home: Self.home, ends: ["7E5F6071-0000-4000-8000-000000000000", "../../etc"])
+        XCTAssertTrue(command.contains("projects/*/7e5f6071-0000-4000-8000-000000000000.jsonl"), command)
+        XCTAssertTrue(command.contains(#"-newer "$f""#))
+        XCTAssertTrue(command.contains("tail -c \(AgentIdleTabs.titleBytes)"))
+        XCTAssertFalse(command.contains("etc"), "only hex digits and dashes reach the shell")
+
+        let output = """
+        xf-res 7e5f6071-0000-4000-8000-000000000000 c0ffee01-0000-4000-8000-000000000000 0 1799999000
+        "aiTitle":"Garden \\"plan\\" 花园"
+        xf-res 7e5f6071-0000-4000-8000-000000000000 d00d0002-0000-4000-8000-000000000000 W 1799999100
+        "customTitle":"Named by hand"
+        "aiTitle":"Garden \\"plan\\" 花园"
+        xf-res 7e5f6071-0000-4000-8000-000000000000 e0e0e003-0000-4000-8000-000000000000 1799990000 1799999200
+        xf-done
+        """
+        let found = try XCTUnwrap(AgentIdleTabs.parseResumable(output)?["7e5f6071-0000-4000-8000-000000000000"])
+        XCTAssertEqual(found.map { String($0.file.id.prefix(8)) }, ["c0ffee01", "d00d0002", "e0e0e003"])
+        XCTAssertEqual(found.map(\.title), ["Garden \"plan\" 花园", "Named by hand", nil], "a name given with /rename comes first")
+        XCTAssertEqual(found.map { $0.file.born == nil }, [true, true, false], "BusyBox's stat keeps no birth time")
+        XCTAssertNil(AgentIdleTabs.parseResumable("xf-res a b 0 1\n"), "cut off")
+    }
+
+    func testALogClaudeCodeLeftNeverLooksIdle() {
+        let left = AgentIdleTabs.LogFile(id: "a", modified: Self.now.addingTimeInterval(-7 * 3_600), contextTokens: 1, left: true)
+        XCTAssertFalse(AgentIdleTabs.isIdle(.init(file: left), claimed: [], now: Self.now), "the pane runs something else now")
+        let stale = AgentIdleTabs.LogFile(id: "a", modified: Self.now.addingTimeInterval(-7 * 3_600), contextTokens: 1)
+        XCTAssertTrue(AgentIdleTabs.isIdle(.init(file: stale), claimed: [], now: Self.now))
     }
 
     // MARK: - Closable

@@ -638,8 +638,39 @@ class GrokAgyTest {
         val pids = AgentProcessSession.pidCommand(
             listOf(AgentProcessSession.Process("t1", AgentKind.CLAUDE, 4242), AgentProcessSession.Process("t2", AgentKind.CODEX, 7)),
         )
-        assertTrue(pids, pids.contains("xf_sid claude 4242"))
+        assertTrue(pids, pids.contains("xf_rec 4242"))
         assertFalse(pids, pids.contains("xf_sid codex"))
+    }
+
+    /**
+     * Claude Code merges each change into the record it reads back, so one
+     * short write over a longer record leaves bytes after the JSON, and the
+     * record names the same session from then on, through every `/clear` and
+     * `/resume`. Such a record is not read.
+     */
+    @Test
+    fun aClaudeCodeRecordIsReadOnlyWhenItIsWholeJSON() {
+        val old = "5a1b2c3d-0000-4000-8000-000000000000"
+        val now = "c0ffee01-0000-4000-8000-000000000000"
+        val output = """
+            xf-rec default/w1:p1 {"pid":101,"sessionId":"$old","cwd":"/work/demo","kind":"interactive"}87,"waitingFor":"input needed"}
+            xf-rec default/w1:p1 {"pid":102,"sessionId":"$now","procStart":"Sat Dec  5 10:00:00 2026","kind":"interactive","name":"a \"quoted\" name"}
+            xf-rec default/w1:p2 {"pid":201,"sessionId":"$old","kind":"print"}
+            xf-rec default/w1:p3 {"pid":301,"sessionId":"${old.uppercase()}"}
+            xf-rec default/w1:p3 {"pid":302,"sessionId":"$now","kind":"interactive"}
+            xf-rec default/w1:p4 {"pid":401,"sessionId":"not-a-session","kind":"interactive"}
+            xf-done
+        """.trimIndent()
+        assertEquals(
+            "the record with bytes after it, another Claude Code's task and a broken id are passed over; the first whole one counts",
+            mapOf("default/w1:p1" to now, "default/w1:p3" to old),
+            AgentProcessSession.parse(output),
+        )
+        val pane = HerdrAgent(paneId = "w1:p1", agent = "claude", sessionId = old, session = "default")
+        val command = AgentProcessSession.herdrCommand(listOf(pane))
+        assertTrue(command, command.contains("""r=${'$'}(xf_rec "${'$'}p")"""))
+        assertFalse("every process's record is printed: the first whole one counts", command.contains("break"))
+        assertTrue(AgentProcessSession.LOOKUP, AgentProcessSession.LOOKUP.contains("""tr -d '\n\r'"""))
     }
 
     // endregion
@@ -678,6 +709,9 @@ class GrokAgyTest {
         assertTrue(AgentProcessSession.movesOn(AgentKind.GROK))
         assertTrue(AgentProcessSession.movesOn(AgentKind.AGY))
         assertFalse("Herdr's hook follows Claude Code's /clear", AgentProcessSession.movesOn(AgentKind.CLAUDE))
+        assertTrue("without the hook, its record tells of a /clear or a /resume", AgentProcessSession.asksAgain(AgentKind.CLAUDE))
+        assertTrue(AgentProcessSession.asksAgain(AgentKind.GROK))
+        assertFalse(AgentProcessSession.asksAgain(AgentKind.CODEX))
         assertTrue(AgentProcessSession.startsNew("/new", AgentKind.GROK))
         assertTrue(AgentProcessSession.startsNew("  /new  \n", AgentKind.GROK))
         assertFalse(AgentProcessSession.startsNew("/newer", AgentKind.GROK))
@@ -757,6 +791,27 @@ class GrokAgyTest {
         // Herdr caught up with the move.
         memory.remember("c", pane, named = null, session = old)
         assertNull(memory.session("c", pane))
+    }
+
+    @Test
+    fun aPaneThatLeftItsSessionRunsNoKnownOneUntilHerdrNamesAnother() {
+        val memory = PaneSessionMemory()
+        val left = "11111111-1111-4111-8111-111111111111"
+        val pane = HerdrAgent(paneId = "w1:p1", agent = "claude", sessionId = left, session = "default")
+        memory.rememberUnknown("c", pane, named = left)
+        assertEquals(PaneSessionMemory.Look.Unknown, memory.look("c", pane))
+        assertNull("no session to show", memory.session("c", pane))
+        assertEquals("its logs are read from there", left, memory.unknownBasis("c", pane.id))
+        assertNull(memory.unknownBasis("other", pane.id))
+        // Herdr was told the session the pane took up.
+        val told = pane.copy(sessionId = "22222222-2222-4222-8222-222222222222")
+        assertEquals(PaneSessionMemory.Look.Herdr, memory.look("c", told))
+        assertNull("forgotten", memory.unknownBasis("c", pane.id))
+        // A move found later replaces it.
+        memory.rememberUnknown("c", pane, named = left)
+        memory.remember("c", pane, named = null, session = "33333333-3333-4333-8333-333333333333")
+        assertEquals(PaneSessionMemory.Look.Session("33333333-3333-4333-8333-333333333333"), memory.look("c", pane))
+        assertNull(memory.unknownBasis("c", pane.id))
     }
 
     @Test
