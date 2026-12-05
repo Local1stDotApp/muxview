@@ -1,0 +1,1613 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
+package app.local1st.muxview.ui
+
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import app.local1st.muxview.agent.AgentClaudeSettings
+import app.local1st.muxview.agent.AgentDisplay
+import app.local1st.muxview.agent.AgentDocumentKind
+import app.local1st.muxview.agent.AgentDocumentSummary
+import app.local1st.muxview.agent.AgentPlugins
+import app.local1st.muxview.agent.AgentSetupSummary
+import app.local1st.muxview.agent.CodexConfigToml
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import app.local1st.muxview.agent.AgentHome
+import app.local1st.muxview.agent.AgentKind
+import app.local1st.muxview.agent.AgentLiveMatch
+import app.local1st.muxview.agent.AgentLiveState
+import app.local1st.muxview.agent.AgentPath
+import app.local1st.muxview.agent.AgentProject
+import app.local1st.muxview.agent.AgentRemote
+import app.local1st.muxview.agent.AgentSession
+import app.local1st.muxview.agent.AgentSessionScan
+import app.local1st.muxview.agent.AgentStartOptions
+import app.local1st.muxview.agent.restingScreens
+import app.local1st.muxview.agent.HerdrAgent
+import app.local1st.muxview.agent.HerdrAgentStatus
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.withStyle
+import app.local1st.muxview.agent.AgentSessionSearch
+import app.local1st.muxview.agent.transcript.TranscriptSearch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * One agent's app on one host: its sessions, a session as a conversation that
+ * follows the agent live, starting and continuing sessions in Herdr, and
+ * Setup. [host] is the app around it. Mirrors `AgentHomeViewController` in
+ * MuxviewUI on iOS.
+ */
+@Composable
+fun AgentApp(home: AgentHome, remote: AgentRemote, host: AgentAppHost) {
+    CompositionLocalProvider(LocalAgentAppName provides host.appName) {
+        AgentAppScreen(home, remote, host)
+    }
+}
+
+/** Where the app is: its three tabs, or one of the screens pushed over them. */
+internal sealed interface AgentPage {
+    data object Home : AgentPage
+    /** [startedWith]: the message a session started here was given, sent once the agent is ready. */
+    /** [clearedFrom]: the session this one took over from after a `/new` in the same pane. */
+    /** [find]: the words a search found in it, which Find shows once it opens. */
+    data class Session(
+        val session: AgentSession?,
+        val agent: HerdrAgent?,
+        val startedWith: String? = null,
+        val clearedFrom: String? = null,
+        /** A Codex moved on to a new conversation from here at this time; its log comes with its first message. */
+        val newConversationAtMs: Long? = null,
+        /** Opened from a search: Find starts on these words. */
+        val find: String? = null,
+        /** Started from New Session: when Start was tapped (ms). Its Codex thread is one begun since. */
+        val startedAtMs: Long? = null,
+    ) : AgentPage
+    data class Project(val key: String) : AgentPage
+    /** New Session, opened from the list or from [project]'s page. */
+    data class NewSession(val project: AgentProject?) : AgentPage
+    data object Permissions : AgentPage
+    data class Documents(val kind: AgentDocumentKind) : AgentPage
+    /** [summary] null: a new one. */
+    data class Document(val kind: AgentDocumentKind, val summary: AgentDocumentSummary?) : AgentPage
+    data object Model : AgentPage
+    data class CodexChoice(val key: String) : AgentPage
+    data object Plugins : AgentPage
+    /** One of the agent's text files, for an app with no file browser ([AgentContext.openFile]). */
+    data class File(val path: String) : AgentPage
+}
+
+/** Where a search of the sessions' titles and logs is. */
+internal sealed interface SearchProgress {
+    data object Idle : SearchProgress
+    data class Running(val done: Int, val total: Int) : SearchProgress
+    data object Finished : SearchProgress
+    data class Failed(val message: String) : SearchProgress
+}
+
+/**
+ * A search of the sessions, kept above the pages: coming back from a session
+ * opened from it lands on the same results. Mirrors the search in
+ * `AgentHomeViewController` on iOS.
+ */
+internal class SessionSearch {
+    var query by mutableStateOf("")
+    /** Logs that matched, by session id, with the words around the match. */
+    var hits by mutableStateOf(emptyMap<String, AgentSessionSearch.Hit>())
+    var progress by mutableStateOf<SearchProgress>(SearchProgress.Idle)
+    private var job: Job? = null
+
+    val isSearching: Boolean get() = AgentSessionSearch.isSearchable(query)
+
+    /**
+     * Titles match at once; the logs are searched on the server once the typing
+     * pauses, newest first, a batch at a time, and each batch's matches show as
+     * they come.
+     */
+    fun change(text: String, sessions: List<AgentSession>, remote: AgentRemote, scope: CoroutineScope) {
+        val query = text.trim()
+        val changed = query != this.query.trim()
+        this.query = text
+        if (!changed) return
+        job?.cancel()
+        hits = emptyMap()
+        if (!AgentSessionSearch.isSearchable(query)) {
+            progress = SearchProgress.Idle
+            return
+        }
+        progress = SearchProgress.Running(0, sessions.size)
+        job = scope.launch {
+            delay(400)
+            val byPath = HashMap<String, AgentSession>()
+            for (session in sessions) for (path in session.parts) byPath[path] = session
+            val searched = HashSet<String>()
+            for (batch in AgentSessionSearch.batches(sessions)) {
+                val output = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val text = String(remote.runPacked(AgentSessionSearch.script(query, batch), timeoutSeconds = 180), Charsets.UTF_8)
+                        // Only where the conversation shows the words, as Find will.
+                        AgentSessionSearch.parse(text).first.mapNotNull { hit ->
+                            AgentSessionSearch.verify(hit, query)?.let { AgentSessionSearch.Hit(hit.path, snippet = it) }
+                        }
+                    }
+                }
+                ensureActive()
+                if (this@SessionSearch.query.trim() != query) return@launch
+                val found = output.getOrElse {
+                    progress = SearchProgress.Failed(it.message ?: it.toString())
+                    return@launch
+                }
+                val next = hits.toMutableMap()
+                for (hit in found) {
+                    val session = byPath[hit.path] ?: continue
+                    // The newest file of a session is searched first; its words stay.
+                    if (next[session.id] == null) next[session.id] = hit
+                }
+                hits = next
+                for (path in batch) byPath[path]?.let { searched += it.id }
+                progress = SearchProgress.Running(searched.size, sessions.size)
+            }
+            progress = SearchProgress.Finished
+        }
+    }
+}
+
+/** What every screen of one agent's app shares. */
+internal class AgentContext(val home: AgentHome, val remote: AgentRemote, val app: AgentAppHost) {
+    val kind: AgentKind get() = home.kind
+    val hostName: String get() = remote.host.name
+    val files: AgentFiles get() = app.files
+
+    /**
+     * The server answered that it has no `herdr`: nothing can start or continue a
+     * session there. Set by whichever screen polled Herdr last.
+     */
+    var herdrMissing by mutableStateOf(false)
+
+    /**
+     * How XFiles starts this agent on this server: New Session and Continue
+     * share it, and it is kept until the person picks again.
+     */
+    var startOptions: AgentStartOptions
+        get() = app.memory.startOptions
+        set(value) { app.memory.startOptions = value }
+
+    /**
+     * The models Codex or Grok Build here listed when last asked
+     * ([refreshCodexModels]); null for the other agents, or before the list was
+     * read.
+     */
+    var codexModels by mutableStateOf(app.memory.models)
+        private set
+
+    /**
+     * Reads Codex's or Grok Build's model list again, at most every few minutes
+     * unless [force]d, and keeps it. True when it changed. Call from the main
+     * thread.
+     */
+    suspend fun refreshCodexModels(force: Boolean = false): Boolean {
+        if (kind != AgentKind.CODEX && kind != AgentKind.GROK) return false
+        if (!CodexModelsClock.claim("${remote.host.id}/${kind.rawValue}", System.currentTimeMillis(), force)) return false
+        val read = withContext(Dispatchers.IO) { runCatching { remote.codexModels(home) }.getOrNull() } ?: return false
+        if (read == codexModels) return false
+        app.memory.models = read
+        codexModels = read
+        return true
+    }
+
+    /** The unsent message of one session on this device. */
+    fun draft(session: String): String = app.memory.draft(session)
+
+    fun setDraft(text: String, session: String) = app.memory.setDraft(text, session)
+
+    /** XFiles closed the session's Herdr tab after it sat idle; a message typed into it resumes it. */
+    fun closedIdle(session: String): Boolean = app.memory.closedIdle(session)
+
+    fun forgetClosedIdle(session: String) = app.memory.forgetClosedIdle(session)
+
+    /**
+     * Closes the tabs XFiles opened on this server whose agents have sat idle
+     * past their prompt cache ([AgentIdleTabs]), and returns their session
+     * ids. A few minutes apart at most, unless [force]d, as right after a tab
+     * was opened. [keep]: agent or session ids to leave alone. Blocking.
+     */
+    fun closeIdleTabs(keep: Set<String> = emptySet(), force: Boolean = false): List<String> {
+        val closed = runCatching { remote.closeIdleTabs(home, keep, force) }.getOrDefault(emptyList())
+        app.memory.noteClosedIdle(closed)
+        return closed
+    }
+
+    /** A new session can start: Herdr keeps sessions running and the agent's command exists. */
+    val canStart: Boolean get() = remote.herdr != null && home.binaryInstalled && !herdrMissing
+
+    /**
+     * Sessions whose logs have been read, by path. Reading the list again asks
+     * the server only about logs that changed since. Touched on the main thread.
+     */
+    var knownSessions: Map<String, AgentSession> = emptyMap()
+        private set
+
+    /** Fills in the titles of rows as they come into view; set by the app screen. */
+    var details: AgentDetailLoader? = null
+
+    fun remember(sessions: List<AgentSession>) {
+        val loaded = sessions.filter { it.detailsLoaded }
+        if (loaded.isNotEmpty()) knownSessions = knownSessions + loaded.associateBy { it.path }
+    }
+
+    /** Whether the app has a file browser to show the host's files in. */
+    val canShowFiles: Boolean get() = app.showFiles != null
+
+    fun showFiles(path: String, open: Boolean = false) {
+        app.showFiles?.invoke(path, open)
+    }
+
+    /** Puts a page over the one shown; set by the app screen. */
+    var push: (AgentPage) -> Unit = {}
+
+    /**
+     * Opens one of the agent's text files to read and change: in the app's
+     * own editor when it has a file browser, otherwise on [AgentFileScreen].
+     */
+    fun openFile(path: String) {
+        val show = app.showFiles
+        if (show != null) show(path, true) else push(AgentPage.File(path))
+    }
+
+    /** `~/.claude/skills/x/SKILL.md`: the way the person knows the folder. */
+    fun displayPath(path: String): String {
+        val home = home.path
+        return AgentDisplay.path(if (path.startsWith(home)) "~/" + kind.folderName + path.removePrefix(home) else path)
+    }
+}
+
+/** When each server's Codex model list was last read this run. */
+private object CodexModelsClock {
+    private val last = HashMap<String, Long>()
+
+    /** [key] is the server and the agent. */
+    @Synchronized
+    fun claim(key: String, nowMs: Long, force: Boolean): Boolean {
+        val previous = last[key]
+        if (!force && previous != null && nowMs - previous < 300_000) return false
+        last[key] = nowMs
+        return true
+    }
+}
+
+/**
+ * Fills in the titles of session rows as they come into view, a batch at a
+ * time. A list holds hundreds of sessions, and reading every log at once
+ * would keep the server busy for seconds; the first read covers only the
+ * newest ones ([AgentSessionScan.detailCandidates]). Port of
+ * `AgentSessionDetailLoader` in the iOS app. Used on the main thread.
+ */
+internal class AgentDetailLoader(
+    private val context: AgentContext,
+    private val scope: CoroutineScope,
+    private val onLoaded: (List<AgentSession>) -> Unit,
+) {
+    private val waiting = LinkedHashMap<String, AgentSession>()
+
+    /**
+     * Asked about, by path and version, so a row that scrolls past twice is
+     * read once. A failed read clears its entries; the next scroll asks again.
+     */
+    private val asked = HashSet<String>()
+    private var running = false
+
+    fun want(session: AgentSession) {
+        val key = key(session)
+        if (!session.needsDetails || key in asked) return
+        waiting[key] = session
+        startIfIdle()
+    }
+
+    private fun startIfIdle() {
+        if (running || waiting.isEmpty()) return
+        running = true
+        scope.launch {
+            // A fling settles into one batch instead of a read per row.
+            delay(150)
+            val batch = waiting.values
+                .sortedWith(compareByDescending<AgentSession> { it.mtime }.thenByDescending { it.id })
+                .take(BATCH_SIZE)
+            for (session in batch) {
+                val key = key(session)
+                waiting.remove(key)
+                asked.add(key)
+            }
+            val loaded = withContext(Dispatchers.IO) { runCatching { context.remote.withDetails(batch, batch) }.getOrNull() }
+            running = false
+            if (loaded != null) {
+                val done = loaded.filter { it.detailsLoaded }
+                // Ones the server did not get to may be asked about again.
+                for (session in loaded) if (!session.detailsLoaded) asked.remove(key(session))
+                context.remember(done)
+                if (done.isNotEmpty()) onLoaded(done)
+            } else {
+                for (session in batch) asked.remove(key(session))
+            }
+            startIfIdle()
+        }
+    }
+
+    companion object {
+        const val BATCH_SIZE = 40
+
+        private fun key(session: AgentSession) = "${session.path}|${session.mtime}|${session.size}"
+
+        /** [into] with the loaded sessions put in, where the log is still the one that was read. */
+        fun merge(loaded: List<AgentSession>, into: List<AgentSession>): List<AgentSession> {
+            val byPath = LinkedHashMap<String, AgentSession>()
+            for (session in loaded) byPath.putIfAbsent(session.path, session)
+            return into.map { session ->
+                val fresh = byPath[session.path]
+                if (fresh != null && fresh.mtime == session.mtime && fresh.size == session.size) fresh else session
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
+@Composable
+private fun AgentAppScreen(home: AgentHome, remote: AgentRemote, host: AgentAppHost) {
+    val request = home to remote
+    val context = remember(request) { AgentContext(home, remote, host) }
+    var stack by remember(request) { mutableStateOf(listOf<AgentPage>(AgentPage.Home)) }
+    var sessions by remember(request) { mutableStateOf<List<AgentSession>?>(null) }
+    var loadError by remember(request) { mutableStateOf<String?>(null) }
+    var reload by remember(request) { mutableIntStateOf(0) }
+    // Kept here, above the pages: coming back from a pushed screen lands on the tab it was opened from.
+    var tab by remember(request) { mutableStateOf(HomeTab.SESSIONS) }
+    // Counts and current values for the Setup rows, in one exec; read again on every return to Setup.
+    var setup by remember(request) { mutableStateOf<AgentSetupSummary?>(null) }
+    // Sessions shown in the list, a page at a time; their titles are read as they come into view.
+    var shownSessions by remember(request) { mutableIntStateOf(SESSIONS_PAGE) }
+    val search = remember(request) { SessionSearch() }
+
+    fun push(page: AgentPage) { stack = stack + page }
+    fun pop() { if (stack.size > 1) stack = stack.dropLast(1) else host.close() }
+    SideEffect { context.push = ::push }
+
+    val scope = rememberCoroutineScope()
+    remember(request) {
+        AgentDetailLoader(context, scope) { loaded -> sessions = sessions?.let { AgentDetailLoader.merge(loaded, it) } }
+            .also { context.details = it }
+    }
+
+    // The list is read again whenever a pushed screen is left: titles and times may have changed.
+    LaunchedEffect(request, reload, stack.size) {
+        if (stack.size > 2) return@LaunchedEffect
+        val known = context.knownSessions
+        val result = withContext(Dispatchers.IO) { runCatching { remote.sessions(home, known) } }
+        result.onSuccess { context.remember(it); sessions = it; loadError = null }
+            .onFailure { if (sessions == null) loadError = it.message ?: it.toString() }
+    }
+
+    LaunchedEffect(tab, stack.size) {
+        if (tab != HomeTab.SETUP || stack.size != 1) return@LaunchedEffect
+        val summary = withContext(Dispatchers.IO) {
+            runCatching { AgentSetupSummary.parse(remote.run(AgentSetupSummary.command(home), timeoutSeconds = 30)) }.getOrNull()
+        }
+        if (summary != null) setup = summary
+        // The model row names Codex's models as its list does.
+        context.refreshCodexModels()
+    }
+    val projectNames = remember(sessions) {
+        AgentSessionScan.projects(sessions.orEmpty()).associate { AgentPath.lastComponent(it.key) to it.name }
+    }
+
+    BackHandler { pop() }
+
+    val motion = MaterialTheme.motionScheme
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+
+    // The background covers the whole screen, the browser underneath included.
+    // Every page keeps clear of the keyboard and the side navigation bar here;
+    // each draws under the gesture bar itself, its bars floating over its content.
+    Surface(
+        Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
+        color = MaterialTheme.colorScheme.surface,
+    ) {
+        AnimatedContent(
+            targetState = stack,
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+                .imePadding(),
+            // One composition per page: after a /new the page is replaced by another session's, with nothing carried over.
+            contentKey = { it.last() },
+            transitionSpec = {
+                // A pushed screen comes in from the end, a popped one leaves towards it.
+                val shift = if (rtl) -1 else 1
+                val spatial = motion.defaultSpatialSpec<IntOffset>()
+                val effects = motion.defaultEffectsSpec<Float>()
+                when {
+                    targetState.size > initialState.size ->
+                        (slideInHorizontally(spatial) { shift * it / 4 } + fadeIn(effects)) togetherWith fadeOut(effects)
+                    targetState.size < initialState.size ->
+                        (fadeIn(effects) togetherWith (slideOutHorizontally(spatial) { shift * it / 4 } + fadeOut(effects)))
+                            .apply { targetContentZIndex = -1f }
+                    else -> fadeIn(effects) togetherWith fadeOut(effects)
+                }
+            },
+            label = "agent page",
+        ) { pages ->
+            when (val page = pages.last()) {
+                AgentPage.Home -> AgentHome(
+                    context = context,
+                    sessions = sessions,
+                    loadError = loadError,
+                    tab = tab,
+                    onTab = { tab = it },
+                    shownSessions = shownSessions,
+                    onMore = { shownSessions += SESSIONS_PAGE },
+                    search = search,
+                    onSearch = { text -> search.change(text, sessions.orEmpty(), remote, scope) },
+                    setup = setup,
+                    onOpen = ::push,
+                    onNewSession = { push(AgentPage.NewSession(it)) },
+                    onClose = { host.close() },
+                )
+                // Keyed: after a /new the page is replaced by another session's, with nothing carried over.
+                is AgentPage.Session -> key(page) {
+                    AgentSessionScreen(
+                        context, page.session, page.agent, page.startedWith,
+                        clearedFrom = page.clearedFrom,
+                        newConversationAtMs = page.newConversationAtMs,
+                        find = page.find,
+                        startedAtMs = page.startedAtMs,
+                        onBack = ::pop,
+                        // Only while it is the page shown: one on its way out replaces nothing.
+                        onReplace = { next -> if (stack.lastOrNull() == page) stack = stack.dropLast(1) + next },
+                    )
+                }
+                is AgentPage.Project -> AgentProjectScreen(
+                    context = context,
+                    project = AgentSessionScan.projects(sessions.orEmpty()).firstOrNull { it.key == page.key },
+                    onOpen = ::push,
+                    onNewSession = { push(AgentPage.NewSession(it)) },
+                    onBack = ::pop,
+                )
+                is AgentPage.NewSession -> AgentNewSessionScreen(
+                    context = context,
+                    projects = AgentSessionScan.projects(sessions.orEmpty()).filter { it.cwd != null },
+                    selected = page.project,
+                    onCancel = ::pop,
+                    onStarted = { agent, prompt, tappedAt ->
+                        // A tab was just opened: a good moment to close the idle ones.
+                        scope.launch(Dispatchers.IO) { context.closeIdleTabs(setOf(agent.id), force = true) }
+                        reload++
+                        // The session takes the form's place: Back from it goes where New Session was opened.
+                        if (stack.lastOrNull() == page) {
+                            stack = stack.dropLast(1) + AgentPage.Session(null, agent, prompt, startedAtMs = tappedAt)
+                        }
+                    },
+                )
+                AgentPage.Permissions -> AgentPermissionsScreen(context, onBack = ::pop)
+                is AgentPage.Documents -> AgentDocumentListScreen(
+                    context = context,
+                    kind = page.kind,
+                    projectNames = projectNames,
+                    onOpen = { push(AgentPage.Document(page.kind, it)) },
+                    onBack = ::pop,
+                )
+                is AgentPage.Document -> AgentDocumentEditorScreen(context, page.kind, page.summary, onDone = ::pop)
+                AgentPage.Model -> ModelChoice(context, setup, onBack = ::pop)
+                is AgentPage.CodexChoice -> CodexChoice(context, page.key, setup, onBack = ::pop)
+                is AgentPage.File -> AgentFileScreen(context, page.path, onBack = ::pop)
+                AgentPage.Plugins -> if (context.kind == AgentKind.CODEX) {
+                    CodexPluginsScreen(context, setup?.codexPlugins.orEmpty(), onBack = ::pop)
+                } else AgentPluginsScreen(
+                    context = context,
+                    installed = setup?.installedPlugins?.let(AgentPlugins::installed).orEmpty(),
+                    enabled = setup?.settings?.let { runCatching { AgentClaudeSettings(it) }.getOrNull() }?.enabledPlugins.orEmpty(),
+                    onBack = ::pop,
+                )
+            }
+        }
+    }
+}
+
+private enum class HomeTab { SESSIONS, PROJECTS, SETUP }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AgentHome(
+    context: AgentContext,
+    sessions: List<AgentSession>?,
+    loadError: String?,
+    tab: HomeTab,
+    onTab: (HomeTab) -> Unit,
+    shownSessions: Int,
+    onMore: () -> Unit,
+    search: SessionSearch,
+    onSearch: (String) -> Unit,
+    setup: AgentSetupSummary?,
+    onOpen: (AgentPage) -> Unit,
+    onNewSession: (AgentProject?) -> Unit,
+    onClose: () -> Unit,
+) {
+    var live by remember { mutableStateOf<AgentLiveState?>(null) }
+    // How much each finished or idle agent still runs in the background, by
+    // agent id, as the bottom of its screen shows it.
+    var backgrounds by remember { mutableStateOf(emptyMap<String, Int>()) }
+    // Agents whose screen shows a picker Herdr reads as idle (Codex's
+    // "Implement this plan?"), by agent id: shown as waiting.
+    var asking by remember { mutableStateOf(emptySet<String>()) }
+    var menu by remember { mutableStateOf(false) }
+
+    // Who is working or waiting, from Herdr, while this screen is up.
+    LaunchedEffect(context) {
+        var polls = 0
+        while (true) {
+            if (context.remote.herdr == null) {
+                live = null
+            } else {
+                polls++
+                val readsScreens = polls % 2 == 1
+                val (state, screens) = withContext(Dispatchers.IO) {
+                    val listed = runCatching { context.remote.liveState() }.getOrNull()
+                    // A /new typed at the desk leaves Herdr, without its hook, naming the
+                    // session before; the list shows the one the pane runs now.
+                    val state = if (context.kind == AgentKind.CLAUDE && listed is AgentLiveState.Running) {
+                        AgentLiveState.Running(context.remote.followClears(context.home, listed.agents))
+                    } else {
+                        listed
+                    }
+                    // Herdr calls an agent that ended its turn finished, even while it runs
+                    // work in the background, and a Codex waiting at one of its pickers
+                    // idle; their screens say. Every other poll.
+                    val screens = if (readsScreens && state is AgentLiveState.Running) {
+                        val resting = state.agents.filter { it.kind == context.kind && it.status.acceptsPrompt }
+                        if (resting.isEmpty()) emptyMap() else runCatching { context.remote.restingScreens(resting) }.getOrNull()
+                    } else {
+                        null
+                    }
+                    state to screens
+                }
+                screens?.let { found ->
+                    backgrounds = found.mapValues { it.value.background }.filterValues { it > 0 }
+                    asking = found.filterValues { it.asking }.keys
+                }
+                if (state != null) {
+                    live = markingAsking(state, asking)
+                    context.herdrMissing = state == AgentLiveState.NotInstalled
+                }
+                // Tabs that sat idle past the prompt cache close, a few minutes apart at most;
+                // the list then shows those sessions as not running.
+                val closed = withContext(Dispatchers.IO) { context.closeIdleTabs() }
+                if (closed.isNotEmpty()) {
+                    withContext(Dispatchers.IO) { runCatching { context.remote.liveState() }.getOrNull() }?.let { live = it }
+                }
+            }
+            delay(3_000)
+        }
+    }
+
+    AgentFloatingScaffold(
+        topBar = { scrollBehavior ->
+            // The title bar, the tabs and the search field collapse as one, under the status-bar strip.
+            CollapsingTopBar(scrollBehavior) {
+                TopAppBar(
+                    windowInsets = TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal),
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
+                    title = { Text(context.kind.displayName, modifier = Modifier.testTag("xfiles_agent_title")) },
+                    navigationIcon = {
+                        TooltipIconButton(
+                            stringResource(R.string.agent_close),
+                            Icons.Outlined.Close,
+                            modifier = Modifier.testTag("xfiles_agent_close"),
+                            onClick = onClose,
+                        )
+                    },
+                    actions = {
+                        // A server without the herdr program cannot start one; its card says how to install it.
+                        if (context.canStart) {
+                            TooltipIconButton(
+                                stringResource(R.string.agent_new_session),
+                                Icons.Outlined.Edit,
+                                modifier = Modifier.testTag("xfiles_agent_new"),
+                            ) { onNewSession(null) }
+                        }
+                        // Only what the app around the screens offers: without a browser or a terminal, no menu.
+                        val openTerminal = context.app.openTerminal
+                        if (context.canShowFiles || openTerminal != null) {
+                            TooltipIconButton(stringResource(R.string.agent_more), Icons.Outlined.MoreVert) { menu = true }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                if (context.canShowFiles) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.agent_show_files)) },
+                                        onClick = { menu = false; context.showFiles(context.home.path, open = true) },
+                                    )
+                                }
+                                if (openTerminal != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.agent_open_terminal)) },
+                                        onClick = { menu = false; openTerminal(null) },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
+                PrimaryTabRow(selectedTabIndex = tab.ordinal, containerColor = Color.Transparent) {
+                    Tab(tab == HomeTab.SESSIONS, { onTab(HomeTab.SESSIONS) }, Modifier.testTag("xfiles_agent_tab_sessions"),
+                        text = { Text(stringResource(R.string.agent_sessions)) })
+                    Tab(tab == HomeTab.PROJECTS, { onTab(HomeTab.PROJECTS) }, Modifier.testTag("xfiles_agent_tab_projects"),
+                        text = { Text(stringResource(R.string.agent_projects)) })
+                    Tab(tab == HomeTab.SETUP, { onTab(HomeTab.SETUP) }, Modifier.testTag("xfiles_agent_tab_setup"),
+                        text = { Text(stringResource(R.string.agent_setup)) })
+                }
+                // The search field rides with the bar, so it keeps its focus and words
+                // while the list under it scrolls or turns into results.
+                if (tab == HomeTab.SESSIONS && sessions != null) {
+                    SessionSearchField(search, onSearch)
+                }
+            }
+        },
+    ) { padding ->
+        when (tab) {
+            HomeTab.SESSIONS -> SessionsTab(
+                context = context,
+                sessions = sessions,
+                loadError = loadError,
+                live = live,
+                backgrounds = backgrounds,
+                // The app only opens where Herdr keeps sessions running, but the server may
+                // not have the program yet. Herdr's session hook is not offered here: it
+                // changes the agent's own settings, so a running session's screen asks for
+                // it when the person wants that session's whole conversation.
+                herdrMissing = live == AgentLiveState.NotInstalled,
+                shownSessions = shownSessions,
+                onMore = onMore,
+                search = search,
+                padding = padding,
+                onOpen = onOpen,
+            )
+            HomeTab.PROJECTS -> ProjectsTab(context, sessions, padding, onOpen)
+            HomeTab.SETUP -> SetupTab(context, setup, padding, onOpen)
+        }
+    }
+}
+
+@Composable
+private fun SessionSearchField(search: SessionSearch, onSearch: (String) -> Unit) {
+    Surface(color = Color.Transparent) {
+        OutlinedTextField(
+            value = search.query,
+            onValueChange = onSearch,
+            singleLine = true,
+            shape = RoundedCornerShape(28.dp),
+            placeholder = { Text(stringResource(R.string.agent_search_sessions)) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            trailingIcon = if (search.query.isEmpty()) null else {
+                {
+                    TooltipIconButton(
+                        stringResource(R.string.agent_close),
+                        Icons.Outlined.Close,
+                        modifier = Modifier.testTag("xfiles_agent_search_clear"),
+                    ) { onSearch("") }
+                }
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).testTag("xfiles_agent_search"),
+        )
+    }
+}
+
+@Composable
+private fun SessionsTab(
+    context: AgentContext,
+    sessions: List<AgentSession>?,
+    loadError: String?,
+    live: AgentLiveState?,
+    backgrounds: Map<String, Int>,
+    herdrMissing: Boolean,
+    shownSessions: Int,
+    onMore: () -> Unit,
+    search: SessionSearch,
+    padding: PaddingValues,
+    onOpen: (AgentPage) -> Unit,
+) {
+    if (sessions == null) {
+        Column(Modifier.fillMaxSize().padding(padding), Arrangement.Center, Alignment.CenterHorizontally) {
+            if (loadError != null) Text(loadError, Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error)
+            else LoadingIndicator()
+        }
+        return
+    }
+    val agents = (live as? AgentLiveState.Running)?.agents.orEmpty()
+    val match = remember(sessions, agents) { AgentLiveMatch.match(sessions, agents, context.kind) }
+    val android = LocalContext.current
+    if (search.isSearching && sessions.isNotEmpty()) {
+        SearchResults(context, sessions, match, search, android, padding, onOpen)
+    } else {
+        SessionList(context, sessions, match, backgrounds, herdrMissing, shownSessions, onMore, android, padding, onOpen)
+    }
+}
+
+/** The sessions a search found, newest first, each with the words around the match. */
+@Composable
+private fun SearchResults(
+    context: AgentContext,
+    sessions: List<AgentSession>,
+    match: AgentLiveMatch.Result,
+    search: SessionSearch,
+    android: android.content.Context,
+    padding: PaddingValues,
+    onOpen: (AgentPage) -> Unit,
+) {
+    val query = search.query.trim()
+    val found = sessions.filter { it.id in search.hits || AgentSessionSearch.titleMatches(it, query) }
+    LazyColumn(Modifier.fillMaxSize().testTag("xfiles_agent_results"), contentPadding = listPadding(padding)) {
+        items(found, key = { "result-" + it.id }) { session ->
+            WantDetails(context, session)
+            val agent = match.bySession[session.id]
+            SessionRow(
+                session, agent, projectName(session), android,
+                snippet = search.hits[session.id]?.snippet, query = query,
+                tag = "xfiles_agent_result_" + session.id.take(8),
+            ) {
+                // The session opens with the words found, as Find shows them.
+                onOpen(AgentPage.Session(session, agent, find = query))
+            }
+        }
+        when (val progress = search.progress) {
+            is SearchProgress.Running -> item(key = "progress") {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp).testTag("xfiles_agent_search_progress"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LoadingIndicator(Modifier.size(SmallIndicator))
+                    Text(
+                        stringResource(R.string.agent_search_progress, minOf(progress.done, progress.total), progress.total),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            is SearchProgress.Failed -> item(key = "failed") {
+                Text(
+                    stringResource(R.string.agent_search_failed, progress.message),
+                    Modifier.padding(16.dp),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            SearchProgress.Finished -> if (found.isEmpty()) {
+                item(key = "none") {
+                    Text(
+                        stringResource(R.string.agent_search_none),
+                        Modifier.padding(24.dp).testTag("xfiles_agent_search_none"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            SearchProgress.Idle -> {}
+        }
+    }
+}
+
+@Composable
+private fun SessionList(
+    context: AgentContext,
+    sessions: List<AgentSession>,
+    match: AgentLiveMatch.Result,
+    backgrounds: Map<String, Int>,
+    herdrMissing: Boolean,
+    shownSessions: Int,
+    onMore: () -> Unit,
+    android: android.content.Context,
+    padding: PaddingValues,
+    onOpen: (AgentPage) -> Unit,
+) {
+    val liveSessions = sessions.filter { it.id in match.bySession }
+    val older = sessions.filter { it.id !in match.bySession }
+    val rest = older.take(shownSessions)
+    // Running, with a session id, but its log is not listed yet (a session started a moment ago).
+    val listedIds = remember(sessions) { sessions.map { it.id }.toSet() }
+    val notListed = match.bySession.filterKeys { it !in listedIds }.toSortedMap().values.toList()
+    val nowCount = liveSessions.size + notListed.size + match.unmatched.size
+    // Rows that come into "Now", and the Herdr banner, go above whatever is on screen. A LazyColumn
+    // keeps the row at its top in place when rows are added above it, so a list at its top kept
+    // "Today" there and the new rows slid away under the bars, which stayed out. That happened every
+    // time a session page was left: the list is back before Herdr's first answer, then every
+    // running agent arrives at once. A list at its top stays at its top; the request is made here,
+    // in composition, so it applies before the new rows are measured.
+    val listState = rememberLazyListState()
+    val head = nowCount to herdrMissing
+    val shownHead = remember { arrayOf(head) }
+    if (shownHead[0] != head) {
+        shownHead[0] = head
+        if (Snapshot.withoutReadObservation { listState.firstVisibleItemIndex } == 0) listState.requestScrollToItem(0)
+    }
+    val days = remember(rest) {
+        rest.groupBy { session ->
+            DateUtils.getRelativeTimeSpanString(
+                (session.mtime * 1000).toLong(), System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS,
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR,
+            ).toString()
+        }.toList()
+    }
+    LazyColumn(Modifier.fillMaxSize().testTag("xfiles_agent_sessions"), state = listState, contentPadding = listPadding(padding)) {
+        if (herdrMissing) {
+            item(key = "banner") {
+                BannerCard(
+                    title = stringResource(R.string.agent_mux_tip_missing_title, stringResource(R.string.agent_mux_herdr)),
+                    body = appString(R.string.agent_keep_body, context.hostName),
+                    action = context.app.installHerdr?.let { stringResource(R.string.agent_mux_tip_how_install) },
+                    busy = false,
+                    error = null,
+                    tag = "xfiles_agent_install_herdr",
+                    // The app's guide checks the server and shows the install command for it.
+                    onAction = { context.app.installHerdr?.invoke() },
+                )
+            }
+        }
+        if (nowCount > 0) {
+            item(key = "now") { SectionHeader(stringResource(R.string.agent_now)) }
+            items(liveSessions, key = { "live-" + it.id }) { session ->
+                WantDetails(context, session)
+                val agent = match.bySession[session.id]
+                SessionRow(session, agent, projectName(session), android, background = agent?.let { backgrounds[it.id] } ?: 0) {
+                    onOpen(AgentPage.Session(session, agent))
+                }
+            }
+            // Pane ids repeat across Herdr sessions; the id carries the session.
+            items(notListed + match.unmatched, key = { "pane-" + it.id }) { agent ->
+                LiveOnlyRow(agent, background = backgrounds[agent.id] ?: 0) { onOpen(AgentPage.Session(null, agent)) }
+            }
+        }
+        if (sessions.isEmpty() && nowCount == 0) {
+            item(key = "empty") {
+                Text(
+                    stringResource(R.string.agent_no_sessions),
+                    Modifier.padding(24.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        days.forEach { (day, list) ->
+            item(key = "day-$day") { SectionHeader(day) }
+            items(list, key = { it.id }) { session ->
+                WantDetails(context, session)
+                SessionRow(session, null, projectName(session), android, tag = "xfiles_agent_session_" + session.id.take(8)) {
+                    onOpen(AgentPage.Session(session, null))
+                }
+            }
+        }
+        // The end of the rows shown so far; the next page comes as it scrolls in.
+        if (older.size > rest.size) {
+            item(key = "more") {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp).testTag("xfiles_agent_loading_more"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LoadingIndicator(Modifier.size(SmallIndicator))
+                    Text(
+                        stringResource(R.string.agent_sessions_loading_more),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                LaunchedEffect(shownSessions) { onMore() }
+            }
+        }
+    }
+}
+
+/** A page of the session list. */
+private const val SESSIONS_PAGE = 50
+
+/** None for a Codex session whose working folder is not known: its log's folder is the day it ran. */
+private fun projectName(session: AgentSession): String =
+    if (session.hasProject) AgentSessionScan.projectName(session.cwd, session.projectKey) else ""
+
+/** A row on screen asks for its title, once per version of its log. */
+@Composable
+private fun WantDetails(context: AgentContext, session: AgentSession) {
+    LaunchedEffect(session.path, session.mtime, session.size, session.detailsLoaded) {
+        context.details?.want(session)
+    }
+}
+
+@Composable
+private fun BannerCard(
+    title: String,
+    body: String,
+    /** Null: the card only tells. */
+    action: String?,
+    busy: Boolean,
+    error: String?,
+    tag: String,
+    onAction: () -> Unit,
+) {
+    // The app's own tip card: rounded, on a raised tone, its action at the end.
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 8.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(end = 12.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 12.dp),
+            )
+            if (error != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(end = 12.dp),
+                )
+            }
+            Spacer(Modifier.height(if (action != null) 8.dp else 12.dp))
+            if (action != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onAction, enabled = !busy, modifier = Modifier.testTag(tag)) {
+                        if (busy) {
+                            LoadingIndicator(Modifier.size(SmallIndicator))
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(action)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SectionHeader(text: String) {
+    // In the accent colour, as the app's Settings heads its sections.
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 6.dp),
+    )
+}
+
+/** A list row's distance from the screen's edges; its text keeps 16 dp from them. */
+private val RowGutter = 8.dp
+
+/** Rows are rounded like the browser's and Settings' rows, with no line between them. */
+private val RowShape = RoundedCornerShape(12.dp)
+
+/**
+ * A row of a list: in from the edges and rounded, so a press shows as a
+ * rounded tint rather than an edge-to-edge band. Pad its content by 8 dp
+ * across after this, so its text lines up with headers and footnotes.
+ */
+internal fun Modifier.agentRow(
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+): Modifier = fillMaxWidth()
+    .padding(horizontal = RowGutter)
+    .clip(RowShape)
+    .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+
+/** The size of a loading indicator inside a row or a button, as the browser's rows use. */
+internal val SmallIndicator = 24.dp
+
+/** A list's padding under a floating bar: clear of the bar at rest, and of the gesture bar at the end. */
+internal fun listPadding(padding: PaddingValues) = PaddingValues(
+    top = padding.calculateTopPadding(),
+    bottom = padding.calculateBottomPadding() + 8.dp,
+)
+
+/**
+ * A page whose bar floats over its content, as the app's viewers' bars do: the content scrolls
+ * under it, and the bar collapses with the content and comes back with it, never faster than the
+ * content ([rememberFloatingTopBarBehavior], Material's own enterAlways). [topBar] is handed the
+ * behaviour for its [FloatingTopAppBar] (or a [CollapsingTopBar]); [scrollableState] is the page's list when
+ * it opens away from its start. [content] gets the padding that keeps its first row clear of the
+ * bar (shrinking as the bar collapses) and its last clear of the gesture bar ([bottomBar]'s height
+ * instead, when there is one: it floats over the content too).
+ */
+@Composable
+internal fun AgentFloatingScaffold(
+    topBar: @Composable (TopAppBarScrollBehavior) -> Unit,
+    modifier: Modifier = Modifier,
+    scrollableState: ScrollableState? = null,
+    bottomBar: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val scrollBehavior = rememberFloatingTopBarBehavior(scrollableState = scrollableState)
+    // The bars blur the content under them, as on iOS.
+    val backdrop = rememberBackdrop()
+    CompositionLocalProvider(LocalBackdrop provides backdrop) {
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = { topBar(scrollBehavior) },
+            bottomBar = bottomBar,
+        ) { padding ->
+            // Only the page's own scrolling moves the bar: the message field in the bottom bar
+            // scrolling its text must leave the page where it is.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .backdropSource(backdrop)
+                    // Inside what the bars blur, so the blur is of the page as it shows.
+                    .background(MaterialTheme.colorScheme.surface)
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                propagateMinConstraints = true,
+            ) {
+                content(padding)
+            }
+        }
+    }
+}
+
+/** The words and color for a session's state, shared by the lists and the session screen. */
+@Composable
+internal fun statusLabel(status: HerdrAgentStatus): Pair<String, Color> = when (status) {
+    HerdrAgentStatus.BLOCKED -> stringResource(R.string.agent_waiting) to MaterialTheme.colorScheme.tertiary
+    HerdrAgentStatus.WORKING -> stringResource(R.string.agent_working) to MaterialTheme.colorScheme.primary
+    HerdrAgentStatus.DONE -> stringResource(R.string.agent_finished) to MaterialTheme.colorScheme.onSurfaceVariant
+    HerdrAgentStatus.IDLE, HerdrAgentStatus.UNKNOWN -> stringResource(R.string.agent_ready) to MaterialTheme.colorScheme.onSurfaceVariant
+}
+
+/** "Finished · 2 in the background" for an agent that ended its turn with work still running. */
+@Composable
+private fun statusWords(status: HerdrAgentStatus, background: Int): Pair<String, Color> {
+    val (label, color) = statusLabel(status)
+    if (background <= 0 || !status.acceptsPrompt) return label to color
+    return stringResource(R.string.agent_status_background, label, background) to color
+}
+
+/** `background`: how much the agent still runs in the background, for one that ended its turn. */
+@Composable
+private fun SessionRow(
+    session: AgentSession,
+    agent: HerdrAgent?,
+    projectName: String?,
+    android: android.content.Context,
+    background: Int = 0,
+    /** The words a search found, shown under the row's own line with the match in bold. */
+    snippet: String? = null,
+    query: String = "",
+    tag: String? = null,
+    onClick: () -> Unit,
+) {
+    val time = remember(session.mtime) { DateFormat.getTimeFormat(android).format(java.util.Date((session.mtime * 1000).toLong())) }
+    Column(
+        Modifier.agentRow(onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+    ) {
+        Text(
+            // A title not read yet shows as a quiet mark, not as "Untitled".
+            session.displayTitle ?: if (session.needsDetails) "…" else stringResource(R.string.agent_untitled),
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            agent?.let {
+                val (label, color) = statusWords(it.status, background)
+                Text(label, style = MaterialTheme.typography.bodySmall, color = color, fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                listOfNotNull(projectName?.takeIf { it.isNotEmpty() }, time).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (snippet != null) {
+            val words = "…$snippet…"
+            val bold = TranscriptSearch.ranges(query, words)
+            Text(
+                buildAnnotatedString {
+                    append(words)
+                    for (range in bold) {
+                        addStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface), range.first, range.last + 1)
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveOnlyRow(agent: HerdrAgent, background: Int = 0, onClick: () -> Unit) {
+    val (label, color) = statusWords(agent.status, background)
+    Column(Modifier.agentRow(onClick).padding(horizontal = 8.dp, vertical = 10.dp)) {
+        Text(agent.sessionTitle ?: stringResource(R.string.agent_untitled), style = MaterialTheme.typography.bodyLarge, maxLines = 2)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = color, fontWeight = FontWeight.SemiBold)
+            agent.cwd?.let {
+                Text(AgentPath.lastComponent(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectsTab(context: AgentContext, sessions: List<AgentSession>?, padding: PaddingValues, onOpen: (AgentPage) -> Unit) {
+    val projects = remember(sessions) { AgentSessionScan.projects(sessions.orEmpty()) }
+    LazyColumn(Modifier.fillMaxSize().testTag("xfiles_agent_projects"), contentPadding = listPadding(padding)) {
+        if (projects.isEmpty()) {
+            item {
+                Text(stringResource(R.string.agent_no_sessions), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        items(projects, key = { it.key }) { project ->
+            // The project's name and folder come from its newest log.
+            project.sessions.firstOrNull()?.let { WantDetails(context, it) }
+            NavRow(
+                icon = Icons.Outlined.Folder,
+                title = project.name,
+                detail = project.cwd?.let(AgentDisplay::path),
+                value = project.sessions.size.toString(),
+                onClick = { onOpen(AgentPage.Project(project.key)) },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun NavRow(
+    icon: ImageVector?,
+    title: String,
+    detail: String? = null,
+    value: String? = null,
+    tag: String? = null,
+    detailLines: Int = 1,
+    /** The tap started network work: a spinner where the value goes. */
+    busy: Boolean = false,
+    destructive: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.agentRow(onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, tint = tint)
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!detail.isNullOrEmpty()) {
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = detailLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        when {
+            busy -> LoadingIndicator(Modifier.size(SmallIndicator))
+            trailing != null -> trailing()
+            value != null -> Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun SetupTab(context: AgentContext, setup: AgentSetupSummary?, padding: PaddingValues, onOpen: (AgentPage) -> Unit) {
+    val kind = context.kind
+    val home = context.home.path
+    fun file(name: String) = AgentPath.appending(home, name)
+    val claude = remember(setup) {
+        setup?.settings?.takeIf { kind == AgentKind.CLAUDE }?.let { runCatching { AgentClaudeSettings(it) }.getOrNull() }
+    }
+    val config = remember(setup) { if (kind == AgentKind.CODEX && setup != null) setup.settings?.let { String(it, Charsets.UTF_8) }.orEmpty() else null }
+    val plugins = remember(setup) { setup?.installedPlugins?.let(AgentPlugins::installed).orEmpty() }
+    // Codex reads AGENTS.override.md instead of AGENTS.md when it has text.
+    val instructions = if (kind == AgentKind.CODEX && setup?.codexOverride == true) "AGENTS.override.md" else kind.instructionsFileName
+    // The Antigravity CLI reads Gemini's GEMINI.md, beside its own folder.
+    val instructionsShown = if (kind == AgentKind.AGY) AgentDisplay.path("~/.gemini/GEMINI.md") else instructions
+    val instructionsPath = if (kind == AgentKind.CODEX) file(instructions) else kind.instructionsPath(home)
+    fun count(of: AgentDocumentKind): Int? = setup?.let { it.count(of) + if (of == AgentDocumentKind.SKILL) it.syncedSkills else 0 }
+
+    @Composable
+    fun codexValue(key: String): String? = config?.let {
+        if (!CodexConfigToml.editable(key, it)) stringResource(R.string.agent_codex_custom)
+        else AgentSettingsCopy.codexTitle(CodexConfigToml.value(key, it), key)
+    }
+
+    fun openCodex(key: String) {
+        // Set another way (a table, or default_permissions over the sandbox): the file is the place to change it.
+        if (config != null && !CodexConfigToml.editable(key, config)) context.openFile(file("config.toml"))
+        else onOpen(AgentPage.CodexChoice(key))
+    }
+
+    LazyColumn(Modifier.fillMaxSize().testTag("xfiles_agent_setup"), contentPadding = listPadding(padding)) {
+        item { SectionHeader(stringResource(R.string.agent_instructions)) }
+        item {
+            NavRow(
+                Icons.AutoMirrored.Outlined.InsertDriveFile,
+                stringResource(R.string.agent_global_instructions),
+                value = instructionsShown,
+                tag = "xfiles_agent_setup_instructions",
+            ) { context.openFile(instructionsPath) }
+        }
+        if (kind == AgentKind.CLAUDE) {
+            item {
+                NavRow(
+                    Icons.Outlined.Psychology,
+                    stringResource(R.string.agent_memory),
+                    value = count(AgentDocumentKind.MEMORY)?.let { pluralStringResource(R.plurals.agent_notes_count, it, it) },
+                    tag = "xfiles_agent_setup_memory",
+                ) { onOpen(AgentPage.Documents(AgentDocumentKind.MEMORY)) }
+            }
+            if ((count(AgentDocumentKind.RULE) ?: 0) > 0) {
+                item {
+                    NavRow(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.agent_rules), value = count(AgentDocumentKind.RULE)?.toString(),
+                        tag = "xfiles_agent_setup_rule") { onOpen(AgentPage.Documents(AgentDocumentKind.RULE)) }
+                }
+            }
+        } else if (kind == AgentKind.GROK) {
+            // Grok Build reads rules as Claude Code does; the row shows once there are some.
+            if ((count(AgentDocumentKind.RULE) ?: 0) > 0) {
+                item {
+                    NavRow(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.agent_rules), value = count(AgentDocumentKind.RULE)?.toString(),
+                        tag = "xfiles_agent_setup_rule") { onOpen(AgentPage.Documents(AgentDocumentKind.RULE)) }
+                }
+            }
+        } else if (kind == AgentKind.CODEX && (count(AgentDocumentKind.MEMORY) ?: 0) > 0) {
+            // Codex writes memories only where the feature is on; the row shows once there are some.
+            item {
+                NavRow(
+                    Icons.Outlined.Psychology,
+                    stringResource(R.string.agent_memory),
+                    value = count(AgentDocumentKind.MEMORY)?.let { pluralStringResource(R.plurals.agent_notes_count, it, it) },
+                    tag = "xfiles_agent_setup_memory",
+                ) { onOpen(AgentPage.Documents(AgentDocumentKind.MEMORY)) }
+            }
+        }
+        item { SectionHeader(stringResource(R.string.agent_extend)) }
+        item {
+            NavRow(Icons.Outlined.AutoAwesome, stringResource(R.string.agent_skills), value = count(AgentDocumentKind.SKILL)?.toString(),
+                tag = "xfiles_agent_setup_skill") { onOpen(AgentPage.Documents(AgentDocumentKind.SKILL)) }
+        }
+        if (kind == AgentKind.CLAUDE) {
+            item {
+                NavRow(Icons.Outlined.Groups, stringResource(R.string.agent_subagents), value = count(AgentDocumentKind.SUBAGENT)?.toString(),
+                    tag = "xfiles_agent_setup_subagent") { onOpen(AgentPage.Documents(AgentDocumentKind.SUBAGENT)) }
+            }
+            // Commands became skills; the row shows while there are some.
+            if ((count(AgentDocumentKind.COMMAND) ?: 0) > 0) {
+                item {
+                    NavRow(Icons.Outlined.Terminal, stringResource(R.string.agent_commands), value = count(AgentDocumentKind.COMMAND)?.toString(),
+                        tag = "xfiles_agent_setup_command") { onOpen(AgentPage.Documents(AgentDocumentKind.COMMAND)) }
+                }
+            }
+            if (plugins.isNotEmpty()) {
+                item {
+                    NavRow(Icons.Outlined.Extension, stringResource(R.string.agent_plugins), value = plugins.size.toString(),
+                        tag = "xfiles_agent_setup_plugins") { onOpen(AgentPage.Plugins) }
+                }
+            }
+        } else if (kind == AgentKind.GROK) {
+            if ((count(AgentDocumentKind.SUBAGENT) ?: 0) > 0) {
+                item {
+                    NavRow(Icons.Outlined.Groups, stringResource(R.string.agent_subagents), value = count(AgentDocumentKind.SUBAGENT)?.toString(),
+                        tag = "xfiles_agent_setup_subagent") { onOpen(AgentPage.Documents(AgentDocumentKind.SUBAGENT)) }
+                }
+            }
+        } else if (!setup?.codexPlugins.isNullOrEmpty()) {
+            item {
+                NavRow(Icons.Outlined.Extension, stringResource(R.string.agent_plugins), value = setup?.codexPlugins?.size?.toString(),
+                    tag = "xfiles_agent_setup_plugins") { onOpen(AgentPage.Plugins) }
+            }
+        }
+        item { SectionHeader(stringResource(R.string.agent_settings)) }
+        // Grok's and the Antigravity CLI's settings are their files as they are; XFiles has no forms for them.
+        if (kind == AgentKind.CLAUDE || kind == AgentKind.CODEX) {
+            item {
+                NavRow(
+                    Icons.Outlined.Memory,
+                    stringResource(R.string.agent_model),
+                    value = when {
+                        setup == null -> null
+                        kind == AgentKind.CLAUDE -> AgentSettingsCopy.modelTitle(claude?.selectedModel)
+                        else -> modelTitle(config?.let { CodexConfigToml.value(CodexConfigToml.MODEL, it) }, kind, context.codexModels)
+                    },
+                    tag = "xfiles_agent_setup_model",
+                ) { onOpen(AgentPage.Model) }
+            }
+        }
+        if (kind == AgentKind.CLAUDE) {
+            item {
+                NavRow(
+                    Icons.Outlined.PanTool,
+                    stringResource(R.string.agent_permissions),
+                    value = if (setup == null) null else AgentSettingsCopy.modeTitle(claude?.permissionMode),
+                    tag = "xfiles_agent_permissions_row",
+                ) { onOpen(AgentPage.Permissions) }
+            }
+        } else if (kind == AgentKind.CODEX) {
+            item {
+                NavRow(Icons.Outlined.VerifiedUser, stringResource(R.string.agent_approvals), value = codexValue(CodexConfigToml.APPROVAL_POLICY),
+                    tag = "xfiles_agent_setup_approvals") { openCodex(CodexConfigToml.APPROVAL_POLICY) }
+            }
+            item {
+                NavRow(Icons.Outlined.Inventory2, stringResource(R.string.agent_sandbox), value = codexValue(CodexConfigToml.SANDBOX_MODE),
+                    tag = "xfiles_agent_setup_sandbox") { openCodex(CodexConfigToml.SANDBOX_MODE) }
+            }
+        }
+        context.app.keepSessions?.let { keep ->
+            item {
+                NavRow(
+                    icon = Icons.Outlined.Terminal,
+                    title = stringResource(R.string.agent_keep_sessions),
+                    value = keep.value,
+                    tag = "xfiles_agent_keep_sessions",
+                    onClick = keep.open,
+                )
+            }
+        }
+        item {
+            NavRow(Icons.AutoMirrored.Outlined.InsertDriveFile, kind.settingsFileName, tag = "xfiles_agent_setup_settings_file") {
+                context.openFile(file(kind.settingsFileName))
+            }
+        }
+        item { Footnote(stringResource(R.string.agent_saved_to, AgentDisplay.path("~/${kind.folderName}"), context.hostName)) }
+        if (context.canShowFiles) {
+            item {
+                NavRow(Icons.Outlined.Folder, stringResource(R.string.agent_show_files), AgentDisplay.path("~/${kind.folderName}")) { context.showFiles(home) }
+            }
+        }
+    }
+}
+
+/** The model picker: Claude Code's aliases in settings.json, or Codex's model in config.toml. */
+@Composable
+private fun ModelChoice(context: AgentContext, setup: AgentSetupSummary?, onBack: () -> Unit) {
+    if (context.kind == AgentKind.CLAUDE) {
+        val settings = setup?.settings?.let { runCatching { AgentClaudeSettings(it) }.getOrNull() } ?: AgentClaudeSettings()
+        AgentChoiceScreen(
+            title = stringResource(R.string.agent_model),
+            footer = stringResource(R.string.agent_saved_to, "settings.json", context.hostName),
+            options = settings.offeredModels.map {
+                AgentChoice(it, AgentSettingsCopy.modelTitle(it), AgentSettingsCopy.modelDetail(it, context.kind))
+            },
+            selected = settings.selectedModel,
+            allowsOther = true,
+            tag = "xfiles_agent_model",
+            apply = { model -> AgentSettingsCopy.editSettings(context) { AgentClaudeSettings.applying(model, it) } },
+            onBack = onBack,
+        )
+    } else {
+        val current = setup?.settings?.let { CodexConfigToml.value(CodexConfigToml.MODEL, String(it, Charsets.UTF_8)) }
+        // The models Codex's `/model` lists, in its words; Other… takes any other name.
+        val listed = context.codexModels?.listed.orEmpty().map { AgentChoice(it.slug, it.displayName, it.summary) }
+        AgentChoiceScreen(
+            title = stringResource(R.string.agent_model),
+            footer = stringResource(R.string.agent_saved_to, "config.toml", context.hostName),
+            options = listOf(AgentChoice(null, AgentSettingsCopy.modelTitle(null), AgentSettingsCopy.modelDetail(null, AgentKind.CODEX))) + listed,
+            selected = current,
+            allowsOther = true,
+            tag = "xfiles_agent_model",
+            apply = { model -> AgentSettingsCopy.editConfig(context) { CodexConfigToml.setting(CodexConfigToml.MODEL, model, it) } },
+            onBack = onBack,
+        )
+    }
+}
+
+/** Codex's approvals or sandbox, one key of config.toml. */
+@Composable
+private fun CodexChoice(context: AgentContext, key: String, setup: AgentSetupSummary?, onBack: () -> Unit) {
+    val current = setup?.settings?.let { CodexConfigToml.value(key, String(it, Charsets.UTF_8)) }
+    val values = listOf<String?>(null) + AgentSettingsCopy.known(key)
+    AgentChoiceScreen(
+        title = stringResource(if (key == CodexConfigToml.APPROVAL_POLICY) R.string.agent_approvals else R.string.agent_sandbox),
+        footer = stringResource(R.string.agent_saved_to, "config.toml", context.hostName),
+        options = values.map { AgentChoice(it, AgentSettingsCopy.codexTitle(it, key), AgentSettingsCopy.codexDetail(it, key)) },
+        selected = current,
+        allowsOther = false,
+        tag = if (key == CodexConfigToml.APPROVAL_POLICY) "xfiles_agent_approvals" else "xfiles_agent_sandbox",
+        apply = { value -> AgentSettingsCopy.editConfig(context) { CodexConfigToml.setting(key, value, it) } },
+        onBack = onBack,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AgentProjectScreen(
+    context: AgentContext,
+    project: AgentProject?,
+    onOpen: (AgentPage) -> Unit,
+    onNewSession: (AgentProject?) -> Unit,
+    onBack: () -> Unit,
+) {
+    val android = LocalContext.current
+    AgentFloatingScaffold(
+        topBar = { scrollBehavior ->
+            FloatingTopAppBar(
+                scrollBehavior = scrollBehavior,
+                title = { Text(project?.name.orEmpty()) },
+                navigationIcon = { AgentBackButton(onBack) },
+            )
+        },
+    ) { padding ->
+        if (project == null) return@AgentFloatingScaffold
+        LazyColumn(Modifier.fillMaxSize().testTag("xfiles_agent_project"), contentPadding = listPadding(padding)) {
+            project.cwd?.let { cwd ->
+                if (context.canShowFiles) {
+                    item {
+                        NavRow(Icons.Outlined.Folder, stringResource(R.string.agent_show_in_files), AgentDisplay.path(cwd), tag = "xfiles_agent_show_folder") {
+                            context.showFiles(cwd)
+                        }
+                    }
+                }
+                if (context.canStart) {
+                    item {
+                        NavRow(Icons.Outlined.Edit, stringResource(R.string.agent_new_session), tag = "xfiles_agent_project_new") {
+                            onNewSession(project)
+                        }
+                    }
+                }
+            }
+            item {
+                SectionHeader(pluralStringResource(R.plurals.agent_session_count, project.sessions.size, project.sessions.size))
+            }
+            items(project.sessions, key = { it.id }) { session ->
+                WantDetails(context, session)
+                SessionRow(session, null, null, android) { onOpen(AgentPage.Session(session, null)) }
+            }
+        }
+    }
+}
+
+/** The way back from a pushed screen, its name shown on a long press. */
+@Composable
+internal fun AgentBackButton(onBack: () -> Unit) {
+    TooltipIconButton(
+        stringResource(R.string.agent_back),
+        Icons.AutoMirrored.Outlined.ArrowBack,
+        modifier = Modifier.testTag("xfiles_agent_back"),
+        onClick = onBack,
+    )
+}
+
+/** Herdr's agents, with a Codex that waits at a picker shown as waiting. */
+private fun markingAsking(state: AgentLiveState, asking: Set<String>): AgentLiveState {
+    if (asking.isEmpty() || state !is AgentLiveState.Running) return state
+    return AgentLiveState.Running(
+        state.agents.map { if (it.id in asking && it.status.acceptsPrompt) it.withStatus(HerdrAgentStatus.BLOCKED) else it },
+    )
+}

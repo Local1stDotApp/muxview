@@ -1,0 +1,226 @@
+#!/bin/bash
+# Acceptance stand-in for `grok` (Grok Build 1.0.92), `agy` (the Antigravity
+# CLI 1.5.22) and `codex` (Codex 0.169), installed under each name; no account,
+# no network. The `claude` stand-in beside it does far more for the Claude
+# Code walks; this one gives the others what XFiles reads of them:
+# - the input box and the line under it, as each CLI draws them, with the
+#   model, effort and mode it was started with (`GrokScreens`, `AgyScreens`,
+#   `CodexScreens` read them);
+# - its state as OSC 7501 under herdr-core (working during a turn, idle at
+#   the box), with the app name each CLI reports: grok, antigravity, codex;
+# - which session its process runs, where the CLI says so: Grok Build's
+#   ~/.grok/active_sessions.json, the Antigravity CLI's presence lock held
+#   open. Codex says nothing; its log is found by folder and time;
+# - each turn in the CLI's own log: Grok's chat_history.jsonl, summary.json
+#   and updates.jsonl (with how the turn ended), the Antigravity CLI's
+#   transcript_full.jsonl, title and conversation record, Codex's rollout.
+# A turn takes 2 s (a message with "slowly" in it, 12 s) and is answered
+# "Done: <message>"; /exit ends it. /new starts another session in the same
+# process; Grok keeps the old one open beside it, as 1.0.92 does. The
+# Antigravity CLI's word for --dangerously-skip-permissions on its footer was
+# not seen, so that mode is taken and not drawn.
+KIND="$(basename "$0")"
+SID=""; RESUME=""; FIRST=""; MODE=""; MODEL=""; EFFORT=""
+case "$KIND" in
+  codex) [ "${1:-}" = resume ] && { RESUME="$2"; shift 2; } ;;
+esac
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session-id) SID="$2"; shift 2 ;;
+    --resume|--conversation) RESUME="$2"; shift 2 ;;
+    --permission-mode|--mode) MODE="$2"; shift 2 ;;
+    --dangerously-skip-permissions) MODE="bypassPermissions"; shift ;;
+    --model) MODEL="$2"; shift 2 ;;
+    --reasoning-effort|--effort) EFFORT="$2"; shift 2 ;;
+    -c) case "$2" in model_reasoning_effort=*) EFFORT="$(printf '%s' "${2#*=}" | tr -d '"')" ;; esac; shift 2 ;;
+    --sandbox|--ask-for-approval) MODE="$MODE${MODE:+ }$2"; shift 2 ;;
+    --approve-for-me) MODE="approve-for-me"; shift ;;
+    --*) shift ;;
+    *) FIRST="$1"; shift ;;
+  esac
+done
+CWD="$(pwd)"
+uuid() { cat /proc/sys/kernel/random/uuid; }
+# Codex names a thread with a UUIDv7, its first 48 bits the time in ms.
+uuid7() {
+  local r t
+  r="$(uuid | tr -d -)"
+  t="$(printf '%012x' "$(( ${EPOCHREALTIME/./} / 1000 ))")"
+  printf '%s-%s-7%s-%x%s-%s\n' "${t:0:8}" "${t:8:4}" "${r:13:3}" "$(( 8 + 0x${r:16:1} % 4 ))" "${r:17:3}" "${r:20:12}"
+}
+now() { date -u +%Y-%m-%dT%H:%M:%S.000Z; }
+ms() { echo $(( $(date +%s) * 1000 )); }
+esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+# A path percent-encoded as Grok names its folders.
+encode() {
+  local s="$1" out="" c i
+  for (( i = 0; i < ${#s}; i++ )); do
+    c="${s:i:1}"
+    case "$c" in [A-Za-z0-9._~-]) out+="$c" ;; *) out+="$(printf '%%%02X' "'$c")" ;; esac
+  done
+  printf '%s' "$out"
+}
+HISTORY=""
+say() { HISTORY="$HISTORY$1
+"; }
+PROMPTS=0
+
+# ---- Grok Build
+grok_name() {
+  case "${MODEL:-grok-4.7}" in
+    grok-4.7) echo "Grok 4.7" ;; grok-4.7-build-fast) echo "Grok 4.7 Fast" ;; grok-4.5) echo "Grok 4.5" ;;
+    *) echo "$MODEL" ;;
+  esac
+}
+grok_open() { # a session's folder, and its line in active_sessions.json
+  [ -n "$SID" ] || SID="$(uuid)"
+  DIR="$HOME/.grok/sessions/$(encode "$CWD")/$SID"
+  mkdir -p "$DIR"
+  [ -f "$DIR/chat_history.jsonl" ] || printf '{"type":"system","content":"You are Grok 4.7 released by xAI. (acceptance stand-in)"}\n' > "$DIR/chat_history.jsonl"
+  PROMPTS=$(grep -c '"prompt_index"' "$DIR/chat_history.jsonl")
+  OPENED+=("{\"session_id\": \"$SID\", \"pid\": $$, \"pid_start\": $(date +%s)000000, \"cwd\": \"$CWD\", \"opened_at\": \"$(date -u -d "@${EPOCHREALTIME%.*}" +%Y-%m-%dT%H:%M:%S).${EPOCHREALTIME#*.}Z\"}")
+  grok_active
+}
+OPENED=()
+grok_active() { # Grok's record of the sessions its processes hold open; ours leave with us.
+  mkdir -p "$HOME/.grok"
+  ( flock 9
+    others=$( [ -f "$HOME/.grok/active_sessions.json" ] && tr -d '\n' < "$HOME/.grok/active_sessions.json" | tr '}' '\n' | grep '"pid"' | grep -v "\"pid\": *$$[^0-9]" | sed 's/^[],[ ]*//; s/$/}/')
+    { printf '[\n'; { [ -n "$others" ] && printf '%s\n' "$others"; for o in "${OPENED[@]}"; do printf '%s\n' "$o"; done; } | sed '$!s/$/,/'; printf ']\n'; } > "$HOME/.grok/active_sessions.json.new"
+    mv "$HOME/.grok/active_sessions.json.new" "$HOME/.grok/active_sessions.json"
+  ) 9>"$HOME/.grok/.active_sessions.lock"
+}
+grok_update() { # a line of updates.jsonl, the stream Grok's screen replays
+  printf '{"timestamp":%s,"method":"%s","params":{"sessionId":"%s","update":%s,"_meta":{"eventId":"%s-%s","agentTimestampMs":%s%s}}}\n' \
+    "$(date +%s)" "$1" "$SID" "$2" "$SID" "$RANDOM" "$(ms)" "${3:-}" >> "$DIR/updates.jsonl"
+}
+grok_user() {
+  printf '{"type":"user","content":[{"type":"text","text":"<user_query>\\n%s\\n</user_query>"}],"prompt_index":%s}\n' "$(esc "$1")" "$PROMPTS" >> "$DIR/chat_history.jsonl"
+  grok_update session/update "{\"sessionUpdate\":\"user_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"$(esc "$1")\"},\"_meta\":{\"promptIndex\":$PROMPTS}}"
+  [ -f "$DIR/summary.json" ] || printf '{\n  "info": {"id": "%s", "cwd": "%s"},\n  "session_summary": "%s"\n}\n' "$SID" "$CWD" "$(esc "$1")" > "$DIR/summary.json"
+  PROMPTS=$((PROMPTS + 1))
+}
+grok_answer() {
+  printf '{"type":"assistant","content":"%s","model_id":"%s","reasoning_effort":"%s"}\n' "$(esc "$1")" "${MODEL:-grok-4.7}" "${EFFORT:-high}" >> "$DIR/chat_history.jsonl"
+  grok_update session/update "{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"$(esc "$1")\"}}"
+  grok_update _x.ai/session/update "{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"$(uuid)\",\"stop_reason\":\"end_turn\",\"elapsed_ms\":$2}"
+}
+grok_box() {
+  local edge
+  case "$MODE" in
+    ""|default) edge="" ;; bypassPermissions) edge=" · always-approve" ;; auto) edge=" · auto-review" ;;
+    acceptEdits) edge=" · accept-edits" ;; *) edge=" · $MODE" ;;
+  esac
+  printf '╭────────────────────────────────────────────────────────────╮\n│ ❯ %-57s│\n╰──── %s (%s)%s ─╯\nShift+Tab:mode  │  Ctrl+x:shortcuts\n' \
+    "" "$(grok_name)" "${EFFORT:-high}" "$edge"
+}
+grok_working() { printf '⠋ Waiting for response… %ss   [stop]\n' "$1"; }
+
+# ---- the Antigravity CLI
+AGY="$HOME/.gemini/antigravity-cli"
+agy_open() { # a conversation, held open the way the CLI holds it: its presence lock
+  [ -n "$SID" ] || SID="${RESUME:-$(uuid)}"
+  LOGS="$AGY/brain/$SID/.system_generated/logs"
+  mkdir -p "$LOGS" "$AGY/presence" "$AGY/annotations" "$AGY/conversations"
+  exec 9>"$AGY/presence/$SID.lock"
+  STEPS=$( [ -f "$LOGS/transcript_full.jsonl" ] && grep -c . "$LOGS/transcript_full.jsonl" || echo 0)
+  local uri; uri="file://$(encode "$CWD" | sed 's#%2F#/#g')"
+  # The conversation's record as its database keeps it: the id, then the folder's URI.
+  [ -f "$AGY/conversations/$SID.db" ] || { printf '\n$%s:' "$SID"; printf "\\$(printf '%03o' "${#uri}")"; printf '%s\022\004main' "$uri"; } > "$AGY/conversations/$SID.db"
+}
+agy_step() {
+  printf '{"step_index":%s,"source":"%s","type":"%s","status":"DONE","created_at":"%s"%s}\n' \
+    "$STEPS" "$1" "$2" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$3" >> "$LOGS/transcript_full.jsonl"
+  STEPS=$((STEPS + 1))
+}
+agy_user() {
+  agy_step USER_EXPLICIT USER_INPUT ",\"content\":\"<USER_REQUEST>\\n$(esc "$1")\\n</USER_REQUEST>\\n<ADDITIONAL_METADATA>\\nThe current local time is: $(date -u +%Y-%m-%dT%H:%M:%S+00:00).\\n</ADDITIONAL_METADATA>\""
+  [ -f "$AGY/annotations/$SID.pbtxt" ] || printf 'title:"%s"\n' "$(esc "$1")" > "$AGY/annotations/$SID.pbtxt"
+}
+agy_answer() { agy_step MODEL PLANNER_RESPONSE ",\"model\":\"${MODEL:-gemini-4-neon}-${EFFORT:-high}\",\"content\":\"$(esc "$1")\""; }
+agy_box() {
+  local rule="──────────────────────────────────────────────────────────────" mode
+  case "$MODE" in ""|default|bypassPermissions) mode="" ;; acceptEdits) mode="accept-edits · " ;; *) mode="$MODE · " ;; esac
+  printf '%s\n> \n%s\n? for shortcuts            %sGemini 4 Neon · %s\n' "$rule" "$rule" "$mode" "${EFFORT:-high}"
+}
+agy_working() { printf '⠋ Generating...\n'; }
+
+# ---- Codex
+codex_open() {
+  if [ -n "$RESUME" ]; then
+    SID="$RESUME"
+    ROLLOUT="$(find "$HOME/.codex/sessions" -name "rollout-*-$SID.jsonl" 2>/dev/null | head -n 1)"
+  fi
+  [ -n "$SID" ] || SID="$(uuid7)"
+}
+codex_line() { printf '{"timestamp":"%s","type":"%s","payload":%s}\n' "$(now)" "$1" "$2" >> "$ROLLOUT"; }
+codex_user() {
+  if [ -z "${ROLLOUT:-}" ]; then
+    # Codex begins its file with the first message.
+    local folder; folder="$HOME/.codex/sessions/$(date -u +%Y/%m/%d)"
+    mkdir -p "$folder"
+    ROLLOUT="$folder/rollout-$(date -u +%Y-%m-%dT%H-%M-%S)-$SID.jsonl"
+    codex_line session_meta "{\"id\":\"$SID\",\"timestamp\":\"$(now)\",\"cwd\":\"$CWD\",\"originator\":\"codex-tui\",\"cli_version\":\"0.169.0\",\"source\":\"cli\",\"model_provider\":\"openai\"}"
+    codex_line response_item "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"<environment_context>\\n  <cwd>$CWD</cwd>\\n</environment_context>\"}]}"
+  fi
+  codex_line turn_context "{\"cwd\":\"$CWD\",\"model\":\"${MODEL:-gpt-5.2-codex}\",\"effort\":\"${EFFORT:-medium}\"}"
+  codex_line response_item "{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"$(esc "$1")\"}]}"
+  codex_line event_msg "{\"type\":\"user_message\",\"message\":\"$(esc "$1")\",\"images\":[],\"local_images\":[],\"text_elements\":[]}"
+}
+codex_answer() {
+  codex_line response_item "{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"$(esc "$1")\"}]}"
+  codex_line event_msg "{\"type\":\"agent_message\",\"message\":\"$(esc "$1")\"}"
+}
+codex_box() {
+  local folder="$CWD"
+  case "$CWD" in "$HOME"|"$HOME"/*) folder="~${CWD#"$HOME"}" ;; esac
+  printf '› \033[2mAsk Codex to do anything\033[0m\n\n  %s %s · %s\n' "${MODEL:-gpt-5.2-codex}" "${EFFORT:-medium}" "$folder"
+}
+codex_working() { printf '• Working (%ss • esc to interrupt)\n' "$1"; }
+
+# ---- the screen and the turns
+case "$KIND" in grok) APP=grok ;; agy) APP=antigravity ;; *) APP=codex ;; esac
+# Back at the box after a turn it says idle, as the claude stand-in does.
+report() {
+  [ -n "${HC_TERMINAL_ID:-}" ] || return 0
+  printf '\033]7501;state=%s:app=%s\033\\' "$( [ "$1" = working ] && echo working || echo idle)" "$APP"
+}
+draw() { # idle | done | working <seconds>
+  report "$1"
+  clear
+  printf '%s' "$HISTORY"
+  if [ "$1" = working ]; then "${KIND}_working" "$2"; fi
+  "${KIND}_box"
+}
+begin() { "${KIND}_open"; }
+[ "$KIND" = grok ] && [ -n "$RESUME" ] && SID="$RESUME"
+begin
+trap '[ "$KIND" = grok ] && { OPENED=(); grok_active; }' EXIT
+trap 'exit 0' HUP TERM
+turn() {
+  local text="$1" took=2 started=$SECONDS
+  case "$text" in *slowly*) took=12 ;; esac
+  case "$KIND" in grok) say "❯ $text" ;; agy) say "> $text" ;; *) say "› $text" ;; esac
+  "${KIND}_user" "$text"
+  local i
+  for (( i = 1; i <= took; i++ )); do draw working "$i"; sleep 1; done
+  local answer="Done: $text"
+  case "$KIND" in grok) say "⏺ $answer" ;; agy) say "✦ $answer" ;; *) say "• $answer" ;; esac
+  say ""
+  "${KIND}_answer" "$answer" "$(( (SECONDS - started) * 1000 ))"
+  draw done
+}
+draw idle
+[ -n "$FIRST" ] && turn "$FIRST"
+while IFS= read -r line; do
+  case "$line" in
+    "") continue ;;
+    /exit|/quit) exit 0 ;;
+    /new|/new\ *|/clear|/clear\ *)
+      case "$KIND:$line" in
+        grok:/new*|agy:/new*|agy:/clear*|codex:/new*)
+          SID=""; RESUME=""; ROLLOUT=""; HISTORY=""; PROMPTS=0; begin; draw idle; continue ;;
+      esac ;;
+  esac
+  turn "$line"
+done

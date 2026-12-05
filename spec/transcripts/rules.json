@@ -1,0 +1,71 @@
+{
+  "about": [
+    "How the agent apps tell a person's message from text an agent CLI wrote into the conversation.",
+    "Both apps compile these lists: edit this file, then run spec/transcripts/generate.py.",
+    "spec/transcripts/drift-check.py reports what new logs and upstream parsers hold that these lists don't."
+  ],
+  "claudeCode": {
+    "about": [
+      "Claude Code 2.1.296+ marks each user line with origin.kind. Only personOrigins are the person's;",
+      "a line from noteOrigins shows as a grey note made of the named tag's text (a peer's labelled \"Message from @name\"), and any other origin is hidden,",
+      "so a new kind of inserted text needs no rule. Lines without an origin (older logs, slash commands,",
+      "command output, interrupts) go through the remaining lists."
+    ],
+    "personOrigins": ["human"],
+    "noteOrigins": {
+      "task-notification": "summary",
+      "peer": "cross-session-message"
+    },
+    "otherOrigins": ["coordinator", "channel", "observer", "observer-activity", "slack-ping"],
+    "removedTags": ["system-reminder", "ide_opened_file", "ide_selection", "ide_diagnostics"],
+    "unwrappedTags": ["pasted_content"],
+    "inputTags": {
+      "bash-input": "! "
+    },
+    "outputTags": ["local-command-stdout", "local-command-stderr", "bash-stdout", "bash-stderr"],
+    "withoutOrigin": {
+      "noteTags": {
+        "task-notification": "summary"
+      },
+      "noteTexts": ["[Request interrupted by user]", "[Request interrupted by user for tool use]"],
+      "hiddenPrefixes": [
+        "<local-command-caveat>",
+        "Caveat: The messages below were generated",
+        "<teammate-message",
+        "<cross-session-message",
+        "<side-sessions-event>",
+        "[SYSTEM NOTIFICATION - NOT USER INPUT]",
+        "Another Claude session sent a message:",
+        "The coordinator sent a message while you were working:"
+      ]
+    }
+  },
+  "codex": {
+    "about": [
+      "Read by drift-check.py only. The apps read Codex with CodexUserText, which hides a block made only of",
+      "snake_case tags and AGENTS.md, and turns the app's file list and question answers into the person's words.",
+      "These lists hold the shapes seen so far; the check compares each log with Codex's own record of what the",
+      "person sent (UserMessage items, user_message events) and reports a shape it hasn't seen."
+    ],
+    "contextTags": ["environment_context", "recommended_plugins", "external_codex_apps_open_page", "codex_internal_context", "user_instructions", "image", "skill"],
+    "contextHeadings": ["# AGENTS.md instructions for "],
+    "itemPrefixes": ["# Files mentioned by the user:", "# Files pasted by the user:", "<send_user_message_question_reply>"]
+  },
+  "upstream": [
+    {
+      "repo": "agentclientprotocol/claude-agent-acp",
+      "paths": ["src/message-filters.ts", "src/task-notifications.ts"],
+      "reviewed": "7e857d59ec777356969ab615af83eef02ac43e59"
+    },
+    {
+      "repo": "jazzyalex/agent-sessions",
+      "paths": ["AgentSessions/Services/MessageOriginClassifier.swift"],
+      "reviewed": "042d2aefafeaa50303959c310151c672ca5c6df4"
+    },
+    {
+      "repo": "daaain/claude-code-log",
+      "paths": ["claude_code_log/factories/user_factory.py", "claude_code_log/factories/task_notification_factory.py", "claude_code_log/factories/teammate_factory.py"],
+      "reviewed": "4c7a8ba4ff05a98e415401adc36bfead795cd2ce"
+    }
+  ]
+}

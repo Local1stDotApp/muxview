@@ -1,0 +1,114 @@
+name: CI
+
+# GitHub-hosted runners only: pull requests from forks run here, so this
+# repository must never get a self-hosted runner.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  spec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Generated readers match rules.json
+        run: python3 spec/transcripts/generate.py --check
+      - name: Generated strings match strings.json
+        run: python3 spec/l10n/generate.py --check
+
+  feishu-bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: feishu-bridge
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      # The runner's Android SDK (ANDROID_HOME); Gradle fetches platform 37 if it is missing.
+      - name: Core, SSH and screen tests
+        run: ./gradlew :muxview-agent-core:test :muxview-agent-ssh:test :muxview-agent-ui:testDebugUnitTest
+      - name: Screens library and example app
+        run: ./gradlew :muxview-agent-ui:assembleRelease :muxview-example:assembleDebug
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Page (type check and bundle)
+        working-directory: web/ui
+        run: npm ci && npm run build
+      - name: Server tests
+        working-directory: web
+        run: ./gradlew test installDist
+      - name: Image
+        run: docker build -f web/Dockerfile -t muxview-web .
+
+  apple:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: MuxviewCore tests
+        run: swift test
+      - name: MuxviewUI (iOS)
+        run: xcodebuild -scheme MuxviewUI -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Example (iOS)
+        working-directory: apple/Example
+        run: |
+          brew install xcodegen
+          xcodegen
+          xcodebuild -scheme MuxviewExample -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
+  agent-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and seed the agent host
+        run: fixtures/agent-host/start.sh --standins "grok agy codex"
+      - name: The stand-ins and Herdr answer
+        run: |
+          docker exec -u xfiles muxview-agent-host sh -c 'herdr --version && ls ~/.claude/projects ~/.codex ~/.grok ~/.gemini/antigravity-cli >/dev/null'

@@ -1,0 +1,21 @@
+# Muxview web: write config/muxview.json first (see README.md), then
+#   MUXVIEW_TOKEN=$(openssl rand -base64 24) docker compose up -d
+services:
+  muxview-web:
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    image: muxview-web
+    environment:
+      MUXVIEW_TOKEN: ${MUXVIEW_TOKEN:?set MUXVIEW_TOKEN to a long random string}
+    ports:
+      # This machine only. Reach it from elsewhere through a VPN or a proxy
+      # that ends TLS; see README.md.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./config:/config:ro
+      - muxview-data:/data
+    restart: unless-stopped
+
+volumes:
+  muxview-data:

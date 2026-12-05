@@ -1,0 +1,397 @@
+#!/bin/bash
+# Acceptance stand-in for the `claude` command (no account, no network).
+# It draws the screens Herdr's detection rules for Claude Code look for
+# (prompt box, a "…" activity line, a confirm dialog), reports its session id
+# the way the integration hook does, and appends turns to a session log in
+# Claude Code's format. The permission mode and effort it was started with
+# show in its footer and in every reply; in bypass or accept-edits mode it
+# writes files without asking, as Claude Code does. Its answers carry the
+# model and effort, and every line its time, as Claude Code's log lines do.
+# A message containing "slowly" takes 18 s, so a walk can watch it work.
+# With " tip" in it, Claude Code's "⎿  Tip: …" shows under the working line
+# from 6 s to 14 s into the turn.
+# A message typed while it works is queued and logged as Claude Code logs it
+# (queue-operation): a slow turn reads it at a later step, once it has
+# waited 4 s, as a queued_command attachment; what is still queued when a
+# turn ends is taken as the next turn.
+# /new (/clear, /reset) begins a new session log in the same process.
+# /btw opens Claude Code's side-question panel in place of the box, logs
+# nothing (Claude Code asks it with skipTranscript), and takes keys until
+# Esc, Enter or Space closes it; a message typed then is lost, as in
+# Claude Code 2.1.329. `f` forks it, `x` clears the earlier questions.
+# "side by side" runs a web-fetch agent and a shell command together, as
+# Claude Code 2.1.335 does: each a step under way over the working line
+# behind a blinking grey dot, both logged 2 s in; the fetch comes back at
+# 8 s (its dot turns green), the command at 14 s, and its step stays grey
+# until the answer follows at 20 s, as the terminal keeps it.
+# "catch up" is a long session read after a while away: forty steps (words
+# in English and Japanese, thoughts, runs of up to five shell commands) land
+# at once, then thirty-six more come a command at a time over two minutes,
+# with Claude Code's update notice under the working line.
+SID=""; FIRST=""; MODE=""; EFFORT=""; MODEL="opus"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --resume|--session-id) SID="$2"; shift 2 ;;
+    --dangerously-skip-permissions) MODE="bypassPermissions"; shift ;;
+    --permission-mode) MODE="$2"; shift 2 ;;
+    --effort) EFFORT="$2"; shift 2 ;;
+    --model) MODEL="$2"; shift 2 ;;
+    --*) shift ;;
+    *) FIRST="$1"; shift ;;
+  esac
+done
+case "$MODEL" in
+  opus) MODEL_ID="claude-opus-5-5" ;;
+  sonnet) MODEL_ID="claude-sonnet-5-5" ;;
+  haiku) MODEL_ID="claude-haiku-5-5" ;;
+  fable) MODEL_ID="claude-fable-5-2" ;;
+  *) MODEL_ID="$MODEL" ;;
+esac
+OPTS=""
+[ -n "$MODE" ] && OPTS="mode $MODE"
+[ -n "$EFFORT" ] && OPTS="${OPTS:+$OPTS, }effort $EFFORT"
+FOOT="  ⏵⏵ stand-in agent${OPTS:+ ($OPTS)}"
+[ -z "$SID" ] && SID="$(cat /proc/sys/kernel/random/uuid)"
+CWD="$(pwd)"
+LOG="$HOME/.claude/projects/$(printf '%s' "$CWD" | sed 's/[^A-Za-z0-9]/-/g')/$SID.jsonl"
+RULE="────────────────────────────────────────────────────────────────────────"
+EDGE="▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔"
+HISTORY=" Claude Code (acceptance stand-in)"
+# In ~/notes it acts as Claude Code does without Herdr's hook: the session is
+# reported only once `herdr integration install claude` has put the hook in.
+REPORT=1
+NOTES=0
+case "$CWD" in
+  "$HOME/notes"|"$HOME/notes/"*) NOTES=1; [ -f "$HOME/.claude/hooks/herdr-agent-state.sh" ] || REPORT=0 ;;
+esac
+# Claude Code's record of its running process, which XFiles reads to tie a
+# pane or a herdr-core terminal to its log. Not in ~/notes, which stands for a
+# Claude Code nothing ties to its log but Herdr's hook.
+RECORD="$HOME/.claude/sessions/$$.json"
+if [ "$NOTES" = 0 ]; then
+  mkdir -p "$HOME/.claude/sessions"
+  printf '{"pid":%s,"sessionId":"%s","cwd":"%s","startedAt":%s000}\n' "$$" "$SID" "$CWD" "$(date +%s)" > "$RECORD"
+  trap 'rm -f "$RECORD"' EXIT
+fi
+[ "$REPORT" = 1 ] && herdr pane report-agent-session "$HERDR_PANE_ID" --source herdr:claude --agent claude --agent-session-id "$SID" >/dev/null 2>&1
+line() { printf '%s\n' "$1" >> "$LOG"; }
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+# An answer, as Claude Code writes it: with its model, effort and time.
+reply() { line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"effort\":\"${EFFORT:-high}\",\"message\":{\"model\":\"$MODEL_ID\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"$(esc "$1")\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"; }
+esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+# A shell command ($1 its id, $2 the command, $3 its description), its
+# result ($2 what it printed), and a thought, as Claude Code logs them.
+call() { line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_$1\",\"model\":\"$MODEL_ID\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"$1\",\"name\":\"Bash\",\"input\":{\"command\":\"$(esc "$2")\",\"description\":\"$(esc "$3")\"}}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"; }
+result() { line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"toolUseResult\":{\"stdout\":\"$(esc "$2")\",\"stderr\":\"\",\"interrupted\":false},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$1\",\"content\":\"$(esc "$2")\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"; }
+think() { line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_th$RANDOM\",\"model\":\"$MODEL_ID\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"$(esc "$1")\",\"signature\":\"s\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"; }
+say() { HISTORY="$HISTORY
+$1"; }
+QUEUE=()
+QUEUED_AT=0
+# Works for $1 seconds; a message typed meanwhile joins the queue. With
+# "absorb", the queue is read once its oldest message has waited 4 s.
+work() {
+  local end=$((SECONDS + $1)) q
+  while [ "$SECONDS" -lt "$end" ]; do
+    if [ "${2:-}" = absorb ] && [ "${#QUEUE[@]}" -gt 0 ] && [ $((SECONDS - QUEUED_AT)) -ge 4 ]; then absorb; fi
+    IFS= read -r -t 1 q || continue
+    [ -n "$q" ] || continue
+    [ "${#QUEUE[@]}" -eq 0 ] && QUEUED_AT=$SECONDS
+    QUEUE+=("$q")
+    line "{\"type\":\"queue-operation\",\"operation\":\"enqueue\",\"timestamp\":\"$(now)\",\"sessionId\":\"$SID\",\"content\":\"$(esc "$q")\"}"
+  done
+}
+# Reads the queue at its next step, in the middle of the turn.
+ABSORBED=""
+absorb() {
+  local q
+  for q in "${QUEUE[@]}"; do
+    line "{\"type\":\"queue-operation\",\"operation\":\"remove\",\"timestamp\":\"$(now)\",\"sessionId\":\"$SID\",\"content\":\"$(esc "$q")\",\"reason\":\"absorbed_mid_turn\"}"
+    line "{\"type\":\"attachment\",\"isSidechain\":false,\"timestamp\":\"$(now)\",\"attachment\":{\"type\":\"queued_command\",\"prompt\":\"$(esc "$q")\",\"commandMode\":\"prompt\",\"origin\":{\"kind\":\"human\"},\"humanTurn\":true},\"sessionId\":\"$SID\"}"
+    say ""; say "❯ $q"
+    ABSORBED="${ABSORBED:+$ABSORBED; }$q"
+  done
+  QUEUE=()
+}
+# Under herdr-core it reports its state as OSC 7501, as Claude Code 2.1.33x
+# does once the terminal answers its check; Herdr's TUI reads the screen.
+report_state() {
+  [ -n "${HC_TERMINAL_ID:-}" ] || return 0
+  local state kind=""
+  case "$1" in
+    working) state=working ;;
+    question) state=blocked; kind=question ;;
+    dialog|edit|longedit|bashrm) state=blocked; kind=permission ;;
+    *) state=idle ;;
+  esac
+  printf '\033]7501;state=%s%s:app=claude-code\033\\' "$state" "${kind:+:kind=$kind}"
+}
+draw() { # idle | working | dialog | question
+  report_state "$1"
+  clear; printf '%s\n' "$HISTORY"
+  case "$1" in
+    question) # Claude Code's AskUserQuestion: a rule sits between choice 5 and 6.
+      printf '%s\n ☐ Logo source\n\n│ Where should the rows get their logos? (Every option keeps\n│ today'"'"'s generic icons as the fallback.)\n\n' "$RULE"
+      printf '❯ 1. Server first, then web (Recommended)\n     Read from the server; if missing, download and cache it.\n'
+      printf '  2. Only from the server\n     Use a logo only if that server has one, never go online.\n'
+      printf '  3. Bundle both logos\n     Always correct and works offline.\n'
+      printf '  4. Keep generic icons\n     Don'"'"'t change anything.\n  5. Type something.\n'
+      printf '%s\n  6. Chat about this\n\nEnter to select · ↑/↓ to navigate · Esc to cancel\n' "$RULE" ;;
+    working) # The steps under way, if any, stand over the working line.
+      [ -n "${STEPS:-}" ] && printf '\n%s\n' "$STEPS"
+      printf '\n✻ Cooking… (3s · ↓ 120 tokens · esc to interrupt)\n%s\n%s\n❯ \n%s\n%s\n' "${TIP:-}" "$RULE" "$RULE" "$FOOT" ;;
+    longedit) # An overwrite whose diff is taller than the phone's question card.
+      printf '\n%s\n Overwrite file\n src/theme/tokens.ts\n' "$RULE"
+      for i in $(seq 29 50); do printf '  %d +  export const surface%d = { light: "#f4f1ea", dark: "#1c1b19", contrast: "#0b0a09" };\n' "$i" "$i"; done
+      printf ' ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to overwrite tokens.ts?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits for this session (shift+tab)\n   3. No\n\n Esc to cancel · Tab to amend\n' ;;
+    bashrm) # A Bash command taller than the screen (its rule scrolls off),
+      # each row behind Claude Code's │ gutter, then its dangerous-rm warning.
+      printf '\n%s\n Bash command\n\n' "$RULE"
+      printf '   │ D=out/shots; mkdir -p "$D"\n   │ python3 - <<'"'"'EOF'"'"'\n   │ import subprocess, time\n'
+      for i in $(seq 1 30); do printf '   │ shot("frame-%02d", wait=1.0)   # walk step %d of 30\n' "$i" "$i"; done
+      printf '   │ EOF\n   │ rm -f $D/*.png $D/*.mp4\n   Clear the old shots and take new ones\n'
+      printf ' ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n'
+      printf '   Dangerous rm operation on possibly-empty variable path: $D/*.png in\n   `rm -f $D/*.png $D/*.mp4` (rewrite it as "${D:?}"/*.png or use a\n   literal path)\n\n'
+      printf ' Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend · ctrl+x ctrl+k twice to stop background …\n' ;;
+    edit) # The App Store frame: Claude Code's own question before an edit,
+      # as 2.1.337 draws it 72 columns wide: the diff between dashed lines,
+      # with three lines around the change, and the long choice wrapped.
+      local dashes; dashes="$(printf '╌%.0s' $(seq 1 72))"
+      printf '\n%s\n Edit file\n Sources/Map/TileCache.swift\n\n%s\n' "$RULE" "$dashes"
+      printf '  9  /// Keeps map tiles on disk.\n 10  final class TileCache {\n 11      let folder: URL\n 12 -    let capacity = 200 * MB\n 12 +    let capacity = 500 * MB\n 13      var used = 0\n 14\n 15      func evictIfNeeded() {\n'
+      printf '%s\n\n Do you want to make this edit to TileCache.swift?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits (auto-approve file edits and\n      common file commands) for this session (shift+tab)\n   3. No\n\n Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt\n' "$dashes" ;;
+    dialog) printf '\n%s\n Create file\n hello.txt\n  1 hi\n Do you want to create hello.txt?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits for this session\n   3. No\n\n Enter to confirm · Esc to cancel\n' "$RULE" ;;
+    *) printf '\n%s\n❯ \n%s\n%s\n' "$RULE" "$RULE" "$FOOT" ;;
+  esac
+}
+turn() {
+  local text="$1" answer key
+  # Keywords count in the words only: an attached file's path
+  # (@/tmp/xfiles-…) would otherwise read as asking to write a file.
+  local words
+  words=$(printf '%s' "$text" | sed 's#@/[^ ]*##g')
+  TIP=""
+  say ""; say "❯ $text"; draw working
+  line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"message\":{\"role\":\"user\",\"content\":\"$(esc "$text")\"},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+  line "{\"type\":\"last-prompt\",\"lastPrompt\":\"$(esc "$text")\",\"sessionId\":\"$SID\"}"
+  ABSORBED=""
+  # Claude Code puts a tip under its working line a while into the turn, and takes it away.
+  case "$words" in *" tip"*)
+    work 6; TIP="  ⎿  Tip: Run /memory to edit what Claude remembers"; draw working
+    work 8; TIP=""; draw working ;;
+  esac
+  case "$words" in *slowly*) work 18 absorb ;; *) work 4 ;; esac
+  TIP=""
+  case "$words" in
+    *question*)
+      say ""; say "⏺ One question first."
+      draw question
+      IFS= read -r -s -n 1 key
+      draw working
+      case "$key" in [1-6]) answer="Picked choice $key." ;; *) answer="Picked choice 1." ;; esac
+      sleep 2 ;;
+    *"progress notes"*)
+      # A long turn that writes on for 45 seconds, while the person reads
+      # back up the conversation and copies from it.
+      for i in $(seq 1 30); do
+        reply "Progress note $i: checked tile batch $i against the cache index; no stale entries, and the eviction order held."
+        sleep 1.5
+      done
+      answer="All 30 tile batches checked." ;;
+    *"side by side"*)
+      local grey=$'\e[0m\e[38;2;153;153;153m' green=$'\e[0m\e[38;2;78;186;101m' reset=$'\e[0m' bold=$'\e[1m'
+      local wf="toolu_wf$RANDOM" b="toolu_b$RANDOM" url="https://example.com/guide/headings" s dot fetch
+      local head="{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_sbs$RANDOM\",\"model\":\"$MODEL_ID\",\"role\":\"assistant\",\"content\":["
+      local tail="]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+      for s in $(seq 1 20); do
+        # The dot before a step under way blinks: grey, then grey spaces.
+        if [ $((s % 2)) = 1 ]; then dot="●"; else dot=" "; fi
+        if [ "$s" -lt 8 ]; then
+          fetch="${grey}${dot} ${reset}${bold}Fetch${reset}($url)
+${grey}  ⎿  Fetching…${reset}"
+        else
+          fetch="${green}● ${reset}${bold}Fetch${reset}($url)
+${grey}  ⎿  Received 35 bytes${reset}"
+        fi
+        STEPS="$fetch
+
+${grey}${dot} ${reset}Downloading four screenshots
+${grey}  ⎿  \$ curl -sO https://example.com/shots/a.png ($((s < 14 ? s : 14))s)${reset}"
+        draw working
+        case "$s" in
+          2) line "$head{\"type\":\"tool_use\",\"id\":\"$wf\",\"name\":\"Agent\",\"input\":{\"description\":\"Read the heading guide\",\"subagent_type\":\"web-fetch\",\"prompt\":\"Read $url and list the heading rules.\"}}$tail"
+             line "$head{\"type\":\"tool_use\",\"id\":\"$b\",\"name\":\"Bash\",\"input\":{\"command\":\"curl -sO https://example.com/shots/a.png\",\"description\":\"Downloading four screenshots\"}}$tail" ;;
+          8) line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"toolUseResult\":{\"status\":\"completed\",\"agentId\":\"a$RANDOM\",\"agentType\":\"web-fetch\",\"content\":[{\"type\":\"text\",\"text\":\"Headings use sentence case; one H1.\"}],\"totalDurationMs\":6100,\"totalTokens\":9100,\"totalToolUseCount\":1},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$wf\",\"content\":[{\"type\":\"text\",\"text\":\"Headings use sentence case; one H1.\"}]}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}" ;;
+          14) line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"toolUseResult\":{\"stdout\":\"a.png b.png c.png d.png\",\"stderr\":\"\",\"interrupted\":false},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$b\",\"content\":\"a.png b.png c.png d.png\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}" ;;
+        esac
+        sleep 1
+      done
+      STEPS=""
+      say ""; say "⏺ Fetch($url)"; say "  ⎿  Received 35 bytes"
+      say ""; say "⏺ Bash(curl -sO https://example.com/shots/a.png)"; say "  ⎿  a.png b.png c.png d.png"
+      answer="Headings use sentence case, and all four screenshots are in." ;;
+    *"catch up"*)
+      local i j n id said
+      TIP="  ✓ Update installed · /restart to apply"
+      draw working
+      # Forty steps land together, as a long session reads after a while away.
+      for i in $(seq 1 76); do
+        case $((i % 4)) in
+          0) said="Step $i: the tile cache kept its order through the eviction pass. 次は \`OverlayLayer\` の描画順を確かめて、インデックスがディスクと合っているかを見ます。" ;;
+          1) said="Step $i done." ;;
+          2) said="Step $i: ルートレイヤーはパン中もちらつかずに再描画されます。Moving on to \`TileIndex.swift\` and its tests." ;;
+          *) said="Step $i: rebuilt the overlay index, ran the decoder tests and compared the timings with the last run; all within a few percent, so nothing to chase here." ;;
+        esac
+        reply "$said"
+        [ $((i % 3)) = 0 ] && think "Step $i: the overlay reads the index first, so \`TileIndex\` comes before the decoder. インデックスを先に確認する。"
+        if [ "$i" -le 40 ]; then
+          n=$((1 + i % 5))
+          for j in $(seq 1 $n); do
+            id="toolu_cu$i$j$RANDOM"
+            call "$id" "cd $CWD && make step-$i-$j" "Run step $i.$j"
+            result "$id" "step $i.$j ok"
+          done
+          continue
+        fi
+        # Then a step at a time: a run of one to three commands.
+        n=$((1 + i % 3))
+        for j in $(seq 1 $n); do
+          id="toolu_cu$i$j$RANDOM"
+          call "$id" "cd $CWD && make step-$i-$j" "Run step $i.$j"
+          draw working
+          sleep 1
+          result "$id" "step $i.$j ok"
+          sleep 0.5
+        done
+      done
+      TIP=""
+      answer="All caught up." ;;
+    *"cap set"*)
+      answer="It is \`capacity\` in Sources/Map/TileCache.swift, line 12: 200 MB. \`evictIfNeeded()\` drops the least recently used tiles after each write until the cache is back under it." ;;
+    *"cache hit"*)
+      answer="On a cold start the first screen of tiles comes from the network. After that, panning around the same area is served from disk, so the map draws without waiting." ;;
+    *"theme tokens"*)
+      say ""; say "⏺ Write(src/theme/tokens.ts)"
+      draw longedit
+      IFS= read -r -s -n 1 key
+      draw working
+      if [ "$key" = "1" ] || [ "$key" = "2" ]; then answer="Wrote tokens.ts."; else answer="Left tokens.ts as it was."; fi
+      sleep 2 ;;
+    *"old shots"*)
+      say ""; say "⏺ Bash(D=out/shots; mkdir -p \"\$D\" …)"
+      draw bashrm
+      IFS= read -r -s -n 1 key
+      draw working
+      if [ "$key" = "1" ]; then answer="Cleared the old shots."; else answer="Left the old shots in place."; fi
+      sleep 2 ;;
+    *"500 MB"*)
+      say ""; say "⏺ Update(Sources/Map/TileCache.swift)"
+      draw edit
+      IFS= read -r -s -n 1 key
+      draw working
+      if [ "$key" = "1" ] || [ "$key" = "2" ]; then answer="The cache cap is now 500 MB."; else answer="Left the cap at 200 MB."; fi
+      sleep 3 ;;
+    *file*|*write*|*create*)
+      say ""; say "⏺ Write(hello.txt)"
+      if [ "$MODE" = bypassPermissions ] || [ "$MODE" = acceptEdits ]; then
+        echo hi > hello.txt; sleep 2
+        reply "Created hello.txt without asking ($OPTS)."
+        say ""; say "⏺ Created hello.txt without asking ($OPTS)."; draw idle
+        return
+      fi
+      draw dialog
+      IFS= read -r -s -n 1 key
+      draw working
+      if [ "$key" = "1" ] || [ "$key" = "2" ]; then echo hi > hello.txt; answer="Created hello.txt."; else answer="Left the folder as it was."; fi
+      sleep 3 ;;
+    *) answer="Done: $text${OPTS:+ ($OPTS)}" ;;
+  esac
+  [ -n "$ABSORBED" ] && answer="$answer Also read: $ABSORBED."
+  reply "$answer"
+  say ""; say "⏺ $answer"; draw idle
+}
+# /new, /clear and /reset start a new conversation in the same process, as
+# Claude Code 2.1.3xx does: the old log gets a last line, and a new log begins
+# at once with the command, naming the session it was cleared from (2.1.330
+# and later). With the hook (anywhere but ~/notes) Herdr hears of the new
+# session; without it Herdr keeps naming the old one.
+clear_session() {
+  # The old log's last lines are state, not the command (its title stays).
+  line "{\"type\":\"mode\",\"sessionId\":\"$SID\"}"
+  local old="$SID"
+  SID="$(cat /proc/sys/kernel/random/uuid)"
+  LOG="$(dirname "$LOG")/$SID.jsonl"
+  line "{\"type\":\"mode\",\"sessionId\":\"$SID\"}"
+  line "{\"type\":\"derived-from\",\"v\":1,\"sessionId\":\"$SID\",\"sessions\":[{\"type\":\"claude_code_session\",\"id\":\"$old\",\"via\":\"clear\"}]}"
+  line "{\"type\":\"user\",\"isMeta\":true,\"timestamp\":\"$(now)\",\"message\":{\"role\":\"user\",\"content\":\"<local-command-caveat>Caveat: The messages below were generated by the user while running local commands.</local-command-caveat>\"},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+  line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"message\":{\"role\":\"user\",\"content\":\"<command-name>/clear</command-name>\\n            <command-message>clear</command-message>\\n            <command-args></command-args>\"},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+  line "{\"type\":\"system\",\"subtype\":\"local_command\",\"content\":\"<local-command-stdout></local-command-stdout>\",\"timestamp\":\"$(now)\",\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+  # As the hook reports a SessionStart from /clear: numbered, and saying so.
+  [ "$REPORT" = 1 ] && herdr pane report-agent-session "$HERDR_PANE_ID" --source herdr:claude --agent claude --seq "$(date +%s)999999999" --session-start-source clear --agent-session-id "$SID" >/dev/null 2>&1
+  HISTORY=" Claude Code (acceptance stand-in)
+
+❯ /clear"
+  draw idle
+}
+BTW_ASKED=()
+side_answer() {
+  case "$1" in
+    *cache*) printf '%s' "The tile cache keeps up to 200 MB on disk and drops the least recently used tiles first, so the areas you pan around most stay offline." ;;
+    *) printf 'Side answer to: %s' "$1" ;;
+  esac
+}
+# The panel as Claude Code 2.1.329 draws it: the questions so far, the
+# answer two columns further in, and a footer of keys.
+side_panel() {
+  local q hints="Esc to close"
+  [ -n "$1" ] && hints="c to copy · f to fork · x to clear history · $hints" || hints="x to clear history · $hints"
+  [ "${#BTW_ASKED[@]}" -gt 1 ] && hints="⇧←/→ to browse · $hints"
+  clear; printf '%s\n%s\n' "$HISTORY" "$EDGE"
+  for q in "${BTW_ASKED[@]}"; do printf '  /btw %s\n' "$q"; done
+  # Wrapped at words, four columns in, as Ink lays it out in a box as wide as the
+  # panel less five columns (its margins and the scroll marks).
+  printf '\n'; printf '%s\n' "${1:-✳ Answering…}" | fold -s -w 67 | sed 's/^/    /; s/ *$//'
+  printf '\n  %s\n' "$hints"
+}
+side_question() {
+  local q="${1#/btw}" key rest answer
+  q="${q# }"
+  BTW_ASKED+=("$q")
+  side_panel ""
+  sleep 2
+  answer="$(side_answer "$q")"
+  side_panel "$answer"
+  while IFS= read -r -s -n 1 key; do
+    case "$key" in
+      $'\e') rest=""; IFS= read -r -s -n 2 -t 0.05 rest; [ -z "$rest" ] && break ;;
+      ""|" ") IFS= read -r -t 0.3 rest; break ;;
+      f) say ""; say "❯ /btw $q"; say "  ⎿  ⑂ forked side-question"; break ;;
+      x) BTW_ASKED=("$q"); side_panel "$answer" ;;
+    esac
+  done
+  draw idle
+}
+is_side_question() { case "$1" in /btw|"/btw "*) return 0 ;; esac; return 1; }
+is_clear() { case "$1" in /new|/clear|/reset|"/new "*|"/clear "*|"/reset "*) return 0 ;; esac; return 1; }
+mkdir -p "$(dirname "$LOG")"; touch "$LOG"
+[ -n "$MODE" ] && line "{\"type\":\"permission-mode\",\"permissionMode\":\"$MODE\",\"sessionId\":\"$SID\"}"
+# What was queued during a turn is the next one.
+drain() {
+  local q
+  while [ "${#QUEUE[@]}" -gt 0 ]; do
+    q="${QUEUE[0]}"; QUEUE=("${QUEUE[@]:1}")
+    line "{\"type\":\"queue-operation\",\"operation\":\"dequeue\",\"timestamp\":\"$(now)\",\"sessionId\":\"$SID\"}"
+    [ "$q" = "/exit" ] && exit 0
+    if is_clear "$q"; then clear_session "$q"; else turn "$q"; fi
+  done
+}
+draw idle
+[ -n "$FIRST" ] && { turn "$FIRST"; drain; }
+while IFS= read -r text; do
+  [ -z "$text" ] && continue
+  [ "$text" = "/exit" ] && break
+  if is_clear "$text"; then clear_session "$text"; continue; fi
+  if is_side_question "$text"; then side_question "$text"; continue; fi
+  turn "$text"
+  drain
+done

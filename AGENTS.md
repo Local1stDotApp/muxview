@@ -1,0 +1,101 @@
+# AGENTS.md
+
+Guidance for coding agents (and people) working in this repository.
+
+## What this is
+
+Muxview is the native and web UI for coding agents running in a terminal
+multiplexer: Herdr and herdr-core today, for Claude Code, Codex, Grok Build
+and the Antigravity CLI. Read [PRINCIPLES.md](PRINCIPLES.md) before changing
+behaviour; it decides what the clients may and may not do.
+
+## Layout
+
+| Folder | What |
+| --- | --- |
+| `spec/transcripts/` | Rules for telling a person's words from text the CLI inserted (`rules.json`), samples every reader runs (`cases.json`), the generator for the compiled readers, and a drift check against real logs. |
+| `fixtures/agent-host/` | A throwaway SSH host: Herdr or herdr-core, made-up sessions for all four agents (`seed.py`), stand-in CLIs (`claude`, `standin`). |
+| `feishu-bridge/` | Rust. Claude Code sessions in Herdr, driven from Feishu / Lark topics. Runs on the Herdr host. |
+| `android/agent-core/` | Kotlin on the plain JVM, package `app.local1st.muxview.agent`: finds the agents on a server, reads their logs, drives them through Herdr. Reaches a server only through `AgentHost`, which each client implements. |
+| `android/agent-ui/` | The agent app's Compose screens, package `app.local1st.muxview.ui`, entry point `AgentApp`. Reaches the app around it only through `AgentAppHost` (memory, files, and the optional file browser, terminal, Herdr guide and rating moments). `Chrome*.kt` are copies of XFiles' floating bars; keep them in step. |
+| `android/agent-ssh/` | Plain JVM: `SshHost`, an `AgentHost` over one sshj connection, with host keys pinned, asked about (`UnknownHostKey`) or kept in a `known_hosts` file. The web server and the example use it. |
+| `android/example/` | A minimal Android app around `agent-ui`: add a host, trust its key, open an agent. |
+| `spec/l10n/` | The screens' strings in 18 languages (`strings.json`, iOS format specifiers) and the generator that writes them for each platform. |
+| `apple/Sources/MuxviewCore/` | Swift, the `MuxviewCore` library of `Package.swift` (at this folder's root, so the package can be added by the repository's URL): the same work as `agent-core`, for iOS. Reaches a server only through `AgentHost`. Words its failures in English with a code; a client puts them in its own language. |
+| `apple/Sources/MuxviewUI/` | Swift, the `MuxviewUI` library: the agent app's UIKit screens, entry point `AgentApp.viewController(home:host:)`. Reaches the app around it only through `AgentAppHost` (memory, files, and the optional file browser, file opener, terminal, keep-sessions setting and rating moments). `Support/VisualTokens.swift`, `Support/FloatingGlassChrome.swift` and `Attachments/AgentPasteboard.swift` are copies of XFiles' code; keep them in step. Its files are empty outside iOS. |
+| `apple/Example/` | A minimal iOS app around `MuxviewUI`: add a host, trust its key, open an agent. SSH over Apple's SwiftNIO SSH; its own XcodeGen project, with a UI test that walks it against the fixture. |
+| `web/` | The web client: a Kotlin server (Ktor, sshj) built on `android/agent-core`, with an SSH `AgentHost`, and one TypeScript page in `web/ui` with no framework. Ships as a Docker image (`web/Dockerfile`, built from this folder). |
+
+## Commands
+
+```bash
+python3 spec/transcripts/generate.py           # after editing rules.json
+python3 spec/transcripts/generate.py --check   # CI: generated readers are current
+spec/transcripts/drift-check.py --refs         # what real logs hold that rules.json doesn't (read-only)
+
+cd feishu-bridge && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+
+python3 spec/l10n/generate.py                  # after editing strings.json
+python3 spec/l10n/generate.py --check          # CI: generated strings are current
+
+cd android && ./gradlew :muxview-agent-core:test   # JDK 17+
+cd android && ./gradlew :muxview-agent-ssh:test :muxview-agent-ui:testDebugUnitTest :muxview-example:assembleDebug
+                                               # plus the Android SDK with platform 37 (ANDROID_HOME)
+
+swift test                                     # MuxviewCore, on macOS (Xcode 16+)
+xcodebuild -scheme MuxviewUI -destination 'generic/platform=iOS Simulator' build
+                                               # the iOS screens
+cd apple/Example && xcodegen && xcodebuild -scheme MuxviewExample -destination 'generic/platform=iOS Simulator' build
+                                               # the iOS example (XcodeGen)
+
+cd web/ui && npm ci && npm run build           # the web page (Node 22+)
+cd web && ./gradlew test installDist           # the web server, with the page inside (JDK 17+)
+docker build -f web/Dockerfile -t muxview-web .   # the image, from this folder
+
+fixtures/agent-host/start.sh                   # Docker host on 127.0.0.1:2223, xfiles / xfiles
+```
+
+## Rules for changes
+
+- Never add context to what the agent sees: no prompts, hooks or settings
+  that inject text. The person's words reach the CLI unchanged.
+- Never write to a host beyond what the person asked for without asking
+  first, naming every file and how to undo it.
+- Never test commands that change settings (`/model`, `/effort`, `/config`,
+  `herdr integration install`) on a real `~/.claude` or `~/.codex`. Use the
+  fixture, or a throwaway `CLAUDE_CONFIG_DIR` / `CODEX_HOME`.
+- Tests, samples and docs use made-up words only. No real sessions, paths,
+  host names, people or tokens.
+- When a CLI changes what it writes or draws, add a case to
+  `spec/transcripts/cases.json` and fix every reader, not only one.
+- Commit subjects are sentence-case imperatives with no type prefix; sign off
+  with `git commit -s`.
+- The Android modules also build inside an app's own Gradle build under the
+  same project names (`:muxview-agent-core`), with that app's version catalog.
+  Keep `android/gradle/libs.versions.toml` in step with it, and give a module
+  only the dependencies it really needs.
+- The screens' strings live in `spec/l10n/strings.json`; never edit the
+  generated `res/values*/strings.xml` or `apple/Sources/MuxviewUI/Resources`.
+  A new string comes in all 18 languages. Copy that names the app says
+  `{app}`, filled in from `AgentAppHost.appName`. Every name starts with
+  `agent_`, so it never meets one of the host app's own (`nonTransitiveRClass`
+  would let the app's win). `generate.py --check` also fails on an `agent_`
+  key the Swift screens use that `strings.json` lacks.
+- Android test tags keep their `xfiles_agent_` names and the iOS
+  accessibility identifiers theirs: XFiles' UI tests and smoke find the
+  screens by them.
+- A part of the host that the app may not have (`showFiles`, `openFile`,
+  `openTerminal`, `installHerdr`, `keepSessions`) hides its rows and menu
+  entries when it is null. Never leave a control that does nothing when
+  tapped.
+- The web page loads nothing from elsewhere and sets no inline styles or
+  scripts: the server's Content-Security-Policy refuses them. Every API call
+  that changes something needs the `X-Muxview: 1` header.
+- `MuxviewCore` depends on Foundation alone and builds for macOS too, so
+  `swift test` runs without a simulator. Keep it free of UIKit and of other
+  packages.
+- The `MuxviewUI` product carries its own copy of the core. An app that also
+  links `MuxviewCore` into a framework of its own builds the screens' sources
+  as a framework itself (XFiles does), so `MuxviewUI` finds its strings
+  through `MuxviewL10n.resources`: `Bundle.module` under SwiftPM, else the
+  framework that holds the code. Never use `Bundle.module` directly.

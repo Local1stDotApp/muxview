@@ -1,0 +1,356 @@
+{
+  "about": [
+    "Log samples and what the session screen shows for them, run by both apps' unit tests",
+    "(apple/Tests/MuxviewCoreTests/SessionTranscriptTests.swift, android/.../SessionTranscriptTest.kt) and the Feishu bridge's.",
+    "Lines keep the shape Claude Code and Codex write; the words are made up. Entry kinds: user,",
+    "assistant, thinking, note, tool:<name>, result, failed result, compacted, compacted (auto), turn.",
+    "A note's third element is the mark the terminal sets before it: ⎿ (under the line before),",
+    "● ◯ ✔ ✘ › ※, and Codex's ■ • ⚠. Every note has one; the readers check it."
+  ],
+  "cases": [
+    {
+      "name": "A message the person typed",
+      "log": [
+        {"type": "user", "version": "2.1.325", "origin": {"kind": "human"}, "promptSource": "typed", "turnOrigin": "human", "message": {"role": "user", "content": "Rename the helper to parseLine."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Renamed."}]}}
+      ],
+      "entries": [["user", "Rename the helper to parseLine."], ["assistant", "Renamed."]]
+    },
+    {
+      "name": "A background task's end shows its summary as a note",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Run the tests in the background."}},
+        {"type": "user", "version": "2.1.325", "origin": {"kind": "task-notification"}, "promptSource": "system", "turnOrigin": "task_notification", "message": {"role": "user", "content": "<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<output-file>/tmp/b1.output</output-file>\n<status>completed</status>\n<summary>Background command \"Run the unit tests\" completed (exit code 0)</summary>\n</task-notification>"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "The tests pass."}]}}
+      ],
+      "entries": [["user", "Run the tests in the background."], ["note", "Background command \"Run the unit tests\" completed (exit code 0)", "●"], ["assistant", "The tests pass."]]
+    },
+    {
+      "name": "A task's end read in the middle of a turn shows the same note",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Watch the build."}},
+        {"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "task-notification", "origin": {"kind": "task-notification"}, "prompt": "<task-notification>\n<task-id>b2</task-id>\n<status>completed</status>\n<summary>Background command \"Build\" completed (exit code 0)</summary>\n</task-notification>"}},
+        {"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "prompt", "origin": {"kind": "human"}, "prompt": "Also update the docs."}}
+      ],
+      "entries": [["user", "Watch the build."], ["note", "Background command \"Build\" completed (exit code 0)", "●"], ["user", "Also update the docs."]]
+    },
+    {
+      "name": "A task notification without a summary is not shown",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Start the build."}},
+        {"type": "user", "origin": {"kind": "task-notification"}, "message": {"role": "user", "content": "<task-notification><task-id>b3</task-id><status>failed</status></task-notification>"}}
+      ],
+      "entries": [["user", "Start the build."]]
+    },
+    {
+      "name": "A message from another session shows as the screen labels it, though Claude Code marks it meta",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Check the release notes."}},
+        {"type": "user", "origin": {"kind": "peer", "from": "uds:/tmp/cc-socks/41.sock", "name": "other-session"}, "message": {"role": "user", "content": "<cross-session-message from=\"other-session\">Main has moved; rebase first.</cross-session-message>"}, "isMeta": true},
+        {"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "prompt", "origin": {"kind": "peer", "from": "uds:/tmp/cc-socks/41.sock"}, "prompt": "<cross-session-message from=\"other-session\">Done.</cross-session-message>", "isMeta": true}}
+      ],
+      "entries": [["user", "Check the release notes."], ["note", "Message from @other-session: Main has moved; rebase first.", "›"], ["note", "Message from @41: Done.", "›"]]
+    },
+    {
+      "name": "An origin never seen before is not shown",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Hello"}},
+        {"type": "user", "origin": {"kind": "some-future-kind"}, "message": {"role": "user", "content": "Text the CLI wrote for the model."}}
+      ],
+      "entries": [["user", "Hello"]]
+    },
+    {
+      "name": "Typed text that names a tag stays as typed",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Why does <task-notification> show up in the app?"}}
+      ],
+      "entries": [["user", "Why does <task-notification> show up in the app?"]]
+    },
+    {
+      "name": "Pasted text shows without its wrapper",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Look at this:\n\n<pasted_content id=\"a1\">\nerror: no such module\n</pasted_content id=\"a1\">\nWhat broke?"}}
+      ],
+      "entries": [["user", "Look at this:\n\nerror: no such module\nWhat broke?"]]
+    },
+    {
+      "name": "IDE context and reminders are taken out of a typed message",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": [{"type": "text", "text": "<ide_opened_file>The user opened the file /src/app.ts in the IDE. This may or may not be related to the current task.</ide_opened_file>"}, {"type": "text", "text": "Add a test for this file.<system-reminder>A note for the model.</system-reminder>"}]}}
+      ],
+      "entries": [["user", "Add a test for this file."]]
+    },
+    {
+      "name": "A note the CLI wrote for the model is not shown",
+      "log": [
+        {"type": "user", "isMeta": true, "message": {"role": "user", "content": "<local-command-caveat>Caveat: the messages below were generated by the user while running local commands.</local-command-caveat>"}},
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Go on."}}
+      ],
+      "entries": [["user", "Go on."]]
+    },
+    {
+      "name": "A slash command shows as typed, and its output as a note",
+      "log": [
+        {"type": "user", "message": {"role": "user", "content": "<command-name>/context</command-name>\n<command-message>context</command-message>\n<command-args></command-args>"}},
+        {"type": "user", "message": {"role": "user", "content": "<local-command-stdout>Context usage: 12%</local-command-stdout>"}}
+      ],
+      "entries": [["user", "/context"], ["note", "Context usage: 12%", "⎿"]]
+    },
+    {
+      "name": "A shell command run from the prompt",
+      "log": [
+        {"type": "user", "message": {"role": "user", "content": "<bash-input>git status</bash-input>"}},
+        {"type": "user", "message": {"role": "user", "content": "<bash-stdout>On branch main</bash-stdout><bash-stderr></bash-stderr>"}}
+      ],
+      "entries": [["user", "! git status"], ["note", "On branch main", "⎿"]]
+    },
+    {
+      "name": "An interrupt shows as a note",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Rewrite the parser."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Starting with the scanner."}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}}
+      ],
+      "entries": [["user", "Rewrite the parser."], ["assistant", "Starting with the scanner."], ["note", "Interrupted · What should Claude do instead?", "⎿"]]
+    },
+    {
+      "name": "Older logs: a task notification without an origin",
+      "log": [
+        {"type": "user", "version": "2.1.200", "message": {"role": "user", "content": "Survey the logs."}},
+        {"type": "user", "version": "2.1.200", "message": {"role": "user", "content": "<task-notification>\n<task-id>a7</task-id>\n<status>completed</status>\n<summary>Agent \"Survey logs\" completed</summary>\n</task-notification>"}}
+      ],
+      "entries": [["user", "Survey the logs."], ["note", "Agent \"Survey logs\" completed", "●"]]
+    },
+    {
+      "name": "Older logs: messages from teammates and other sessions are not shown",
+      "log": [
+        {"type": "user", "version": "2.1.200", "message": {"role": "user", "content": "Plan the release."}},
+        {"type": "user", "version": "2.1.200", "message": {"role": "user", "content": "<teammate-message teammate_id=\"researcher\">Found two more cases.</teammate-message>"}},
+        {"type": "user", "version": "2.1.200", "message": {"role": "user", "content": "Another Claude session sent a message:\nMain is green."}}
+      ],
+      "entries": [["user", "Plan the release."]]
+    },
+    {
+      "name": "Codex: the app's context is not shown; the request keeps its files",
+      "log": [
+        {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<environment_context>\n  <cwd>/src/app</cwd>\n</environment_context>"}, {"type": "input_text", "text": "# AGENTS.md instructions for /src/app\n\n<INSTRUCTIONS>\nUse tabs.\n</INSTRUCTIONS>"}, {"type": "input_text", "text": "<recommended_plugins>\n- release-tools\n</recommended_plugins>"}, {"type": "input_text", "text": "# Files mentioned by the user:\n\n## notes.md: /src/app/notes.md\n\n## My request for Codex:\nSummarize the notes."}]}},
+        {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Three points stand out."}]}}
+      ],
+      "entries": [["user", "Summarize the notes.\n\n📎 notes.md"], ["assistant", "Three points stand out."]]
+    },
+    {
+      "name": "Codex: an answer to the agent's question shows as the answer",
+      "log": [
+        {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Pick a database."}]}},
+        {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "<send_user_message_question_reply>\n[{\"questionItemId\":\"q1\",\"question\":\"Which one?\",\"answer\":\"SQLite\"}]\n</send_user_message_question_reply>"}]}}
+      ],
+      "entries": [["user", "Pick a database."], ["user", "SQLite"]]
+    },
+    {
+      "name": "Claude's thinking shows where it came; an empty one has nothing to show",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Did the card's button work?"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "thinking", "thinking": "", "signature": "sig"}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "thinking", "thinking": "The webhook reached us, but no one has pressed the button yet.\n\n", "signature": "sig"}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "tail bridge.log"}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "card.action.trigger"}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "redacted_thinking", "data": "enc"}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "It worked."}]}}
+      ],
+      "entries": [["user", "Did the card's button work?"], ["thinking", "The webhook reached us, but no one has pressed the button yet."], ["tool:Bash", "tail bridge.log"], ["result", "card.action.trigger"], ["assistant", "It worked."]]
+    },
+    {
+      "name": "A tool the API runs shows as a call, and its encrypted result as Claude Code words it",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Check the plan."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "server_tool_use", "id": "srvtoolu_1", "name": "advisor", "input": {}}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "advisor_tool_result", "tool_use_id": "srvtoolu_1", "content": {"type": "advisor_redacted_result", "encrypted_content": "enc"}}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "The plan holds."}]}}
+      ],
+      "entries": [["user", "Check the plan."], ["tool:advisor", ""], ["result", "Advisor has reviewed the conversation and will apply the feedback"], ["assistant", "The plan holds."]]
+    },
+    {
+      "name": "Claude Code's notices, its recap and each turn's time show",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Keep going."}},
+        {"type": "system", "subtype": "informational", "content": "Goal still active · the API was unavailable · retrying in 1 min (1/3)", "level": "notice", "isMeta": false, "isSidechain": false},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]}},
+        {"type": "system", "subtype": "turn_duration", "durationMs": 2714673, "messageCount": 894, "isMeta": false, "isSidechain": false, "uuid": "3f0c2a5e-7d41-4b8e-9a10-5c6d7e8f9a0b", "timestamp": "2026-11-18T09:15:00.000Z"},
+        {"type": "system", "subtype": "away_summary", "content": "The release branch is ready; next is your review.", "isMeta": false, "isSidechain": false}
+      ],
+      "entries": [["user", "Keep going."], ["note", "Goal still active · the API was unavailable · retrying in 1 min (1/3)", "●"], ["assistant", "Done."], ["turn", "Brewed for 45m 15s"], ["note", "recap: The release branch is ready; next is your review.", "※"]]
+    },
+    {
+      "name": "Codex's reasoning summary shows where it came; encrypted reasoning alone does not",
+      "log": [
+        {"type": "session_meta", "payload": {"id": "t1", "cwd": "/work"}},
+        {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Read the change log."}]}},
+        {"type": "response_item", "payload": {"type": "reasoning", "summary": [], "encrypted_content": "enc"}},
+        {"type": "response_item", "payload": {"type": "reasoning", "summary": [{"type": "summary_text", "text": "**Reading change log**"}, {"type": "summary_text", "text": "The newest entry is at the top."}], "encrypted_content": "enc"}},
+        {"type": "event_msg", "payload": {"type": "agent_reasoning", "text": "**Reading change log**"}},
+        {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Read it."}]}}
+      ],
+      "entries": [["user", "Read the change log."], ["thinking", "**Reading change log**\n\nThe newest entry is at the top."], ["assistant", "Read it."]]
+    },
+    {
+      "name": "Files, skills and background work Claude Code read in show as its screen prints them; what it keeps for the model does not",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Look at @docs/plan.md"}},
+        {"type": "attachment", "attachment": {"type": "file", "filename": "/w/docs/plan.md", "displayPath": "docs/plan.md", "content": {"type": "text", "file": {"filePath": "/w/docs/plan.md", "content": "a\nb\nc", "numLines": 3, "startLine": 1, "totalLines": 3}}}},
+        {"type": "attachment", "attachment": {"type": "edited_text_file", "filename": "/w/notes.md", "snippet": "1\tx"}},
+        {"type": "attachment", "attachment": {"type": "hook_additional_context", "content": ["Index is large."], "hookName": "PostToolUse:Edit", "hookEvent": "PostToolUse"}},
+        {"type": "attachment", "attachment": {"type": "skill_listing", "content": "- a: b", "skillCount": 90, "isInitial": true}},
+        {"type": "attachment", "attachment": {"type": "skill_listing", "content": "- c: d", "skillCount": 3, "isInitial": false}},
+        {"type": "attachment", "attachment": {"type": "agent_listing_delta", "addedTypes": ["claude"], "builtInPluginTypes": [], "isInitial": true}},
+        {"type": "attachment", "attachment": {"type": "compact_file_reference", "filename": "/w/src/main.rs", "displayPath": "src/main.rs"}},
+        {"type": "attachment", "attachment": {"type": "invoked_skills", "skills": [{"name": "release-notes", "path": "userSettings:release-notes", "content": "x"}]}},
+        {"type": "attachment", "attachment": {"type": "task_status", "taskId": "b1", "taskType": "local_bash", "description": "Run the test suite", "status": "running"}},
+        {"type": "attachment", "attachment": {"type": "task_status", "taskId": "a2", "taskType": "local_agent", "description": "Check the docs", "status": "completed"}},
+        {"type": "attachment", "attachment": {"type": "goal_status", "met": false, "sentinel": true, "condition": "Ship it"}},
+        {"type": "attachment", "attachment": {"type": "goal_status", "met": false, "condition": "Ship it", "reason": "Tests still fail"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Read it."}]}}
+      ],
+      "entries": [["user", "Look at @docs/plan.md"], ["note", "Read docs/plan.md (3 lines)", "⎿"], ["note", "3 skills available", "⎿"], ["note", "Referenced file src/main.rs", "⎿"], ["note", "Skills restored (release-notes)", "⎿"], ["note", "Task \"Run the test suite\" still running in background", "●"], ["note", "Task \"Check the docs\" completed in background", "●"], ["note", "Goal not yet met… continuing\nGoal: Ship it\nReason: Tests still fail", "◯"], ["assistant", "Read it."]]
+    },
+    {
+      "name": "Hooks that fail or speak show; a stop hook that ran quietly does not",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Fix the lint."}},
+        {"type": "attachment", "attachment": {"type": "hook_non_blocking_error", "hookName": "PostToolUse:Edit", "hookEvent": "PostToolUse", "stderr": "lint.sh: not found", "stdout": "", "exitCode": 127}},
+        {"type": "attachment", "attachment": {"type": "hook_system_message", "hookName": "SessionStart", "hookEvent": "SessionStart", "content": "Welcome back."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Fixed."}]}},
+        {"type": "system", "subtype": "stop_hook_summary", "hookCount": 1, "hookInfos": [{"command": "check.sh", "durationMs": 900}], "hookErrors": [], "hookAdditionalContext": [], "preventedContinuation": false, "stopReason": "", "level": "suggestion"},
+        {"type": "system", "subtype": "stop_hook_summary", "hookCount": 1, "hookInfos": [{"command": "check.sh", "durationMs": 900}], "hookErrors": ["check.sh exited 2"], "hookAdditionalContext": [], "preventedContinuation": false, "stopReason": "", "level": "suggestion"}
+      ],
+      "entries": [["user", "Fix the lint."], ["note", "PostToolUse:Edit hook failed\nlint.sh: not found", "⎿"], ["note", "SessionStart says: Welcome back.", "⎿"], ["assistant", "Fixed."], ["note", "Ran 1 stop hook\ncheck.sh\nStop hook reported a problem\ncheck.sh exited 2", "●"]]
+    },
+    {
+      "name": "An edit shows its diff and a write the lines it wrote, as Claude Code draws them; a failed one keeps its error",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Rename it."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "e1", "name": "Edit", "input": {"file_path": "/w/a.swift", "old_string": "let a = 1", "new_string": "let b = 1", "replace_all": false}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "e1", "content": "The file /w/a.swift has been updated successfully."}]}, "toolUseResult": {"filePath": "/w/a.swift", "oldString": "let a = 1", "newString": "let b = 1", "structuredPatch": [{"oldStart": 9, "oldLines": 3, "newStart": 9, "newLines": 3, "lines": [" import X", "-let a = 1", "+let b = 1", " print(b)"]}], "userModified": false, "replaceAll": false}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "e2", "name": "Edit", "input": {"file_path": "/w/b.swift", "old_string": "old", "new_string": "new\nmore"}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "e2", "content": "The file /w/b.swift has been updated successfully."}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "w1", "name": "Write", "input": {"file_path": "/w/c.txt", "content": "one\ntwo\n"}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "w1", "content": "File created successfully at: /w/c.txt"}]}, "toolUseResult": {"type": "create", "filePath": "/w/c.txt", "content": "one\ntwo\n", "structuredPatch": [], "originalFile": null}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "e3", "name": "Edit", "input": {"file_path": "/w/d.swift", "old_string": "x", "new_string": "y"}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "e3", "content": "<tool_use_error>String to replace not found in file.</tool_use_error>", "is_error": true}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Renamed."}]}}
+      ],
+      "entries": [["user", "Rename it."], ["tool:Edit", "/w/a.swift"], ["result", "Added 1 line, removed 1 line\n 9  import X\n10 -let a = 1\n10 +let b = 1\n11  print(b)"], ["tool:Edit", "/w/b.swift"], ["result", "Added 2 lines, removed 1 line\n-old\n+new\n+more"], ["tool:Write", "/w/c.txt"], ["result", "Wrote 2 lines to /w/c.txt\n1 one\n2 two"], ["tool:Edit", "/w/d.swift"], ["failed result", "<tool_use_error>String to replace not found in file.</tool_use_error>"], ["assistant", "Renamed."]]
+    },
+    {
+      "name": "A Read names the lines it read, an image read shows its size, and a Fetch its prompt",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Look."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "r1", "name": "Read", "input": {"file_path": "/w/a.swift", "offset": 10, "limit": 5}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "r1", "content": "10\tlet a = 1"}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "r2", "name": "Read", "input": {"file_path": "/w/shot.png"}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "r2", "content": [{"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}}]}]}, "toolUseResult": {"type": "image", "file": {"base64": "iVBORw0KGgo=", "type": "image/png", "originalSize": 367492}}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "f1", "name": "WebFetch", "input": {"url": "https://example.com/docs", "prompt": "When does the callback fire?"}}]}},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "f1", "content": "On first launch."}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Seen."}]}}
+      ],
+      "entries": [["user", "Look."], ["tool:Read", "/w/a.swift · lines 10-14"], ["result", "10\tlet a = 1"], ["tool:Read", "/w/shot.png"], ["result", "Read image (358.9KB)"], ["tool:WebFetch", "https://example.com/docs\nWhen does the callback fire?"], ["result", "On first launch."], ["assistant", "Seen."]]
+    },
+    {
+      "name": "Codex: each step it reports shows as its screen draws it, in place of the script that ran it",
+      "log": [
+        {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Fix the build."}]}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call", "call_id": "c1", "name": "exec", "input": "text(await tools.exec_command({cmd:\"git status\"}));\ntext(await tools.apply_patch(\"*** Begin Patch\\n*** Update File: /w/a.swift\\n@@\\n-let a = 1\\n+let b = 1\\n*** End Patch\"));"}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "CommandExecution", "id": "e1", "command": ["/bin/zsh", "-lc", "git status"], "parsed_cmd": [{"type": "unknown", "cmd": "git status"}], "status": "completed", "aggregated_output": "On branch main\n", "exit_code": 0, "duration": {"secs": 2, "nanos": 470000000}}}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "FileChange", "id": "e2", "status": "completed", "changes": {"/w/a.swift": {"type": "update", "unified_diff": "@@ -9,3 +9,3 @@\n import X\n-let a = 1\n+let b = 1\n print(b)\n", "move_path": null}}}}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c1", "output": [{"type": "input_text", "text": "Script completed\nWall time 2.5 seconds\nOutput:\n"}, {"type": "input_text", "text": "On branch main"}]}},
+        {"type": "response_item", "payload": {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Fixed.<oai-mem-citation>\n<citation_entries>\nMEMORY.md:1-2|note=[x]\n</citation_entries>\n</oai-mem-citation>"}]}},
+        {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "u", "duration_ms": 110400, "completed_at": 1790000000}}
+      ],
+      "entries": [["user", "Fix the build."], ["tool:Ran", "git status"], ["result", "On branch main\n✓ • 2.47s"], ["tool:Edited", "/w/a.swift"], ["result", "/w/a.swift (+1 -1)\n 9  import X\n10 -let a = 1\n10 +let b = 1\n11  print(b)"], ["assistant", "Fixed."], ["turn", "Worked for 1m 50s"]]
+    },
+    {
+      "name": "Codex: a failed command, files read, an image viewed, the web and a tool server show as Codex heads them",
+      "log": [
+        {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Fix the build."}]}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call", "call_id": "c2", "name": "exec", "input": "text(await tools.exec_command({cmd:\"make\"}));"}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "CommandExecution", "id": "e3", "command": ["/bin/zsh", "-lc", "make"], "parsed_cmd": [{"type": "unknown", "cmd": "make"}], "status": "failed", "aggregated_output": "error: no rule\n", "exit_code": 2, "duration": {"secs": 0, "nanos": 40000000}}}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "CommandExecution", "id": "e4", "command": ["/bin/zsh", "-lc", "sed -n '1,40p' README.md"], "parsed_cmd": [{"type": "read", "cmd": "sed -n '1,40p' README.md", "name": "README.md", "path": "/w/README.md"}], "status": "completed", "aggregated_output": "# App\n", "exit_code": 0, "duration": {"secs": 0, "nanos": 5000000}}}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "ImageView", "id": "e5", "path": "file:///w/shot.png"}}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "Extension", "kind": "web.search", "id": "e6", "query": "swift testing", "action": {"type": "search", "query": "swift testing", "queries": null}, "results": []}}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "WebSearch", "id": "e7", "query": "https://example.com/docs", "action": {"type": "open_page", "url": "https://example.com/docs"}, "results": []}}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "McpToolCall", "id": "e8", "server": "docs", "tool": "search", "arguments": {"q": "build"}, "status": "completed", "result": {"content": [{"type": "text", "text": "2 pages"}], "isError": false}}}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "Extension", "kind": "clock.sleep", "id": "e9", "durationMs": 30000}}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c2", "output": [{"type": "input_text", "text": "Script completed"}]}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "SubAgentActivity", "id": "s1", "kind": "completed", "agent_thread_id": "a", "agent_path": "/root/docs_check"}}},
+        {"type": "event_msg", "payload": {"type": "task_complete", "turn_id": "u", "error": {"message": "You’ve hit your usage limit.", "codex_error_info": "usage_limit_exceeded"}}}
+      ],
+      "entries": [["user", "Fix the build."], ["tool:Ran", "make"], ["failed result", "error: no rule\n✗ (2) • 40ms"], ["tool:Explored", "Read README.md"], ["result", "# App\n✓ • 5ms"], ["tool:Viewed Image", "/w/shot.png"], ["tool:Searched the web", "swift testing"], ["tool:Opened", "https://example.com/docs"], ["tool:Called", "docs.search({\"q\":\"build\"})"], ["result", "2 pages"], ["note", "Completed `/root/docs_check`", "•"], ["note", "You’ve hit your usage limit.", "■"]]
+    },
+    {
+      "name": "Codex: a script that also calls a tool Codex reports nothing for keeps its row and output; a question shows its choices",
+      "log": [
+        {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Fix the build."}]}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call", "call_id": "c3", "name": "exec", "input": "text(await tools.get_goal({}));\ntext(await tools.exec_command({cmd:\"ls\"}));"}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "CommandExecution", "id": "e10", "command": ["/bin/zsh", "-lc", "ls"], "parsed_cmd": [{"type": "unknown", "cmd": "ls"}], "status": "completed", "aggregated_output": "a.txt\n", "exit_code": 0, "duration": {"secs": 0, "nanos": 3000000}}}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c3", "output": [{"type": "input_text", "text": "Script completed\nOutput:\na.txt"}]}},
+        {"type": "response_item", "payload": {"type": "function_call", "call_id": "f1", "name": "request_user_input_async", "arguments": "{\"questions\": [{\"question\": \"Which branch?\", \"header\": \"Branch\", \"options\": [{\"label\": \"main\", \"description\": \"The default\"}, {\"label\": \"dev\", \"description\": \"\"}]}]}"}}
+      ],
+      "entries": [["user", "Fix the build."], ["tool:exec", "ls"], ["tool:Ran", "ls"], ["result", "a.txt\n✓ • 3ms"], ["result", "Script completed\nOutput:\na.txt"], ["tool:request_user_input_async", "Which branch?\n- main — The default\n- dev"]]
+    },
+    {
+      "name": "A subagent's call shows its prompt, and its end the tools, tokens and time it took, as Claude Code's detailed view does",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Check the docs."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "ag1", "name": "Agent", "input": {"description": "Read the API docs", "subagent_type": "general-purpose", "prompt": "Read the create-chat page and list its body fields."}}]}},
+        {"type": "user", "toolUseResult": {"status": "completed", "prompt": "Read the create-chat page and list its body fields.", "agentId": "a1", "agentType": "general-purpose", "content": [{"type": "text", "text": "chat_mode and group_message_type."}], "totalDurationMs": 27123, "totalTokens": 45848, "totalToolUseCount": 5}, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "ag1", "content": [{"type": "text", "text": "chat_mode and group_message_type."}]}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Two fields."}]}}
+      ],
+      "entries": [["user", "Check the docs."], ["tool:Agent", "Read the API docs\n\nPrompt:\nRead the create-chat page and list its body fields."], ["result", "Done (5 tool uses · 45.8k tokens · 27s)\n\nchat_mode and group_message_type."], ["assistant", "Two fields."]]
+    },
+    {
+      "name": "A call to Claude Code's web-fetch agent shows as a fetch of the first address in its prompt (or its description when it names none), and its end as the size of the agent's report without the notes Claude Code adds",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "What do the guides say about headings and lists?"}},
+        {"type": "assistant", "message": {"id": "m1", "role": "assistant", "content": [{"type": "tool_use", "id": "wf1", "name": "Agent", "input": {"description": "Read the heading guide", "subagent_type": "web-fetch", "prompt": "Read https://example.com/guide/headings, then https://example.com/guide/lists. List the heading rules."}}]}},
+        {"type": "assistant", "message": {"id": "m1", "role": "assistant", "content": [{"type": "tool_use", "id": "wf2", "name": "Agent", "input": {"description": "Find the list guide", "subagent_type": "web-fetch", "prompt": "Find the page on lists in the same guide and quote its first rule."}}]}},
+        {"type": "user", "toolUseResult": {"status": "completed", "agentId": "a2", "agentType": "web-fetch", "content": [{"type": "text", "text": "Start each item with a capital."}, {"type": "text", "text": "[Harness note, not part of the agent's report: WebFetch saved no files during this run.]"}], "totalDurationMs": 4100, "totalTokens": 9100, "totalToolUseCount": 1}, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "wf2", "content": [{"type": "text", "text": "Start each item with a capital."}]}]}},
+        {"type": "user", "toolUseResult": {"status": "completed", "agentId": "a1", "agentType": "web-fetch", "content": [{"type": "text", "text": "Headings use sentence case."}, {"type": "text", "text": "[Harness note, not part of the agent's report: the report was cut at 8000 characters.]"}, {"type": "text", "text": "[Harness note, not part of the agent's report: WebFetch saved no files during this run.]"}], "totalDurationMs": 8123, "totalTokens": 12956, "totalToolUseCount": 2}, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "wf1", "content": [{"type": "text", "text": "Headings use sentence case."}]}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Sentence case for headings, a capital to start each list item."}]}}
+      ],
+      "entries": [["user", "What do the guides say about headings and lists?"], ["tool:Fetch", "https://example.com/guide/headings\nRead the heading guide\n\nPrompt:\nRead https://example.com/guide/headings, then https://example.com/guide/lists. List the heading rules."], ["tool:Fetch", "Find the list guide\n\nPrompt:\nFind the page on lists in the same guide and quote its first rule."], ["result", "Received 31 bytes\n\nDone (1 tool use · 9.1k tokens · 4s)\n\nStart each item with a capital."], ["result", "Received 27 bytes\n\nDone (2 tool uses · 13k tokens · 8s)\n\nHeadings use sentence case."], ["assistant", "Sentence case for headings, a capital to start each list item."]]
+    },
+    {
+      "name": "A pasted image shows under the message as Claude Code marks it, one line per image",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": [{"type": "text", "text": "What is wrong here? [Image #1] [Image #2]"}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}}, {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgo="}}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "The margin."}]}}
+      ],
+      "entries": [["user", "What is wrong here? [Image #1] [Image #2]"], ["note", "[Image #1]", "⎿"], ["note", "[Image #2]", "⎿"], ["assistant", "The margin."]]
+    },
+    {
+      "name": "An edit's or a write's result read without its call (as search reads a line) still shows what Claude Code draws",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Go on."}},
+        {"type": "user", "toolUseResult": {"filePath": "/w/a.swift", "oldString": "a", "newString": "b", "structuredPatch": [{"oldStart": 3, "oldLines": 1, "newStart": 3, "newLines": 1, "lines": ["-let a", "+let b"]}], "userModified": false, "replaceAll": false}, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "e9", "content": "The file /w/a.swift has been updated successfully."}]}},
+        {"type": "user", "toolUseResult": {"type": "create", "filePath": "/w/n.txt", "content": "one\n", "structuredPatch": [], "originalFile": null}, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "w9", "content": "File created successfully at: /w/n.txt"}]}}
+      ],
+      "entries": [["user", "Go on."], ["result", "Added 1 line, removed 1 line\n3 -let a\n3 +let b"], ["result", "Wrote 1 line to /w/n.txt\n1 one"]]
+    },
+    {
+      "name": "Codex: a plan update and writes to a running terminal show as Codex draws them; its usage warnings show as it gives them",
+      "log": [
+        {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Plan the release."}]}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call", "call_id": "p1", "name": "exec", "input": "const p = await tools.update_plan({explanation:\"Release first\",plan:[\n {step:\"Tag the build\",status:\"completed\"},\n {step:\"Upload it\",status:\"in_progress\"}\n]});\ntext(p);"}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "p1", "output": [{"type": "input_text", "text": "Plan updated"}]}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call", "call_id": "p2", "name": "exec", "input": "text(await tools.exec_command({cmd:\"npm run serve\"}));"}},
+        {"type": "event_msg", "payload": {"type": "item_completed", "thread_id": "t", "turn_id": "u", "item": {"type": "CommandExecution", "id": "e1", "process_id": "4100", "command": ["/bin/zsh", "-lc", "npm run serve"], "parsed_cmd": [{"type": "unknown", "cmd": "npm run serve"}], "status": "completed", "aggregated_output": "listening\n", "exit_code": 0, "duration": {"secs": 10, "nanos": 0}}}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "p2", "output": [{"type": "input_text", "text": "Script running"}]}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call", "call_id": "p3", "name": "exec", "input": "const r = await tools.write_stdin({\"session_id\":4100,\"chars\":\"q\\n\",\"yield_time_ms\":1000}); await tools.write_stdin({\"session_id\":4100,\"chars\":\"\",\"yield_time_ms\":1000}); text(JSON.stringify(r));"}},
+        {"type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "p3", "output": [{"type": "input_text", "text": "{}"}]}},
+        {"type": "event_msg", "payload": {"type": "token_count", "info": null, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 80.0, "window_minutes": 10080}, "secondary": null, "credits": {"has_credits": false}, "plan_type": "pro"}}},
+        {"type": "event_msg", "payload": {"type": "token_count", "info": null, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 82.0, "window_minutes": 10080}, "secondary": null, "credits": {"has_credits": false}, "plan_type": "pro"}}},
+        {"type": "event_msg", "payload": {"type": "token_count", "info": null, "rate_limits": {"limit_id": "codex", "primary": {"used_percent": 91.0, "window_minutes": 10080}, "secondary": null, "credits": {"has_credits": false}, "plan_type": "pro"}}}
+      ],
+      "entries": [["user", "Plan the release."], ["tool:Updated Plan", "Release first\n✔ Tag the build\n□ Upload it"], ["tool:Ran", "npm run serve"], ["result", "listening\n✓ • 10.00s"], ["tool:Interacted with background terminal", "npm run serve\nq\n"], ["tool:Waited for background terminal", "npm run serve"], ["note", "Heads up, you have less than 25% of your weekly limit left. Run /status for a breakdown.", "⚠"], ["note", "Heads up, you have less than 10% of your weekly limit left. Run /status for a breakdown.", "⚠"]]
+    }
+  ]
+}

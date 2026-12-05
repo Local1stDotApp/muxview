@@ -1,0 +1,158 @@
+# Muxview
+
+Native and web UI for the coding agents in your terminal multiplexer.
+
+Muxview shows a coding agent's session as a conversation you can follow and
+answer from a phone, a browser or a chat app. It reads what is already
+there: the agent's own session log, and what the multiplexer reports about
+the agent's pane. The agent keeps running in your multiplexer, as the same
+CLI you use at your desk. Muxview starts it, sends your words and answers
+its dialogs the way you would at the keyboard, and adds nothing to the
+conversation. You can switch between the desk and Muxview at any moment,
+or stop using Muxview, and nothing changes for the agent.
+
+**Status: pre-release.** Every client below is here and in daily use: the
+agent apps of [XFiles](https://xfiles.local1st.app) for iOS and Android are
+built on this code (see [Built with Muxview](#built-with-muxview)). The
+interfaces for other apps may still change.
+
+## What it works with
+
+| | |
+| --- | --- |
+| Multiplexers | [Herdr](https://github.com/herdrdev/herdr) (checked with 0.9.5) and [herdr-core](https://github.com/herdrdev/herdr-core) (0.1.23). More may follow. |
+| Agents | Claude Code (`~/.claude`), Codex (`~/.codex`), Grok Build (`~/.grok`), Antigravity CLI (`~/.gemini/antigravity-cli`) |
+| Hosts | Any machine you can reach over SSH, with the multiplexer installed. Nothing else is installed there. |
+
+## Clients
+
+| Client | Folder | State |
+| --- | --- | --- |
+| iOS (UIKit) | `apple/` | here, as one Swift package: the core ([`MuxviewCore`](apple/Sources/MuxviewCore)) and the screens ([`MuxviewUI`](apple/Sources/MuxviewUI)), and an [example app](apple/Example/README.md) |
+| Android (Jetpack Compose) | `android/` | here: the core ([`agent-core`](android/agent-core)), the screens ([`agent-ui`](android/agent-ui)), SSH ([`agent-ssh`](android/agent-ssh)) and an [example app](android/example/README.md) |
+| Feishu / Lark bridge | [`feishu-bridge/`](feishu-bridge/README.md) | here |
+| Web, in a Docker container beside your agents | [`web/`](web/README.md) | here: follow, answer and continue sessions |
+
+## Built with Muxview
+
+[XFiles](https://xfiles.local1st.app) is a dual-pane file manager for
+iPhone, iPad and Android. XFiles Pro opens the coding agents on your servers
+as apps: an agent's folder (`~/.claude`, `~/.codex` and more) opens as a
+conversation you can follow, answer and continue, through these screens and
+this core. Muxview grew out of XFiles, and XFiles uses it every day.
+
+[App Store](https://apps.apple.com/app/id6796674895) ·
+[Google Play](https://play.google.com/store/apps/details?id=app.local1st.files.pro)
+
+## How it works
+
+- **History** comes from the agent's own files: Claude Code's and Codex's
+  session logs, Grok Build's and the Antigravity CLI's records. The rules
+  that tell a person's words from text the CLI inserted, and the samples
+  every client is tested against, are in
+  [`spec/transcripts`](spec/transcripts/README.md).
+- **The live side** goes through the multiplexer: which agents run and
+  what they are doing, their screen (for the dialogs and the working line
+  that never reach the log), sending a message, pressing a dialog's key,
+  starting or continuing a session. With Herdr that is its CLI (`herdr
+  agent list|read|prompt|send-keys|start`). With herdr-core it is `hc` and
+  the status agents report through OSC 7501.
+- **The phone clients and the web server** run those same commands over an
+  SSH exec channel. The Feishu bridge runs them on the host itself.
+
+## The Android screens in your app
+
+`agent-ui` is the whole agent app as Compose screens: the sessions, a
+session's conversation with its dialogs and composer, New Session, and Setup
+(instructions, memory, skills, subagents, plugins, model, permissions). Your
+app hands it an agent folder, a server and an `AgentAppHost`:
+
+```kotlin
+val ssh = SshHost(id, name, address, port, SshLogin.Password(user, password), HostKeys.pinned(fingerprint))
+val remote = AgentRemote(ssh)
+val home = remote.probe().first()          // the agent folders on the host
+AgentApp(home, remote, object : AgentAppHost {
+    override val appName = "My App"         // where the copy names the app
+    override val memory = AgentMemory.InMemory()
+    override val files: AgentFiles = MyFiles(ssh, home.path)
+    override fun close() = goBack()
+})
+```
+
+The host's optional parts, a file browser, a terminal, a Herdr setup guide,
+add rows and menu entries when you provide them; without them the screens
+leave those out, and open the agent's text files on a page of their own. The
+[example app](android/example/README.md) is a complete host in three files.
+
+## The iOS screens in your app
+
+`MuxviewUI` is the same agent app in UIKit. Add this repository as a Swift
+package, then hand the screens an agent folder and an `AgentAppHost`. Its
+`remote` wraps your `AgentHost`, which runs commands over an SSH exec channel:
+
+```swift
+import MuxviewCore
+import MuxviewUI
+
+final class MyAgentApp: AgentAppHost {
+    let appName = "My App"                       // where the copy names the app
+    let remote: AgentRemote?
+    let memory: any AgentMemory = InMemoryAgentMemory()
+    let files: any AgentFiles                    // the agent's text files on the host
+    weak var presenter: UIViewController?
+
+    init(remote: AgentRemote, files: any AgentFiles) {
+        self.remote = remote
+        self.files = files
+    }
+
+    func close() { presenter?.dismiss(animated: true) }
+}
+
+let remote = AgentRemote(host: myHost)            // your AgentHost
+let home = try remote.probe().first!              // blocking: call it off the main thread
+let app = MyAgentApp(remote: remote, files: MyFiles(myHost))
+app.presenter = self
+present(AgentApp.viewController(home: home, host: app), animated: true)
+```
+
+As on Android, the optional parts (`showFiles`, `openFile`, `openTerminal`,
+`keepSessions`) add rows and menu entries only when you provide them. The
+[example app](apple/Example/README.md) is a complete host with SSH. The
+`MuxviewUI` product carries its own copy of the core: if your app also links
+`MuxviewCore` into a framework of its own, build `apple/Sources/MuxviewUI` as
+a framework in your project instead, so the core is there once.
+
+## Principles
+
+The short version: read and parse what is there; change nothing on the
+host unless you asked for it; talk to the real CLI, never a headless or
+wrapped one; never add context to what the agent sees; show everything the
+terminal shows. The long version is [PRINCIPLES.md](PRINCIPLES.md).
+
+## Try it without an account
+
+[`fixtures/agent-host`](fixtures/agent-host) starts a throwaway SSH host
+with Herdr, made-up sessions for all four agents, and stand-in CLIs that
+need no account and no network:
+
+```bash
+fixtures/agent-host/start.sh                 # 127.0.0.1:2223, user xfiles, password xfiles
+```
+
+The Android example app reaches it from an emulator at `10.0.2.2:2223`.
+
+## License
+
+[Mozilla Public License 2.0](LICENSE). You may use Muxview in a larger work
+under another license, closed source included; changes to Muxview's own
+files stay under the MPL.
+
+## Trademarks
+
+Claude Code, Codex, Grok, Antigravity and Herdr are names of their owners'
+products. Muxview is not affiliated with or endorsed by Anthropic, OpenAI,
+xAI, Google or the Herdr project, and uses those names only to say what it
+works with. Where a client shows an agent's mark, it draws it from the
+characters that agent's CLI prints in its own terminal; no logo files are
+included.

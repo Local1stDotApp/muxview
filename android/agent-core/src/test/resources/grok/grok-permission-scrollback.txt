@@ -1,0 +1,39 @@
+
+  /p/t/c/-/2/scratchpad/agent-probe                                                          19k / 256k │ [Dashboard]
+ ┌                                                                                                                   ┐
+ │                                                                                                                   │
+ │   ❯ Create a file named tab-check.txt containing the word hi, using a shell command.                     8:37 AM  │
+ │                                                                                                                   │
+ └                                                                                                                   ┘
+     I'll create tab-check.txt with a shell command.                                                        8:37 AM
+
+     ◆ Running create tab-check.txt containing hi
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ◆ Create tab-check.txt containing hi… 15s                                                     19s ⇣19.7k [↓][stop]
+
+  ┃
+  ┃  ›  Create tab-check.txt containing hi
+  ┃  │ printf 'hi\n' > tab-check.txt && cat tab-check.txt
+  ┃  → narrow scope
+  ┃
+  ┃  2 (○) Yes, proceed
+  ┃  3 (○) No, reject (type to add feedback)
+  ┃  4 (●) Never allow: printf
+  ┃    (○) Yes, and don't ask again for anything (always-approve mode)
+  ┃
+
+  Tab:permission  │  Ctrl+e:collapse thinking  │  Ctrl+c:cancel  │  Ctrl+b:send to bg  │  Ctrl+x:shortcuts

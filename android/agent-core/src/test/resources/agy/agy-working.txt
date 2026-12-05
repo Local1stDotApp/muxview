@@ -1,0 +1,12 @@
+  /home/dev/project
+
+────────────────────────────────────────────────────────────
+> Run the shell command 'ls -la' here, then reply with one short sentence about what you found.
+
+● Ran (ls -la) (ctrl+o to expand)
+⣷  Running command...
+└ Tip: When rejecting an edit, press tab to amend with feedback explaining why.
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+esc to cancel                                                                               auto · Gemini 4 Neon · high

@@ -1,0 +1,44 @@
+// swift-tools-version: 6.0
+// Muxview's Swift package: the agent core the iOS apps build on, and the
+// agent screens (UIKit, iOS only). The Swift code lives under apple/, beside
+// the Android code under android/; the manifest sits at the root so the
+// package can be added by the repository's URL.
+
+import PackageDescription
+
+let package = Package(
+    name: "Muxview",
+    defaultLocalization: "en",
+    platforms: [
+        .iOS(.v17),
+        .macOS(.v14),
+    ],
+    products: [
+        .library(name: "MuxviewCore", targets: ["MuxviewCore"]),
+        // Carries a copy of the core. An app that also links the core into a
+        // framework of its own would hold it twice, so such an app builds
+        // the screens' sources as a framework itself (XFiles does).
+        .library(name: "MuxviewUI", targets: ["MuxviewUI"]),
+    ],
+    targets: [
+        .target(
+            name: "MuxviewCore",
+            path: "apple/Sources/MuxviewCore"
+        ),
+        // UIKit: its files are empty outside iOS, so `swift test` on a Mac
+        // still builds the package. Its strings come from spec/l10n.
+        .target(
+            name: "MuxviewUI",
+            dependencies: ["MuxviewCore"],
+            path: "apple/Sources/MuxviewUI",
+            resources: [.process("Resources")]
+        ),
+        .testTarget(
+            name: "MuxviewCoreTests",
+            dependencies: ["MuxviewCore"],
+            path: "apple/Tests/MuxviewCoreTests",
+            // The tests read these from the source tree (#filePath).
+            exclude: ["Fixtures"]
+        ),
+    ]
+)

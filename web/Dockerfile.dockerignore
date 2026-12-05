@@ -1,0 +1,11 @@
+# Only what the image is built from: the agent core and the web folder.
+*
+!android/gradle/libs.versions.toml
+!android/agent-core/
+!android/agent-ssh/
+!web/
+**/build/
+**/.gradle/
+**/.kotlin/
+web/ui/node_modules/
+web/ui/dist/

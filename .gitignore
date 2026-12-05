@@ -1,0 +1,12 @@
+.DS_Store
+target/
+build/
+.build/
+.swiftpm/
+.gradle/
+.kotlin/
+local.properties
+*.xcodeproj/
+DerivedData/
+node_modules/
+__pycache__/

@@ -1,0 +1,12 @@
+Port 22
+PasswordAuthentication yes
+PubkeyAuthentication yes
+PermitRootLogin no
+Subsystem sftp internal-sftp
+AllowUsers xfiles
+StrictModes no
+# Test suites open many short sessions at once; the default MaxStartups
+# drops some of them before authentication.
+MaxStartups 200
+MaxSessions 100
+UseDNS no

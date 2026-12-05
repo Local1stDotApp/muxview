@@ -1,0 +1,46 @@
+# Contributing
+
+Thanks for helping. Issues and pull requests are welcome. Muxview is
+maintained by a very small team, so replies can take a while.
+
+## Before you start
+
+- Read [PRINCIPLES.md](PRINCIPLES.md). A change that adds context to what
+  the agent sees, writes to the host without asking, or hides part of the
+  conversation will not be merged.
+- For anything larger than a fix, open an issue first and say what you want
+  to change.
+- Report security problems privately, as [SECURITY.md](SECURITY.md) says,
+  not in an issue.
+
+## Building and testing
+
+| Part | Commands |
+| --- | --- |
+| Transcript rules | `python3 spec/transcripts/generate.py --check` after editing `rules.json` (without `--check` it rewrites the generated readers) |
+| Feishu bridge | `cd feishu-bridge && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test` (the toolchain is pinned in `rust-toolchain.toml`) |
+| A host to test against | `fixtures/agent-host/start.sh` (Docker; Herdr, made-up sessions and stand-in CLIs) |
+| iOS and Android | arriving with their code |
+
+When a CLI starts writing a new kind of line, add a case with made-up words
+to `spec/transcripts/cases.json`. Every reader runs those cases, so the
+clients stay in step.
+
+Tests and samples use made-up words only. Never paste a real session, a
+real path from your machine, a host name or a token into a test, a sample or
+an issue.
+
+## Commits
+
+- One change per commit. The subject is a sentence-case imperative with no
+  type prefix ("Show Codex's reasoning summary while it streams"). The body
+  says what changes for the person using Muxview, or why.
+- Sign off every commit (`git commit -s`). The sign-off states that you may
+  contribute the change under the project's license, as the
+  [Developer Certificate of Origin](https://developercertificate.org/)
+  describes. There is no CLA.
+
+## License
+
+Muxview is under the [Mozilla Public License 2.0](LICENSE). Your
+contribution is licensed the same way.

@@ -1,0 +1,375 @@
+package app.local1st.muxview.web
+
+import app.local1st.muxview.agent.AgentHome
+import app.local1st.muxview.agent.AgentKind
+import app.local1st.muxview.agent.AgentLiveState
+import app.local1st.muxview.agent.AgentScreens
+import app.local1st.muxview.agent.HerdrAgentStatus
+import app.local1st.muxview.agent.HerdrError
+import app.local1st.muxview.json.Json
+import app.local1st.muxview.json.JsonVal
+import io.ktor.http.ContentType
+import io.ktor.http.Cookie
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.call
+import io.ktor.server.application.log
+import io.ktor.server.http.content.staticResources
+import io.ktor.server.plugins.origin
+import io.ktor.server.request.receiveText
+import io.ktor.server.response.header
+import io.ktor.server.response.respondText
+import io.ktor.server.response.respondTextWriter
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.RoutingContext
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Everything the server shares between calls. */
+class WebState(val hosts: Hosts, val auth: Auth, val streams: SessionStreams = SessionStreams())
+
+private const val SESSION_PATH = "/api/hosts/{host}/agents/{kind}/sessions/{id}"
+private const val MAX_MESSAGE = 200_000
+private const val CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; " +
+    "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+fun Application.muxview(state: WebState) {
+    intercept(ApplicationCallPipeline.Plugins) {
+        call.response.header("X-Content-Type-Options", "nosniff")
+        call.response.header("Referrer-Policy", "no-referrer")
+        call.response.header("X-Frame-Options", "DENY")
+        call.response.header("Content-Security-Policy", CSP)
+    }
+    routing {
+        account(state)
+        browse(state)
+        live(state)
+        act(state)
+        if (javaClass.classLoader.getResource("static/index.html") != null) {
+            staticResources("/", "static") { default("index.html") }
+        } else {
+            get("/") {
+                call.respondText(
+                    "Muxview's page is not built. Run `npm ci && npm run build` in web/ui, then build the server again.",
+                    ContentType.Text.Plain,
+                )
+            }
+        }
+    }
+}
+
+private fun Route.account(state: WebState) {
+    post("/api/login") {
+        if (call.request.headers[Auth.HEADER] != "1") return@post call.fail(HttpStatusCode.Forbidden, "Missing the ${Auth.HEADER} header")
+        val client = call.request.origin.remoteHost
+        if (state.auth.lockedOut(client)) return@post call.fail(HttpStatusCode.TooManyRequests, "Too many wrong tokens. Wait ten minutes.")
+        val token = runCatching { Json.parse(call.receiveText())["token"]?.str() }.getOrNull().orEmpty()
+        if (!state.auth.matches(token)) {
+            state.auth.failed(client)
+            delay(1_000)
+            return@post call.fail(HttpStatusCode.Unauthorized, "That token is not right")
+        }
+        state.auth.succeeded(client)
+        call.response.cookies.append(
+            Cookie(
+                name = Auth.COOKIE,
+                value = state.auth.signIn(),
+                maxAge = (Auth.SESSION_MILLIS / 1000).toInt(),
+                path = "/",
+                httpOnly = true,
+                secure = call.overHttps(),
+                extensions = mapOf("SameSite" to "Strict"),
+            ),
+        )
+        call.json(mapOf("signedIn" to true))
+    }
+    post("/api/logout") {
+        if (call.denied(state, mutating = true)) return@post
+        state.auth.signOut(call.request.cookies[Auth.COOKIE])
+        call.response.cookies.append(Cookie(name = Auth.COOKIE, value = "", maxAge = 0, path = "/", httpOnly = true))
+        call.json(mapOf("signedIn" to false))
+    }
+    get("/api/me") {
+        call.json(mapOf("signedIn" to state.auth.knows(call.request.cookies[Auth.COOKIE])))
+    }
+}
+
+private fun Route.browse(state: WebState) {
+    get("/api/hosts") {
+        if (call.denied(state)) return@get
+        call.json(mapOf("hosts" to state.hosts.all.map { Views.host(it.config) }))
+    }
+    get("/api/hosts/{host}/agents") {
+        if (call.denied(state)) return@get
+        val host = call.host(state) ?: return@get
+        handled {
+            val (homes, live) = io {
+                val homes = host.homes(fresh = true)
+                homes to if (host.config.herdr) runCatching { host.remote.liveState() }.getOrNull() else null
+            }
+            call.json(
+                mapOf(
+                    "host" to Views.host(host.config),
+                    "homes" to homes.map(Views::home),
+                    "herdr" to when (live) {
+                        null -> if (host.config.herdr) "unreachable" else "off"
+                        AgentLiveState.NotInstalled -> "missing"
+                        AgentLiveState.NotRunning -> "stopped"
+                        is AgentLiveState.Running -> "running"
+                    },
+                    "agents" to (live as? AgentLiveState.Running)?.agents.orEmpty().map(Views::agent),
+                ),
+            )
+        }
+    }
+    get("/api/hosts/{host}/agents/{kind}/sessions") {
+        if (call.denied(state)) return@get
+        val (host, home) = call.target(state) ?: return@get
+        handled {
+            val (sessions, live) = io { host.sessions(home) to host.liveAgents(home.kind) }
+            call.json(
+                mapOf(
+                    "home" to Views.home(home),
+                    "sessions" to sessions.map { Views.session(it, live[it.id.lowercase()]) },
+                ),
+            )
+            // Tabs opened from here close once their agent has sat idle past its
+            // prompt cache, as XFiles' apps close theirs when this list opens.
+            if (host.config.herdr) {
+                call.application.launch(Dispatchers.IO) { runCatching { host.remote.closeIdleTabs(home) } }
+            }
+        }
+    }
+    post("/api/hosts/{host}/agents/{kind}/sessions/details") {
+        if (call.denied(state, mutating = true)) return@post
+        val (host, home) = call.target(state) ?: return@post
+        val ids = call.body()?.get("ids")?.arr().orEmpty().map { it.str() }.toSet()
+        handled {
+            val (found, live) = io { host.details(home, ids) to host.liveAgents(home.kind) }
+            call.json(mapOf("sessions" to found.map { Views.session(it, live[it.id.lowercase()]) }))
+        }
+    }
+}
+
+private fun Route.live(state: WebState) {
+    get("$SESSION_PATH/events") {
+        if (call.denied(state)) return@get
+        val (host, home) = call.target(state) ?: return@get
+        val stream = state.streams.open(host, home, call.parameters["id"].orEmpty())
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        call.response.header("X-Accel-Buffering", "no")
+        try {
+            call.respondTextWriter(ContentType.Text.EventStream) {
+                write(SseEvent("hello", Json.stringify(mapOf("stream" to stream.id))).text)
+                flush()
+                var quiet = 0
+                while (true) {
+                    val events = withContext(Dispatchers.IO) {
+                        runCatching { stream.look() }.getOrElse { error ->
+                            if (error is CancellationException) throw error
+                            listOf(SseEvent("problem", Json.stringify(mapOf("error" to (error.message ?: error.javaClass.simpleName)))))
+                        }
+                    }
+                    events.forEach { write(it.text) }
+                    // A comment now and then keeps proxies from closing a quiet stream.
+                    if (events.isEmpty() && ++quiet % 10 == 0) write(": still here\n\n")
+                    flush()
+                    withTimeoutOrNull(LOOK_MILLIS) { stream.wake.receive() }
+                }
+            }
+        } finally {
+            state.streams.close(stream.id)
+        }
+    }
+    post("/api/streams/{stream}/earlier") {
+        if (call.denied(state, mutating = true)) return@post
+        val stream = state.streams[call.parameters["stream"].orEmpty()]
+            ?: return@post call.fail(HttpStatusCode.NotFound, "That conversation is no longer open")
+        stream.earlierWanted.set(true)
+        stream.wake.trySend(Unit)
+        call.json(mapOf("ok" to true))
+    }
+}
+
+private fun Route.act(state: WebState) {
+    post("$SESSION_PATH/send") {
+        if (call.denied(state, mutating = true)) return@post
+        val (host, home) = call.target(state) ?: return@post
+        val id = call.parameters["id"].orEmpty()
+        val text = call.body()?.get("text")?.str().orEmpty()
+        if (text.isBlank()) return@post call.fail(HttpStatusCode.BadRequest, "There is nothing to send")
+        if (text.length > MAX_MESSAGE) return@post call.fail(HttpStatusCode.BadRequest, "The message is too long")
+        handled {
+            io {
+                val agent = host.agent(home.kind, id) ?: throw NotRunning()
+                // The words go to the agent as typed: Herdr types them and presses Enter.
+                host.remote.prompt(agent, text)
+            }
+            state.streams.wake(host.config.id, home.kind, id)
+            call.json(mapOf("ok" to true))
+        }
+    }
+    post("$SESSION_PATH/keys") {
+        if (call.denied(state, mutating = true)) return@post
+        val (host, home) = call.target(state) ?: return@post
+        val id = call.parameters["id"].orEmpty()
+        val key = call.body()?.get("key")?.str().orEmpty()
+        handled {
+            io {
+                val agent = host.agent(home.kind, id) ?: throw NotRunning()
+                val dialog = when (agent.status) {
+                    HerdrAgentStatus.BLOCKED -> host.remote.dialog(agent)
+                    else -> AgentScreens.idleDialog(home.kind, host.remote.screen(agent)) ?: throw NoDialog()
+                }
+                // Only the keys the dialog's own buttons send.
+                if (AgentScreens.dialogKeys(home.kind, dialog).none { it.second == key }) throw NoDialog()
+                host.remote.sendKeys(agent, AgentScreens.keysPressed(key, home.kind, dialog))
+            }
+            state.streams.wake(host.config.id, home.kind, id)
+            call.json(mapOf("ok" to true))
+        }
+    }
+    post("$SESSION_PATH/stop") {
+        if (call.denied(state, mutating = true)) return@post
+        val (host, home) = call.target(state) ?: return@post
+        val id = call.parameters["id"].orEmpty()
+        handled {
+            io {
+                val agent = host.agent(home.kind, id) ?: throw NotRunning()
+                host.remote.sendKeys(agent, listOf("esc"))
+            }
+            state.streams.wake(host.config.id, home.kind, id)
+            call.json(mapOf("ok" to true))
+        }
+    }
+    post("$SESSION_PATH/continue") {
+        if (call.denied(state, mutating = true)) return@post
+        val (host, home) = call.target(state) ?: return@post
+        val id = call.parameters["id"].orEmpty()
+        handled {
+            val started = io {
+                val session = host.remote.session(home, id)
+                val cwd = session?.cwd ?: host.remote.run("printf %s \"\$HOME\"", timeoutSeconds = 10).ifBlank { "/" }
+                val label = (session?.displayTitle ?: home.kind.displayName).take(24)
+                host.remote.start(home.kind, cwd, label, resume = id).also { host.opened(home.kind, id, it) }
+            }
+            state.streams.wake(host.config.id, home.kind, id)
+            call.json(mapOf("agent" to Views.agent(started)))
+            call.application.launch(Dispatchers.IO) {
+                runCatching { host.remote.closeIdleTabs(home, keep = setOf(started.id, id), force = true) }
+            }
+        }
+    }
+}
+
+private const val LOOK_MILLIS = 2_000L
+
+/**
+ * Whether the page was opened over https: straight, or through a proxy that
+ * ends TLS and says so. Believing the proxy's word is safe here, because all
+ * it changes is that the cookie is sent over https alone.
+ */
+internal fun ApplicationCall.overHttps(): Boolean {
+    if (request.origin.scheme == "https") return true
+    val forwarded = request.headers["X-Forwarded-Proto"]?.substringBefore(',')?.trim()
+    if (forwarded.equals("https", ignoreCase = true)) return true
+    return request.headers["Forwarded"]?.substringBefore(',')?.split(';')
+        ?.any { it.trim().equals("proto=https", ignoreCase = true) } == true
+}
+
+private class NotRunning : Exception("The agent is not running this session in Herdr. Continue it first.")
+
+private class NoDialog : Exception("The agent shows no dialog with that key.")
+
+private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+
+private suspend fun RoutingContext.handled(block: suspend () -> Unit) {
+    try {
+        block()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: NotRunning) {
+        call.fail(HttpStatusCode.Conflict, error.message.orEmpty(), "not_running")
+    } catch (error: NoDialog) {
+        call.fail(HttpStatusCode.Conflict, error.message.orEmpty(), "no_dialog")
+    } catch (error: HerdrError) {
+        call.fail(HttpStatusCode.Conflict, error.message, error.code)
+    } catch (error: Exception) {
+        call.application.log.warn("A call to ${call.request.local.uri} failed", error)
+        call.fail(HttpStatusCode.BadGateway, error.message ?: error.javaClass.simpleName)
+    }
+}
+
+/** False when the call may go on; otherwise it has been answered. */
+private suspend fun ApplicationCall.denied(state: WebState, mutating: Boolean = false): Boolean {
+    val bearer = request.headers[HttpHeaders.Authorization]?.takeIf { it.startsWith("Bearer ") }
+    // A token tried as a bearer counts like one tried at sign-in, so scripts
+    // can't guess it faster than the page can.
+    if (bearer != null) {
+        val client = request.origin.remoteHost
+        if (state.auth.lockedOut(client)) {
+            fail(HttpStatusCode.TooManyRequests, "Too many wrong tokens. Wait ten minutes.")
+            return true
+        }
+        if (!state.auth.bearer(bearer)) {
+            state.auth.failed(client)
+            fail(HttpStatusCode.Unauthorized, "That token is not right", "signed_out")
+            return true
+        }
+    }
+    val signedIn = bearer != null || state.auth.knows(request.cookies[Auth.COOKIE])
+    if (!signedIn) {
+        fail(HttpStatusCode.Unauthorized, "Sign in first", "signed_out")
+        return true
+    }
+    if (mutating && request.headers[Auth.HEADER] != "1") {
+        fail(HttpStatusCode.Forbidden, "Missing the ${Auth.HEADER} header")
+        return true
+    }
+    return false
+}
+
+private suspend fun ApplicationCall.host(state: WebState): Host? {
+    val host = state.hosts[parameters["host"].orEmpty()]
+    if (host == null) fail(HttpStatusCode.NotFound, "No host by that name")
+    return host
+}
+
+private suspend fun ApplicationCall.target(state: WebState): Pair<Host, AgentHome>? {
+    val host = host(state) ?: return null
+    val kind: AgentKind = Views.kind(parameters["kind"].orEmpty())
+        ?: return null.also { fail(HttpStatusCode.NotFound, "No agent by that name") }
+    val home = try {
+        withContext(Dispatchers.IO) { host.home(kind) }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        fail(HttpStatusCode.BadGateway, error.message ?: error.javaClass.simpleName)
+        return null
+    }
+    if (home == null) {
+        fail(HttpStatusCode.NotFound, "${kind.displayName} has no folder on ${host.config.name}")
+        return null
+    }
+    return host to home
+}
+
+private suspend fun ApplicationCall.body(): JsonVal? = runCatching { Json.parse(receiveText()) }.getOrNull()
+
+private suspend fun ApplicationCall.json(value: Any?, status: HttpStatusCode = HttpStatusCode.OK) {
+    response.header(HttpHeaders.CacheControl, "no-store")
+    respondText(Json.stringify(value), ContentType.Application.Json, status)
+}
+
+private suspend fun ApplicationCall.fail(status: HttpStatusCode, message: String, code: String? = null) =
+    json(mapOf("error" to message, "code" to code), status)

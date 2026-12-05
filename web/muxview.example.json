@@ -1,0 +1,22 @@
+{
+  "hosts": [
+    {
+      "id": "desk",
+      "name": "Desk",
+      "address": "192.0.2.10",
+      "user": "sam",
+      "privateKey": "/config/id_ed25519",
+      "hostKey": "SHA256:replace-with-the-fingerprint-ssh-keygen-lf-prints"
+    },
+    {
+      "id": "lab",
+      "name": "Lab box",
+      "address": "lab.example.com",
+      "port": 2222,
+      "user": "sam",
+      "privateKey": "/config/id_lab",
+      "passphrase": "only-if-the-key-has-one",
+      "herdr": false
+    }
+  ]
+}

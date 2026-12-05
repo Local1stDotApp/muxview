@@ -1,0 +1,129 @@
+# Muxview web
+
+The coding agents on your hosts, in a browser. A small server reaches your
+hosts over SSH and serves one page that follows a session as it happens,
+the way XFiles' phone apps do: the agent's log as a conversation, and what
+its terminal shows live.
+
+It runs in a Docker container (or on any JVM 17+) and installs nothing on the
+hosts. The agents keep running in Herdr or herdr-core, as the same CLIs you
+use at your desk.
+
+## What it does
+
+- Lists your hosts, the agents found on each (Claude Code, Codex, Grok Build,
+  the Antigravity CLI), and each agent's sessions, newest first.
+- Shows a session as a conversation. A run of tool calls is one line, worded
+  as Claude Code folds it; a click opens it, with every call and its output
+  whole (a long output opens to its full length). Thinking shows in full.
+- Follows the session live through the multiplexer: new entries as the agent
+  writes them, the working line off its screen
+  ("✻ Cooking… (3s · ↓ 120 tokens · esc to interrupt)"), messages it has
+  queued, and the model, effort and mode.
+- Sends your words to the agent unchanged, answers a dialog with that
+  dialog's own keys, stops a turn (Esc), and continues a session in a new
+  Herdr tab.
+- Closes the tabs it opened once their agents have sat idle past the prompt
+  cache, looking every few minutes, as XFiles does while it is open. They
+  are named the way XFiles names its tabs (`xf-…`), so each tidies up after
+  the other. A session open on a page is left alone, and a tab it did not
+  open is never closed.
+
+Not here yet: starting a new session, start options and switching mode,
+model or effort, following a Codex `/new` under herdr-core, images, search,
+and a terminal view.
+
+## Run it
+
+1. Write the hosts file. Copy [`muxview.example.json`](muxview.example.json)
+   to `config/muxview.json` beside `compose.yaml`, and put the SSH keys it
+   names in `config/` too:
+
+   | Field | |
+   | --- | --- |
+   | `id` | A short key for URLs: letters, digits, `-`, `_`. |
+   | `name` | What the page calls the host. |
+   | `address`, `port` | Where SSH listens (port 22 if left out). |
+   | `user` | The account the agents run as. |
+   | `privateKey` | A key file as the container sees it (`/config/…`), OpenSSH or PEM; `passphrase` if it has one. Or `password`. |
+   | `hostKey` | The host key's fingerprint, `SHA256:…`, as `ssh-keyscan -t ed25519 <address> \| ssh-keygen -lf -` prints it. Without it, the first key seen is kept and a different one later is refused. |
+   | `herdr` | `false` for a host without a multiplexer: history only. |
+
+2. Start it, from this folder:
+
+   ```bash
+   MUXVIEW_TOKEN=$(openssl rand -base64 24) docker compose up -d
+   ```
+
+3. Open <http://127.0.0.1:8080> and sign in with the token.
+
+Without Docker:
+
+```bash
+(cd ui && npm ci && npm run build)
+./gradlew installDist                         # JDK 17+
+MUXVIEW_CONFIG=config/muxview.json MUXVIEW_DATA=data build/install/muxview-web/bin/muxview-web
+```
+
+| Variable | Default | |
+| --- | --- | --- |
+| `MUXVIEW_CONFIG` | `/config/muxview.json` | The hosts file. |
+| `MUXVIEW_TOKEN` | a new one each start, printed | The sign-in token. |
+| `MUXVIEW_BIND` | `0.0.0.0` | The address to listen on. |
+| `MUXVIEW_PORT` | `8080` | |
+| `MUXVIEW_DATA` | `/data` | Where host keys met for the first time are kept (`known_hosts`). The server writes nowhere else. |
+
+## Keep it private
+
+The server holds SSH keys to your machines and types into agents that run
+commands. Treat its address like an SSH port.
+
+- `compose.yaml` listens on this machine only. To reach it from elsewhere,
+  use a VPN (WireGuard, Tailscale) or a reverse proxy that ends TLS. Don't
+  put it on the open internet as it is.
+- One token signs in. Signing in gives a cookie that only this site sends
+  (`HttpOnly`, `SameSite=Strict`, `Secure` over https, also behind a proxy
+  that sends `X-Forwarded-Proto`). It lasts 30 days and is kept in memory,
+  so a restart signs everyone out. After ten wrong tokens in ten minutes from
+  one address, that address waits ten minutes.
+- Every change also needs the `X-Muxview: 1` header, which a page on another
+  site cannot send. The page loads nothing from elsewhere.
+- Scripts can use the token as a bearer:
+  `curl -H "Authorization: Bearer $MUXVIEW_TOKEN" http://127.0.0.1:8080/api/hosts`.
+
+On a host it runs what XFiles' apps run: it reads the agents' files, and
+asks Herdr (`herdr agent …`) or herdr-core (`hc …`) about their terminals. It
+changes nothing there beyond what you do on the page.
+
+## Develop
+
+```bash
+(cd ui && npm ci && npm run build)            # the page: TypeScript, no framework
+./gradlew test installDist                    # the server: Kotlin, Ktor, sshj
+docker build -f web/Dockerfile -t muxview-web ..   # the image, from the muxview folder
+```
+
+The server is built with the agent core in [`../android/agent-core`](../android/agent-core),
+the same code as the Android client. To try it without an account, start
+the [fixture host](../fixtures/agent-host) and point a hosts file at it:
+
+```json
+{"hosts": [{"id": "fixture", "name": "Fixture", "address": "127.0.0.1", "port": 2223, "user": "xfiles", "password": "xfiles"}]}
+```
+
+Run the server on the same machine for that (inside a container,
+`127.0.0.1` is the container itself; use `host.docker.internal` where your
+Docker offers it).
+
+The page talks to the server over a small JSON API and one event stream per
+open session. It changes as the page needs; it is not a stable interface yet.
+
+| | |
+| --- | --- |
+| `POST /api/login`, `/api/logout`, `GET /api/me` | Signing in and out. |
+| `GET /api/hosts` | The hosts. |
+| `GET /api/hosts/{host}/agents` | The agents' folders on a host, and whether Herdr runs there. |
+| `GET …/agents/{kind}/sessions`, `POST …/sessions/details` | Sessions; titles for more of them. |
+| `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a position on), `live` (the terminal's state), `missing`, `problem`. |
+| `POST /api/streams/{stream}/earlier` | Earlier entries of a long log. |
+| `POST …/sessions/{id}/send`, `/keys`, `/stop`, `/continue` | A message, a dialog's key, Esc, a new tab for the session. |
