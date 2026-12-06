@@ -45,6 +45,7 @@
 "agent_continue" = "Diese Sitzung fortsetzen";
 "agent_continue_here" = "Hier fortsetzen";
 "agent_continue_note" = "Herdr öffnet die Sitzung in einem neuen Bereich auf %@ wieder.";
+"agent_continue_note_rex" = "Rex öffnet die Sitzung in einem neuen Fenster auf %@ wieder.";
 "agent_continue_recent_body" = "Sie war zuletzt %1$@ aktiv. Ist sie noch in einem anderen Terminal offen, startet das Fortsetzen hier eine zweite Instanz von %2$@ in derselben Sitzung.";
 "agent_continue_recent_title" = "Diese Sitzung hier fortsetzen?";
 "agent_default_mode" = "Standardmodus";
@@ -128,10 +129,12 @@
 "agent_name_taken" = "Dieser Name ist bereits vergeben.";
 "agent_never_allow" = "Nie erlauben";
 "agent_new_note" = "Herdr startet %1$@ in einem neuen Bereich auf %2$@. Du kannst die App jederzeit verlassen. {app} verbindet sich wieder mit „%3$@“, wenn du zurückkommst.";
+"agent_new_note_rex" = "Rex startet %1$@ in einem neuen Fenster auf %2$@. Du kannst die App jederzeit verlassen. {app} findet die Sitzung wieder, wenn du zurückkommst.";
 "agent_new_session" = "Neue Sitzung";
 "agent_new_skill" = "Neuer Skill";
 "agent_new_subagent" = "Neuer Subagent";
 "agent_new_tip_clear" = "Tipp: Tippe in einer laufenden Sitzung /new, um im selben Tab neu zu beginnen. Ein Tab, den {app} geöffnet hat, schließt sich nach einer Stunde Leerlauf; die Sitzung bleibt hier, und eine Nachricht öffnet sie wieder.";
+"agent_new_tip_clear_rex" = "Tipp: Tippe in einer laufenden Sitzung /new, um im selben Fenster neu zu beginnen. Ein Fenster, das {app} geöffnet hat, schließt sich nach einer Stunde Leerlauf; die Sitzung bleibt hier, und eine Nachricht öffnet sie wieder.";
 "agent_no_log" = "Noch nichts aufgezeichnet. Die Unterhaltung erscheint hier nach der ersten Nachricht.";
 "agent_no_sessions" = "Noch keine Sitzungen";
 "agent_none_yet" = "Noch keine";

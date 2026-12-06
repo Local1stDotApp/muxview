@@ -46,6 +46,7 @@
     <string name="agent_continue">Continue this session</string>
     <string name="agent_continue_here">Continue Here</string>
     <string name="agent_continue_note">Herdr reopens the session in a new pane on %s.</string>
+    <string name="agent_continue_note_rex">Rex reopens the session in a new window on %s.</string>
     <string name="agent_continue_recent_body">It was last active %1$s. If it’s still open in another terminal, continuing here starts a second %2$s on the same session.</string>
     <string name="agent_continue_recent_title">Continue this session here?</string>
     <string name="agent_default_mode">Default mode</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">There is already one with this name.</string>
     <string name="agent_never_allow">Never allow</string>
     <string name="agent_new_note">Herdr starts %1$s in a new pane on %2$s. Leave any time. {app} reattaches “%3$s” when you come back.</string>
+    <string name="agent_new_note_rex">Rex starts %1$s in a new window on %2$s. Leave any time. {app} finds the session again when you come back.</string>
     <string name="agent_new_session">New session</string>
     <string name="agent_new_skill">New Skill</string>
     <string name="agent_new_subagent">New Subagent</string>
     <string name="agent_new_tip_clear">Tip: type /new in a running session to start over in the same tab. A tab {app} opened closes after an hour idle; the session stays here, and a message reopens it.</string>
+    <string name="agent_new_tip_clear_rex">Tip: type /new in a running session to start over in the same window. A window {app} opened closes after an hour idle; the session stays here, and a message reopens it.</string>
     <string name="agent_no_log">Nothing recorded yet. The conversation appears here after the first message.</string>
     <string name="agent_no_sessions">No sessions yet</string>
     <string name="agent_none_yet">None yet</string>

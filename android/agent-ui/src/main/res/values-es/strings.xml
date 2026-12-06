@@ -46,6 +46,7 @@
     <string name="agent_continue">Continuar esta sesión</string>
     <string name="agent_continue_here">Continuar aquí</string>
     <string name="agent_continue_note">Herdr reabre la sesión en un panel nuevo en %s.</string>
+    <string name="agent_continue_note_rex">Rex reabre la sesión en una ventana nueva en %s.</string>
     <string name="agent_continue_recent_body">Estuvo activa por última vez %1$s. Si sigue abierta en otro terminal, continuar aquí inicia otra instancia de %2$s en la misma sesión.</string>
     <string name="agent_continue_recent_title">¿Continuar esta sesión aquí?</string>
     <string name="agent_default_mode">Modo predeterminado</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">Ya existe uno con este nombre.</string>
     <string name="agent_never_allow">No permitir nunca</string>
     <string name="agent_new_note">Herdr inicia %1$s en un panel nuevo en %2$s. Puedes salir cuando quieras. {app} se vuelve a conectar a «%3$s» cuando vuelvas.</string>
+    <string name="agent_new_note_rex">Rex inicia %1$s en una ventana nueva en %2$s. Puedes salir cuando quieras. {app} vuelve a encontrar la sesión cuando vuelvas.</string>
     <string name="agent_new_session">Nueva sesión</string>
     <string name="agent_new_skill">Nuevo skill</string>
     <string name="agent_new_subagent">Nuevo subagente</string>
     <string name="agent_new_tip_clear">Consejo: escribe /new en una sesión en curso para empezar de nuevo en la misma pestaña. Una pestaña que abrió {app} se cierra tras una hora inactiva; la sesión sigue aquí y un mensaje la vuelve a abrir.</string>
+    <string name="agent_new_tip_clear_rex">Consejo: escribe /new en una sesión en curso para empezar de nuevo en la misma ventana. Una ventana que abrió {app} se cierra tras una hora inactiva; la sesión sigue aquí y un mensaje la vuelve a abrir.</string>
     <string name="agent_no_log">Aún no hay nada registrado. La conversación aparecerá aquí tras el primer mensaje.</string>
     <string name="agent_no_sessions">Aún no hay sesiones</string>
     <string name="agent_none_yet">Aún no hay ninguno</string>

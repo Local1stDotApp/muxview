@@ -13,8 +13,18 @@ interface AgentHost {
     /** The server's name as the person knows it, for titles. */
     val name: String
 
-    /** Whether Herdr keeps sessions running here; the live side exists only then. */
+    /**
+     * Whether Herdr keeps sessions running here; the live side of Herdr's TUI
+     * and herdr-core exists only then.
+     */
     val usesHerdr: Boolean
+
+    /**
+     * Whether the agents in Rex's terminals are reached here, where Rex is
+     * installed. Yes unless a client says otherwise.
+     */
+    val usesRex: Boolean
+        get() = true
 
     /**
      * Runs one POSIX `sh` command and returns what it printed on stdout. A

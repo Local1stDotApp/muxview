@@ -233,10 +233,10 @@ final class AgentHomeViewController: UITableViewController, UISearchResultsUpdat
 
     // MARK: - Bar
 
-    /// A server without the `herdr` program cannot start a session; its card
-    /// says how to install it instead.
+    /// A server without Herdr or Rex cannot start a session; its card says
+    /// how to install Herdr instead.
     private var canStart: Bool {
-        context.remote?.herdr != nil && context.home.binaryInstalled && live != .notInstalled
+        context.remote?.liveAllowed == true && context.home.binaryInstalled && live != .notInstalled
     }
 
     // Made once. Fresh items on every rebuild (each poll, each batch of
@@ -524,7 +524,7 @@ final class AgentHomeViewController: UITableViewController, UISearchResultsUpdat
 
     private func pollLive() {
         guard !polling, let remote = context.remote else { return }
-        guard remote.herdr != nil else {
+        guard remote.liveAllowed else {
             if live != nil {
                 live = nil
                 rebuild()
@@ -1228,7 +1228,7 @@ final class AgentProjectViewController: UITableViewController {
                     self?.context.showInFiles(path: cwd)
                 }))
             }
-            if context.remote?.herdr != nil, context.home.binaryInstalled, !context.herdrMissing {
+            if context.remote?.liveAllowed == true, context.home.binaryInstalled, !context.herdrMissing {
                 actions.append((MuxviewL10n.string("agent_new_session"), "square.and.pencil", { [weak self] in
                     guard let self else { return }
                     self.home?.presentNewSession(project: self.project)

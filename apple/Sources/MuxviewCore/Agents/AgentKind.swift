@@ -133,9 +133,24 @@ public struct AgentHome: Equatable, Sendable, Hashable {
     }
 }
 
-/// One `exec` that finds the agents' folders on a server.
+/// What the agent check found on a server.
+public struct AgentServer: Equatable, Sendable {
+    /// The agents' folders.
+    public let homes: [AgentHome]
+    /// Rex is installed, so its terminals' agents can be reached without
+    /// Herdr.
+    public let rex: Bool
+
+    public init(homes: [AgentHome], rex: Bool) {
+        self.homes = homes
+        self.rex = rex
+    }
+}
+
+/// One `exec` that finds the agents' folders on a server, and Rex.
 public enum AgentProbe {
     public static let doneMarker = "xf-done"
+    static let rexMarker = "xf-rex"
 
     public static func command() -> String {
         // `kind:folder` pairs; a folder never holds a colon or a space.
@@ -151,8 +166,17 @@ public enum AgentProbe {
         return AgentShell.login([
             has,
             #"for p in \#(pairs); do a=${p%%:*}; d=${p#*:}; [ -d "$HOME/$d" ] && echo "xf-agent $a $HOME/$d" && has $a && echo "xf-bin $a"; done"#,
+            Rex.resolve,
+            #"[ -n "$rx" ] && echo \#(rexMarker)"#,
             "echo \(doneMarker)",
         ])
+    }
+
+    /// The folders and Rex, or nil as `parse` says.
+    public static func parseServer(_ output: String) -> AgentServer? {
+        guard let homes = parse(output) else { return nil }
+        let rex = output.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces) == rexMarker }
+        return AgentServer(homes: homes, rex: rex)
     }
 
     /// Nil when the output never reached the end marker (a failed exec must

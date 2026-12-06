@@ -45,6 +45,7 @@
 "agent_continue" = "Poursuivre cette session";
 "agent_continue_here" = "Poursuivre ici";
 "agent_continue_note" = "Herdr rouvre la session dans un nouveau volet sur %@.";
+"agent_continue_note_rex" = "Rex rouvre la session dans une nouvelle fenêtre sur %@.";
 "agent_continue_recent_body" = "Elle a été active pour la dernière fois %1$@. Si elle est encore ouverte dans un autre terminal, la poursuivre ici lance une seconde instance de %2$@ sur la même session.";
 "agent_continue_recent_title" = "Poursuivre cette session ici ?";
 "agent_default_mode" = "Mode par défaut";
@@ -128,10 +129,12 @@
 "agent_name_taken" = "Il en existe déjà un avec ce nom.";
 "agent_never_allow" = "Ne jamais autoriser";
 "agent_new_note" = "Herdr lance %1$@ dans un nouveau volet sur %2$@. Vous pouvez partir à tout moment. {app} se rattache à « %3$@ » à votre retour.";
+"agent_new_note_rex" = "Rex lance %1$@ dans une nouvelle fenêtre sur %2$@. Vous pouvez partir à tout moment. {app} retrouve la session à votre retour.";
 "agent_new_session" = "Nouvelle session";
 "agent_new_skill" = "Nouveau skill";
 "agent_new_subagent" = "Nouveau sous-agent";
 "agent_new_tip_clear" = "Astuce : tapez /new dans une session en cours pour repartir de zéro dans le même onglet. Un onglet ouvert par {app} se ferme après une heure d’inactivité ; la session reste ici, et un message la rouvre.";
+"agent_new_tip_clear_rex" = "Astuce : tapez /new dans une session en cours pour repartir de zéro dans la même fenêtre. Une fenêtre ouverte par {app} se ferme après une heure d’inactivité ; la session reste ici, et un message la rouvre.";
 "agent_no_log" = "Rien d’enregistré pour l’instant. La conversation apparaîtra ici après le premier message.";
 "agent_no_sessions" = "Aucune session pour l’instant";
 "agent_none_yet" = "Aucun pour l’instant";

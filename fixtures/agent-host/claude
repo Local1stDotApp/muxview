@@ -125,10 +125,11 @@ absorb() {
   done
   QUEUE=()
 }
-# Under herdr-core it reports its state as OSC 7501, as Claude Code 2.1.33x
-# does once the terminal answers its check; Herdr's TUI reads the screen.
+# Under herdr-core or Rex it reports its state as OSC 7501, as Claude Code
+# 2.1.33x does once the terminal answers its check; Herdr's TUI reads the
+# screen.
 report_state() {
-  [ -n "${HC_TERMINAL_ID:-}" ] || return 0
+  [ -n "${HC_TERMINAL_ID:-}${REX_BLOCK:-}" ] || return 0
   local state kind=""
   case "$1" in
     working) state=working ;;

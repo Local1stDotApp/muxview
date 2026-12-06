@@ -46,6 +46,7 @@
     <string name="agent_continue">继续这个会话</string>
     <string name="agent_continue_here">在这里继续</string>
     <string name="agent_continue_note">Herdr 会在 %s 上的新窗格里重新打开这个会话。</string>
+    <string name="agent_continue_note_rex">Rex 会在 %s 上的新窗口里重新打开这个会话。</string>
     <string name="agent_continue_recent_body">它最后一次活动是在%1$s。如果它还开在别的终端里，在这里继续会在同一个会话上再启动一个 %2$s。</string>
     <string name="agent_continue_recent_title">要在这里继续这个会话吗？</string>
     <string name="agent_default_mode">默认模式</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">已有同名项。</string>
     <string name="agent_never_allow">始终拒绝</string>
     <string name="agent_new_note">Herdr 会在 %2$s 上的新窗格里启动 %1$s。你可以随时离开，回来时 {app} 会重新连接到“%3$s”。</string>
+    <string name="agent_new_note_rex">Rex 会在 %2$s 上的新窗口里启动 %1$s。你可以随时离开，回来时 {app} 会重新找到这个会话。</string>
     <string name="agent_new_session">新会话</string>
     <string name="agent_new_skill">新技能</string>
     <string name="agent_new_subagent">新子智能体</string>
     <string name="agent_new_tip_clear">提示：在运行中的会话里输入 /new，就能在同一个标签页里重新开始。{app} 打开的标签页空闲一小时后会关闭；会话仍留在这里，发一条消息就会重新打开。</string>
+    <string name="agent_new_tip_clear_rex">提示：在运行中的会话里输入 /new，就能在同一个窗口里重新开始。{app} 打开的窗口空闲一小时后会关闭；会话仍留在这里，发一条消息就会重新打开。</string>
     <string name="agent_no_log">还没有记录。发出第一条消息后，对话会显示在这里。</string>
     <string name="agent_no_sessions">还没有会话</string>
     <string name="agent_none_yet">暂无</string>

@@ -41,6 +41,8 @@ class AgentSessionIndexTest {
                 $$"""has() { command -v "$1" >/dev/null 2>&1 && return 0; ${SHELL:-/bin/sh} -ic "command -v $1" >/dev/null 2>&1 </dev/null & p=$!; """ +
                 $$"""(sleep 5; kill $p 2>/dev/null) >/dev/null 2>&1 & k=$!; wait $p; r=$?; kill $k 2>/dev/null; return $r; }; """ +
                 $$"""for p in claude:.claude codex:.codex grok:.grok agy:.gemini/antigravity-cli; do a=${p%%:*}; d=${p#*:}; [ -d "$HOME/$d" ] && echo "xf-agent $a $HOME/$d" && has $a && echo "xf-bin $a"; done; """ +
+                // Rex, where it is installed; [RexTest.LIST_LINES] pins the lines that find it.
+                RexTest.RESOLVE + "; " + $$"""[ -n "$rx" ] && echo xf-rex; """ +
                 "echo xf-done'",
             AgentProbe.command(),
         )

@@ -45,6 +45,7 @@
 "agent_continue" = "Tiếp tục phiên này";
 "agent_continue_here" = "Tiếp tục tại đây";
 "agent_continue_note" = "Herdr mở lại phiên trong một ô mới trên %@.";
+"agent_continue_note_rex" = "Rex mở lại phiên trong một cửa sổ mới trên %@.";
 "agent_continue_recent_body" = "Lần hoạt động gần nhất là %1$@. Nếu phiên vẫn đang mở trong một terminal khác, tiếp tục ở đây sẽ chạy %2$@ thứ hai trên cùng phiên.";
 "agent_continue_recent_title" = "Tiếp tục phiên này tại đây?";
 "agent_default_mode" = "Chế độ mặc định";
@@ -128,10 +129,12 @@
 "agent_name_taken" = "Đã có mục cùng tên.";
 "agent_never_allow" = "Không bao giờ cho phép";
 "agent_new_note" = "Herdr khởi chạy %1$@ trong một ô mới trên %2$@. Bạn có thể rời đi bất cứ lúc nào. Khi bạn quay lại, {app} sẽ kết nối lại vào “%3$@”.";
+"agent_new_note_rex" = "Rex khởi chạy %1$@ trong một cửa sổ mới trên %2$@. Bạn có thể rời đi bất cứ lúc nào. Khi bạn quay lại, {app} sẽ tìm lại phiên đó.";
 "agent_new_session" = "Phiên mới";
 "agent_new_skill" = "Kỹ năng mới";
 "agent_new_subagent" = "Tác nhân con mới";
 "agent_new_tip_clear" = "Mẹo: gõ /new trong một phiên đang chạy để bắt đầu lại ngay trong thẻ đó. Thẻ do {app} mở sẽ đóng sau một giờ không hoạt động; phiên vẫn ở đây và một tin nhắn sẽ mở lại nó.";
+"agent_new_tip_clear_rex" = "Mẹo: gõ /new trong một phiên đang chạy để bắt đầu lại ngay trong cửa sổ đó. Cửa sổ do {app} mở sẽ đóng sau một giờ không hoạt động; phiên vẫn ở đây và một tin nhắn sẽ mở lại nó.";
 "agent_no_log" = "Chưa có gì được ghi lại. Cuộc trò chuyện sẽ hiện ở đây sau tin nhắn đầu tiên.";
 "agent_no_sessions" = "Chưa có phiên nào";
 "agent_none_yet" = "Chưa có";

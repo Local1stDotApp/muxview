@@ -46,6 +46,7 @@
     <string name="agent_continue">Diese Sitzung fortsetzen</string>
     <string name="agent_continue_here">Hier fortsetzen</string>
     <string name="agent_continue_note">Herdr öffnet die Sitzung in einem neuen Bereich auf %s wieder.</string>
+    <string name="agent_continue_note_rex">Rex öffnet die Sitzung in einem neuen Fenster auf %s wieder.</string>
     <string name="agent_continue_recent_body">Sie war zuletzt %1$s aktiv. Ist sie noch in einem anderen Terminal offen, startet das Fortsetzen hier eine zweite Instanz von %2$s in derselben Sitzung.</string>
     <string name="agent_continue_recent_title">Diese Sitzung hier fortsetzen?</string>
     <string name="agent_default_mode">Standardmodus</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">Dieser Name ist bereits vergeben.</string>
     <string name="agent_never_allow">Nie erlauben</string>
     <string name="agent_new_note">Herdr startet %1$s in einem neuen Bereich auf %2$s. Du kannst die App jederzeit verlassen. {app} verbindet sich wieder mit „%3$s“, wenn du zurückkommst.</string>
+    <string name="agent_new_note_rex">Rex startet %1$s in einem neuen Fenster auf %2$s. Du kannst die App jederzeit verlassen. {app} findet die Sitzung wieder, wenn du zurückkommst.</string>
     <string name="agent_new_session">Neue Sitzung</string>
     <string name="agent_new_skill">Neuer Skill</string>
     <string name="agent_new_subagent">Neuer Subagent</string>
     <string name="agent_new_tip_clear">Tipp: Tippe in einer laufenden Sitzung /new, um im selben Tab neu zu beginnen. Ein Tab, den {app} geöffnet hat, schließt sich nach einer Stunde Leerlauf; die Sitzung bleibt hier, und eine Nachricht öffnet sie wieder.</string>
+    <string name="agent_new_tip_clear_rex">Tipp: Tippe in einer laufenden Sitzung /new, um im selben Fenster neu zu beginnen. Ein Fenster, das {app} geöffnet hat, schließt sich nach einer Stunde Leerlauf; die Sitzung bleibt hier, und eine Nachricht öffnet sie wieder.</string>
     <string name="agent_no_log">Noch nichts aufgezeichnet. Die Unterhaltung erscheint hier nach der ersten Nachricht.</string>
     <string name="agent_no_sessions">Noch keine Sitzungen</string>
     <string name="agent_none_yet">Noch keine</string>

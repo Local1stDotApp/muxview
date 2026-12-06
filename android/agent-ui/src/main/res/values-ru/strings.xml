@@ -46,6 +46,7 @@
     <string name="agent_continue">Продолжить эту сессию</string>
     <string name="agent_continue_here">Продолжить здесь</string>
     <string name="agent_continue_note">Herdr снова откроет сессию в новой панели на %s.</string>
+    <string name="agent_continue_note_rex">Rex снова откроет сессию в новом окне на %s.</string>
     <string name="agent_continue_recent_body">Последняя активность — %1$s. Если сессия ещё открыта в другом терминале, продолжение здесь запустит второй экземпляр %2$s в той же сессии.</string>
     <string name="agent_continue_recent_title">Продолжить эту сессию здесь?</string>
     <string name="agent_default_mode">Режим по умолчанию</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">Уже есть элемент с таким именем.</string>
     <string name="agent_never_allow">Никогда не разрешать</string>
     <string name="agent_new_note">Herdr запустит %1$s в новой панели на %2$s. Можно уйти в любой момент. Когда вы вернётесь, {app} снова подключится к «%3$s».</string>
+    <string name="agent_new_note_rex">Rex запустит %1$s в новом окне на %2$s. Можно уйти в любой момент. Когда вы вернётесь, {app} снова найдёт эту сессию.</string>
     <string name="agent_new_session">Новая сессия</string>
     <string name="agent_new_skill">Новый навык</string>
     <string name="agent_new_subagent">Новый субагент</string>
     <string name="agent_new_tip_clear">Совет: введите /new в работающей сессии, чтобы начать заново в той же вкладке. Вкладка, открытая {app}, закрывается после часа простоя; сессия остаётся здесь, и сообщение снова её откроет.</string>
+    <string name="agent_new_tip_clear_rex">Совет: введите /new в работающей сессии, чтобы начать заново в том же окне. Окно, открытое {app}, закрывается после часа простоя; сессия остаётся здесь, и сообщение снова её откроет.</string>
     <string name="agent_no_log">Пока ничего не записано. Разговор появится здесь после первого сообщения.</string>
     <string name="agent_no_sessions">Сессий пока нет</string>
     <string name="agent_none_yet">Пока нет</string>

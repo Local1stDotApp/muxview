@@ -46,6 +46,7 @@
     <string name="agent_continue">Poursuivre cette session</string>
     <string name="agent_continue_here">Poursuivre ici</string>
     <string name="agent_continue_note">Herdr rouvre la session dans un nouveau volet sur %s.</string>
+    <string name="agent_continue_note_rex">Rex rouvre la session dans une nouvelle fenêtre sur %s.</string>
     <string name="agent_continue_recent_body">Elle a été active pour la dernière fois %1$s. Si elle est encore ouverte dans un autre terminal, la poursuivre ici lance une seconde instance de %2$s sur la même session.</string>
     <string name="agent_continue_recent_title">Poursuivre cette session ici ?</string>
     <string name="agent_default_mode">Mode par défaut</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">Il en existe déjà un avec ce nom.</string>
     <string name="agent_never_allow">Ne jamais autoriser</string>
     <string name="agent_new_note">Herdr lance %1$s dans un nouveau volet sur %2$s. Vous pouvez partir à tout moment. {app} se rattache à « %3$s » à votre retour.</string>
+    <string name="agent_new_note_rex">Rex lance %1$s dans une nouvelle fenêtre sur %2$s. Vous pouvez partir à tout moment. {app} retrouve la session à votre retour.</string>
     <string name="agent_new_session">Nouvelle session</string>
     <string name="agent_new_skill">Nouveau skill</string>
     <string name="agent_new_subagent">Nouveau sous-agent</string>
     <string name="agent_new_tip_clear">Astuce : tapez /new dans une session en cours pour repartir de zéro dans le même onglet. Un onglet ouvert par {app} se ferme après une heure d’inactivité ; la session reste ici, et un message la rouvre.</string>
+    <string name="agent_new_tip_clear_rex">Astuce : tapez /new dans une session en cours pour repartir de zéro dans la même fenêtre. Une fenêtre ouverte par {app} se ferme après une heure d’inactivité ; la session reste ici, et un message la rouvre.</string>
     <string name="agent_no_log">Rien d’enregistré pour l’instant. La conversation apparaîtra ici après le premier message.</string>
     <string name="agent_no_sessions">Aucune session pour l’instant</string>
     <string name="agent_none_yet">Aucun pour l’instant</string>

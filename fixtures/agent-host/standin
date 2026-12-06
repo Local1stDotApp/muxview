@@ -6,8 +6,9 @@
 # - the input box and the line under it, as each CLI draws them, with the
 #   model, effort and mode it was started with (`GrokScreens`, `AgyScreens`,
 #   `CodexScreens` read them);
-# - its state as OSC 7501 under herdr-core (working during a turn, idle at
-#   the box), with the app name each CLI reports: grok, antigravity, codex;
+# - its state as OSC 7501 under herdr-core or Rex (working during a turn,
+#   idle at the box), with the app name each CLI reports: grok,
+#   antigravity, codex;
 # - which session its process runs, where the CLI says so: Grok Build's
 #   ~/.grok/active_sessions.json, the Antigravity CLI's presence lock held
 #   open. Codex says nothing; its log is found by folder and time;
@@ -182,7 +183,7 @@ codex_working() { printf '• Working (%ss • esc to interrupt)\n' "$1"; }
 case "$KIND" in grok) APP=grok ;; agy) APP=antigravity ;; *) APP=codex ;; esac
 # Back at the box after a turn it says idle, as the claude stand-in does.
 report() {
-  [ -n "${HC_TERMINAL_ID:-}" ] || return 0
+  [ -n "${HC_TERMINAL_ID:-}${REX_BLOCK:-}" ] || return 0
   printf '\033]7501;state=%s:app=%s\033\\' "$( [ "$1" = working ] && echo working || echo idle)" "$APP"
 }
 draw() { # idle | done | working <seconds>

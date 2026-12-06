@@ -62,9 +62,18 @@ final class AgentHerdrTests: XCTestCase {
         // Herdr's sessions, then herdr-core's terminals (the Herdr app's), each where it is installed.
         let herdr = #"if command -v herdr >/dev/null 2>&1; then { echo default; herdr session list --json 2>/dev/null | tr '{' '\n' | grep -E '"running": ?true' | sed -n 's/.*"name": \{0,1\}"\([A-Za-z0-9_-]*\)".*/\1/p'; } | awk '!seen[$0]++' | while IFS= read -r n; do echo "xf-session $n"; if [ "$n" = default ]; then herdr agent list </dev/null 2>&1; else herdr --session "$n" agent list </dev/null 2>&1; fi; echo; done; else echo xf-no-herdr; fi"#
         let core = #"hc=$(command -v herdr-core 2>/dev/null); hs=${HC_SOCKET:-}; if [ -z "$hs" ]; then hf="${XDG_CONFIG_HOME:-$HOME/.config}/herdr-core/config.toml"; if [ -r "$hf" ]; then hs=$(awk '/^[ \t]*\[/ { exit } /^[ \t]*socket[ \t]*=/ { sub(/^[^=]*=[ \t]*/, ""); q = substr($0, 1, 1); if (q == "\"" || q == "\047") { s = substr($0, 2); i = index(s, q); if (i > 1) print substr(s, 1, i - 1) } exit }' "$hf" 2>/dev/null); fi; fi; if [ -z "$hs" ]; then hn=${HC_SESSION:-default}; hr=${XDG_RUNTIME_DIR:-}; if [ -z "$hr" ] && [ -d "/run/user/$(id -u)" ]; then hr="/run/user/$(id -u)"; fi; if [ -n "$hr" ]; then hs="$hr/herdr-core/$hn.sock"; else hs="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-core/$hn/$hn.sock"; fi; fi; if [ -z "$hc" ]; then echo xf-no-hc; elif [ -S "$hs" ]; then echo xf-core; l=$("$hc" ls --json </dev/null 2>&1); printf '%s\n' "$l"; printf '%s\n' "$l" | tr ',' '\n' | sed -n 's/.*"address":"\([A-Za-z0-9]*\)".*/\1/p' | while IFS= read -r a; do "$hc" get --json "$a" </dev/null 2>&1; done; echo; else echo xf-core-stopped; fi"#
-        let body = herdr + "; " + core + "; echo xf-done"
+        // Then Rex's terminals; `RexTests` pins those lines.
+        let rex = Rex.listLines.joined(separator: "; ")
+        let body = herdr + "; " + core + "; " + rex + "; echo xf-done"
         let login = #"exec ${SHELL:-/bin/sh} -lc 'export PATH="$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.nix-profile/bin:/home/linuxbrew/.linuxbrew/bin:/snap/bin"; "#
         XCTAssertEqual(command, login + body.replacingOccurrences(of: "'", with: #"'\''"#) + "'")
+        // A host that keeps no Herdr asks Rex alone, and one that turns Rex off asks no Rex.
+        let rexOnly = HerdrCLI.liveAcrossSessions(herdr: false, rex: true)
+        XCTAssertFalse(rexOnly.contains("herdr agent list") || rexOnly.contains("herdr-core"), rexOnly)
+        XCTAssertTrue(rexOnly.contains("echo xf-no-herdr; echo xf-no-hc; "), rexOnly)
+        let noRex = HerdrCLI.liveAcrossSessions(rex: false)
+        XCTAssertFalse(noRex.contains("$rx"), "no Rex asked: \(noRex)")
+        XCTAssertTrue(noRex.contains("echo xf-no-rex; echo xf-done"), noRex)
     }
 
     func testErrorReplyThrowsItsCode() {

@@ -46,6 +46,7 @@
     <string name="agent_continue">Bu oturuma devam et</string>
     <string name="agent_continue_here">Burada devam et</string>
     <string name="agent_continue_note">Herdr oturumu %s üzerinde yeni bir bölmede yeniden açar.</string>
+    <string name="agent_continue_note_rex">Rex oturumu %s üzerinde yeni bir pencerede yeniden açar.</string>
     <string name="agent_continue_recent_body">En son %1$s etkindi. Hâlâ başka bir terminalde açıksa, burada devam etmek aynı oturumda ikinci bir %2$s başlatır.</string>
     <string name="agent_continue_recent_title">Bu oturuma burada devam edilsin mi?</string>
     <string name="agent_default_mode">Varsayılan mod</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">Bu adla zaten bir tane var.</string>
     <string name="agent_never_allow">Asla izin verme</string>
     <string name="agent_new_note">Herdr, %1$s uygulamasını %2$s üzerinde yeni bir bölmede başlatır. İstediğiniz zaman çıkabilirsiniz. Döndüğünüzde {app} “%3$s” oturumuna yeniden bağlanır.</string>
+    <string name="agent_new_note_rex">Rex, %1$s uygulamasını %2$s üzerinde yeni bir pencerede başlatır. İstediğiniz zaman çıkabilirsiniz. Döndüğünüzde {app} oturumu yeniden bulur.</string>
     <string name="agent_new_session">Yeni oturum</string>
     <string name="agent_new_skill">Yeni beceri</string>
     <string name="agent_new_subagent">Yeni alt ajan</string>
     <string name="agent_new_tip_clear">İpucu: aynı sekmede baştan başlamak için çalışan bir oturumda /new yazın. {app}\'ın açtığı bir sekme bir saat boşta kalınca kapanır; oturum burada kalır ve bir mesaj onu yeniden açar.</string>
+    <string name="agent_new_tip_clear_rex">İpucu: aynı pencerede baştan başlamak için çalışan bir oturumda /new yazın. {app}\'ın açtığı bir pencere bir saat boşta kalınca kapanır; oturum burada kalır ve bir mesaj onu yeniden açar.</string>
     <string name="agent_no_log">Henüz bir şey kaydedilmedi. Sohbet, ilk mesajdan sonra burada görünür.</string>
     <string name="agent_no_sessions">Henüz oturum yok</string>
     <string name="agent_none_yet">Henüz yok</string>

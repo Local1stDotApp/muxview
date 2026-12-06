@@ -65,7 +65,7 @@ fun AgentRemote.openCodexPicker(agent: HerdrAgent, command: String): CodexScreen
     if (!now.status.acceptsPrompt) throw HerdrError(HerdrError.AGENT_BLOCKED, "Codex is busy")
     val ansi = readScreen(agent, ansi = true)
     // Without colours (herdr-core) its hint reads as text; see [AgentScreens].
-    val read = if (agent.isCore) {
+    val read = if (!agent.screenHasColours) {
         AgentScreens.inputBox(AgentKind.CODEX, ansi, plain = true)?.isEmpty
     } else {
         CodexScreens.inputIsEmpty(ansi)

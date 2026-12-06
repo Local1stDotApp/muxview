@@ -1,20 +1,24 @@
 #!/usr/bin/env bash
-# Puts Herdr (or herdr-core), the demo agent homes and the stand-in CLIs into
-# a running agent host: any container with sshd, bash, curl and a user
-# `xfiles` whose home is /home/xfiles (this folder's Dockerfile builds one).
+# Puts Herdr (or herdr-core, or Rex), the demo agent homes and the stand-in
+# CLIs into a running agent host: any container with sshd, bash, curl and a
+# user `xfiles` whose home is /home/xfiles (this folder's Dockerfile builds
+# one).
 #
-#   fixtures/agent-host/install.sh <container> [--mux herdr|core]
+#   fixtures/agent-host/install.sh <container> [--mux herdr|core|rex]
 #       [--herdr-binary PATH] [--standins "grok agy codex"]
 #
 # --mux core installs herdr-core (`hc`) the way the Herdr desktop app does,
-# with no `herdr` command. --herdr-binary copies a local Linux build of herdr
-# instead of downloading a release. --standins adds stand-ins for those CLIs
-# beside the stand-in `claude`, so the clients offer New Session and Continue
-# for them too. HERDR_VERSION and HC_VERSION pick the releases; the defaults
-# are the versions the clients' Herdr commands were last checked against.
+# with no `herdr` command. --mux rex installs Rex's server and CLI (`rex`),
+# with no Herdr, and starts the login's own Rex server, as Rex for Mac keeps
+# one running. --herdr-binary copies a local Linux build of herdr instead of
+# downloading a release. --standins adds stand-ins for those CLIs beside the
+# stand-in `claude`, so the clients offer New Session and Continue for them
+# too. HERDR_VERSION, HC_VERSION and REX_COMMIT pick the releases; the
+# defaults are the versions the clients' commands were last checked against
+# (REX_COMMIT is the commit of a Rex release: 1.0.1's by default).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-NAME="${1:?usage: install.sh <container> [--mux herdr|core] [--herdr-binary PATH] [--standins LIST]}"
+NAME="${1:?usage: install.sh <container> [--mux herdr|core|rex] [--herdr-binary PATH] [--standins LIST]}"
 shift
 MUX=herdr
 HERDR_BINARY=""
@@ -29,10 +33,15 @@ while [ $# -gt 0 ]; do
 done
 HERDR_VERSION="${HERDR_VERSION:-0.9.5}"
 HC_VERSION="${HC_VERSION:-0.1.23}"
+REX_COMMIT="${REX_COMMIT:-fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0}"
 
 case "$MUX" in
   core)
     docker exec "$NAME" sh -c "rm -f /usr/local/bin/herdr && curl -fsSL https://releases.herdr.dev/core/install.sh | HC_VERSION=${HC_VERSION} HC_INSTALL_DIR=/usr/local/bin sh && hc --version"
+    ;;
+  rex)
+    # The musl build, for the Alpine host; its glibc twin is rex-linux-<arch>.tar.gz.
+    docker exec "$NAME" sh -c "rm -f /usr/local/bin/herdr && case \$(uname -m) in x86_64) a=amd64 ;; *) a=arm64 ;; esac && curl -fsSL https://blob.superlogical.com/download/rex/stable/${REX_COMMIT}/rex-linux-\$a-musl.tar.gz | tar -xzf - -C /usr/local/bin rex && chmod +x /usr/local/bin/rex && rex version | head -1"
     ;;
   herdr)
     if [ -n "$HERDR_BINARY" ]; then
@@ -42,7 +51,7 @@ case "$MUX" in
       docker exec "$NAME" sh -c "curl -fsSL https://github.com/herdrdev/herdr/releases/download/v${HERDR_VERSION}/herdr-linux-\$(uname -m) -o /usr/local/bin/herdr.new && chmod +x /usr/local/bin/herdr.new && mv /usr/local/bin/herdr.new /usr/local/bin/herdr && herdr --version"
     fi
     ;;
-  *) echo "install.sh: --mux takes herdr or core, not $MUX" >&2; exit 2 ;;
+  *) echo "install.sh: --mux takes herdr, core or rex, not $MUX" >&2; exit 2 ;;
 esac
 
 TMP="$(mktemp -d)"
@@ -59,3 +68,8 @@ for kind in $STANDINS; do
   docker cp "$HERE/standin" "$NAME:/usr/local/bin/$kind"
   docker exec "$NAME" chmod +x "/usr/local/bin/$kind"
 done
+if [ "$MUX" = rex ]; then
+  # The login's own server, kept running as Rex for Mac keeps its own (an
+  # autostarted one stops once nothing uses it). It holds no session yet.
+  docker exec -u xfiles "$NAME" sh -lc 'cd && rex server start >/dev/null && rex server status | head -1'
+fi

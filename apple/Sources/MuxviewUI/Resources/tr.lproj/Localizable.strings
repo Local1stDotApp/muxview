@@ -45,6 +45,7 @@
 "agent_continue" = "Bu oturuma devam et";
 "agent_continue_here" = "Burada devam et";
 "agent_continue_note" = "Herdr oturumu %@ üzerinde yeni bir bölmede yeniden açar.";
+"agent_continue_note_rex" = "Rex oturumu %@ üzerinde yeni bir pencerede yeniden açar.";
 "agent_continue_recent_body" = "En son %1$@ etkindi. Hâlâ başka bir terminalde açıksa, burada devam etmek aynı oturumda ikinci bir %2$@ başlatır.";
 "agent_continue_recent_title" = "Bu oturuma burada devam edilsin mi?";
 "agent_default_mode" = "Varsayılan mod";
@@ -128,10 +129,12 @@
 "agent_name_taken" = "Bu adla zaten bir tane var.";
 "agent_never_allow" = "Asla izin verme";
 "agent_new_note" = "Herdr, %1$@ uygulamasını %2$@ üzerinde yeni bir bölmede başlatır. İstediğiniz zaman çıkabilirsiniz. Döndüğünüzde {app} “%3$@” oturumuna yeniden bağlanır.";
+"agent_new_note_rex" = "Rex, %1$@ uygulamasını %2$@ üzerinde yeni bir pencerede başlatır. İstediğiniz zaman çıkabilirsiniz. Döndüğünüzde {app} oturumu yeniden bulur.";
 "agent_new_session" = "Yeni oturum";
 "agent_new_skill" = "Yeni beceri";
 "agent_new_subagent" = "Yeni alt ajan";
 "agent_new_tip_clear" = "İpucu: aynı sekmede baştan başlamak için çalışan bir oturumda /new yazın. {app}'ın açtığı bir sekme bir saat boşta kalınca kapanır; oturum burada kalır ve bir mesaj onu yeniden açar.";
+"agent_new_tip_clear_rex" = "İpucu: aynı pencerede baştan başlamak için çalışan bir oturumda /new yazın. {app}'ın açtığı bir pencere bir saat boşta kalınca kapanır; oturum burada kalır ve bir mesaj onu yeniden açar.";
 "agent_no_log" = "Henüz bir şey kaydedilmedi. Sohbet, ilk mesajdan sonra burada görünür.";
 "agent_no_sessions" = "Henüz oturum yok";
 "agent_none_yet" = "Henüz yok";

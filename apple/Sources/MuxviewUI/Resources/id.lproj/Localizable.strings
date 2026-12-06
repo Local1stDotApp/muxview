@@ -45,6 +45,7 @@
 "agent_continue" = "Lanjutkan sesi ini";
 "agent_continue_here" = "Lanjutkan di sini";
 "agent_continue_note" = "Herdr membuka kembali sesi ini di panel baru di %@.";
+"agent_continue_note_rex" = "Rex membuka kembali sesi ini di jendela baru di %@.";
 "agent_continue_recent_body" = "Terakhir aktif %1$@. Jika masih terbuka di terminal lain, melanjutkan di sini akan menjalankan %2$@ kedua di sesi yang sama.";
 "agent_continue_recent_title" = "Lanjutkan sesi ini di sini?";
 "agent_default_mode" = "Mode bawaan";
@@ -128,10 +129,12 @@
 "agent_name_taken" = "Sudah ada yang bernama ini.";
 "agent_never_allow" = "Jangan pernah izinkan";
 "agent_new_note" = "Herdr menjalankan %1$@ di panel baru di %2$@. Anda bisa keluar kapan saja. {app} menyambung kembali ke “%3$@” saat Anda kembali.";
+"agent_new_note_rex" = "Rex menjalankan %1$@ di jendela baru di %2$@. Anda bisa keluar kapan saja. {app} menemukan sesi itu lagi saat Anda kembali.";
 "agent_new_session" = "Sesi baru";
 "agent_new_skill" = "Skill baru";
 "agent_new_subagent" = "Subagen baru";
 "agent_new_tip_clear" = "Tips: ketik /new di sesi yang sedang berjalan untuk mulai lagi di tab yang sama. Tab yang dibuka {app} tertutup setelah satu jam tidak aktif; sesinya tetap di sini, dan sebuah pesan membukanya lagi.";
+"agent_new_tip_clear_rex" = "Tips: ketik /new di sesi yang sedang berjalan untuk mulai lagi di jendela yang sama. Jendela yang dibuka {app} tertutup setelah satu jam tidak aktif; sesinya tetap di sini, dan sebuah pesan membukanya lagi.";
 "agent_no_log" = "Belum ada yang tercatat. Percakapan muncul di sini setelah pesan pertama.";
 "agent_no_sessions" = "Belum ada sesi";
 "agent_none_yet" = "Belum ada";

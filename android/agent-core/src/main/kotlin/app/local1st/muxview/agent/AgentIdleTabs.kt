@@ -455,7 +455,7 @@ object AgentIdleTabs {
         val log = logs[id] ?: return@filter false
         if (!isIdle(log, claimed - id, nowSeconds)) return@filter false
         val screen = screens[agent.id] ?: return@filter false
-        restsEmpty(screen, log.kind, plainRead = agent.isCore)
+        restsEmpty(screen, log.kind, plainRead = !agent.screenHasColours)
     }
 
     /**

@@ -74,9 +74,31 @@ public struct HerdrAgent: Equatable, Sendable, Identifiable {
     /// A terminal of herdr-core rather than a pane of Herdr's TUI.
     public var isCore: Bool { session == HerdrCore.session }
 
+    /// A terminal of Rex rather than a pane of Herdr's TUI.
+    public var isRex: Bool { session == Rex.session }
+
+    /// A terminal of herdr-core or Rex, which keep no session for it: its
+    /// agent is known by what it reports and by its process, and no hook
+    /// tells of it.
+    public var knownByProcess: Bool { isCore || isRex }
+
+    /// Whether its screen is read with its colours, which tell a hint from
+    /// what was typed: Herdr's TUI and Rex keep them, herdr-core does not.
+    public var screenHasColours: Bool { !isCore }
+
+    /// Whether a terminal can show it: one attaches to its Herdr session or
+    /// its core terminal. Rex has no command that does.
+    public var canOpenTerminal: Bool { !isRex }
+
+    var runtime: TerminalRuntime? { isCore ? .core : isRex ? .rex : nil }
+
     /// What the SSH terminal attaches to show this agent: its Herdr
-    /// session, or its core terminal (`HerdrCore.attachSession`).
-    public var terminalSession: String? { isCore ? HerdrCore.attachSession(paneId) : session }
+    /// session, or its core terminal (`HerdrCore.attachSession`); nothing
+    /// for a Rex terminal.
+    public var terminalSession: String? {
+        if isCore { return HerdrCore.attachSession(paneId) }
+        return isRex ? nil : session
+    }
 
     /// The same agent, as found in `session`.
     public func inSession(_ session: String) -> HerdrAgent {
@@ -246,17 +268,23 @@ public struct HerdrCLI: Sendable, Equatable {
 
     /// Closes the panes of agents XFiles started and no longer needs, each
     /// in its own session, one `xf-closed <id>` line for each that went.
-    /// A tab with no other pane goes with its pane.
+    /// A tab with no other pane goes with its pane, a Rex window with its
+    /// terminal.
     public static func closePanes(of agents: [HerdrAgent]) -> String {
         var script: [String] = []
-        if agents.contains(where: { !$0.isCore }) {
+        if agents.contains(where: { !$0.knownByProcess }) {
             script.append("command -v herdr >/dev/null 2>&1 || { echo xf-no-herdr; exit 0; }")
         }
         if agents.contains(where: \.isCore) { script.append(HerdrCore.resolve) }
+        if agents.contains(where: \.isRex) { script += [Rex.resolve, Rex.call] }
         for agent in agents {
             let closed = "echo \(AgentShell.quote("xf-closed " + agent.id))"
             if agent.isCore {
                 script.append(HerdrCore.closeLine(agent.paneId) + " && " + closed)
+                continue
+            }
+            if agent.isRex {
+                script.append(#"[ -n "$rx" ] && "# + Rex.closeLine(agent.paneId) + " && " + closed)
                 continue
             }
             let cli = HerdrCLI(session: agent.session ?? defaultSession)
@@ -336,14 +364,18 @@ public struct HerdrCLI: Sendable, Equatable {
     /// an `xf-session <name>` line. The default session, the one XFiles and a
     /// plain `herdr` use, is asked first even when it is not running; others
     /// (one an older XFiles started as `xfiles`, say) still have agents to show.
-    public static func liveAcrossSessions() -> String {
+    /// Then herdr-core's terminals and Rex's. Without `herdr`, neither Herdr
+    /// nor core is asked; without `rex`, Rex is not.
+    public static func liveAcrossSessions(herdr: Bool = true, rex: Bool = true) -> String {
         // Session names are letters, digits, `_` and `-`; the JSON is one line.
         let running = #"herdr session list --json 2>/dev/null | tr '{' '\n' | grep -E '"running": ?true' | sed -n 's/.*"name": \{0,1\}"\([A-Za-z0-9_-]*\)".*/\1/p'"#
-        return AgentShell.login([
+        let herdrLines = herdr ? [
             // A `while read` loop: zsh, a common login shell, does not split `$names`.
             "if command -v herdr >/dev/null 2>&1; then { echo \(defaultSession); \(running); } | awk '!seen[$0]++' | while IFS= read -r n; do "
                 + #"echo "xf-session $n"; if [ "$n" = default ]; then herdr agent list </dev/null 2>&1; else herdr --session "$n" agent list </dev/null 2>&1; fi; echo; done; else echo xf-no-herdr; fi"#,
-        ] + HerdrCore.listLines + ["echo \(doneMarker)"])
+        ] + HerdrCore.listLines : ["echo \(notInstalledMarker)", "echo \(HerdrCore.missing)"]
+        let rexLines = rex ? Rex.listLines : ["echo \(Rex.missing)"]
+        return AgentShell.login(herdrLines + rexLines + ["echo \(doneMarker)"])
     }
 
     public static let doneMarker = "xf-done"
@@ -355,15 +387,22 @@ public struct HerdrCLI: Sendable, Equatable {
     /// One command for the lot, so a list of sessions costs one round trip.
     public static func screenBottoms(of agents: [HerdrAgent], lines: Int = 24, ansi: Bool = false) -> String {
         var script: [String] = []
-        if agents.contains(where: { !$0.isCore }) {
+        if agents.contains(where: { !$0.knownByProcess }) {
             script.append("command -v herdr >/dev/null 2>&1 || { echo xf-no-herdr; exit 0; }")
         }
         if agents.contains(where: \.isCore) { script.append(HerdrCore.resolve) }
+        if agents.contains(where: \.isRex) { script.append(Rex.resolve) }
         for agent in agents {
             let marker = "echo \(AgentShell.quote("xf-screen " + agent.id)); "
             if agent.isCore {
                 // Core keeps no colours for a reader, and its screen is tall.
                 script.append(marker + #"[ -n "$hc" ] && "$hc" read "# + AgentShell.quote(agent.paneId) + " </dev/null 2>&1 | tail -n \(lines)")
+                continue
+            }
+            if agent.isRex {
+                // A capture holds the scrollback too, and ends with a line break.
+                let format = ansi ? " --format vt" : ""
+                script.append(marker + #"[ -n "$rx" ] && REX_AUTOSTART=0 "$rx" capture -b "# + AgentShell.quote(agent.paneId) + format + " </dev/null 2>/dev/null | tail -n \(lines) | tr -d '\\r'")
                 continue
             }
             let cli = HerdrCLI(session: agent.session ?? defaultSession)
@@ -456,12 +495,15 @@ public enum HerdrReply {
 
     /// What `HerdrCLI.liveAcrossSessions` printed: the agents of every
     /// session that answered, each tagged with its session, and those of
-    /// herdr-core. Not installed only where neither Herdr nor core is.
+    /// herdr-core and Rex. Not installed only where none of Herdr, core and
+    /// Rex is.
     public static func liveAcrossSessions(_ output: String) throws -> AgentLiveState {
         var blocks: [(session: String, text: [Substring])] = []
         var complete = false
         var herdrMissing = false
         var coreMissing = false
+        var rexMissing = false
+        var rexSaid = false
         for raw in output.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line == "xf-no-herdr" {
@@ -470,18 +512,27 @@ public enum HerdrReply {
                 coreMissing = true
             } else if line == HerdrCore.stopped {
                 continue
+            } else if line == Rex.missing {
+                rexMissing = true
+            } else if line == Rex.stopped {
+                rexSaid = true
             } else if line == HerdrCLI.doneMarker {
                 complete = true
             } else if line == HerdrCore.listMarker {
                 blocks.append((HerdrCore.session, []))
+            } else if line == Rex.listMarker {
+                rexSaid = true
+                blocks.append((Rex.session, []))
             } else if line.hasPrefix("xf-session ") {
                 blocks.append((String(line.dropFirst("xf-session ".count)), []))
             } else if !blocks.isEmpty {
                 blocks[blocks.count - 1].text.append(raw)
             }
         }
+        // A script that says nothing of Rex asked no Rex.
+        if !rexSaid { rexMissing = true }
         // An older script stops at a missing Herdr.
-        if herdrMissing && (coreMissing || !complete) { return .notInstalled }
+        if herdrMissing && ((coreMissing && rexMissing) || !complete) { return .notInstalled }
         guard complete else { throw HerdrError(code: HerdrError.noReply, message: "no reply from herdr") }
         var agents: [HerdrAgent] = []
         var answered = false
@@ -498,6 +549,16 @@ public enum HerdrReply {
                 answered = true
                 continue
             }
+            if block.session == Rex.session {
+                // Nor does one that is not Rex's count as Rex.
+                guard let found = try? Rex.agents(text) else {
+                    rexMissing = true
+                    continue
+                }
+                agents += found
+                answered = true
+                continue
+            }
             do {
                 agents += try self.agents(text).map { $0.inSession(block.session) }
                 answered = true
@@ -508,7 +569,7 @@ public enum HerdrReply {
             }
         }
         if answered { return .running(agents) }
-        if herdrMissing && coreMissing { return .notInstalled }
+        if herdrMissing && coreMissing && rexMissing { return .notInstalled }
         if let failure, failure.code != HerdrError.noReply { throw failure }
         return .notRunning
     }

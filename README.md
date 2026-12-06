@@ -5,7 +5,7 @@ Native and web UI for the coding agents in your terminal multiplexer.
 Muxview shows a coding agent's session as a conversation you can follow and
 answer from a phone, a browser or a chat app. It reads what is already
 there: the agent's own session log, and what the multiplexer reports about
-the agent's pane. The agent keeps running in your multiplexer, as the same
+the agent's terminal. The agent keeps running in your multiplexer, as the same
 CLI you use at your desk. Muxview starts it, sends your words and answers
 its dialogs the way you would at the keyboard, and adds nothing to the
 conversation. You can switch between the desk and Muxview at any moment,
@@ -20,7 +20,7 @@ The interfaces for other apps may still change.
 
 | | |
 | --- | --- |
-| Multiplexers | [Herdr](https://github.com/herdrdev/herdr) (checked with 0.9.5) and [herdr-core](https://github.com/herdrdev/herdr-core) (0.1.23). More may follow. |
+| Multiplexers | [Herdr](https://github.com/herdrdev/herdr) (checked with 0.9.5) and [herdr-core](https://github.com/herdrdev/herdr-core) (0.1.23); in the iOS and Android code also [Rex](https://superlogical.com/rex) (1.0.1), Superlogical's terminal, whose server keeps the terminals running. More may follow. |
 | Agents | Claude Code (`~/.claude`), Codex (`~/.codex`), Grok Build (`~/.grok`), Antigravity CLI (`~/.gemini/antigravity-cli`) |
 | Hosts | Any machine you can reach over SSH, with the multiplexer installed. The phone and web clients install nothing there; the Feishu / Lark bridge runs on the host itself. |
 
@@ -58,9 +58,12 @@ it every day.
   that never reach the log), sending a message, pressing a dialog's key,
   starting or continuing a session. With Herdr that is its CLI (`herdr
   agent list|read|prompt|send-keys|start`). With herdr-core it is `hc` and
-  the status agents report through OSC 7501.
-- **The phone clients and the web server** run those same commands over an
-  SSH exec channel. The Feishu bridge runs them on the host itself.
+  the status agents report through OSC 7501. With Rex it is `rex` (`rex
+  do` against its server's API, `rex capture` and `rex send-key`) and the
+  same OSC 7501 status.
+- **The phone clients** run those same commands over an SSH exec channel,
+  and so does **the web server** for Herdr and herdr-core (its Rex side is
+  not checked yet). The Feishu bridge runs Herdr's on the host itself.
 
 ## The Android screens in your app
 
@@ -152,9 +155,10 @@ files stay under the MPL.
 
 ## Trademarks
 
-Claude Code, Codex, Grok, Antigravity and Herdr are names of their owners'
-products. Muxview is not affiliated with or endorsed by Anthropic, OpenAI,
-xAI, Google or the Herdr project, and uses those names only to say what it
+Claude Code, Codex, Grok, Antigravity, Herdr and Rex are names of their
+owners' products. Muxview is not affiliated with or endorsed by Anthropic,
+OpenAI, xAI, Google, the Herdr project or Superlogical, and uses those names
+only to say what it
 works with. Where a client shows an agent's mark, it draws it from the
 characters that agent's CLI prints in its own terminal; no logo files are
 included.

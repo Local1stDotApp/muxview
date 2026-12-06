@@ -45,6 +45,7 @@
 "agent_continue" = "Continue this session";
 "agent_continue_here" = "Continue Here";
 "agent_continue_note" = "Herdr reopens the session in a new pane on %@.";
+"agent_continue_note_rex" = "Rex reopens the session in a new window on %@.";
 "agent_continue_recent_body" = "It was last active %1$@. If it’s still open in another terminal, continuing here starts a second %2$@ on the same session.";
 "agent_continue_recent_title" = "Continue this session here?";
 "agent_default_mode" = "Default mode";
@@ -128,10 +129,12 @@
 "agent_name_taken" = "There is already one with this name.";
 "agent_never_allow" = "Never allow";
 "agent_new_note" = "Herdr starts %1$@ in a new pane on %2$@. Leave any time. {app} reattaches “%3$@” when you come back.";
+"agent_new_note_rex" = "Rex starts %1$@ in a new window on %2$@. Leave any time. {app} finds the session again when you come back.";
 "agent_new_session" = "New session";
 "agent_new_skill" = "New Skill";
 "agent_new_subagent" = "New Subagent";
 "agent_new_tip_clear" = "Tip: type /new in a running session to start over in the same tab. A tab {app} opened closes after an hour idle; the session stays here, and a message reopens it.";
+"agent_new_tip_clear_rex" = "Tip: type /new in a running session to start over in the same window. A window {app} opened closes after an hour idle; the session stays here, and a message reopens it.";
 "agent_no_log" = "Nothing recorded yet. The conversation appears here after the first message.";
 "agent_no_sessions" = "No sessions yet";
 "agent_none_yet" = "None yet";

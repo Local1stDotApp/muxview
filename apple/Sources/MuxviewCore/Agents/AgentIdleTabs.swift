@@ -462,7 +462,7 @@ public enum AgentIdleTabs {
                   isIdle(log, claimed: claimed.subtracting([id]), now: now),
                   let screen = screens[agent.id]
             else { return false }
-            return restsEmpty(screen: screen, kind: log.kind, plainRead: agent.isCore)
+            return restsEmpty(screen: screen, kind: log.kind, plainRead: !agent.screenHasColours)
         }
     }
 }

@@ -46,6 +46,7 @@
     <string name="agent_continue">このセッションを続ける</string>
     <string name="agent_continue_here">ここで続ける</string>
     <string name="agent_continue_note">Herdr が %s 上の新しいペインでセッションを再開します。</string>
+    <string name="agent_continue_note_rex">Rex が %s 上の新しいウィンドウでセッションを再開します。</string>
     <string name="agent_continue_recent_body">最後に動いていたのは%1$sです。別のターミナルでまだ開いている場合、ここで続けると同じセッションで 2 つ目の %2$s が起動します。</string>
     <string name="agent_continue_recent_title">このセッションをここで続けますか？</string>
     <string name="agent_default_mode">デフォルトモード</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">同じ名前のものがすでにあります。</string>
     <string name="agent_never_allow">常に拒否</string>
     <string name="agent_new_note">Herdr が %2$s 上の新しいペインで %1$s を起動します。いつ離れてもかまいません。戻ったときに {app} が「%3$s」に再アタッチします。</string>
+    <string name="agent_new_note_rex">Rex が %2$s 上の新しいウィンドウで %1$s を起動します。いつ離れてもかまいません。戻ったときに {app} がセッションを再検出します。</string>
     <string name="agent_new_session">新規セッション</string>
     <string name="agent_new_skill">新規スキル</string>
     <string name="agent_new_subagent">新規サブエージェント</string>
     <string name="agent_new_tip_clear">ヒント：実行中のセッションで /new と入力すると、同じタブで最初からやり直せます。{app} が開いたタブは 1 時間操作がないと閉じます。セッションはここに残り、メッセージを送ると再び開きます。</string>
+    <string name="agent_new_tip_clear_rex">ヒント：実行中のセッションで /new と入力すると、同じウィンドウで最初からやり直せます。{app} が開いたウィンドウは 1 時間操作がないと閉じます。セッションはここに残り、メッセージを送ると再び開きます。</string>
     <string name="agent_no_log">まだ記録がありません。最初のメッセージのあと、会話がここに表示されます。</string>
     <string name="agent_no_sessions">セッションはまだありません</string>
     <string name="agent_none_yet">まだありません</string>

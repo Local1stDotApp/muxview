@@ -4,19 +4,20 @@ Guidance for coding agents (and people) working in this repository.
 
 ## What this is
 
-Muxview is the native and web UI for coding agents running in a terminal
-multiplexer: Herdr and herdr-core today, for Claude Code, Codex, Grok Build
-and the Antigravity CLI. Read [PRINCIPLES.md](PRINCIPLES.md) before changing
-behaviour; it decides what the clients may and may not do.
+Muxview is the native and web UI for coding agents (Claude Code, Codex,
+Grok Build and the Antigravity CLI) running in a terminal multiplexer:
+Herdr and herdr-core today, and Rex in the iOS and Android code. Read
+[PRINCIPLES.md](PRINCIPLES.md) before changing behaviour; it decides what
+the clients may and may not do.
 
 ## Layout
 
 | Folder | What |
 | --- | --- |
 | `spec/transcripts/` | Rules for telling a person's words from text the CLI inserted (`rules.json`), samples every reader runs (`cases.json`), the generator for the compiled readers, and a drift check against real logs. |
-| `fixtures/agent-host/` | A throwaway SSH host: Herdr or herdr-core, made-up sessions for all four agents (`seed.py`), stand-in CLIs (`claude`, `standin`). |
+| `fixtures/agent-host/` | A throwaway SSH host: Herdr, herdr-core or Rex, made-up sessions for all four agents (`seed.py`), stand-in CLIs (`claude`, `standin`). |
 | `feishu-bridge/` | Rust. Claude Code sessions in Herdr, driven from Feishu / Lark topics. Runs on the Herdr host. |
-| `android/agent-core/` | Kotlin on the plain JVM, package `app.local1st.muxview.agent`: finds the agents on a server, reads their logs, drives them through Herdr. Reaches a server only through `AgentHost`, which each client implements. |
+| `android/agent-core/` | Kotlin on the plain JVM, package `app.local1st.muxview.agent`: finds the agents on a server, reads their logs, drives them through Herdr, herdr-core or Rex. Reaches a server only through `AgentHost`, which each client implements. |
 | `android/agent-ui/` | The agent app's Compose screens, package `app.local1st.muxview.ui`, entry point `AgentApp`. Reaches the app around it only through `AgentAppHost` (memory, files, and the optional file browser, terminal, Herdr guide and rating moments). `Chrome*.kt` are copies of XFiles' floating bars; keep them in step. |
 | `android/agent-ssh/` | Plain JVM: `SshHost`, an `AgentHost` over one sshj connection, with host keys pinned, asked about (`UnknownHostKey`) or kept in a `known_hosts` file. The web server and the example use it. |
 | `android/example/` | A minimal Android app around `agent-ui`: add a host, trust its key, open an agent. |
@@ -24,7 +25,7 @@ behaviour; it decides what the clients may and may not do.
 | `apple/Sources/MuxviewCore/` | Swift, the `MuxviewCore` library of `Package.swift` (at the repository's root, so the package can be added by the repository's URL): the same work as `agent-core`, for iOS. Reaches a server only through `AgentHost`. Words its failures in English with a code; a client puts them in its own language. |
 | `apple/Sources/MuxviewUI/` | Swift, the `MuxviewUI` library: the agent app's UIKit screens, entry point `AgentApp.viewController(home:host:)`. Reaches the app around it only through `AgentAppHost` (memory, files, and the optional file browser, file opener, terminal, keep-sessions setting and rating moments). `Support/VisualTokens.swift`, `Support/FloatingGlassChrome.swift` and `Attachments/AgentPasteboard.swift` are copies of XFiles' code; keep them in step. Its files are empty outside iOS. |
 | `apple/Example/` | A minimal iOS app around `MuxviewUI`: add a host, trust its key, open an agent. SSH over Apple's SwiftNIO SSH; its own XcodeGen project, with a UI test that walks it against the fixture. |
-| `web/` | The web client: a Kotlin server (Ktor, sshj) built on `android/agent-core`, with an SSH `AgentHost`, and one TypeScript page in `web/ui` with no framework. Ships as a Docker image (`web/Dockerfile`, built from the repository's root). |
+| `web/` | The web client: a Kotlin server (Ktor, sshj) built on `android/agent-core` (its Rex side is not checked yet), with an SSH `AgentHost`, and one TypeScript page in `web/ui` with no framework. Ships as a Docker image (`web/Dockerfile`, built from the repository's root). |
 
 ## Commands
 
@@ -53,6 +54,7 @@ cd web && ./gradlew test installDist           # the web server, with the page i
 docker build -f web/Dockerfile -t muxview-web .   # the image, from this folder
 
 fixtures/agent-host/start.sh                   # Docker host on 127.0.0.1:2223, xfiles / xfiles
+PORT=2251 NAME=agent-host-rex fixtures/agent-host/start.sh --mux rex   # the same on 127.0.0.1:2251, with Rex instead of Herdr
 ```
 
 ## Rules for changes

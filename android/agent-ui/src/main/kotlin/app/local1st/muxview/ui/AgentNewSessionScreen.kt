@@ -201,6 +201,10 @@ internal fun AgentNewSessionScreen(
                 Footnote(appString(R.string.agent_new_note, context.kind.displayName, context.hostName, herdr.session))
                 // The agent's own /new keeps the tab; idle tabs close by themselves.
                 Box(Modifier.testTag("xfiles_agent_new_tip")) { Footnote(appString(R.string.agent_new_tip_clear)) }
+            } else if (context.remote.liveAllowed) {
+                // Where the host keeps no Herdr, the session opens in Rex.
+                Footnote(appString(R.string.agent_new_note_rex, context.kind.displayName, context.hostName))
+                Box(Modifier.testTag("xfiles_agent_new_tip")) { Footnote(appString(R.string.agent_new_tip_clear_rex)) }
             }
         }
     }

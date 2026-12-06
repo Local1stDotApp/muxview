@@ -46,6 +46,7 @@
     <string name="agent_continue">Lanjutkan sesi ini</string>
     <string name="agent_continue_here">Lanjutkan di sini</string>
     <string name="agent_continue_note">Herdr membuka kembali sesi ini di panel baru di %s.</string>
+    <string name="agent_continue_note_rex">Rex membuka kembali sesi ini di jendela baru di %s.</string>
     <string name="agent_continue_recent_body">Terakhir aktif %1$s. Jika masih terbuka di terminal lain, melanjutkan di sini akan menjalankan %2$s kedua di sesi yang sama.</string>
     <string name="agent_continue_recent_title">Lanjutkan sesi ini di sini?</string>
     <string name="agent_default_mode">Mode bawaan</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">Sudah ada yang bernama ini.</string>
     <string name="agent_never_allow">Jangan pernah izinkan</string>
     <string name="agent_new_note">Herdr menjalankan %1$s di panel baru di %2$s. Anda bisa keluar kapan saja. {app} menyambung kembali ke “%3$s” saat Anda kembali.</string>
+    <string name="agent_new_note_rex">Rex menjalankan %1$s di jendela baru di %2$s. Anda bisa keluar kapan saja. {app} menemukan sesi itu lagi saat Anda kembali.</string>
     <string name="agent_new_session">Sesi baru</string>
     <string name="agent_new_skill">Skill baru</string>
     <string name="agent_new_subagent">Subagen baru</string>
     <string name="agent_new_tip_clear">Tips: ketik /new di sesi yang sedang berjalan untuk mulai lagi di tab yang sama. Tab yang dibuka {app} tertutup setelah satu jam tidak aktif; sesinya tetap di sini, dan sebuah pesan membukanya lagi.</string>
+    <string name="agent_new_tip_clear_rex">Tips: ketik /new di sesi yang sedang berjalan untuk mulai lagi di jendela yang sama. Jendela yang dibuka {app} tertutup setelah satu jam tidak aktif; sesinya tetap di sini, dan sebuah pesan membukanya lagi.</string>
     <string name="agent_no_log">Belum ada yang tercatat. Percakapan muncul di sini setelah pesan pertama.</string>
     <string name="agent_no_sessions">Belum ada sesi</string>
     <string name="agent_none_yet">Belum ada</string>

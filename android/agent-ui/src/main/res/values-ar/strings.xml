@@ -46,6 +46,7 @@
     <string name="agent_continue">متابعة هذه الجلسة</string>
     <string name="agent_continue_here">المتابعة هنا</string>
     <string name="agent_continue_note">يعيد Herdr فتح الجلسة في لوحة جديدة على %s.</string>
+    <string name="agent_continue_note_rex">يعيد Rex فتح الجلسة في نافذة جديدة على %s.</string>
     <string name="agent_continue_recent_body">كان آخر نشاط لها %1$s. إذا كانت لا تزال مفتوحة في طرفية أخرى، فإن المتابعة هنا تشغّل نسخة ثانية من %2$s على الجلسة نفسها.</string>
     <string name="agent_continue_recent_title">هل تريد متابعة هذه الجلسة هنا؟</string>
     <string name="agent_default_mode">الوضع الافتراضي</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">يوجد عنصر بهذا الاسم بالفعل.</string>
     <string name="agent_never_allow">عدم السماح أبدًا</string>
     <string name="agent_new_note">يبدأ Herdr تشغيل %1$s في لوحة جديدة على %2$s. يمكنك المغادرة في أي وقت. يعيد {app} الاتصال بـ «%3$s» عند عودتك.</string>
+    <string name="agent_new_note_rex">يبدأ Rex تشغيل %1$s في نافذة جديدة على %2$s. يمكنك المغادرة في أي وقت. يعثر {app} على الجلسة مجددًا عند عودتك.</string>
     <string name="agent_new_session">جلسة جديدة</string>
     <string name="agent_new_skill">مهارة جديدة</string>
     <string name="agent_new_subagent">وكيل فرعي جديد</string>
     <string name="agent_new_tip_clear">تلميح: اكتب /new في جلسة قيد التشغيل لتبدأ من جديد في علامة التبويب نفسها. تُغلق علامة التبويب التي فتحها {app} بعد ساعة من الخمول؛ وتبقى الجلسة هنا، وإرسال رسالة يعيد فتحها.</string>
+    <string name="agent_new_tip_clear_rex">تلميح: اكتب /new في جلسة قيد التشغيل لتبدأ من جديد في النافذة نفسها. تُغلق النافذة التي فتحها {app} بعد ساعة من الخمول؛ وتبقى الجلسة هنا، وإرسال رسالة يعيد فتحها.</string>
     <string name="agent_no_log">لم يُسجَّل شيء بعد. ستظهر المحادثة هنا بعد أول رسالة.</string>
     <string name="agent_no_sessions">لا توجد جلسات بعد</string>
     <string name="agent_none_yet">لا شيء بعد</string>

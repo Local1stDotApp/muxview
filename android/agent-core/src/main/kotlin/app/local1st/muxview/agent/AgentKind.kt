@@ -144,8 +144,17 @@ data class AgentHome(
 )
 
 /** One `exec` that finds the agents' folders on a server. */
+/** What the agent check found on a server. */
+data class AgentServer(
+    /** The agents' folders. */
+    val homes: List<AgentHome>,
+    /** Rex is installed, so its terminals' agents can be reached without Herdr. */
+    val rex: Boolean,
+)
+
 object AgentProbe {
     const val DONE_MARKER = "xf-done"
+    internal const val REX_MARKER = "xf-rex"
 
     fun command(): String {
         // `kind:folder` pairs; a folder never holds a colon or a space.
@@ -162,9 +171,17 @@ object AgentProbe {
             listOf(
                 has,
                 $$"""for p in $${pairs}; do a=${p%%:*}; d=${p#*:}; [ -d "$HOME/$d" ] && echo "xf-agent $a $HOME/$d" && has $a && echo "xf-bin $a"; done""",
+                Rex.RESOLVE,
+                $$"""[ -n "$rx" ] && echo $$REX_MARKER""",
                 "echo $DONE_MARKER",
             ),
         )
+    }
+
+    /** The folders and Rex, or null as [parse] says. */
+    fun parseServer(output: String): AgentServer? {
+        val homes = parse(output) ?: return null
+        return AgentServer(homes, AgentText.lines(output).any { AgentText.trimSpaces(it) == REX_MARKER })
     }
 
     /**

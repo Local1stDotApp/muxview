@@ -1005,7 +1005,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// The ⋯ menu as things are now.
     private func menuActions() -> [UIMenuElement] {
         var actions: [UIMenuElement] = []
-        if agent != nil, context.canOpenTerminal {
+        // Rex has no command that shows its terminal elsewhere.
+        if agent?.canOpenTerminal == true, context.canOpenTerminal {
             actions.append(UIAction(
                 title: MuxviewL10n.string("agent_open_its_terminal"),
                 image: UIImage(systemName: "terminal")
@@ -1891,14 +1892,16 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
 
     /// Where Continue reopens the session, and with what XFiles adds to the command.
     private func updateContinueNote() {
-        let note = MuxviewL10n.format("agent_continue_note", context.hostName)
+        let note = context.remote?.herdr == nil
+            ? MuxviewL10n.format("agent_continue_note_rex", context.hostName)
+            : MuxviewL10n.format("agent_continue_note", context.hostName)
         continueNote.text = AgentSettingsCopy.startSummary(context.startOptions, context: context)
             .map { note + "\n" + $0 } ?? note
     }
 
     private var canContinue: Bool {
         guard agent == nil, let session, session.cwd != nil else { return false }
-        return context.remote?.herdr != nil && context.home.binaryInstalled && !context.herdrMissing
+        return context.remote?.liveAllowed == true && context.home.binaryInstalled && !context.herdrMissing
     }
 
     /// XFiles closed this session's tab after it sat idle past the prompt
@@ -2086,8 +2089,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             && ProcessInfo.processInfo.systemUptime - openedUptime < 60
         // Grok Build and the Antigravity CLI are tied to their logs through
         // their processes (`AgentProcessSession`); no hook is offered for them,
-        // nor in herdr-core, which has no hooks.
-        let hooked = (context.kind == .claude || context.kind == .codex) && agent?.isCore != true
+        // nor in herdr-core or Rex, which have no hooks.
+        let hooked = (context.kind == .claude || context.kind == .codex) && agent?.knownByProcess != true
         let offer = bare && agent != nil && !matching && hooked && (integration == .notInstalled || integration == .outdated)
         linkButton.isHidden = !offer
         linkButton.isEnabled = !installingLink
@@ -2406,7 +2409,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         let clearedFrom = self.clearedFrom
         let knownSession = session
         let reader = self.reader
-        let hasHerdr = remote.herdr != nil
+        let hasHerdr = remote.liveAllowed
         let readsBox = takeBackAfterStop
         let awaitingNew = newConversationAt
         let startedHere = startedWith != nil || startedAt != nil

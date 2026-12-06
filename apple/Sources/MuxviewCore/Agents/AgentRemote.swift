@@ -1,16 +1,19 @@
 import Foundation
 
-/// Whether Herdr can say what the agents on a server are doing.
+/// Whether Herdr (or herdr-core, or Rex) can say what the agents on a
+/// server are doing.
 public enum AgentLiveState: Equatable, Sendable {
-    /// At least one Herdr session on the server answered; its agents, and those of the others.
+    /// At least one Herdr session, core or Rex on the server answered; its
+    /// agents, and those of the others.
     case running([HerdrAgent])
-    /// Herdr is installed; no session has a server running.
+    /// Herdr, core or Rex is installed; none of them has a server running.
     case notRunning
     case notInstalled
 }
 
 /// The agents on one server: their logs through `exec`, their live side
-/// through Herdr. Every call blocks; run it off the main actor.
+/// through Herdr, herdr-core or Rex. Every call blocks; run it off the main
+/// actor.
 public final class AgentRemote: @unchecked Sendable {
     public let host: any AgentHost
 
@@ -24,6 +27,15 @@ public final class AgentRemote: @unchecked Sendable {
         guard host.usesHerdr else { return nil }
         return HerdrCLI()
     }
+
+    /// Whether the agents in Rex's terminals are reached here, where Rex is
+    /// installed.
+    public var rexAllowed: Bool { host.usesRex }
+
+    /// The live features can work here: Herdr keeps sessions running, or
+    /// Rex's terminals are looked at. Whether either is installed, the live
+    /// state says.
+    public var liveAllowed: Bool { herdr != nil || rexAllowed }
 
     // MARK: - Transport
 
@@ -47,10 +59,15 @@ public final class AgentRemote: @unchecked Sendable {
     // MARK: - Files
 
     public func probe() throws -> [AgentHome] {
-        guard let homes = AgentProbe.parse(try run(AgentProbe.command())) else {
+        try probeServer().homes
+    }
+
+    /// The agents' folders, and whether Rex is installed.
+    public func probeServer() throws -> AgentServer {
+        guard let server = AgentProbe.parseServer(try run(AgentProbe.command())) else {
             throw AgentError("The server did not answer the agent check")
         }
-        return homes
+        return server
     }
 
     /// Every session log, newest first, with titles for the first `firstPage`
@@ -137,8 +154,11 @@ public final class AgentRemote: @unchecked Sendable {
     }
 
     public func liveState() throws -> AgentLiveState {
-        guard herdr != nil else { return .notInstalled }
-        let state = try HerdrReply.liveAcrossSessions(try run(HerdrCLI.liveAcrossSessions(), timeout: 15))
+        let herdr = self.herdr != nil
+        guard herdr || rexAllowed else { return .notInstalled }
+        let state = try HerdrReply.liveAcrossSessions(
+            try run(HerdrCLI.liveAcrossSessions(herdr: herdr, rex: rexAllowed), timeout: 15)
+        )
         guard case .running(let agents) = state else { return state }
         return .running(withProcessSessions(agents))
     }
@@ -146,20 +166,20 @@ public final class AgentRemote: @unchecked Sendable {
     /// Agents Herdr names no session for (their hook is missing), with the
     /// one their process runs, read off the server's files
     /// (`AgentProcessSession`). Herdr is told, as the hook would tell it; it
-    /// keeps that in memory, no file is written. herdr-core keeps none and
-    /// names each terminal's process, so its agents are looked up by process
-    /// and remembered here. Each one is looked up now and then, not on every
+    /// keeps that in memory, no file is written. herdr-core and Rex keep none
+    /// and name each terminal's process, so their agents are looked up by
+    /// process and remembered here. Each one is looked up now and then, not on every
     /// poll; a Claude Code's also while Herdr names a session, as without
     /// the hook its `/clear` and `/resume` reach Herdr no other way.
     private func withProcessSessions(_ listed: [HerdrAgent]) -> [HerdrAgent] {
         let memory = CoreSessionMemory.shared
         let moved = PaneSessionMemory.shared
-        memory.forget(host.id, except: listed.filter(\.isCore))
-        moved.forget(host.id, except: listed.filter { !$0.isCore })
+        memory.forget(host.id, except: listed.filter(\.knownByProcess))
+        moved.forget(host.id, except: listed.filter { !$0.knownByProcess })
         // What Herdr names for each pane, before a move found here replaces it.
         let named = Dictionary(listed.map { ($0.id, $0.sessionId?.lowercased()) }, uniquingKeysWith: { first, _ in first })
         let agents = listed.map { agent -> HerdrAgent in
-            if agent.isCore {
+            if agent.knownByProcess {
                 guard agent.sessionId == nil, let known = memory.session(host.id, agent: agent) else { return agent }
                 return agent.running(sessionId: known)
             }
@@ -177,14 +197,14 @@ public final class AgentRemote: @unchecked Sendable {
         let due = agents.filter { agent in
             guard let kind = agent.kind, AgentProcessSession.reads(kind),
                   agent.sessionId == nil || AgentProcessSession.asksAgain(kind),
-                  !agent.isCore || agent.processId != nil
+                  !agent.knownByProcess || agent.processId != nil
             else { return false }
             return ProcessSessionClock.shared.claim(host.id, agent: agent.id, now: now)
         }
         guard !due.isEmpty else { return agents }
-        let panes = due.filter { !$0.isCore }
+        let panes = due.filter { !$0.knownByProcess }
         let processes = due.compactMap { agent -> (id: String, kind: AgentKind, pid: Int)? in
-            guard agent.isCore, let kind = agent.kind, let pid = agent.processId else { return nil }
+            guard agent.knownByProcess, let kind = agent.kind, let pid = agent.processId else { return nil }
             return (agent.id, kind, pid)
         }
         var found: [String: String] = [:]
@@ -202,7 +222,7 @@ public final class AgentRemote: @unchecked Sendable {
         })
         return agents.map { agent in
             guard let id = found[agent.id], !claimed.contains(id), let kind = agent.kind else { return agent }
-            if agent.isCore {
+            if agent.knownByProcess {
                 memory.remember(host.id, agent: agent, session: id)
             } else if let herdrNames = named[agent.id] ?? nil {
                 guard herdrNames != id else {
@@ -225,19 +245,19 @@ public final class AgentRemote: @unchecked Sendable {
 
     /// The commands for the session the agent runs in.
     func cli(for agent: HerdrAgent) throws -> HerdrCLI {
-        guard let herdr, !agent.isCore else { throw HerdrError(code: HerdrError.noReply, message: "Herdr is not set up") }
+        guard let herdr, !agent.knownByProcess else { throw HerdrError(code: HerdrError.noReply, message: "Herdr is not set up") }
         return agent.session.map(HerdrCLI.init(session:)) ?? herdr
     }
 
-    // MARK: - One agent, in Herdr's TUI or in herdr-core
+    // MARK: - One agent, in Herdr's TUI, herdr-core or Rex
 
-    /// The agent as it is now. A core agent keeps the session it was known
-    /// to run.
+    /// The agent as it is now. A core or Rex agent keeps the session it was
+    /// known to run.
     func current(_ agent: HerdrAgent) throws -> HerdrAgent {
-        guard agent.isCore else {
+        guard let runtime = agent.runtime else {
             return try HerdrReply.agent(try run(try cli(for: agent).agentGet(target: agent.target), timeout: 12))
         }
-        guard let now = try HerdrCore.agent(try run(HerdrCore.get(agent.paneId), timeout: 12)) else {
+        guard let now = try runtime.agent(try run(runtime.get(agent.paneId), timeout: 12)) else {
             throw HerdrError(code: HerdrError.agentGone, message: "The agent is no longer running in that terminal")
         }
         let known = agent.sessionId ?? CoreSessionMemory.shared.session(host.id, agent: now)
@@ -246,26 +266,30 @@ public final class AgentRemote: @unchecked Sendable {
 
     /// Types `text` into the agent and presses Return.
     func type(_ agent: HerdrAgent, _ text: String) throws {
-        if agent.isCore {
-            try HerdrCore.check(try run(HerdrCore.send(agent.paneId, text: text), timeout: 30))
+        if let runtime = agent.runtime {
+            try runtime.check(try run(runtime.send(agent.paneId, text: text), timeout: 30))
         } else {
             try HerdrReply.check(try run(try cli(for: agent).prompt(target: agent.target, text: text), timeout: 20))
         }
     }
 
     /// The agent's screen; with `ansi`, with its colours where they are kept
-    /// (Herdr's TUI keeps them; core does not, see `AgentScreens.inputBox`).
+    /// (Herdr's TUI and Rex keep them; core does not, see `AgentScreens.inputBox`).
     func readScreen(_ agent: HerdrAgent, ansi: Bool) throws -> String {
-        if agent.isCore { return try HerdrCore.screen(try run(HerdrCore.read(agent.paneId), timeout: 12)) }
+        if let runtime = agent.runtime {
+            return try runtime.screen(try run(runtime.read(agent.paneId), timeout: 12), ansi: ansi)
+        }
         let output = try run(try cli(for: agent).read(target: agent.target, source: .visible, ansi: ansi), timeout: 12)
         if output.hasPrefix("{"), output.contains("\"error\"") { try HerdrReply.check(output) }
         return output
     }
 
-    /// `lines` of the agent's history and its screen; Herdr's TUI joins the
-    /// lines it wrapped.
+    /// `lines` of the agent's history and its screen; Herdr's TUI and Rex
+    /// join the lines they wrapped.
     func readRecent(_ agent: HerdrAgent, lines: Int) throws -> String {
-        if agent.isCore { return try HerdrCore.screen(try run(HerdrCore.read(agent.paneId, lines: lines), timeout: 12)) }
+        if let runtime = agent.runtime {
+            return try runtime.screen(try run(runtime.read(agent.paneId, lines: lines), timeout: 12), ansi: false)
+        }
         let output = try run(try cli(for: agent).read(target: agent.target, source: .recentUnwrapped, lines: lines), timeout: 12)
         if output.hasPrefix("{"), output.contains("\"error\"") { try HerdrReply.check(output) }
         return output
@@ -304,11 +328,11 @@ public final class AgentRemote: @unchecked Sendable {
     /// over it).
     public func inputBox(_ agent: HerdrAgent) throws -> ClaudeInputBox? {
         guard let kind = agent.kind else { return nil }
-        return AgentScreens.inputBox(kind: kind, ansiScreen: try ansiScreen(agent), plain: agent.isCore)
+        return AgentScreens.inputBox(kind: kind, ansiScreen: try ansiScreen(agent), plain: !agent.screenHasColours)
     }
 
     /// The agent's screen with its colours where they are kept (Herdr's TUI
-    /// keeps them, core does not): they tell a step Claude Code draws as
+    /// and Rex keep them, core does not): they tell a step Claude Code draws as
     /// under way from a call that has ended (`ClaudeScreens.activity(ansiScreen:)`).
     public func ansiScreen(_ agent: HerdrAgent) throws -> String {
         try readScreen(agent, ansi: true)
@@ -328,7 +352,7 @@ public final class AgentRemote: @unchecked Sendable {
             }
         }
         // A box that cannot be read is left as it is, as before.
-        guard var box = AgentScreens.inputBox(kind: kind, ansiScreen: shown, plain: agent.isCore), !box.isEmpty else { return }
+        guard var box = AgentScreens.inputBox(kind: kind, ansiScreen: shown, plain: !agent.screenHasColours), !box.isEmpty else { return }
         // Keys must never land on a dialog that came up since the last look;
         // Herdr's prompt turns a blocked agent away on its own.
         let now = try? current(agent)
@@ -344,8 +368,9 @@ public final class AgentRemote: @unchecked Sendable {
             }
             guard let next = after, !next.isEmpty else { return }
             // Read without colours, a hint XFiles does not know looks typed;
-            // keys that change nothing found no text to clear.
-            if agent.isCore, next == box { return }
+            // keys that change nothing found no text to clear. Rex's colours
+            // are newer to XFiles than Herdr's: the same holds there.
+            if agent.knownByProcess, next == box { return }
             box = next
         }
         throw HerdrError(code: HerdrError.inputNotEmpty, message: "Claude Code’s own input box still holds text, so the message wasn’t sent. Clear it in the terminal and send again.")
@@ -353,14 +378,14 @@ public final class AgentRemote: @unchecked Sendable {
 
     /// Brings the agent's pane to the front before the terminal attaches.
     public func focus(_ agent: HerdrAgent) throws {
-        // `herdr-core attach` takes the terminal itself.
-        guard herdr != nil, !agent.isCore else { return }
+        // `herdr-core attach` takes the terminal itself; Rex has no terminal to attach.
+        guard herdr != nil, !agent.knownByProcess else { return }
         try HerdrReply.check(try run(try cli(for: agent).focus(target: agent.target), timeout: 12))
     }
 
     public func sendKeys(_ agent: HerdrAgent, keys: [String]) throws {
-        if agent.isCore {
-            try HerdrCore.check(try run(HerdrCore.keys(agent.paneId, keys: keys), timeout: 12))
+        if let runtime = agent.runtime {
+            try runtime.check(try run(runtime.keys(agent.paneId, keys: keys), timeout: 12))
         } else {
             try HerdrReply.check(try run(try cli(for: agent).sendKeys(target: agent.target, keys: keys), timeout: 12))
         }
@@ -390,7 +415,7 @@ public final class AgentRemote: @unchecked Sendable {
     }
 
     public func screen(_ agent: HerdrAgent) throws -> String {
-        if agent.isCore { return try readScreen(agent, ansi: false) }
+        if agent.knownByProcess { return try readScreen(agent, ansi: false) }
         let output = try run(try cli(for: agent).read(target: agent.target, source: .visible), timeout: 12)
         // A read prints text; only an error is JSON.
         if output.contains("\"error\"") { try HerdrReply.check(output) }
@@ -496,8 +521,8 @@ public final class AgentRemote: @unchecked Sendable {
     /// knows it once it found the log. Herdr's own state, no file changes.
     /// `startSource` "clear": the pane moved on to this session with a `/new`.
     public func report(_ agent: HerdrAgent, kind: AgentKind, sessionId: String, startSource: String? = nil) throws {
-        // Core keeps no sessions; XFiles remembers it.
-        if agent.isCore {
+        // Core and Rex keep no sessions; XFiles remembers it.
+        if agent.knownByProcess {
             CoreSessionMemory.shared.remember(host.id, agent: agent, session: sessionId.lowercased())
             return
         }
@@ -519,7 +544,7 @@ public final class AgentRemote: @unchecked Sendable {
     /// panes (`followClears` does it for every pane).
     @discardableResult
     public func closeIdleTabs(home: AgentHome, keep: Set<String> = [], force: Bool = false, now: Date = Date()) throws -> [String] {
-        guard herdr != nil,
+        guard herdr != nil || rexAllowed,
               IdleTabClock.shared.claim(host.id + "/" + home.kind.rawValue, now: now, force: force)
         else { return [] }
         guard case .running(let agents) = try liveState() else { return [] }
@@ -581,7 +606,7 @@ public final class AgentRemote: @unchecked Sendable {
         // A pane found running a session nothing names comes without one:
         // its logs are read from the session Herdr names for it.
         let bases = Dictionary(agents.compactMap { agent -> (String, String)? in
-            guard !agent.isCore, agent.kind == .claude, agent.sessionId == nil,
+            guard !agent.knownByProcess, agent.kind == .claude, agent.sessionId == nil,
                   let basis = PaneSessionMemory.shared.unknownBasis(host.id, agentId: agent.id)
             else { return nil }
             return (agent.id, basis)
@@ -619,10 +644,10 @@ public final class AgentRemote: @unchecked Sendable {
         let claimed = Set(agents.compactMap { $0.sessionId?.lowercased() })
         var moves: [String: String?] = [:]
         for (agent, sessionId) in AgentIdleTabs.moved(agents, logs: logs, claimed: claimed) {
-            if !agent.isCore {
+            if !agent.knownByProcess {
                 PaneSessionMemory.shared.remember(host.id, agent: agent, named: nil, session: sessionId)
             }
-            // Core keeps no sessions: XFiles remembers this one.
+            // Core and Rex keep no sessions: XFiles remembers this one.
             _ = try? report(agent, kind: .claude, sessionId: sessionId, startSource: "clear")
             moves[agent.id] = sessionId
         }
@@ -649,12 +674,12 @@ public final class AgentRemote: @unchecked Sendable {
         var found: [String: String?] = [:]
         for (agent, _) in stranded {
             if let id = picks[agent.id] {
-                if !agent.isCore {
+                if !agent.knownByProcess {
                     PaneSessionMemory.shared.remember(host.id, agent: agent, named: nil, session: id)
                 }
                 _ = try? report(agent, kind: .claude, sessionId: id, startSource: "resume")
                 found[agent.id] = id
-            } else if agent.isCore {
+            } else if agent.knownByProcess {
                 CoreSessionMemory.shared.drop(host.id, agent: agent)
                 found[agent.id] = .some(nil)
             } else if let named = agent.sessionId {
@@ -673,7 +698,7 @@ public final class AgentRemote: @unchecked Sendable {
     /// one. Herdr is told about a log found that way, as the hook would.
     public func sessionAfterClear(_ agent: HerdrAgent, oldSessionId: String, oldLogPath: String, sentAt: Date) throws -> String? {
         let old = oldSessionId.lowercased()
-        let now = agent.isCore ? nil : try? current(agent)
+        let now = agent.knownByProcess ? nil : try? current(agent)
         if let id = now?.sessionId?.lowercased(), id != old { return id }
         let minutes = Int(Date().timeIntervalSince(sentAt) / 60) + 2
         var claimed: Set<String> = [old]
@@ -696,14 +721,14 @@ public final class AgentRemote: @unchecked Sendable {
     public func sessionAfterNew(_ agent: HerdrAgent, oldSessionId: String) throws -> String? {
         guard let kind = agent.kind, AgentProcessSession.movesOn(kind) else { return nil }
         let output: String
-        if agent.isCore {
+        if agent.knownByProcess {
             guard let pid = agent.processId else { return nil }
             output = try run(AgentProcessSession.pidCommand([(agent.id, kind, pid)]), timeout: 12)
         } else {
             output = try run(AgentProcessSession.herdrCommand([agent]), timeout: 12)
         }
         guard let id = AgentProcessSession.parse(output)[agent.id], id != oldSessionId.lowercased() else { return nil }
-        if agent.isCore {
+        if agent.knownByProcess {
             CoreSessionMemory.shared.remember(host.id, agent: agent, session: id)
         } else {
             PaneSessionMemory.shared.remember(host.id, agent: agent, named: nil, session: id)
@@ -717,7 +742,8 @@ public final class AgentRemote: @unchecked Sendable {
     /// folder asks whether to trust it. `options` go on the new process's
     /// command line; an agent already running keeps the ones it has.
     /// Where Herdr's TUI is not installed, herdr-core's terminal (the Herdr
-    /// app's) takes it.
+    /// app's) takes it, and where core is not either, Rex's; where the host
+    /// keeps no Herdr, Rex's.
     public func start(
         kind: AgentKind,
         cwd: String,
@@ -726,7 +752,7 @@ public final class AgentRemote: @unchecked Sendable {
         prompt: String? = nil,
         options: AgentStartOptions = AgentStartOptions()
     ) throws -> HerdrAgent {
-        guard let herdr else { throw HerdrError(code: HerdrError.noReply, message: "Herdr is not set up") }
+        guard herdr != nil || rexAllowed else { throw HerdrError(code: HerdrError.noReply, message: "Herdr is not set up") }
         // Already running, in this session or another (the desk's): that one, not a second copy.
         if let sessionId, case .running(let everywhere)? = try? liveState(),
            let live = everywhere.first(where: { $0.sessionId?.lowercased() == sessionId.lowercased() }) {
@@ -740,9 +766,16 @@ public final class AgentRemote: @unchecked Sendable {
         }
         let name = HerdrCLI.agentName(sessionId: sessionId ?? newId ?? UUID().uuidString)
 
+        guard let herdr else {
+            return try startInRex(kind: kind, cwd: cwd, label: label, name: name, arguments: arguments, sessionId: sessionId ?? newId)
+        }
         let server = try run(herdr.startServer(), timeout: 30)
         if Self.said(server, HerdrCLI.notInstalledMarker) {
-            return try startInCore(kind: kind, cwd: cwd, name: name, arguments: arguments, sessionId: sessionId ?? newId)
+            if let agent = try startInCore(kind: kind, cwd: cwd, name: name, arguments: arguments, sessionId: sessionId ?? newId) {
+                return agent
+            }
+            guard rexAllowed else { throw HerdrError(code: HerdrError.noReply, message: "Herdr is not installed") }
+            return try startInRex(kind: kind, cwd: cwd, label: label, name: name, arguments: arguments, sessionId: sessionId ?? newId)
         }
         let running = try HerdrReply.agents(server).map { $0.inSession(herdr.session) }
         if let sessionId, let live = running.first(where: { $0.sessionId?.lowercased() == sessionId.lowercased() }) {
@@ -814,7 +847,7 @@ public final class AgentRemote: @unchecked Sendable {
         return HerdrError(code: herdrError.code, message: herdrError.message + "\n\n" + said)
     }
 
-    // MARK: - herdr-core
+    // MARK: - herdr-core and Rex
 
     static func said(_ output: String, _ marker: String) -> Bool {
         output.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces) == marker }
@@ -823,52 +856,90 @@ public final class AgentRemote: @unchecked Sendable {
     /// Starts the agent in a new herdr-core terminal: a login shell, as the
     /// Herdr app opens one, with the agent's command typed into it, as Herdr
     /// types it into a pane. Returns once the agent is up, which may be at a
-    /// dialog (the folder trust question).
-    func startInCore(kind: AgentKind, cwd: String, name: String, arguments: [String], sessionId known: String?) throws -> HerdrAgent {
+    /// dialog (the folder trust question); nil where core is not installed.
+    func startInCore(kind: AgentKind, cwd: String, name: String, arguments: [String], sessionId known: String?) throws -> HerdrAgent? {
         let opened: [String: Any]
         do {
-            opened = try HerdrCore.object(try run(HerdrCore.openShell(name: name, cwd: cwd), timeout: 30))
+            let output = try run(HerdrCore.openShell(name: name, cwd: cwd), timeout: 30)
+            if Self.said(output, HerdrCore.missing) { return nil }
+            opened = try HerdrCore.object(output)
         } catch let error as HerdrError where error.code == "name_taken" {
             // XFiles' terminal for this session is still there; its agent
             // quit to the shell, or it would have been found running.
             guard let state = HerdrCore.terminalState(try run(HerdrCore.get(name), timeout: 12)), state.shellOnly,
                   let address = (try? HerdrCore.object(try run(HerdrCore.get(name), timeout: 12)))?["address"] as? String
             else { throw error }
-            return try typeAgent(kind: kind, into: address, arguments: arguments, sessionId: known, closeOnFailure: false)
+            return try typeAgent(.core, kind: kind, into: address, arguments: arguments, sessionId: known, closeOnFailure: false)
         }
         guard let address = opened["address"] as? String, !address.isEmpty else {
             throw HerdrError(code: HerdrError.noReply, message: "herdr-core opened no terminal")
         }
-        return try typeAgent(kind: kind, into: address, arguments: arguments, sessionId: known, closeOnFailure: true)
+        return try typeAgent(.core, kind: kind, into: address, arguments: arguments, sessionId: known, closeOnFailure: true)
     }
 
-    /// Types the agent's command into the shell of core terminal `address`
-    /// and waits for it to come up. A terminal XFiles just opened is closed
-    /// again when the agent does not start; its last lines say why.
-    func typeAgent(kind: AgentKind, into address: String, arguments: [String], sessionId known: String?, closeOnFailure: Bool) throws -> HerdrAgent {
+    /// Starts the agent in a new Rex terminal, in a window of its own
+    /// labelled `label` in the first Rex session (`Rex.open`): a login shell,
+    /// as Rex opens one, with the agent's command typed into it once it starts.
+    /// Returns once the agent is up, which may be at a dialog.
+    func startInRex(kind: AgentKind, cwd: String, label: String, name: String, arguments: [String], sessionId known: String?) throws -> HerdrAgent {
         let line = HerdrCore.commandLine(kind: kind, arguments: arguments)
+        let opened = try Rex.object(try run(Rex.open(name: name, label: label, cwd: cwd, input: line + "\r"), timeout: 30))
+        guard let block = opened["block"] as? String, !block.isEmpty else {
+            throw HerdrError(code: HerdrError.noReply, message: "Rex opened no terminal")
+        }
+        guard opened["existing"] as? Bool == true else {
+            return try awaitAgent(.rex, kind: kind, in: block, sessionId: known, closeOnFailure: true)
+        }
+        // XFiles' terminal for this session is still there; its agent quit
+        // to the shell, or it would have been found running.
+        guard let state = Rex.terminalState(try run(Rex.get(block), timeout: 12)), state.shellOnly else {
+            throw HerdrError(code: "name_taken", message: "Rex’s terminal \(name) is running something else.")
+        }
+        return try typeAgent(.rex, kind: kind, into: block, arguments: arguments, sessionId: known, closeOnFailure: false)
+    }
+
+    /// Types the agent's command into the shell of terminal `address` and
+    /// waits for it to come up (`awaitAgent`).
+    func typeAgent(
+        _ runtime: TerminalRuntime, kind: AgentKind, into address: String, arguments: [String],
+        sessionId known: String?, closeOnFailure: Bool
+    ) throws -> HerdrAgent {
+        let line = HerdrCore.commandLine(kind: kind, arguments: arguments)
+        return try awaitAgent(runtime, kind: kind, in: address, sessionId: known, closeOnFailure: closeOnFailure) {
+            try runtime.check(try self.run(runtime.send(address, text: line), timeout: 40))
+        }
+    }
+
+    /// Waits for the agent typed into terminal `address` to come up, after
+    /// `typing` it. A terminal XFiles just opened is closed again when the
+    /// agent does not start; its last lines say why.
+    func awaitAgent(
+        _ runtime: TerminalRuntime, kind: AgentKind, in address: String, sessionId known: String?,
+        closeOnFailure: Bool, typing: () throws -> Void = {}
+    ) throws -> HerdrAgent {
         do {
-            try HerdrCore.check(try run(HerdrCore.send(address, text: line), timeout: 40))
+            try typing()
             let end = Date().addingTimeInterval(45)
             var seen: HerdrAgent?
             while Date() < end {
                 Thread.sleep(forTimeInterval: 0.5)
-                let output = try run(HerdrCore.get(address), timeout: 12)
-                if let agent = try HerdrCore.agent(output) {
+                let output = try run(runtime.get(address), timeout: 12)
+                if let state = runtime.terminalState(output), state.finished { break }
+                if let agent = try runtime.agent(output) {
                     seen = agent
                     // Up once it says what it does, or shows its box or a dialog.
-                    if agent.status != .unknown || coreAgentShows(agent) {
+                    if agent.status != .unknown || terminalAgentShows(agent) {
                         return started(agent, kind: kind, sessionId: known)
                     }
-                } else if let state = HerdrCore.terminalState(output), state.finished || (state.shellOnly && seen != nil) {
+                } else if let state = runtime.terminalState(output), state.shellOnly && seen != nil {
                     break
                 }
             }
             if let seen { return started(seen, kind: kind, sessionId: known) }
             throw HerdrError(code: "timeout", message: "The agent did not start")
         } catch {
-            let screen = (try? HerdrCore.screen(try run(HerdrCore.read(address), timeout: 12))) ?? ""
-            if closeOnFailure { _ = try? run(HerdrCore.close(address), timeout: 20) }
+            let screen = (try? runtime.screen(try run(runtime.read(address), timeout: 12), ansi: false)) ?? ""
+            if closeOnFailure { _ = try? run(runtime.close(address), timeout: 20) }
             let said = AgentScreenText.failureLines(screen)
             guard !said.isEmpty, let herdrError = error as? HerdrError else { throw error }
             throw HerdrError(code: herdrError.code, message: herdrError.message + "\n\n" + said)
@@ -883,34 +954,47 @@ public final class AgentRemote: @unchecked Sendable {
 
     /// An agent that reports nothing (one too old for OSC 7501) is up once
     /// its screen shows its box or a dialog.
-    private func coreAgentShows(_ agent: HerdrAgent) -> Bool {
+    private func terminalAgentShows(_ agent: HerdrAgent) -> Bool {
         guard let kind = agent.kind, let screen = try? screen(agent) else { return false }
         return AgentScreens.inputBox(kind: kind, ansiScreen: screen, plain: true) != nil
             || AgentScreens.idleDialog(kind: kind, screen: screen) != nil
     }
 
-    /// Ends the agent in its core terminal with `/exit`, as at the desk, and
-    /// starts it again with `arguments`: in the terminal's shell, or in a new
-    /// terminal when the agent was the terminal's own program.
-    func restartInCore(_ agent: HerdrAgent, kind: AgentKind, sessionId: String, arguments: [String], cwd: String?) throws -> HerdrAgent {
+    /// Ends the agent in its core or Rex terminal with `/exit`, as at the
+    /// desk, and starts it again with `arguments`: in the terminal's shell,
+    /// or in a new terminal (a new window labelled `label` in Rex) when the
+    /// agent was the terminal's own program.
+    func restartInTerminal(
+        _ agent: HerdrAgent, kind: AgentKind, sessionId: String, arguments: [String], cwd: String?, label: String
+    ) throws -> HerdrAgent {
+        guard let runtime = agent.runtime else { throw HerdrError(code: HerdrError.noReply, message: "Not a terminal agent") }
         try type(agent, "/exit")
         var shell = false
         var finished = false
         for _ in 0..<40 {
             Thread.sleep(forTimeInterval: 0.25)
-            guard let output = try? run(HerdrCore.get(agent.paneId), timeout: 12),
-                  let state = HerdrCore.terminalState(output)
+            guard let output = try? run(runtime.get(agent.paneId), timeout: 12),
+                  let state = runtime.terminalState(output)
             else { continue }
             if state.finished { finished = true; break }
             if state.shellOnly { shell = true; break }
         }
         if shell {
-            return try typeAgent(kind: kind, into: agent.paneId, arguments: arguments, sessionId: sessionId, closeOnFailure: false)
+            return try typeAgent(runtime, kind: kind, into: agent.paneId, arguments: arguments, sessionId: sessionId, closeOnFailure: false)
         }
         guard finished, let cwd = agent.cwd ?? cwd else {
             throw HerdrError(code: Self.restartFailed, message: "Claude Code didn’t exit, so it wasn’t restarted.")
         }
-        return try startInCore(kind: kind, cwd: cwd, name: HerdrCLI.agentName(sessionId: sessionId) , arguments: arguments, sessionId: sessionId)
+        let name = HerdrCLI.agentName(sessionId: sessionId)
+        switch runtime {
+        case .core:
+            guard let started = try startInCore(kind: kind, cwd: cwd, name: name, arguments: arguments, sessionId: sessionId) else {
+                throw HerdrError(code: HerdrError.noReply, message: "herdr-core is not installed")
+            }
+            return started
+        case .rex:
+            return try startInRex(kind: kind, cwd: cwd, label: label, name: name, arguments: arguments, sessionId: sessionId)
+        }
     }
 }
 

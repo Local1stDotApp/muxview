@@ -46,6 +46,7 @@
     <string name="agent_continue">Continuar esta sessão</string>
     <string name="agent_continue_here">Continuar aqui</string>
     <string name="agent_continue_note">O Herdr reabre a sessão em um novo painel em %s.</string>
+    <string name="agent_continue_note_rex">O Rex reabre a sessão em uma nova janela em %s.</string>
     <string name="agent_continue_recent_body">Ela esteve ativa pela última vez %1$s. Se ainda estiver aberta em outro terminal, continuar aqui inicia outra instância do %2$s na mesma sessão.</string>
     <string name="agent_continue_recent_title">Continuar esta sessão aqui?</string>
     <string name="agent_default_mode">Modo padrão</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">Já existe um item com este nome.</string>
     <string name="agent_never_allow">Nunca permitir</string>
     <string name="agent_new_note">O Herdr inicia o %1$s em um novo painel em %2$s. Saia quando quiser. O {app} volta a “%3$s” quando você retornar.</string>
+    <string name="agent_new_note_rex">O Rex inicia o %1$s em uma nova janela em %2$s. Saia quando quiser. O {app} encontra a sessão de novo quando você voltar.</string>
     <string name="agent_new_session">Nova sessão</string>
     <string name="agent_new_skill">Nova skill</string>
     <string name="agent_new_subagent">Novo subagente</string>
     <string name="agent_new_tip_clear">Dica: digite /new em uma sessão em andamento para recomeçar na mesma aba. Uma aba que o {app} abriu fecha após uma hora parada; a sessão continua aqui, e uma mensagem a reabre.</string>
+    <string name="agent_new_tip_clear_rex">Dica: digite /new em uma sessão em andamento para recomeçar na mesma janela. Uma janela que o {app} abriu fecha após uma hora parada; a sessão continua aqui, e uma mensagem a reabre.</string>
     <string name="agent_no_log">Nada registrado ainda. A conversa aparece aqui depois da primeira mensagem.</string>
     <string name="agent_no_sessions">Ainda não há sessões</string>
     <string name="agent_none_yet">Nenhum ainda</string>

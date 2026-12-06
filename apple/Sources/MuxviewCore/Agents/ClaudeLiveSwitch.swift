@@ -156,9 +156,9 @@ extension AgentRemote {
         _ agent: HerdrAgent, sessionId: String, options: AgentStartOptions, label: String
     ) throws -> HerdrAgent {
         try requireIdleAndEmpty(agent)
-        if agent.isCore {
+        if agent.knownByProcess {
             let arguments = HerdrCLI.agentArguments(kind: .claude, resume: sessionId, options: options)
-            return try restartInCore(agent, kind: .claude, sessionId: sessionId, arguments: arguments, cwd: agent.cwd)
+            return try restartInTerminal(agent, kind: .claude, sessionId: sessionId, arguments: arguments, cwd: agent.cwd, label: label)
         }
         let herdr = try cli(for: agent)
         try HerdrReply.check(try run(herdr.prompt(target: agent.target, text: "/exit"), timeout: 20))

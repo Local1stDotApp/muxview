@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds and starts a disposable agent host: an SSH server with Herdr, demo
+# Builds and starts a disposable agent host: an SSH server with Herdr (or
+# herdr-core or Rex, with --mux core|rex), demo
 # Claude Code, Codex, Grok Build and Antigravity CLI homes (made-up sessions
 # from seed.py) and stand-in CLIs that need no account and no network.
 #

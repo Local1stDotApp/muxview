@@ -326,8 +326,11 @@ internal class AgentContext(val home: AgentHome, val remote: AgentRemote, val ap
         return closed
     }
 
-    /** A new session can start: Herdr keeps sessions running and the agent's command exists. */
-    val canStart: Boolean get() = remote.herdr != null && home.binaryInstalled && !herdrMissing
+    /**
+     * A new session can start: Herdr keeps sessions running or Rex is there, and the
+     * agent's command exists. A server without either says how to install Herdr instead.
+     */
+    val canStart: Boolean get() = remote.liveAllowed && home.binaryInstalled && !herdrMissing
 
     /**
      * Sessions whose logs have been read, by path. Reading the list again asks
@@ -647,11 +650,11 @@ private fun AgentHome(
     var asking by remember { mutableStateOf(emptySet<String>()) }
     var menu by remember { mutableStateOf(false) }
 
-    // Who is working or waiting, from Herdr, while this screen is up.
+    // Who is working or waiting, from Herdr (or Rex), while this screen is up.
     LaunchedEffect(context) {
         var polls = 0
         while (true) {
-            if (context.remote.herdr == null) {
+            if (!context.remote.liveAllowed) {
                 live = null
             } else {
                 polls++
@@ -715,7 +718,7 @@ private fun AgentHome(
                         )
                     },
                     actions = {
-                        // A server without the herdr program cannot start one; its card says how to install it.
+                        // A server without Herdr or Rex cannot start one; its card says how to install Herdr.
                         if (context.canStart) {
                             TooltipIconButton(
                                 stringResource(R.string.agent_new_session),
@@ -767,8 +770,8 @@ private fun AgentHome(
                 loadError = loadError,
                 live = live,
                 backgrounds = backgrounds,
-                // The app only opens where Herdr keeps sessions running, but the server may
-                // not have the program yet. Herdr's session hook is not offered here: it
+                // The app only opens where Herdr keeps sessions running or Rex is there, but
+                // the server may not have the program yet. Herdr's session hook is not offered here: it
                 // changes the agent's own settings, so a running session's screen asks for
                 // it when the person wants that session's whole conversation.
                 herdrMissing = live == AgentLiveState.NotInstalled,

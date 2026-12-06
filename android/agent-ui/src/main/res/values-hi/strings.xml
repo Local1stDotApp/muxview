@@ -46,6 +46,7 @@
     <string name="agent_continue">यह सत्र जारी रखें</string>
     <string name="agent_continue_here">यहाँ जारी रखें</string>
     <string name="agent_continue_note">Herdr इस सत्र को %s पर एक नए फलक में फिर से खोलता है।</string>
+    <string name="agent_continue_note_rex">Rex इस सत्र को %s पर एक नई विंडो में फिर से खोलता है।</string>
     <string name="agent_continue_recent_body">यह आख़िरी बार %1$s सक्रिय था। अगर यह अब भी किसी दूसरे टर्मिनल में खुला है, तो यहाँ जारी रखने से उसी सत्र पर दूसरा %2$s शुरू हो जाएगा।</string>
     <string name="agent_continue_recent_title">यह सत्र यहाँ जारी रखें?</string>
     <string name="agent_default_mode">डिफ़ॉल्ट मोड</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">यह नाम पहले से इस्तेमाल में है।</string>
     <string name="agent_never_allow">कभी अनुमति न दें</string>
     <string name="agent_new_note">Herdr %2$s पर एक नए फलक में %1$s शुरू करता है। आप कभी भी जा सकते हैं। लौटने पर {app} “%3$s” से फिर जुड़ जाता है।</string>
+    <string name="agent_new_note_rex">Rex %2$s पर एक नई विंडो में %1$s शुरू करता है। आप कभी भी जा सकते हैं। लौटने पर {app} उस सत्र को फिर ढूँढ लेता है।</string>
     <string name="agent_new_session">नया सत्र</string>
     <string name="agent_new_skill">नया स्किल</string>
     <string name="agent_new_subagent">नया सब-एजेंट</string>
     <string name="agent_new_tip_clear">सुझाव: उसी टैब में फिर से शुरू करने के लिए चल रहे सत्र में /new लिखें। {app} का खोला टैब एक घंटे तक निष्क्रिय रहने पर बंद हो जाता है; सत्र यहीं रहता है, और एक संदेश उसे फिर खोल देता है।</string>
+    <string name="agent_new_tip_clear_rex">सुझाव: उसी विंडो में फिर से शुरू करने के लिए चल रहे सत्र में /new लिखें। {app} की खोली विंडो एक घंटे तक निष्क्रिय रहने पर बंद हो जाती है; सत्र यहीं रहता है, और एक संदेश उसे फिर खोल देता है।</string>
     <string name="agent_no_log">अभी कुछ दर्ज नहीं हुआ। पहले संदेश के बाद बातचीत यहाँ दिखेगी।</string>
     <string name="agent_no_sessions">अभी कोई सत्र नहीं</string>
     <string name="agent_none_yet">अभी कोई नहीं</string>

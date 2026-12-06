@@ -630,7 +630,7 @@ internal fun AgentSessionScreen(
         val knownParts = nextSession?.takeIf { it.cwd != null && it.displayTitle != null && !lookAgainTurn }?.parts.orEmpty()
         withContext(Dispatchers.IO) { coroutineScope {
             val early = async { readLog(knownParts) }
-            if (remote.herdr != null) {
+            if (remote.liveAllowed) {
                 val state = runCatching { remote.liveState() }.getOrNull()
                 if (state != null) {
                     liveKnown = true
@@ -2202,7 +2202,8 @@ internal fun AgentSessionScreen(
     // The hook state is read the first time it could matter: a bare screen of a running agent.
     val bareScreen = transcript?.entries.isNullOrEmpty() && screenText.isNotEmpty() && agent != null
     LaunchedEffect(bareScreen) {
-        if (bareScreen && !integrationChecked) {
+        // herdr-core and Rex have no hooks to ask about.
+        if (bareScreen && !integrationChecked && agent?.knownByProcess != true) {
             integration = withContext(Dispatchers.IO) {
                 runCatching { context.remote.integrationState(context.kind) }.getOrNull()
             }
@@ -2448,7 +2449,8 @@ internal fun AgentSessionScreen(
                         }
                     } else {
                         val openTerminal = context.app.openTerminal
-                        if (agent != null && openTerminal != null) {
+                        // Rex has no command that shows its terminal elsewhere.
+                        if (agent?.canOpenTerminal == true && openTerminal != null) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.agent_open_its_terminal)) },
                                 onClick = {
@@ -2771,7 +2773,11 @@ internal fun AgentSessionScreen(
                         if (busy) LoadingIndicator(Modifier.size(SmallIndicator))
                         else Text(stringResource(R.string.agent_continue), style = MaterialTheme.typography.titleMedium)
                     }
-                    val note = stringResource(R.string.agent_continue_note, context.hostName)
+                    val note = if (context.remote.herdr == null) {
+                        stringResource(R.string.agent_continue_note_rex, context.hostName)
+                    } else {
+                        stringResource(R.string.agent_continue_note, context.hostName)
+                    }
                     Text(
                         startSummary(startOptions, context.kind, context.codexModels)?.let { "$note\n$it" } ?: note,
                         style = MaterialTheme.typography.bodySmall,
@@ -2922,10 +2928,10 @@ internal fun AgentSessionScreen(
                         // the first minute.
                         // Grok Build and the Antigravity CLI are tied to their logs through
                         // their processes ([AgentProcessSession]); no hook is offered for them,
-                        // nor in herdr-core, which has no hooks.
+                        // nor in herdr-core or Rex, which have no hooks.
                         offer = agent != null && !(context.kind == AgentKind.CODEX && openedAgentId != null &&
                             android.os.SystemClock.elapsedRealtime() - openedUptime < 60_000) &&
-                            (context.kind == AgentKind.CLAUDE || context.kind == AgentKind.CODEX) && agent?.isCore != true &&
+                            (context.kind == AgentKind.CLAUDE || context.kind == AgentKind.CODEX) && agent?.knownByProcess != true &&
                             (integration == HerdrIntegrationState.NOT_INSTALLED ||
                             integration == HerdrIntegrationState.OUTDATED),
                         installing = installingLink,

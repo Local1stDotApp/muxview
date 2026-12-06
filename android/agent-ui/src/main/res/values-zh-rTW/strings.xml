@@ -46,6 +46,7 @@
     <string name="agent_continue">繼續這個工作階段</string>
     <string name="agent_continue_here">在這裡繼續</string>
     <string name="agent_continue_note">Herdr 會在 %s 上的新窗格重新開啟這個工作階段。</string>
+    <string name="agent_continue_note_rex">Rex 會在 %s 上的新視窗重新開啟這個工作階段。</string>
     <string name="agent_continue_recent_body">它最後一次活動是在 %1$s。如果仍在其他終端機中開啟，在這裡繼續會在同一個工作階段上再啟動一個 %2$s。</string>
     <string name="agent_continue_recent_title">要在這裡繼續這個工作階段嗎？</string>
     <string name="agent_default_mode">預設模式</string>
@@ -129,10 +130,12 @@
     <string name="agent_name_taken">已有同名項目。</string>
     <string name="agent_never_allow">一律拒絕</string>
     <string name="agent_new_note">Herdr 會在 %2$s 上的新窗格啟動 %1$s。你可以隨時離開，回來時 {app} 會重新連回「%3$s」。</string>
+    <string name="agent_new_note_rex">Rex 會在 %2$s 上的新視窗啟動 %1$s。你可以隨時離開，回來時 {app} 會重新找到這個工作階段。</string>
     <string name="agent_new_session">新工作階段</string>
     <string name="agent_new_skill">新技能</string>
     <string name="agent_new_subagent">新子代理</string>
     <string name="agent_new_tip_clear">提示：在執行中的工作階段輸入 /new，就能在同一個分頁重新開始。{app} 開啟的分頁閒置一小時後會關閉；工作階段仍留在這裡，傳送一則訊息就會重新開啟。</string>
+    <string name="agent_new_tip_clear_rex">提示：在執行中的工作階段輸入 /new，就能在同一個視窗重新開始。{app} 開啟的視窗閒置一小時後會關閉；工作階段仍留在這裡，傳送一則訊息就會重新開啟。</string>
     <string name="agent_no_log">尚無記錄。送出第一則訊息後，對話會顯示在這裡。</string>
     <string name="agent_no_sessions">尚無工作階段</string>
     <string name="agent_none_yet">尚無</string>

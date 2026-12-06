@@ -45,6 +45,7 @@
 "agent_continue" = "Kontynuuj tę sesję";
 "agent_continue_here" = "Kontynuuj tutaj";
 "agent_continue_note" = "Herdr otworzy sesję ponownie w nowym panelu na %@.";
+"agent_continue_note_rex" = "Rex otworzy sesję ponownie w nowym oknie na %@.";
 "agent_continue_recent_body" = "Była ostatnio aktywna %1$@. Jeśli wciąż jest otwarta w innym terminalu, kontynuowanie tutaj uruchomi drugą instancję %2$@ w tej samej sesji.";
 "agent_continue_recent_title" = "Kontynuować tę sesję tutaj?";
 "agent_default_mode" = "Tryb domyślny";
@@ -128,10 +129,12 @@
 "agent_name_taken" = "Istnieje już element o tej nazwie.";
 "agent_never_allow" = "Nigdy nie zezwalaj";
 "agent_new_note" = "Herdr uruchamia %1$@ w nowym panelu na %2$@. Możesz wyjść w każdej chwili. Po powrocie {app} ponownie dołączy do „%3$@”.";
+"agent_new_note_rex" = "Rex uruchamia %1$@ w nowym oknie na %2$@. Możesz wyjść w każdej chwili. Po powrocie {app} znów odnajdzie tę sesję.";
 "agent_new_session" = "Nowa sesja";
 "agent_new_skill" = "Nowy skill";
 "agent_new_subagent" = "Nowy subagent";
 "agent_new_tip_clear" = "Wskazówka: wpisz /new w trwającej sesji, aby zacząć od nowa w tej samej karcie. Karta otwarta przez {app} zamyka się po godzinie bezczynności; sesja zostaje tutaj, a wiadomość otwiera ją ponownie.";
+"agent_new_tip_clear_rex" = "Wskazówka: wpisz /new w trwającej sesji, aby zacząć od nowa w tym samym oknie. Okno otwarte przez {app} zamyka się po godzinie bezczynności; sesja zostaje tutaj, a wiadomość otwiera ją ponownie.";
 "agent_no_log" = "Nic jeszcze nie zapisano. Rozmowa pojawi się tutaj po pierwszej wiadomości.";
 "agent_no_sessions" = "Brak sesji";
 "agent_none_yet" = "Jeszcze brak";

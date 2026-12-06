@@ -118,9 +118,14 @@ final class AgentNewSessionViewController: UITableViewController, UITextViewDele
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        guard section == 1, let herdr = context.remote?.herdr else { return nil }
-        let note = MuxviewL10n.format("agent_new_note", context.kind.displayName, context.hostName, herdr.session)
+        guard section == 1, let remote = context.remote, remote.liveAllowed else { return nil }
         // The agent's own /new keeps the tab; idle tabs close by themselves.
+        guard let herdr = remote.herdr else {
+            // Where the host keeps no Herdr, the session opens in Rex.
+            let note = MuxviewL10n.format("agent_new_note_rex", context.kind.displayName, context.hostName)
+            return note + "\n\n" + MuxviewL10n.string("agent_new_tip_clear_rex")
+        }
+        let note = MuxviewL10n.format("agent_new_note", context.kind.displayName, context.hostName, herdr.session)
         return note + "\n\n" + MuxviewL10n.string("agent_new_tip_clear")
     }
 

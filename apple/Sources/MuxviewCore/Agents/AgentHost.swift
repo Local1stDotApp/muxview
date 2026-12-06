@@ -11,8 +11,13 @@ public protocol AgentHost: AnyObject, Sendable {
     /// The server's name as the person knows it, for titles.
     var name: String { get }
 
-    /// Whether Herdr keeps sessions running here; the live side exists only then.
+    /// Whether Herdr keeps sessions running here; the live side of Herdr's
+    /// TUI and herdr-core exists only then.
     var usesHerdr: Bool { get }
+
+    /// Whether the agents in Rex's terminals are reached here, where Rex is
+    /// installed. Yes unless a client says otherwise.
+    var usesRex: Bool { get }
 
     /// Runs one POSIX `sh` command and returns what it printed on stdout. A
     /// connection that died while the client was away is replaced once;
@@ -23,6 +28,10 @@ public protocol AgentHost: AnyObject, Sendable {
     /// client was away is replaced once, and `body` runs again on the new
     /// one; cancellation is thrown as it is.
     func withFiles<T>(_ body: (any AgentHostFiles) throws -> T) throws -> T
+}
+
+extension AgentHost {
+    public var usesRex: Bool { true }
 }
 
 /// The few file operations an attachment upload needs.

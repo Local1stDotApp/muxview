@@ -68,6 +68,13 @@ class AgentHerdrTest {
     fun theLiveCommandAsksTheLocationsSessionFirst() {
         val body = LIVE_BODY.replace("'", "'\\''")
         assertEquals("$LOGIN$body'", HerdrCLI.liveAcrossSessions())
+        // A host that keeps no Herdr asks Rex alone, and one that turns Rex off asks no Rex.
+        val rexOnly = HerdrCLI.liveAcrossSessions(herdr = false, rex = true)
+        assertFalse(rexOnly, rexOnly.contains("herdr agent list") || rexOnly.contains("herdr-core"))
+        assertTrue(rexOnly, rexOnly.contains("echo xf-no-herdr; echo xf-no-hc; "))
+        val noRex = HerdrCLI.liveAcrossSessions(rex = false)
+        assertFalse("no Rex asked: $noRex", noRex.contains("\$rx"))
+        assertTrue(noRex, noRex.contains("echo xf-no-rex; echo xf-done"))
     }
 
     @Test
@@ -645,6 +652,7 @@ class AgentHerdrTest {
         const val LIVE_CORE =
             $$"""hc=$(command -v herdr-core 2>/dev/null); hs=${HC_SOCKET:-}; if [ -z "$hs" ]; then hf="${XDG_CONFIG_HOME:-$HOME/.config}/herdr-core/config.toml"; if [ -r "$hf" ]; then hs=$(awk '/^[ \t]*\[/ { exit } /^[ \t]*socket[ \t]*=/ { sub(/^[^=]*=[ \t]*/, ""); q = substr($0, 1, 1); if (q == "\"" || q == "\047") { s = substr($0, 2); i = index(s, q); if (i > 1) print substr(s, 1, i - 1) } exit }' "$hf" 2>/dev/null); fi; fi; if [ -z "$hs" ]; then hn=${HC_SESSION:-default}; hr=${XDG_RUNTIME_DIR:-}; if [ -z "$hr" ] && [ -d "/run/user/$(id -u)" ]; then hr="/run/user/$(id -u)"; fi; if [ -n "$hr" ]; then hs="$hr/herdr-core/$hn.sock"; else hs="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-core/$hn/$hn.sock"; fi; fi; if [ -z "$hc" ]; then echo xf-no-hc; elif [ -S "$hs" ]; then echo xf-core; l=$("$hc" ls --json </dev/null 2>&1); printf '%s\n' "$l"; printf '%s\n' "$l" | tr ',' '\n' | sed -n 's/.*"address":"\([A-Za-z0-9]*\)".*/\1/p' | while IFS= read -r a; do "$hc" get --json "$a" </dev/null 2>&1; done; echo; else echo xf-core-stopped; fi"""
 
-        const val LIVE_BODY = "$LIVE_HERDR; $LIVE_CORE; echo xf-done"
+        /** Then Rex's terminals; [RexTest.LIST_LINES] pins those lines. */
+        val LIVE_BODY = "$LIVE_HERDR; $LIVE_CORE; " + RexTest.LIST_LINES.joinToString("; ") + "; echo xf-done"
     }
 }

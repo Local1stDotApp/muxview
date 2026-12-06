@@ -59,11 +59,46 @@ data class HerdrAgent(
     /** A terminal of herdr-core rather than a pane of Herdr's TUI. */
     val isCore: Boolean get() = session == HerdrCore.SESSION
 
+    /** A terminal of Rex rather than a pane of Herdr's TUI. */
+    val isRex: Boolean get() = session == Rex.SESSION
+
+    /**
+     * A terminal of herdr-core or Rex, which keep no session for it: its
+     * agent is known by what it reports and by its process, and no hook tells
+     * of it.
+     */
+    val knownByProcess: Boolean get() = isCore || isRex
+
+    /**
+     * Whether its screen is read with its colours, which tell a hint from
+     * what was typed: Herdr's TUI and Rex keep them, herdr-core does not.
+     */
+    val screenHasColours: Boolean get() = !isCore
+
+    /**
+     * Whether a terminal can show it: one attaches to its Herdr session or its
+     * core terminal. Rex has no command that does.
+     */
+    val canOpenTerminal: Boolean get() = !isRex
+
+    internal val runtime: TerminalRuntime?
+        get() = when {
+            isCore -> TerminalRuntime.CORE
+            isRex -> TerminalRuntime.REX
+            else -> null
+        }
+
     /**
      * What the SSH terminal attaches to show this agent: its Herdr session,
-     * or its core terminal ([HerdrCore.attachSession]).
+     * or its core terminal ([HerdrCore.attachSession]); nothing for a Rex
+     * terminal.
      */
-    val terminalSession: String? get() = if (isCore) HerdrCore.attachSession(paneId) else session
+    val terminalSession: String?
+        get() = when {
+            isCore -> HerdrCore.attachSession(paneId)
+            isRex -> null
+            else -> session
+        }
 
     /** The same agent, as found in [session]. */
     fun inSession(session: String): HerdrAgent = copy(session = session)
@@ -298,19 +333,26 @@ class HerdrCLI(session: String = HERDR_DEFAULT_SESSION) {
          * a plain `herdr` use, is asked first even when it is not running;
          * others (one an older XFiles started as `xfiles`, say) still have
          * agents to show. Then herdr-core's terminals (the Herdr app's), after
-         * an `xf-core` line ([HerdrCore.LIST_LINES]); each where it is installed.
+         * an `xf-core` line ([HerdrCore.LIST_LINES]), and Rex's, after an
+         * `xf-rex` line ([Rex.LIST_LINES]); each where it is installed.
+         * Without [herdr], neither Herdr nor core is asked; without [rex], Rex
+         * is not.
          */
-        fun liveAcrossSessions(): String {
+        fun liveAcrossSessions(herdr: Boolean = true, rex: Boolean = true): String {
             val own = HERDR_DEFAULT_SESSION
             // Session names are letters, digits, `_` and `-`; the JSON is one line.
             val running = $$"""herdr session list --json 2>/dev/null | tr '{' '\n' | grep -E '"running": ?true' | sed -n 's/.*"name": \{0,1\}"\([A-Za-z0-9_-]*\)".*/\1/p'"""
-            return AgentShell.login(
+            val herdrLines = if (herdr) {
                 listOf(
                     // A `while read` loop: zsh, a common login shell, does not split `$names`.
                     $$"""if command -v herdr >/dev/null 2>&1; then { echo $${own}; $${running}; } | awk '!seen[$0]++' | while IFS= read -r n; do """ +
                         $$"""echo "xf-session $n"; if [ "$n" = default ]; then herdr agent list </dev/null 2>&1; else herdr --session "$n" agent list </dev/null 2>&1; fi; echo; done; else echo $$NOT_INSTALLED_MARKER; fi""",
-                ) + HerdrCore.LIST_LINES + listOf("echo $DONE_MARKER"),
-            )
+                ) + HerdrCore.LIST_LINES
+            } else {
+                listOf("echo $NOT_INSTALLED_MARKER", "echo ${HerdrCore.MISSING}")
+            }
+            val rexLines = if (rex) Rex.LIST_LINES else listOf("echo ${Rex.MISSING}")
+            return AgentShell.login(herdrLines + rexLines + listOf("echo $DONE_MARKER"))
         }
 
         /**
@@ -320,13 +362,21 @@ class HerdrCLI(session: String = HERDR_DEFAULT_SESSION) {
          */
         fun screenBottoms(agents: List<HerdrAgent>, lines: Int = 24, ansi: Boolean = false): String {
             val script = mutableListOf<String>()
-            if (agents.any { !it.isCore }) script += NEEDS_HERDR
+            if (agents.any { !it.knownByProcess }) script += NEEDS_HERDR
             if (agents.any { it.isCore }) script += HerdrCore.RESOLVE
+            if (agents.any { it.isRex }) script += Rex.RESOLVE
             for (agent in agents) {
                 val marker = "echo ${AgentShell.quote("xf-screen " + agent.id)}; "
                 if (agent.isCore) {
                     // Core keeps no colours for a reader, and its screen is tall.
                     script += marker + $$"""[ -n "$hc" ] && "$hc" read """ + AgentShell.quote(agent.paneId) + " </dev/null 2>&1 | tail -n $lines"
+                    continue
+                }
+                if (agent.isRex) {
+                    // A capture holds the scrollback too, and ends with a line break.
+                    val format = if (ansi) " --format vt" else ""
+                    script += marker + $$"""[ -n "$rx" ] && REX_AUTOSTART=0 "$rx" capture -b """ + AgentShell.quote(agent.paneId) + format +
+                        " </dev/null 2>/dev/null | tail -n $lines | tr -d '\\r'"
                     continue
                 }
                 val cli = HerdrCLI(agent.session ?: HERDR_DEFAULT_SESSION)
@@ -343,16 +393,22 @@ class HerdrCLI(session: String = HERDR_DEFAULT_SESSION) {
         /**
          * Closes the panes of agents XFiles started and no longer needs, each
          * in its own session, one `xf-closed <id>` line for each that went.
-         * A tab with no other pane goes with its pane.
+         * A tab with no other pane goes with its pane, a Rex window with its
+         * terminal.
          */
         fun closePanes(agents: List<HerdrAgent>): String {
             val script = mutableListOf<String>()
-            if (agents.any { !it.isCore }) script += NEEDS_HERDR
+            if (agents.any { !it.knownByProcess }) script += NEEDS_HERDR
             if (agents.any { it.isCore }) script += HerdrCore.RESOLVE
+            if (agents.any { it.isRex }) script += listOf(Rex.RESOLVE, Rex.CALL)
             for (agent in agents) {
                 val closed = "echo ${AgentShell.quote("xf-closed " + agent.id)}"
                 if (agent.isCore) {
                     script += HerdrCore.closeLine(agent.paneId) + " && " + closed
+                    continue
+                }
+                if (agent.isRex) {
+                    script += $$"""[ -n "$rx" ] && """ + Rex.closeLine(agent.paneId) + " && " + closed
                     continue
                 }
                 val cli = HerdrCLI(agent.session ?: HERDR_DEFAULT_SESSION)
@@ -475,8 +531,8 @@ object HerdrReply {
 
     /**
      * What [HerdrCLI.liveAcrossSessions] printed: the agents of every session
-     * that answered, each tagged with its session, and those of herdr-core.
-     * Not installed only where neither Herdr nor core is.
+     * that answered, each tagged with its session, and those of herdr-core and
+     * Rex. Not installed only where none of Herdr, core and Rex is.
      */
     @Throws(HerdrError::class)
     fun liveAcrossSessions(output: String): AgentLiveState {
@@ -484,20 +540,30 @@ object HerdrReply {
         var complete = false
         var herdrMissing = false
         var coreMissing = false
+        var rexMissing = false
+        var rexSaid = false
         for (raw in AgentText.lines(output, omitEmpty = false)) {
             val line = AgentText.trimSpaces(raw)
             when {
                 line == HerdrCLI.NOT_INSTALLED_MARKER -> herdrMissing = true
                 line == HerdrCore.MISSING -> coreMissing = true
                 line == HerdrCore.STOPPED -> Unit
+                line == Rex.MISSING -> rexMissing = true
+                line == Rex.STOPPED -> rexSaid = true
                 line == HerdrCLI.DONE_MARKER -> complete = true
                 line == HerdrCore.LIST_MARKER -> blocks.add(HerdrCore.SESSION to mutableListOf())
+                line == Rex.LIST_MARKER -> {
+                    rexSaid = true
+                    blocks.add(Rex.SESSION to mutableListOf())
+                }
                 line.startsWith("xf-session ") -> blocks.add(line.removePrefix("xf-session ") to mutableListOf())
                 blocks.isNotEmpty() -> blocks.last().second.add(raw)
             }
         }
+        // A script that says nothing of Rex asked no Rex.
+        if (!rexSaid) rexMissing = true
         // An older script stops at a missing Herdr.
-        if (herdrMissing && (coreMissing || !complete)) return AgentLiveState.NotInstalled
+        if (herdrMissing && ((coreMissing && rexMissing) || !complete)) return AgentLiveState.NotInstalled
         if (!complete) throw HerdrError(HerdrError.NO_REPLY, "no reply from herdr")
         val agents = ArrayList<HerdrAgent>()
         var answered = false
@@ -513,6 +579,16 @@ object HerdrReply {
                 }
                 continue
             }
+            if (session == Rex.SESSION) {
+                // Nor does one that is not Rex's count as Rex.
+                try {
+                    agents += Rex.agents(text.joinToString("\n"))
+                    answered = true
+                } catch (_: HerdrError) {
+                    rexMissing = true
+                }
+                continue
+            }
             try {
                 agents += agents(text.joinToString("\n")).map { it.inSession(session) }
                 answered = true
@@ -522,7 +598,7 @@ object HerdrReply {
             }
         }
         if (answered) return AgentLiveState.Running(agents)
-        if (herdrMissing && coreMissing) return AgentLiveState.NotInstalled
+        if (herdrMissing && coreMissing && rexMissing) return AgentLiveState.NotInstalled
         failure?.let { if (it.code != HerdrError.NO_REPLY) throw it }
         return AgentLiveState.NotRunning
     }

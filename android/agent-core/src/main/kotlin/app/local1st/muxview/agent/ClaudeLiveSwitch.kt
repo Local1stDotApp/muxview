@@ -177,9 +177,9 @@ fun AgentRemote.answer(agent: HerdrAgent, key: String) {
  */
 fun AgentRemote.restart(agent: HerdrAgent, sessionId: String, options: AgentStartOptions, label: String): HerdrAgent {
     requireIdleAndEmpty(agent)
-    if (agent.isCore) {
+    if (agent.knownByProcess) {
         val arguments = HerdrCLI.agentArguments(AgentKind.CLAUDE, resume = sessionId, options = options)
-        return restartInCore(agent, AgentKind.CLAUDE, sessionId, arguments, agent.cwd)
+        return restartInTerminal(agent, AgentKind.CLAUDE, sessionId, arguments, agent.cwd, label)
     }
     val herdr = cli(agent)
     HerdrReply.check(run(herdr.prompt(agent.target, "/exit"), timeoutSeconds = 20))

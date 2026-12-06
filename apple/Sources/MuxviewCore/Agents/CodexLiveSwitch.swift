@@ -39,7 +39,7 @@ extension AgentRemote {
         }
         let ansi = try readScreen(agent, ansi: true)
         // Without colours (herdr-core) its hint reads as text; see `AgentScreens`.
-        let read = agent.isCore
+        let read = !agent.screenHasColours
             ? AgentScreens.inputBox(kind: .codex, ansiScreen: ansi, plain: true).map(\.isEmpty)
             : CodexScreens.inputIsEmpty(ansiScreen: ansi)
         guard let empty = read else { throw codexMenuUp() }

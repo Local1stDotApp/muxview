@@ -45,6 +45,7 @@
 "agent_continue" = "Continua questa sessione";
 "agent_continue_here" = "Continua qui";
 "agent_continue_note" = "Herdr riapre la sessione in un nuovo riquadro su %@.";
+"agent_continue_note_rex" = "Rex riapre la sessione in una nuova finestra su %@.";
 "agent_continue_recent_body" = "È stata attiva l’ultima volta %1$@. Se è ancora aperta in un altro terminale, continuare qui avvia una seconda istanza di %2$@ sulla stessa sessione.";
 "agent_continue_recent_title" = "Continuare questa sessione qui?";
 "agent_default_mode" = "Modalità predefinita";
@@ -128,10 +129,12 @@
 "agent_name_taken" = "Ne esiste già uno con questo nome.";
 "agent_never_allow" = "Non consentire mai";
 "agent_new_note" = "Herdr avvia %1$@ in un nuovo riquadro su %2$@. Puoi uscire quando vuoi. {app} si ricollega a “%3$@” al tuo ritorno.";
+"agent_new_note_rex" = "Rex avvia %1$@ in una nuova finestra su %2$@. Puoi uscire quando vuoi. {app} ritrova la sessione al tuo ritorno.";
 "agent_new_session" = "Nuova sessione";
 "agent_new_skill" = "Nuova skill";
 "agent_new_subagent" = "Nuovo subagente";
 "agent_new_tip_clear" = "Suggerimento: digita /new in una sessione in corso per ricominciare nella stessa scheda. Una scheda aperta da {app} si chiude dopo un’ora di inattività; la sessione resta qui e un messaggio la riapre.";
+"agent_new_tip_clear_rex" = "Suggerimento: digita /new in una sessione in corso per ricominciare nella stessa finestra. Una finestra aperta da {app} si chiude dopo un’ora di inattività; la sessione resta qui e un messaggio la riapre.";
 "agent_no_log" = "Ancora niente di registrato. La conversazione comparirà qui dopo il primo messaggio.";
 "agent_no_sessions" = "Ancora nessuna sessione";
 "agent_none_yet" = "Ancora nessuno";
