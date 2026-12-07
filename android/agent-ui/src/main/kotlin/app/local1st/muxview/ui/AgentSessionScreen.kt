@@ -84,6 +84,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.positionInRoot
@@ -377,10 +378,23 @@ internal fun AgentSessionScreen(
     // The session the unsent text is kept under: as opened, so it is found again.
     val draftKey = remember { initialSession?.id ?: initialAgent?.sessionId?.lowercase() ?: initialAgent?.id }
     var message by remember { mutableStateOf(if (startedWith == null) draftKey?.let(context::draft).orEmpty() else "") }
+    // The box as typed, with its cursor and the keyboard's word in progress; [message] is its text.
+    var field by remember { mutableStateOf(TextFieldValue(message, TextRange(message.length))) }
     fun setMessage(text: String) {
         message = text
+        if (field.text != text) field = TextFieldValue(text, TextRange(text.length))
         draftKey?.let { context.setDraft(text, it) }
     }
+    fun setField(value: TextFieldValue) {
+        field = value
+        if (message != value.text) {
+            message = value.text
+            draftKey?.let { context.setDraft(value.text, it) }
+        }
+    }
+    // `/` commands, `@` files and Claude Code's suggested next message, above the box.
+    val completion = remember { ComposerCompletion(context) }
+    var fieldFocused by remember { mutableStateOf(false) }
     // Runs of tool calls opened by a tap, by their first entry.
     var expandedRuns by remember { mutableStateOf(emptySet<Int>()) }
     // Long tool outputs opened in full, by their entry.
@@ -1127,6 +1141,7 @@ internal fun AgentSessionScreen(
     fun resumeAndSend() {
         val text = message.trim()
         if (text.isEmpty()) return
+        completion.dropSuggestion()
         val id = if (readsLog) {
             val (next, added) = outbox.add(text, AgentOutbox.State.WAITING, transcript)
             outbox = next
@@ -1167,6 +1182,7 @@ internal fun AgentSessionScreen(
         if (busy) return
         busy = true
         followsEnd = true
+        completion.dropSuggestion()
         commandRead?.cancel()
         commandRead = null
         // Codex prints what its own commands (/status, /ps, /diff) show on its
@@ -2329,6 +2345,27 @@ internal fun AgentSessionScreen(
     if (bypassNeedsStart) AgentBypassNeedsStartDialog { bypassNeedsStart = false }
     BackHandler(enabled = finding) { endFind() }
 
+    // The list follows the word the cursor is in, while the box has the focus.
+    val hardKeyboard = hasHardKeyboard()
+    LaunchedEffect(field.text, field.selection, fieldFocused) {
+        if (fieldFocused) completion.follow(field, agent?.cwd ?: session?.cwd, hardKeyboard) else completion.close()
+    }
+    // Claude Code suggests a next message once its turn ends; it goes once the agent works again.
+    val idleAgent = agent?.takeIf { it.status.acceptsPrompt }
+    LaunchedEffect(idleAgent?.id, idleAgent != null) {
+        val idle = idleAgent
+        if (idle == null) completion.dropSuggestion() else completion.lookForSuggestion(idle)
+    }
+    fun takeCompletion(index: Int, byEnter: Boolean) {
+        val (value, sends) = completion.take(message, index, byEnter) ?: return
+        setField(value)
+        if (sends) send()
+    }
+    fun takeSuggestion() {
+        val text = completion.suggestion ?: return
+        setField(TextFieldValue(text, TextRange(text.length)))
+    }
+
     // Whether the floating box under the conversation has anything to hold:
     // an error, a question, Find, the message field, or Continue.
     val composerShows = error != null || blocked || finding || agent != null || resumes || canContinue
@@ -2791,6 +2828,14 @@ internal fun AgentSessionScreen(
                     )
                 }
                 if (messageShows) {
+                    ComposerCompletionList(
+                        completion = completion,
+                        text = message,
+                        keyboard = hardKeyboard,
+                        onTake = { takeCompletion(it, byEnter = false) },
+                        onSuggestion = ::takeSuggestion,
+                        modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+                    )
                     // As on iOS: the paperclip is a circle of its own, and the send button sits
                     // inside the field's pill at its end, level with the last line as it grows.
                     Row(
@@ -2819,8 +2864,8 @@ internal fun AgentSessionScreen(
                         ) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 TextField(
-                                    value = message,
-                                    onValueChange = ::setMessage,
+                                    value = field,
+                                    onValueChange = ::setField,
                                     placeholder = { Text(stringResource(R.string.agent_message, context.kind.speakerName)) },
                                     maxLines = 5,
                                     // The pill around it is the field's look.
@@ -2832,7 +2877,12 @@ internal fun AgentSessionScreen(
                                         unfocusedIndicatorColor = Color.Transparent,
                                         disabledIndicatorColor = Color.Transparent,
                                     ),
-                                    modifier = Modifier.weight(1f).testTag("xfiles_agent_message"),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .onFocusChanged { fieldFocused = it.isFocused }
+                                        // Before the field's own keys, so Tab and Enter take a row.
+                                        .onPreviewKeyEvent { completion.key(it, message, ::takeCompletion, ::takeSuggestion) }
+                                        .testTag("xfiles_agent_message"),
                                 )
                                 val stops = message.isBlank() && status == HerdrAgentStatus.WORKING
                                 TooltipIconButton(
