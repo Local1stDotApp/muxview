@@ -37,3 +37,29 @@ const insertions = [
 ];
 for (const [args, expected] of insertions) deepStrictEqual(inserting(...args), expected, JSON.stringify(args));
 console.log(`attachments: ${insertions.length} samples pass`);
+
+// A draft stays per session, case aside; a blank one is dropped; past 40 the
+// oldest go; a draft follows its conversation to a new id.
+const draftsBundle = await build({ entryPoints: ["src/drafts.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
+const kept = new Map();
+globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, String(value)) };
+const { draft, setDraft, moveDraft } = await import("data:text/javascript," + encodeURIComponent(draftsBundle.outputFiles[0].text));
+let draftChecks = 0;
+const same = (actual, expected, what) => { deepStrictEqual(actual, expected, what); draftChecks++; };
+setDraft("lab", "claude", "AB-12", "half a thought");
+same(draft("lab", "claude", "ab-12"), "half a thought", "found again whatever the case");
+same(draft("lab", "codex", "ab-12"), "", "another agent's session has its own");
+setDraft("lab", "claude", "ab-12", "  \n ");
+same(draft("lab", "claude", "ab-12"), "", "a blank box keeps nothing");
+for (let i = 0; i < 41; i++) setDraft("lab", "codex", `s${i}`, `words ${i}`);
+same(draft("lab", "codex", "s0"), "", "the oldest goes past 40");
+same(draft("lab", "codex", "s1"), "words 1", "the rest stay");
+same(draft("lab", "codex", "s40"), "words 40", "with the newest");
+setDraft("lab", "codex", "s1", "words 1 again");
+setDraft("lab", "codex", "s41", "words 41");
+same(draft("lab", "codex", "s1"), "words 1 again", "one typed into again counts as new");
+same(draft("lab", "codex", "s2"), "", "so the next oldest goes");
+setDraft("lab", "grok", "agent:w1:p3", "before its id");
+moveDraft("lab", "grok", "agent:w1:p3", "0c11-aa");
+same([draft("lab", "grok", "agent:w1:p3"), draft("lab", "grok", "0c11-aa")], ["", "before its id"], "moves to the session's id");
+console.log(`drafts: ${draftChecks} checks pass`);

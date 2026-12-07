@@ -2,6 +2,7 @@ package app.local1st.muxview.web
 
 import app.local1st.muxview.agent.AgentHome
 import app.local1st.muxview.agent.AgentKind
+import app.local1st.muxview.agent.AgentLiveMatch
 import app.local1st.muxview.agent.AgentLiveState
 import app.local1st.muxview.agent.AgentLogReader
 import app.local1st.muxview.agent.AgentOutbox
@@ -9,6 +10,7 @@ import app.local1st.muxview.agent.AgentPath
 import app.local1st.muxview.agent.AgentProcessSession
 import app.local1st.muxview.agent.AgentProject
 import app.local1st.muxview.agent.AgentRemote
+import app.local1st.muxview.agent.AgentRestingScreen
 import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.AgentSession
 import app.local1st.muxview.agent.AgentSessionScan
@@ -19,6 +21,7 @@ import app.local1st.muxview.agent.CodexNewSession
 import app.local1st.muxview.agent.CodexScreens
 import app.local1st.muxview.agent.HerdrAgent
 import app.local1st.muxview.agent.HerdrAgentStatus
+import app.local1st.muxview.agent.restingScreens
 import app.local1st.muxview.agent.transcript.SessionTranscript
 import app.local1st.muxview.json.Json
 import app.local1st.muxview.ssh.HostKeys
@@ -36,6 +39,18 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * The running agents a session list shows: [bySession] by the session each
+ * runs, [others] (with the id the page opens them by) those whose log is not
+ * listed, and [resting] what the screens of those that ended their turn say,
+ * by agent id.
+ */
+data class ListLive(
+    val bySession: Map<String, HerdrAgent>,
+    val others: List<Pair<String, HerdrAgent>>,
+    val resting: Map<String, AgentRestingScreen>,
+)
 
 /** One configured host: its SSH connection, the agent core on it, and what was read there. */
 class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
@@ -57,6 +72,42 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
 
     /** The terminal this server opened for a session, by "kind|session id". */
     private val opened = ConcurrentHashMap<String, String>()
+
+    /** What the screens of agents that ended their turn last said, by agent id, and when they were read. */
+    private val resting = ConcurrentHashMap<AgentKind, Pair<Long, Map<String, AgentRestingScreen>>>()
+
+    /**
+     * The running agents of [kind] a session list shows, as the apps match
+     * them: by the session each runs (from Herdr's word, a session opened
+     * here, the log's path, or the folder and title), the rest on their own;
+     * with what the screens of those that ended their turn say.
+     */
+    fun listLive(kind: AgentKind, sessions: List<AgentSession>, agents: List<HerdrAgent>): ListLive {
+        val bySession = LinkedHashMap(bySession(kind, agents))
+        val claimed = bySession.values.map { it.id }.toSet()
+        val matched = AgentLiveMatch.match(sessions, agents.filter { it.kind == kind && it.id !in claimed }, kind)
+        for ((id, agent) in matched.bySession) bySession.putIfAbsent(id, agent)
+        val listedIds = sessions.map { it.id.lowercase() }.toSet()
+        // Running, but its log is not listed (a session started a moment ago), or no log is known for it.
+        val others = bySession.filterKeys { it !in listedIds }.toList() + matched.unmatched.map { "agent:" + it.id to it }
+        return ListLive(bySession, others, restingScreens(kind, bySession.values + matched.unmatched))
+    }
+
+    /**
+     * Herdr calls an agent that ended its turn finished, even while it runs
+     * work in the background, and a Codex waiting at one of its pickers idle;
+     * their screens say. They are read at most every [RESTING_LOOK_MS], every
+     * other look of a list that looks every 3 seconds, as the apps read them.
+     */
+    private fun restingScreens(kind: AgentKind, agents: Collection<HerdrAgent>): Map<String, AgentRestingScreen> {
+        val now = System.currentTimeMillis()
+        val last = resting[kind]
+        if (last != null && now - last.first < RESTING_LOOK_MS) return last.second
+        val atRest = agents.filter { it.status.acceptsPrompt }.distinctBy { it.id }
+        val read = if (atRest.isEmpty()) emptyMap() else runCatching { remote.restingScreens(atRest) }.getOrNull() ?: return last?.second.orEmpty()
+        resting[kind] = now to read
+        return read
+    }
 
     /** The agents' folders on the host, looked up again after a minute. Blocking. */
     fun homes(fresh: Boolean = false): List<AgentHome> = synchronized(this) {
@@ -206,6 +257,9 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
     private companion object {
         const val FIRST_PAGE = 40
 
+        /** How long what resting agents' screens said holds for a session list. */
+        const val RESTING_LOOK_MS = 5_000L
+
         /** How long a terminal waits for the log of the conversation a page began in it. */
         const val AWAITING_MS = 12 * 60 * 60 * 1000L
     }
@@ -329,6 +383,15 @@ class SessionStream(
     /** What a `/ps` sent from the page named; it holds while Codex's count stays the same. */
     @Volatile private var codexBackgroundCommands = emptyList<String>()
 
+    /**
+     * When a side question (`/btw`) went from the page: Claude Code's panel
+     * for it is looked for even while Herdr calls the agent idle.
+     */
+    @Volatile private var sideAskedAt: Long? = null
+
+    /** Claude Code's side-question panel showed on the last read of its screen. */
+    @Volatile private var sideShown = false
+
     /** Counts the connections that took the stream; only the latest one looks. */
     @Volatile var generation = 0
         private set
@@ -394,6 +457,12 @@ class SessionStream(
         }
     }
 
+    /** A side question (`/btw`) went from the page: its panel shows on Claude Code's screen only. */
+    fun sideAsked() {
+        sideAskedAt = System.currentTimeMillis()
+        wake.trySend(Unit)
+    }
+
     /** How many entries the conversation had when last read: where a command sent now goes. */
     fun entries(): Int = synchronized(outgoing) { transcript?.entries?.size ?: 0 }
 
@@ -448,11 +517,7 @@ class SessionStream(
     fun followIfNew(agent: HerdrAgent, text: String, sentAtMs: Long, scope: CoroutineScope) {
         val before = sessionId
         when {
-            kind == AgentKind.CODEX && CodexNewSession.starts(text) -> {
-                host.awaitNew(agent.id, cleared = before, sinceMs = sentAtMs)
-                before?.let { host.forgetOpened(kind, it) }
-                moveTo(AGENT_PREFIX + agent.id)
-            }
+            kind == AgentKind.CODEX && CodexNewSession.starts(text) -> followFreshThread(agent, sentAtMs)
             AgentProcessSession.movesOn(kind) && AgentProcessSession.startsNew(text, kind) -> {
                 val old = before ?: return
                 follow(scope, tries = 10) { remote.sessionAfterNew(agent, old) }
@@ -464,6 +529,19 @@ class SessionStream(
                 follow(scope, tries = 8) { remote.sessionAfterClear(agent, old, log, sentAtMs) }
             }
         }
+    }
+
+    /**
+     * Codex began a new thread in the same process: `/new`, `/clear` or
+     * `/fork`, or "Yes, clear context and implement" under its plan. It writes
+     * the new log with the thread's first message, so the page follows the
+     * terminal until then.
+     */
+    fun followFreshThread(agent: HerdrAgent, sentAtMs: Long) {
+        val before = sessionId
+        host.awaitNew(agent.id, cleared = before, sinceMs = sentAtMs)
+        before?.let { host.forgetOpened(kind, it) }
+        moveTo(AGENT_PREFIX + agent.id)
     }
 
     private fun follow(scope: CoroutineScope, tries: Int, find: () -> String?) {
@@ -701,6 +779,7 @@ class SessionStream(
         var status = agent.status
         var dialog: String? = null
         var working: Map<String, Any?>? = null
+        var side: ClaudeScreens.SideQuestion? = null
         when {
             status == HerdrAgentStatus.BLOCKED -> dialog = runCatching { remote.dialog(agent) }.getOrNull()
             status.acceptsPrompt && (kind == AgentKind.CODEX || kind == AgentKind.GROK) -> {
@@ -717,13 +796,18 @@ class SessionStream(
                     codexBackground = count
                 }
             }
-            status.acceptsPrompt && kind == AgentKind.CLAUDE && watchesBackground(ended) -> {
+            status.acceptsPrompt && kind == AgentKind.CLAUDE && (watchesSide() || watchesBackground(ended)) -> {
                 backgroundLooked = true
-                runCatching { remote.screen(agent) }.getOrNull()?.let(ClaudeScreens::background)?.let { claudeBackground = it }
+                val shown = runCatching { remote.screen(agent) }.getOrNull()
+                shown?.let(ClaudeScreens::background)?.let { claudeBackground = it }
+                if (shown != null) side = noteSide(ClaudeScreens.sideQuestion(shown))
             }
             status == HerdrAgentStatus.WORKING -> {
                 val shown = runCatching { remote.screen(agent) }.getOrNull()
-                if (kind == AgentKind.CLAUDE) shown?.let(ClaudeScreens::background)?.let { claudeBackground = it }
+                if (kind == AgentKind.CLAUDE) {
+                    shown?.let(ClaudeScreens::background)?.let { claudeBackground = it }
+                    if (shown != null) side = noteSide(ClaudeScreens.sideQuestion(shown))
+                }
                 shown?.let { AgentScreens.activity(kind, it) }?.let { activity ->
                     working = mapOf(
                         "line" to activity.line(),
@@ -736,21 +820,53 @@ class SessionStream(
                         "progress" to activity.progress,
                     )
                 }
+                // Only the panel is up: the turn before it ended, and Claude Code waits there as at its prompt.
+                if (side != null && working == null) status = HerdrAgentStatus.IDLE
             }
         }
         return mapOf(
             "herdr" to "running",
             "agent" to agent.id,
             "status" to status.rawValue,
-            "dialog" to dialog?.let { text ->
-                mapOf(
-                    "text" to text,
-                    "keys" to AgentScreens.dialogKeys(kind, text).map { (label, key) -> mapOf("label" to label, "key" to key) },
-                )
-            },
+            // Claude Code's side-question panel takes its box's place, as a dialog does, with its own keys.
+            "dialog" to (
+                side?.let { panel ->
+                    mapOf(
+                        "text" to panel.text,
+                        "keys" to panel.keys.map { mapOf("label" to it.label, "key" to it.key) },
+                        "answer" to panel.answer,
+                    )
+                } ?: dialog?.let { text ->
+                    mapOf(
+                        "text" to text,
+                        "keys" to AgentScreens.dialogKeys(kind, text).map { (label, key) -> mapOf("label" to label, "key" to key) },
+                    )
+                }
+                ),
             "working" to working,
             "background" to background(),
         )
+    }
+
+    /** Whether a resting Claude Code's screen is read for its side-question panel: while one shows, or was just asked. */
+    private fun watchesSide(): Boolean = sideShown || sideAskedAt?.let { System.currentTimeMillis() - it < SIDE_WAIT_MS } == true
+
+    /** Notes what a read of Claude Code's screen showed of its side-question panel; gives the panel. */
+    private fun noteSide(side: ClaudeScreens.SideQuestion?): ClaudeScreens.SideQuestion? {
+        sideShown = side != null
+        if (side != null) {
+            sideAskedAt = null
+            // The panel shows the side question sent from here; the log never will.
+            synchronized(outgoing) {
+                val asked = outbox.messages.filter { ClaudeScreens.isSideQuestion(it.text) }
+                asked.forEach {
+                    outbox = outbox.removing(it.id)
+                    nonces.remove(it.id)
+                }
+                if (asked.isNotEmpty()) revision++
+            }
+        }
+        return side
     }
 
     /**
@@ -796,6 +912,9 @@ class SessionStream(
         /** Between looks while the agent works or a message is on its way, and otherwise. */
         const val FAST_LOOK = 700L
         const val SLOW_LOOK = 2_000L
+
+        /** How long after a side question went from the page its panel is looked for while Claude Code rests. */
+        const val SIDE_WAIT_MS = 30_000L
 
         private fun users(transcript: SessionTranscript?): Int =
             transcript?.entries?.count { it.kind == SessionTranscript.Entry.Kind.User } ?: 0

@@ -46,7 +46,19 @@ export interface Host { id: string; name: string; herdr: boolean }
 export interface Home { kind: string; name: string; path: string; installed: boolean }
 export interface LiveAgent { id: string; kind: string | null; status: string; sessionId: string | null; cwd: string | null; title: string | null }
 export interface HostAgents { host: Host; homes: Home[]; herdr: string; agents: LiveAgent[] }
-export interface Session { id: string; title: string | null; cwd: string | null; project: string | null; mtime: number; size: number; details: boolean; live: string | null }
+/** [live] is the state of the agent running it, if one does; [background], how much that agent, at rest, still runs in the background. */
+export interface Session { id: string; title: string | null; cwd: string | null; project: string | null; mtime: number; size: number; details: boolean; live: string | null; background?: number | null }
+
+/** A running agent whose log the list doesn't hold, by the id its conversation opens with. */
+export interface OtherAgent { id: string; title: string | null; folder: string | null; live: string | null; background?: number | null }
+
+/** Who is working or waiting, as a session list looks at it again every few seconds. */
+export interface ListLive {
+  herdr: string;
+  others: OtherAgent[];
+  /** By session id, the sessions a running agent runs. */
+  sessions?: Record<string, { live: string | null; background?: number | null }>;
+}
 
 export type Run = { text: string; s?: boolean; e?: boolean; c?: boolean; x?: boolean; href?: string };
 export type Block =
@@ -94,7 +106,12 @@ export interface Live {
   error?: string;
   agent?: string;
   status?: string;
-  dialog?: { text: string; keys: { label: string; key: string }[] } | null;
+  /**
+   * What the agent waits at, with the keys that answer it. Claude Code's
+   * side-question panel (`/btw`) comes as one too, with its answer for the
+   * copy key, which the page handles itself.
+   */
+  dialog?: { text: string; keys: { label: string; key: string }[]; answer?: string } | null;
   working?: Working | null;
   background?: Background | null;
 }

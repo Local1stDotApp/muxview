@@ -39,6 +39,35 @@ export function toast(message: string): void {
   setTimeout(() => el.remove(), 4700);
 }
 
+/**
+ * Copies [text] to this computer's clipboard. A page served over plain http
+ * (other than localhost) has no Clipboard API, so a hidden field's text is
+ * copied there instead.
+ */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Refused: the field below may still do.
+  }
+  const field = h("textarea", { class: "offscreen", readonly: true, "aria-hidden": "true", tabindex: "-1" });
+  field.value = text;
+  document.body.appendChild(field);
+  field.select();
+  let done = false;
+  try {
+    done = document.execCommand("copy");
+  } catch {
+    done = false;
+  }
+  field.remove();
+  if (!done) toast("Couldn't copy to the clipboard");
+  return done;
+}
+
 /** Runs a tap's network work with the button busy at once, without locking anything else. */
 export async function busy(button: HTMLButtonElement, work: () => Promise<unknown>): Promise<void> {
   if (button.classList.contains("busy")) return;

@@ -8,7 +8,9 @@ import app.local1st.muxview.agent.AgentPath
 import app.local1st.muxview.agent.AgentStartOptions
 import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.AgentSessionScan
+import app.local1st.muxview.agent.ClaudeScreens
 import app.local1st.muxview.agent.CodexCommandOutput
+import app.local1st.muxview.agent.CodexNewSession
 import app.local1st.muxview.agent.HerdrAgentStatus
 import app.local1st.muxview.agent.HerdrError
 import app.local1st.muxview.json.Json
@@ -157,20 +159,39 @@ private fun Route.browse(state: WebState) {
             val (sessions, state, live) = io {
                 val sessions = host.sessions(home)
                 val state = if (host.config.herdr) runCatching { host.remote.liveState() }.getOrNull() else null
-                Triple(sessions, state, (state as? AgentLiveState.Running)?.let { host.bySession(home.kind, it.agents) }.orEmpty())
+                Triple(sessions, state, (state as? AgentLiveState.Running)?.let { host.listLive(home.kind, sessions, it.agents) })
             }
             call.json(
                 mapOf(
                     "home" to Views.home(home),
+                    "host" to host.config.name,
                     "canStart" to host.canStart(home, state),
-                    "sessions" to Views.projectNames(sessions).let { names -> sessions.map { Views.session(it, live[it.id.lowercase()], names) } },
-                ),
+                    "sessions" to Views.projectNames(sessions).let { names ->
+                        sessions.map { session ->
+                            val agent = live?.bySession?.get(session.id.lowercase())
+                            Views.session(session, agent, names, agent?.let { live.resting[it.id] })
+                        }
+                    },
+                ) + listState(host, state, live),
             )
-            // Tabs opened from here close once their agent has sat idle past its
-            // prompt cache, as XFiles' apps close theirs when this list opens.
-            if (host.config.herdr) {
-                call.application.launch(Dispatchers.IO) { runCatching { host.remote.closeIdleTabs(home) } }
+            closeIdleTabs(host, home, call.application)
+        }
+    }
+    // Who is working or waiting, looked at again every few seconds while a session list shows, as in the apps.
+    get("/api/hosts/{host}/agents/{kind}/live") {
+        if (call.denied(state)) return@get
+        val (host, home) = call.target(state) ?: return@get
+        handled {
+            val (state, live) = io {
+                val state = if (host.config.herdr) runCatching { host.remote.liveState() }.getOrNull() else null
+                state to (state as? AgentLiveState.Running)?.let { host.listLive(home.kind, host.known(home), it.agents) }
             }
+            call.json(
+                mapOf(
+                    "sessions" to live?.bySession?.mapValues { (_, agent) -> Views.liveRow(agent, live.resting[agent.id]) }.orEmpty(),
+                ) + listState(host, state, live),
+            )
+            closeIdleTabs(host, home, call.application)
         }
     }
     get("/api/hosts/{host}/agents/{kind}/new") {
@@ -314,6 +335,8 @@ private fun Route.act(state: WebState) {
             // A /new or /clear from here: the page moves to the conversation it begins.
             stream?.followIfNew(agent, text, sentAt, call.application)
             if (command) stream?.readCommandOutput(agent, text.trim(), before, added?.first, at, call.application)
+            // Claude Code answers a side question in a panel on its screen, never in its log.
+            if (home.kind == AgentKind.CLAUDE && ClaudeScreens.isSideQuestion(text)) stream?.sideAsked()
             state.streams.wake(host.config.id, home.kind, id)
             call.json(mapOf("ok" to true, "rev" to added?.second))
         }
@@ -322,17 +345,28 @@ private fun Route.act(state: WebState) {
         if (call.denied(state, mutating = true)) return@post
         val (host, home) = call.target(state) ?: return@post
         val id = call.parameters["id"].orEmpty()
-        val key = call.body()?.get("key")?.str().orEmpty()
+        val body = call.body()
+        val key = body?.get("key")?.str().orEmpty()
+        val stream = body?.get("stream")?.str()?.let { state.streams[it] }?.takeIf { it.shows(host.config.id, home.kind, id) }
         handled {
+            val sentAt = System.currentTimeMillis()
             io {
                 val agent = host.agent(home.kind, id) ?: throw NotRunning()
-                val dialog = when (agent.status) {
-                    HerdrAgentStatus.BLOCKED -> host.remote.dialog(agent)
-                    else -> AgentScreens.idleDialog(home.kind, host.remote.screen(agent)) ?: throw NoDialog()
+                val screen = if (agent.status == HerdrAgentStatus.BLOCKED) null else host.remote.screen(agent)
+                // Claude Code's side-question panel (`/btw`), which Herdr calls working: the keys its footer offers.
+                val side = screen?.takeIf { home.kind == AgentKind.CLAUDE }?.let(ClaudeScreens::sideQuestion)
+                if (side != null) {
+                    // Copy is done on the page.
+                    if (key == ClaudeScreens.SideQuestion.COPY_KEY || side.keys.none { it.key == key }) throw NoDialog()
+                    host.remote.sendKeys(agent, listOf(key))
+                } else {
+                    val dialog = screen?.let { AgentScreens.idleDialog(home.kind, it) ?: throw NoDialog() } ?: host.remote.dialog(agent)
+                    // Only the keys the dialog's own buttons send.
+                    if (AgentScreens.dialogKeys(home.kind, dialog).none { it.second == key }) throw NoDialog()
+                    host.remote.sendKeys(agent, AgentScreens.keysPressed(key, home.kind, dialog))
+                    // Under Codex's plan, "Yes, clear context and implement" begins a new conversation, as `/new` does.
+                    if (home.kind == AgentKind.CODEX && CodexNewSession.startsFresh(dialog, key)) stream?.followFreshThread(agent, sentAt)
                 }
-                // Only the keys the dialog's own buttons send.
-                if (AgentScreens.dialogKeys(home.kind, dialog).none { it.second == key }) throw NoDialog()
-                host.remote.sendKeys(agent, AgentScreens.keysPressed(key, home.kind, dialog))
             }
             state.streams.wake(host.config.id, home.kind, id)
             call.json(mapOf("ok" to true))
@@ -429,6 +463,26 @@ internal fun ApplicationCall.overHttps(): Boolean {
  * the agent takes them; one it does not know is left out. Codex's and Grok
  * Build's are checked against the list each keeps. Blocking.
  */
+/** What a session list shows besides its rows: whether Herdr runs there, and the running agents whose log is not listed. */
+private fun listState(host: Host, state: AgentLiveState?, live: ListLive?): Map<String, Any?> = mapOf(
+    "herdr" to when (state) {
+        null -> if (host.config.herdr) "unreachable" else "off"
+        AgentLiveState.NotInstalled -> "missing"
+        AgentLiveState.NotRunning -> "stopped"
+        is AgentLiveState.Running -> "running"
+    },
+    "others" to live?.others?.map { (id, agent) -> Views.otherAgent(id, agent, live.resting[agent.id]) }.orEmpty(),
+)
+
+/**
+ * Tabs opened from here close once their agent has sat idle past its prompt
+ * cache, a few minutes apart at most, as XFiles' apps close theirs while
+ * their list shows.
+ */
+private fun closeIdleTabs(host: Host, home: AgentHome, application: Application) {
+    if (host.config.herdr) application.launch(Dispatchers.IO) { runCatching { host.remote.closeIdleTabs(home) } }
+}
+
 private fun startOptions(host: Host, home: AgentHome, body: JsonVal?): AgentStartOptions {
     fun pick(key: String) = body?.get(key)?.str()?.takeIf { it.isNotEmpty() }
     val options = AgentStartOptions(mode = pick("mode"), effort = pick("effort"), model = pick("model"))

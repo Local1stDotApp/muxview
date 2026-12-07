@@ -23,7 +23,10 @@
 # Codex prints its own /status and /ps on its screen only. A message to Codex
 # with "in the background" in it leaves `sleep 600` running as a background
 # terminal, named over its box and by /ps, until the first message 20 s or
-# more later.
+# more later. A message to Codex that starts with "Plan " ends at Codex's
+# "Implement this plan?" picker, which Herdr reads as idle: 1 implements the
+# plan, 2 implements it in a fresh thread (another session, as /new starts
+# one), and 3 or Esc stays in Plan mode.
 KIND="$(basename "$0")"
 SID=""; RESUME=""; FIRST=""; MODE=""; MODEL=""; EFFORT=""
 case "$KIND" in
@@ -177,13 +180,52 @@ codex_answer() {
   codex_line event_msg "{\"type\":\"agent_message\",\"message\":\"$(esc "$1")\"}"
 }
 BG_CMDS=(); BG_UNTIL=0
+# The plan picker's marked choice while it is up, 0 otherwise.
+PICKER=0
 codex_box() {
   local folder="$CWD" n=${#BG_CMDS[@]}
+  [ "$PICKER" -gt 0 ] && { codex_plan_picker; return; }
   case "$CWD" in "$HOME"|"$HOME"/*) folder="~${CWD#"$HOME"}" ;; esac
   [ "$n" -gt 0 ] && printf '  %s background terminal%s running · /ps to view · /stop to close\n\n\n' "$n" "$( [ "$n" = 1 ] || printf s)"
   printf '› \033[2mAsk Codex to do anything\033[0m\n\n  %s %s · %s\n' "${MODEL:-gpt-5.2-codex}" "${EFFORT:-medium}" "$folder"
 }
 codex_working() { printf '• Working (%ss • esc to interrupt)\n' "$1"; }
+# Codex 0.173's picker after a plan, in the box's place, as `herdr agent read` printed it.
+codex_plan_picker() {
+  local marks=("  " "  " "  ")
+  marks[$((PICKER - 1))]="› "
+  printf '  Implement this plan?\n\n\n'
+  printf '%s1. Yes, implement this plan          Switch to Default and start coding\n' "${marks[0]}"
+  printf '%s2. Yes, clear context and implement  Start a fresh thread (current context: 2%% used)\n' "${marks[1]}"
+  printf '%s3. No, stay in Plan mode             Continue planning with the model\n' "${marks[2]}"
+  printf '\n  enter select · esc back\n'
+}
+# Waits at the picker for its keys: the arrows move the mark, Enter or a
+# number picks, Esc stays in Plan mode.
+codex_plan() {
+  local key rest picked
+  PICKER=1
+  draw done
+  while IFS= read -r -s -n 1 key; do
+    case "$key" in
+      $'\e')
+        rest=""; IFS= read -r -s -n 2 -t 0.05 rest
+        case "$rest" in
+          "[A") [ "$PICKER" -gt 1 ] && PICKER=$((PICKER - 1)); draw done ;;
+          "[B") [ "$PICKER" -lt 3 ] && PICKER=$((PICKER + 1)); draw done ;;
+          "") PICKER=3; break ;;
+        esac ;;
+      [123]) PICKER="$key"; break ;;
+      "") break ;;
+    esac
+  done
+  picked="$PICKER"; PICKER=0
+  case "$picked" in
+    1) turn "Implement the plan." ;;
+    2) SID=""; RESUME=""; ROLLOUT=""; HISTORY=""; PROMPTS=0; begin; turn "Implement the plan." ;;
+    *) draw idle ;;
+  esac
+}
 # What Codex 0.169 prints for its own /status and /ps: on its screen, under
 # the command, and nothing of it in its log.
 codex_command() {
@@ -258,5 +300,8 @@ while IFS= read -r line; do
       esac ;;
   esac
   turn "$line"
-  case "$KIND:$line" in codex:*"in the background"*) BG_CMDS=("sleep 600"); BG_UNTIL=$((SECONDS + 20)); draw done ;; esac
+  case "$KIND:$line" in
+    codex:*"in the background"*) BG_CMDS=("sleep 600"); BG_UNTIL=$((SECONDS + 20)); draw done ;;
+    "codex:Plan "*) codex_plan ;;
+  esac
 done

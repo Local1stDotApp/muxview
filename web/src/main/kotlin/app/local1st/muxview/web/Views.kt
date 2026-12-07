@@ -5,11 +5,13 @@ import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentModelName
 import app.local1st.muxview.agent.AgentPath
 import app.local1st.muxview.agent.AgentProject
+import app.local1st.muxview.agent.AgentRestingScreen
 import app.local1st.muxview.agent.AgentSession
 import app.local1st.muxview.agent.AgentSessionScan
 import app.local1st.muxview.agent.AgentStartOptions
 import app.local1st.muxview.agent.CodexModelCatalog
 import app.local1st.muxview.agent.HerdrAgent
+import app.local1st.muxview.agent.HerdrAgentStatus
 import app.local1st.muxview.agent.transcript.MarkdownBlock
 import app.local1st.muxview.agent.transcript.MarkdownDocument
 import app.local1st.muxview.agent.transcript.MarkdownInline
@@ -42,8 +44,16 @@ object Views {
         "title" to agent.title,
     )
 
-    /** A session's row; [projects] names the folder it ran in, as the apps' rows do. */
-    fun session(session: AgentSession, live: HerdrAgent?, projects: Map<String, String> = emptyMap()): Map<String, Any?> = mapOf(
+    /**
+     * A session's row; [projects] names the folder it ran in, as the apps'
+     * rows do, and [resting] is what the screen of its agent, at rest, says.
+     */
+    fun session(
+        session: AgentSession,
+        live: HerdrAgent?,
+        projects: Map<String, String> = emptyMap(),
+        resting: AgentRestingScreen? = null,
+    ): Map<String, Any?> = mapOf(
         "id" to session.id,
         "title" to session.displayTitle,
         "cwd" to session.cwd,
@@ -51,8 +61,29 @@ object Views {
         "mtime" to session.mtime,
         "size" to session.size,
         "details" to !session.needsDetails,
-        "live" to live?.status?.rawValue,
-    )
+    ) + liveRow(live, resting)
+
+    /** A running agent whose log is not listed, by the id the page opens it with. */
+    fun otherAgent(id: String, agent: HerdrAgent, resting: AgentRestingScreen?): Map<String, Any?> = mapOf(
+        "id" to id,
+        "title" to agent.sessionTitle,
+        "folder" to agent.cwd?.let(AgentPath::lastComponent),
+    ) + liveRow(agent, resting)
+
+    /**
+     * The agent's state on a list row, as the apps word it: a Codex waiting at
+     * a picker Herdr reads as idle shows as waiting, and one that ended its
+     * turn shows how much it still runs in the background.
+     */
+    fun liveRow(agent: HerdrAgent?, resting: AgentRestingScreen?): Map<String, Any?> {
+        if (agent == null) return mapOf("live" to null)
+        val atRest = agent.status.acceptsPrompt
+        val asking = atRest && resting?.asking == true
+        return mapOf(
+            "live" to (if (asking) HerdrAgentStatus.BLOCKED else agent.status).rawValue,
+            "background" to (resting?.background ?: 0).takeIf { atRest && !asking && it > 0 },
+        )
+    }
 
     /**
      * What a new session can start with: the permission modes, models and

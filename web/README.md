@@ -12,7 +12,14 @@ use at your desk.
 ## What it does
 
 - Lists your hosts, the agents found on each (Claude Code, Codex, Grok Build,
-  the Antigravity CLI), and each agent's sessions, newest first.
+  the Antigravity CLI), and each agent's sessions as the apps lay them out.
+  Sessions an agent is running come first, under Now, each marked working,
+  waiting for you, finished or ready; an agent at rest also shows a count of
+  the work it still runs in the background. A running agent whose session
+  isn't in the list yet shows there too. The rest follow by day, 50 at a
+  time as you scroll. While the list is open, the page checks who is working
+  or waiting every 3 seconds. A Codex session waiting at one of its pickers
+  shows as waiting for you, even though Herdr reports it as idle.
 - Groups an agent's sessions by the folder they ran in, on the Projects tab
   next to Sessions and Setup, as the apps do. The folder with the newest
   session comes first, and each shows how many sessions ran there. Opening
@@ -34,12 +41,20 @@ use at your desk.
   screen and never writes it to its log, so the page reads it there and
   shows it under the command, as the apps do. It stays until you leave the
   conversation or reload the page.
+- Shows Claude Code's side question panel (`/btw`) in place of the message
+  box, as the apps do: your questions, Claude Code's answer and buttons for
+  the keys the panel offers. Claude Code draws the panel only on its screen
+  and never writes it to its log. The page's copy button puts the answer on
+  the clipboard of the computer you're browsing on rather than the host's.
 - Sends your words to the agent unchanged, answers a dialog with that
   dialog's own keys, stops a turn (Esc), and continues a session in a new
   Herdr tab. A message appears at the end of the conversation as soon as
   you send it, marked "Sending…", "Sent" or "Queued" until the agent writes
   it into its log. The page stays at the end as new entries arrive, unless
   you scroll up to read; a button then takes you back.
+- Saves unsent text from a session's message box in the browser, as the
+  apps do on the device, so leaving the conversation or reloading the page
+  doesn't lose it. The 40 most recent drafts are kept.
 - Adds images and other files to a message, as the apps do: choose them
   with the paperclip beside the message box (or under the message on the
   New session page), paste them into the box, or drop them on the page.

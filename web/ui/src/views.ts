@@ -2,10 +2,11 @@
 // sessions, and one conversation followed live.
 
 import { api, ApiError, path } from "./api";
-import type { Background, Head, HostAgents, Host, Item, Live, OutboxEntry, Session, TranscriptEvent, Working } from "./api";
+import type { Background, Head, HostAgents, Host, Item, ListLive, Live, OtherAgent, OutboxEntry, Session, TranscriptEvent, Working } from "./api";
 import { attachCompletion } from "./completion";
 import { attachFiles } from "./attach";
-import { busy, clear, h, relativeTime, toast } from "./dom";
+import { busy, clear, clock, copyText, h, relativeTime, toast } from "./dom";
+import { draft, moveDraft, setDraft } from "./drafts";
 import { takeFirst } from "./handoff";
 import { cameFrom, listBack, replaceAddress, replaceWith } from "./nav";
 import { t } from "./l10n";
@@ -65,8 +66,14 @@ export function homeTabs(hostId: string, kind: string, current: "sessions" | "pr
 }
 
 export interface SessionRows {
-  /** A session's row; one a search found opens with Find on its words, and shows the words around the match. */
-  row(session: Session, found?: { query: string; snippet?: string }): HTMLElement;
+  /**
+   * A session's row; one a search found opens with Find on its words, and
+   * shows the words around the match. Under a day's heading, [timeOfDay]
+   * gives only the time.
+   */
+  row(session: Session, found?: { query: string; snippet?: string }, timeOfDay?: boolean): HTMLElement;
+  /** A running agent whose log the list doesn't hold. */
+  other(agent: OtherAgent): HTMLElement;
   /** A row that left the page asks for nothing more. */
   forget(row: HTMLElement): void;
   close(): void;
@@ -107,8 +114,9 @@ export function sessionRows(hostId: string, kind: string, filled: (sessions: Ses
     if (wanted.size > 0 && !closed) timer = window.setTimeout(fetchDetails, 150);
   }
 
-  function row(session: Session, found?: { query: string; snippet?: string }): HTMLElement {
+  function row(session: Session, found?: { query: string; snippet?: string }, timeOfDay = false): HTMLElement {
     const href = `${home}/${encodeURIComponent(session.id)}` + (found ? `?find=${encodeURIComponent(found.query)}` : "");
+    const when = timeOfDay ? clock(session.mtime * 1000) : relativeTime(session.mtime);
     const item = h(
       "a",
       { class: "item", href, "data-id": session.id },
@@ -119,17 +127,30 @@ export function sessionRows(hostId: string, kind: string, filled: (sessions: Ses
         session.title
           ? h("div", { class: "item-title" }, session.title)
           : h("div", { class: "item-title " + (session.details ? "untitled" : "pending") }, session.details ? t("agent_untitled") : "…"),
-        h("div", { class: "item-sub" }, [withProject ? session.project : null, relativeTime(session.mtime)].filter(Boolean).join(" · ")),
+        h("div", { class: "item-sub" }, liveWord(session.live, session.background), [withProject ? session.project : null, when].filter(Boolean).join(" · ")),
         found?.snippet ? snippetLine(found.snippet, found.query) : null,
       ),
-      h("div", { class: "item-side" }, session.live ? h("span", { class: `badge live ${session.live}` }, statusWords[session.live] ?? session.live) : null),
     );
     if (!session.details) observer.observe(item);
     return item;
   }
 
+  function other(agent: OtherAgent): HTMLElement {
+    return h(
+      "a",
+      { class: "item", href: `${home}/${encodeURIComponent(agent.id)}`, "data-agent": agent.id },
+      h(
+        "div",
+        { class: "item-main" },
+        h("div", { class: "item-title" + (agent.title ? "" : " untitled") }, agent.title ?? t("agent_untitled")),
+        h("div", { class: "item-sub" }, liveWord(agent.live, agent.background), agent.folder ?? ""),
+      ),
+    );
+  }
+
   return {
     row,
+    other,
     forget: (item) => observer.unobserve(item),
     close() {
       closed = true;
@@ -245,13 +266,48 @@ function hostCard(host: Host): HTMLElement {
 
 // ---- Sessions ----
 
-const statusWords: Record<string, string> = {
-  working: "Working",
-  blocked: "Waiting for you",
-  idle: "Ready",
-  done: "Ready",
-  unknown: "Running",
-};
+/** The words for an agent's state, as the apps word it on the lists and the session screen. */
+function statusWord(status: string | null | undefined): string {
+  switch (status) {
+    case "working":
+      return t("agent_working");
+    case "blocked":
+      return t("agent_waiting");
+    case "done":
+      return t("agent_finished");
+    default:
+      return t("agent_ready");
+  }
+}
+
+/** A list row's state: "Finished · 2 in the background" for an agent that ended its turn with work still running. */
+function liveWord(live: string | null, background?: number | null): HTMLElement | null {
+  if (!live) return null;
+  const label = statusWord(live);
+  const atRest = live === "idle" || live === "done";
+  return h("span", { class: `live-word ${live}` }, background && background > 0 && atRest ? t("agent_status_background", label, background) : label);
+}
+
+/** A day's heading in the session list, as the apps word it: Today, Yesterday, or the date. */
+export function dayTitle(seconds: number): string {
+  const date = new Date(seconds * 1000);
+  const start = (day: Date): number => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  const days = Math.round((start(new Date()) - start(date)) / 86_400_000);
+  if (days === 0 || days === 1) {
+    const words = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(-days, "day");
+    return words.charAt(0).toLocaleUpperCase() + words.slice(1);
+  }
+  return date.toLocaleDateString(undefined, { dateStyle: "medium" });
+}
+
+/** Puts [nodes] in [parent] in order, leaving those already in place where they are, so the scroll position holds. */
+function patch(parent: HTMLElement, nodes: Node[]): void {
+  nodes.forEach((node, index) => {
+    const at = parent.childNodes[index];
+    if (at !== node) parent.insertBefore(node, at ?? null);
+  });
+  while (parent.childNodes.length > nodes.length) parent.lastChild?.remove();
+}
 
 /**
  * The last search of an agent's sessions that finished: coming back from a
@@ -281,24 +337,132 @@ export function sessionsView(hostId: string, kind: string, initialQuery = ""): V
   const home = `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`;
   const searchKey = `${hostId}/${kind}`;
   let sessions: Session[] = [];
-  const rows = new Map<string, HTMLElement>();
   const resultRows = new Map<string, HTMLElement>();
+  let closed = false;
 
   const maker = sessionRows(hostId, kind, (filled) => {
     for (const session of filled) {
       const at = sessions.findIndex((known) => known.id === session.id);
-      if (at >= 0) sessions[at] = session;
-      rows.get(session.id)?.replaceWith(sessionRow(session));
+      // Who runs it is the last look's word.
+      if (at >= 0) sessions[at] = { ...session, live: sessions[at].live, background: sessions[at].background };
     }
+    if (listed) drawList();
     // A title read now may hold the words looked for.
     if (filled.length > 0 && isSearchable(search.query)) drawResults();
   });
 
-  function sessionRow(session: Session, into: Map<string, HTMLElement> = rows, found?: { query: string; snippet?: string }): HTMLElement {
+  function sessionRow(session: Session, into: Map<string, HTMLElement>, found?: { query: string; snippet?: string }): HTMLElement {
     const row = maker.row(session, found);
     into.set(session.id, row);
     return row;
   }
+
+  // ---- The list, as the apps lay it out ----
+
+  // "Now" first: the sessions an agent runs, then running agents whose log
+  // the list doesn't hold; then the rest by day, a page at a time.
+  let listed = false;
+  let shown = SESSIONS_PAGE;
+  let others: OtherAgent[] = [];
+  let herdr = "";
+  let hostName = hostId;
+  /** Each part of the list by what it shows, so a look that changes nothing changes no row. */
+  const parts = new Map<string, { shows: string; el: HTMLElement }>();
+
+  function part(key: string, shows: string, make: () => HTMLElement): HTMLElement {
+    const known = parts.get(key);
+    if (known?.shows === shows) return known.el;
+    if (known) maker.forget(known.el);
+    const el = make();
+    parts.set(key, { shows, el });
+    return el;
+  }
+
+  const listRow = (session: Session): HTMLElement =>
+    part(`session:${session.id}`, JSON.stringify([session.title, session.details, session.live, session.background ?? 0, session.mtime, session.project]), () =>
+      maker.row(session, undefined, true),
+    );
+
+  // The next page comes as the end of the rows shown so far scrolls in.
+  const moreObserver = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      moreObserver.disconnect();
+      shown += SESSIONS_PAGE;
+      drawList();
+    },
+    { rootMargin: "400px 0px" },
+  );
+
+  function drawList(): void {
+    const running = sessions.filter((session) => session.live);
+    const older = sessions.filter((session) => !session.live);
+    const rest = older.slice(0, shown);
+    const nodes: HTMLElement[] = [];
+    if (herdr === "missing") {
+      nodes.push(
+        part("banner", hostName, () =>
+          h("div", { class: "card banner" }, h("h2", null, t("agent_mux_tip_missing_title", t("agent_mux_herdr"))), h("p", { class: "banner-body" }, t("agent_keep_body", hostName))),
+        ),
+      );
+    }
+    if (running.length + others.length > 0) {
+      nodes.push(part("now", "", () => h("div", { class: "section-title" }, t("agent_now"))));
+      for (const session of running) nodes.push(listRow(session));
+      for (const agent of others) nodes.push(part(`agent:${agent.id}`, JSON.stringify(agent), () => maker.other(agent)));
+    }
+    if (sessions.length === 0 && others.length === 0) nodes.push(part("empty", "", () => h("div", { class: "empty" }, t("agent_no_sessions"))));
+    let day = "";
+    for (const session of rest) {
+      const title = dayTitle(session.mtime);
+      if (title !== day) {
+        day = title;
+        nodes.push(part(`day:${title}`, "", () => h("div", { class: "section-title" }, title)));
+      }
+      nodes.push(listRow(session));
+    }
+    if (older.length > rest.length) {
+      nodes.push(
+        part(`more:${shown}`, "", () => {
+          const more = h("div", { class: "loading more-sessions" }, h("span", { class: "spinner", "aria-hidden": "true" }), t("agent_sessions_loading_more"));
+          moreObserver.observe(more);
+          return more;
+        }),
+      );
+    }
+    patch(list, nodes);
+  }
+
+  // Who is working or waiting, looked at again every 3 seconds while the list shows, as in the apps.
+  let lookTimer: number | undefined;
+  async function look(): Promise<void> {
+    lookTimer = undefined;
+    if (closed) return;
+    if (!document.hidden) {
+      try {
+        const next = await api<ListLive>("GET", path("hosts", hostId, "agents", kind, "live"));
+        if (closed) return;
+        herdr = next.herdr;
+        others = next.others ?? [];
+        for (const session of sessions) {
+          const state = next.sessions?.[session.id.toLowerCase()];
+          session.live = state?.live ?? null;
+          session.background = state?.background ?? null;
+        }
+        drawList();
+      } catch {
+        // The next look tries again.
+      }
+    }
+    if (!closed) lookTimer = window.setTimeout(() => void look(), LIST_LOOK_MS);
+  }
+  // A tab in the background doesn't look; back in front, it looks at once.
+  function onVisible(): void {
+    if (document.hidden || lookTimer === undefined) return;
+    window.clearTimeout(lookTimer);
+    void look();
+  }
+  document.addEventListener("visibilitychange", onVisible);
 
   // ---- Search ----
 
@@ -410,14 +574,21 @@ export function sessionsView(hostId: string, kind: string, initialQuery = ""): V
 
   void (async () => {
     try {
-      const found = await api<{ home: { name: string; path: string }; canStart: boolean; sessions: Session[] }>("GET", path("hosts", hostId, "agents", kind, "sessions"));
+      const found = await api<{ home: { name: string; path: string }; host?: string; canStart: boolean; sessions: Session[] } & ListLive>(
+        "GET",
+        path("hosts", hostId, "agents", kind, "sessions"),
+      );
+      if (closed) return;
       title.textContent = found.home.name;
       newSession.hidden = !found.canStart;
       document.title = `${found.home.name} · Muxview`;
       sessions = found.sessions;
-      clear(list);
-      if (sessions.length === 0) list.appendChild(h("div", { class: "empty" }, "No sessions yet."));
-      for (const session of sessions) list.appendChild(sessionRow(session));
+      herdr = found.herdr;
+      others = found.others ?? [];
+      hostName = found.host ?? hostId;
+      listed = true;
+      drawList();
+      lookTimer = window.setTimeout(() => void look(), LIST_LOOK_MS);
       searchField.hidden = sessions.length === 0 && !initialQuery;
       if (initialQuery.trim()) {
         searchField.value = initialQuery;
@@ -439,12 +610,22 @@ export function sessionsView(hostId: string, kind: string, initialQuery = ""): V
   return {
     el,
     close() {
+      closed = true;
       search.controller?.abort();
       window.clearTimeout(search.timer);
+      window.clearTimeout(lookTimer);
+      document.removeEventListener("visibilitychange", onVisible);
+      moreObserver.disconnect();
       maker.close();
     },
   };
 }
+
+/** A page of the session list, as in the apps. */
+const SESSIONS_PAGE = 50;
+
+/** Between looks at who is working or waiting while a session list shows, as in the apps. */
+const LIST_LOOK_MS = 3_000;
 
 // ---- One conversation ----
 
@@ -836,7 +1017,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     local.push(message);
     queue.push(message);
     field.value = "";
-    grow();
+    edited();
     follow = true;
     drawOutgoing();
     settle();
@@ -868,7 +1049,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
           local = local.filter((m) => !unsent.includes(m));
           const back = unsent.map((m) => m.text).join("\n");
           field.value = field.value.trim() ? `${back}\n${field.value}` : back;
-          grow();
+          edited();
           // Blocked: a question came up first, and shows.
           if (code === "input_not_empty" && kind === "claude") toast(t("agent_input_not_empty"));
           else if (code !== "agent_blocked") toast(error instanceof Error ? error.message : String(error));
@@ -943,7 +1124,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     const running = next.herdr === "running" && next.agent;
     chip.className = "chip " + (running ? (next.status ?? "") : "off");
     chip.textContent = running
-      ? (statusWords[next.status ?? "unknown"] ?? next.status ?? "")
+      ? statusWord(next.status)
       : ({ running: "Not running", stopped: "Not running", missing: "History only", off: "History only" } as Record<string, string>)[next.herdr] ?? "Herdr unreachable";
     isWorking = Boolean(running && next.status === "working");
     working = isWorking ? next.working ?? null : null;
@@ -963,7 +1144,18 @@ export function conversationView(hostId: string, kind: string, sessionId: string
             "div",
             { class: "keys" },
             dialog.keys.map((key) => {
-              const button: HTMLButtonElement = h("button", { class: "key", onclick: () => void busy(button, () => api("POST", `${base}/keys`, { key: key.key })) }, key.label);
+              const button: HTMLButtonElement = h(
+                "button",
+                {
+                  class: "key",
+                  onclick: () => {
+                    // Claude Code's `c` copies to the clipboard of the computer it runs on; from here it goes to this one's.
+                    if (key.key === "copy") void copied(button, dialog.answer ?? "");
+                    else void busy(button, () => api("POST", `${base}/keys`, { key: key.key, stream: streamId }));
+                  },
+                },
+                key.label,
+              );
               return button;
             }),
           ),
@@ -983,13 +1175,24 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       queue.push(firstSent);
       void pump();
     }
+    const appears = field.hidden && running;
     field.hidden = !running;
+    // A draft of several lines gets its height once the box shows.
+    if (appears) grow();
     attachButton.hidden = !running;
     send.hidden = !running;
     stop.hidden = !(running && next.status === "working");
     send.disabled = sendBlocked();
     switches.liveChanged(previous, next);
     settle();
+  }
+
+  /** Copies a side answer here, and shows ✓ on its key for a moment, as the apps do. */
+  async function copied(button: HTMLButtonElement, text: string): Promise<void> {
+    if (!text || !(await copyText(text))) return;
+    const label = button.textContent;
+    button.textContent = "✓";
+    window.setTimeout(() => (button.textContent = label), 1500);
   }
 
   // While a dialog waits, words typed would land in it: its keys answer it.
@@ -1003,12 +1206,23 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     field.style.height = Math.min(field.scrollHeight, window.innerHeight * 0.4) + "px";
   }
 
+  // What is typed and not sent stays with the session, under the id it was
+  // opened by, as in the apps; a session started here with its first message has none yet.
+  let draftId = sessionId;
+  if (!firstText) field.value = draft(hostId, kind, draftId);
+
+  /** The box changed, by typing or from here: it fits its text, which is kept as the session's draft. */
+  function edited(): void {
+    grow();
+    setDraft(hostId, kind, draftId, field.value);
+  }
+
   // Enter sends where there is a keyboard to hold Shift on; on a phone it
   // starts a new line, and the Send button sends.
   const enterSends = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   // Commands, files and Claude Code's suggestion (completion.ts); its keys go first.
-  const completer = attachCompletion({ field, composer, box, base, kind, send: sendNow, grow, keyboard: enterSends, sendButton: send });
-  field.addEventListener("input", grow);
+  const completer = attachCompletion({ field, composer, box, base, kind, send: sendNow, grow: edited, keyboard: enterSends, sendButton: send });
+  field.addEventListener("input", edited);
   field.addEventListener("keydown", (event) => {
     if (enterSends && event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -1047,13 +1261,17 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   });
   source.addEventListener("session", (event) => {
     const id = JSON.parse((event as MessageEvent).data).id as string;
-    // The terminal started here has its session now: the address names it.
+    // The terminal started here has its session now: the address names it, and its draft goes there.
+    moveDraft(hostId, kind, draftId, id);
+    draftId = id;
     replaceAddress(`#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`);
   });
   source.addEventListener("moved", (event) => {
     const id = JSON.parse((event as MessageEvent).data).id as string;
     // A /new or /clear sent from here began another conversation: it takes
     // this one's place, as in the apps, and this one stays in the list.
+    // What was typed since goes along, as the apps keep their box.
+    moveDraft(hostId, kind, draftId, id);
     replaceWith(`#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`);
   });
   source.addEventListener("transcript", (event) => applyTranscript(JSON.parse((event as MessageEvent).data)));

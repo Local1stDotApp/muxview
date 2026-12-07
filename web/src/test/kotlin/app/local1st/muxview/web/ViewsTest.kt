@@ -1,5 +1,8 @@
 package app.local1st.muxview.web
 
+import app.local1st.muxview.agent.AgentRestingScreen
+import app.local1st.muxview.agent.HerdrAgent
+import app.local1st.muxview.agent.HerdrAgentStatus
 import app.local1st.muxview.agent.transcript.SessionTranscript
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry.Kind
@@ -9,6 +12,24 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ViewsTest {
+    @Test
+    fun listRowsSayWhatTheScreenSays() {
+        val codex = HerdrAgent(paneId = "w1:p2", agent = "codex", status = HerdrAgentStatus.IDLE)
+        // A Codex at its plan picker, which Herdr reads as idle, waits for you.
+        assertEquals(mapOf("live" to "blocked", "background" to null), Views.liveRow(codex, AgentRestingScreen(background = 1, asking = true)))
+        val claude = HerdrAgent(paneId = "w1:p3", agent = "claude", status = HerdrAgentStatus.DONE)
+        assertEquals(mapOf("live" to "done", "background" to 2), Views.liveRow(claude, AgentRestingScreen(background = 2, asking = false)))
+        assertEquals(mapOf("live" to "done", "background" to null), Views.liveRow(claude, AgentRestingScreen(background = 0, asking = false)))
+        // A screen read while it rested says nothing of it at work.
+        val working = claude.copy(status = HerdrAgentStatus.WORKING)
+        assertEquals(mapOf("live" to "working", "background" to null), Views.liveRow(working, AgentRestingScreen(background = 2, asking = true)))
+        assertEquals(mapOf("live" to null), Views.liveRow(null, null))
+        assertEquals(
+            mapOf("id" to "agent:default/w1:p4", "title" to null, "folder" to "harbor-api", "live" to "idle", "background" to null),
+            Views.otherAgent("agent:default/w1:p4", HerdrAgent(paneId = "w1:p4", agent = "codex", status = HerdrAgentStatus.IDLE, cwd = "/home/dev/harbor-api", title = "codex"), null),
+        )
+    }
+
     private val entries = listOf(
         Entry(Kind.User, "Why does the map stutter?"),
         Entry(Kind.Thinking, "The tiles load on the main thread."),
