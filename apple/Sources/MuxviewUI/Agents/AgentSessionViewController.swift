@@ -173,6 +173,11 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         kind: context.kind, presenter: self, field: field, remote: { [weak self] in self?.context.remote }
     )
     private let fieldPlaceholder = UILabel()
+    /// `/` commands, `@` files and Claude Code's suggested next message, above the box.
+    private lazy var completion = AgentComposerCompletion(
+        kind: context.kind, home: context.home, remote: { [weak self] in self?.context.remote },
+        folder: { [weak self] in self?.agent?.cwd ?? self?.session?.cwd }
+    )
     private let sendButton = AgentSendButton(type: .system)
     /// A typed message is on its way to the agent.
     private var sendingMessage = false
@@ -334,6 +339,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         // What was typed here before and not sent.
         if firstMessage == nil, let draftKey {
             field.text = context.draft(session: draftKey)
+            followCompletion()
         }
         updateBottom()
         if context.kind == .codex || context.kind == .grok {
@@ -625,6 +631,10 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         composerRow.alignment = .bottom
         composerRow.addArrangedSubview(attach)
         composerRow.addArrangedSubview(fieldShell)
+        field.completionKeys = { [weak self] in self?.completion.keyInputs ?? [] }
+        field.onCompletionKey = { [weak self] in self?.completion.press($0) }
+        completion.onTake = { [weak self] text, cursor, sends in self?.takeCompletion(text, cursor: cursor, sends: sends) }
+        completion.onChange = { [weak self] in self?.showCompletion() }
 
         continueButton.configuration?.title = MuxviewL10n.string("agent_continue")
         continueButton.configuration?.cornerStyle = .capsule
@@ -644,7 +654,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
 
         continueNote.adjustsFontForContentSizeCategory = true
         buildFindRow()
-        for item in [questionPanel, composerRow, findRow, continueButton, continueNote] {
+        for item in [questionPanel, completion.view, composerRow, findRow, continueButton, continueNote] {
             bottomStack.addArrangedSubview(item)
         }
 
@@ -1966,6 +1976,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
 
         let resumes = resumesOnSend
         composerRow.isHidden = (agent == nil && !resumes) || blocked || finding
+        completion.live(agent)
+        completion.view.isHidden = !completion.shows || composerRow.isHidden
         findRow.isHidden = !finding
         fieldPlaceholder.isHidden = !field.text.isEmpty
         let hasText = !field.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -2812,7 +2824,47 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     func textViewDidChange(_ textView: UITextView) {
         fitField()
         if let draftKey { context.setDraft(textView.text, session: draftKey) }
+        followCompletion()
         updateBottom()
+    }
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        guard textView === field else { return }
+        followCompletion()
+    }
+
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        guard textView === field else { return }
+        followCompletion(focused: true)
+    }
+
+    func textViewDidEndEditing(_ textView: UITextView) {
+        guard textView === field else { return }
+        followCompletion(focused: false)
+    }
+
+    /// The completion list follows the word the caret is in, while the box has the focus.
+    private func followCompletion(focused: Bool? = nil) {
+        completion.follow(
+            text: field.text ?? "", selection: field.selectedRange,
+            composing: field.markedTextRange != nil, focused: focused ?? field.isFirstResponder,
+            keyPressedAt: field.keyPressedAt
+        )
+    }
+
+    private func showCompletion() {
+        let hidden = !completion.shows || composerRow.isHidden
+        if completion.view.isHidden != hidden { completion.view.isHidden = hidden }
+        floatingBar.isHidden = bottomStack.arrangedSubviews.allSatisfy(\.isHidden)
+        view.setNeedsLayout()
+    }
+
+    /// A row or the suggestion was taken: the box reads as the list left it, and a command picked with Return goes.
+    private func takeCompletion(_ text: String, cursor: Int, sends: Bool) {
+        field.text = text
+        field.selectedRange = NSRange(location: cursor, length: 0)
+        textViewDidChange(field)
+        if sends { sendTapped() }
     }
 
     /// Grows with the text up to five lines, then holds that height and scrolls.
@@ -2832,6 +2884,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         field.text = field.text.isEmpty ? text : text + "\n" + field.text
         fitField()
         if let draftKey { context.setDraft(field.text, session: draftKey) }
+        followCompletion()
     }
 
     /// Herdr starts an agent, then hands it the message: a start that waited
@@ -2939,6 +2992,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         field.text = text
         fitField()
         if let draftKey { context.setDraft(text, session: draftKey) }
+        followCompletion()
         // A message still waiting in Claude Code's queue came back with it,
         // and is no longer on its way.
         for message in outbox.messages where message.state == .queued || message.state == .sent {
@@ -3006,6 +3060,9 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         field.text = ""
         fitField()
         if let draftKey { context.setDraft("", session: draftKey) }
+        // What Claude Code suggested is past once a message goes.
+        completion.dropSuggestion()
+        followCompletion()
         if id != nil {
             render()
             transcriptView?.scrollToEnd(animated: true)
@@ -3179,6 +3236,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         field.text = ""
         fitField()
         if let draftKey { context.setDraft("", session: draftKey) }
+        completion.dropSuggestion()
+        followCompletion()
         render()
         transcriptView?.scrollToEnd(animated: true)
         startContinuing { [weak self] started in

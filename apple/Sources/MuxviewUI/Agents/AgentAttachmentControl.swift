@@ -7,6 +7,34 @@ import UIKit
 @MainActor
 final class AgentPromptTextView: UITextView {
     var onPasteAttachments: (() -> Void)?
+    /// The keys the completion list above the box takes now (arrows, Tab,
+    /// Return, Esc), and what a press of one does.
+    var completionKeys: (() -> [String])?
+    var onCompletionKey: ((String) -> Void)?
+    /// When a key of a hardware keyboard was last pressed in the box.
+    private(set) var keyPressedAt: Date?
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.contains(where: { $0.key != nil }) { keyPressedAt = Date() }
+        super.pressesBegan(presses, with: event)
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        let own = super.keyCommands ?? []
+        // Not while a keyboard's word is being composed (Japanese, Chinese): its keys pick the word.
+        guard markedTextRange == nil, let inputs = completionKeys?(), !inputs.isEmpty else { return own }
+        return inputs.map { input in
+            let command = UIKeyCommand(input: input, modifierFlags: [], action: #selector(completionKey(_:)))
+            // Ahead of the caret's own moves and the text view's Tab and Return.
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        } + own
+    }
+
+    @objc private func completionKey(_ command: UIKeyCommand) {
+        guard let input = command.input else { return }
+        onCompletionKey?(input)
+    }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(paste(_:)), onPasteAttachments != nil, isEditable,
