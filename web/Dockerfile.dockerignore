@@ -1,8 +1,10 @@
-# Only what the image is built from: the agent core and the web folder.
+# Only what the image is built from: the agent core, the web folder and the
+# apps' strings, which the page shares.
 *
 !android/gradle/libs.versions.toml
 !android/agent-core/
 !android/agent-ssh/
+!spec/l10n/strings.json
 !web/
 **/build/
 **/.gradle/
