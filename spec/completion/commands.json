@@ -1,0 +1,1240 @@
+{
+ "_about": "The slash commands each CLI offers by itself, as its own `/` menu shows them, in the menu's order (Claude Code sorts by name). Commands that come from files on the server (custom commands, skills, plugins) are not here: the clients list those from the server. `checked` is the CLI version whose `/` menu the list was last compared with. Run spec/completion/generate.py after an edit.",
+ "claude": {
+  "checked": "Claude Code 2.1.337, 2026-12-07; aliases and hints from its command definitions",
+  "commands": [
+   {
+    "name": "access",
+    "description": "View the verification programs your account is in"
+   },
+   {
+    "name": "add-dir",
+    "description": "Add a working directory",
+    "hint": "<path>"
+   },
+   {
+    "name": "advisor",
+    "description": "Let Claude consult a stronger model at key moments"
+   },
+   {
+    "name": "artifact-capabilities",
+    "description": "Runtime capabilities for published Artifacts"
+   },
+   {
+    "name": "artifact-diagramming",
+    "description": "Diagramming guidance for Artifacts"
+   },
+   {
+    "name": "artifacts",
+    "description": "Browse your published and shared artifacts"
+   },
+   {
+    "name": "auto-mode-setup",
+    "description": "Teach auto mode about your environment"
+   },
+   {
+    "name": "autocompact",
+    "description": "Set how full the context gets before auto-summarizing",
+    "hint": "[auto|<tokens>]"
+   },
+   {
+    "name": "autofix-pr",
+    "description": "Monitor and autofix any issues with the current PR"
+   },
+   {
+    "name": "background",
+    "description": "Send this session to the background and free the terminal",
+    "hint": "[prompt]",
+    "aliases": [
+     "bg"
+    ]
+   },
+   {
+    "name": "batch",
+    "description": "Plan a large change; background agents each open a PR"
+   },
+   {
+    "name": "branch",
+    "description": "Create a branch of the current conversation at this point",
+    "hint": "[name]"
+   },
+   {
+    "name": "btw",
+    "description": "Ask a side question without interrupting Claude",
+    "hint": "[question]"
+   },
+   {
+    "name": "bug",
+    "description": "Report a bug or share your session",
+    "hint": "[report]",
+    "aliases": [
+     "share"
+    ]
+   },
+   {
+    "name": "cd",
+    "description": "Move this session to a new working directory",
+    "hint": "<path>"
+   },
+   {
+    "name": "chrome",
+    "description": "Open Claude in Chrome settings"
+   },
+   {
+    "name": "claude-api",
+    "description": "Build and debug apps that use the Claude API"
+   },
+   {
+    "name": "claude-approvals",
+    "description": "Edit, explain, or tune a Claude Approvals policy file or classifier"
+   },
+   {
+    "name": "claude-in-chrome",
+    "description": "Let Claude browse and interact with pages in your Chrome"
+   },
+   {
+    "name": "clear",
+    "description": "Start a new session with empty context; loops carry over, and the old one stays in /resume",
+    "hint": "[name]",
+    "aliases": [
+     "reset",
+     "new"
+    ]
+   },
+   {
+    "name": "code-review",
+    "description": "Review the current diff or a PR for bugs",
+    "aliases": [
+     "review"
+    ]
+   },
+   {
+    "name": "color",
+    "description": "Set the prompt bar color for this session"
+   },
+   {
+    "name": "compact",
+    "description": "Free up context by summarizing the conversation so far",
+    "hint": "<optional custom summarization instructions>"
+   },
+   {
+    "name": "config",
+    "description": "Open settings",
+    "hint": "[key=value]",
+    "aliases": [
+     "settings"
+    ]
+   },
+   {
+    "name": "context",
+    "description": "Show what fills the context",
+    "hint": "[all]"
+   },
+   {
+    "name": "copy",
+    "description": "Copy the last response to clipboard (/copy 2 for the one before)"
+   },
+   {
+    "name": "dataviz",
+    "description": "Chart and dashboard design guidance"
+   },
+   {
+    "name": "debug",
+    "description": "Turn on debug logging and investigate problems",
+    "hint": "[issue description]"
+   },
+   {
+    "name": "deep-research",
+    "description": "[dynamic workflow] Deep research harness"
+   },
+   {
+    "name": "design",
+    "description": "Grant or revoke Claude agent access to your Design projects",
+    "hint": "[what to design]"
+   },
+   {
+    "name": "design-login",
+    "description": "Authorize design-system access for /design-sync with your claude.ai account"
+   },
+   {
+    "name": "design-sync",
+    "description": "Sync your design system to Claude Design"
+   },
+   {
+    "name": "desktop",
+    "description": "Continue the current session in Claude Desktop",
+    "aliases": [
+     "app"
+    ]
+   },
+   {
+    "name": "diff",
+    "description": "Toggle the diff panel showing uncommitted changes"
+   },
+   {
+    "name": "doctor",
+    "description": "Health-check your setup and fix issues",
+    "aliases": [
+     "checkup"
+    ]
+   },
+   {
+    "name": "effort",
+    "description": "Set the model's effort level"
+   },
+   {
+    "name": "exit",
+    "description": "Exit the CLI",
+    "aliases": [
+     "quit"
+    ]
+   },
+   {
+    "name": "export",
+    "description": "Export this session to a file or clipboard",
+    "hint": "[filename]"
+   },
+   {
+    "name": "fast",
+    "description": "Toggle fast mode"
+   },
+   {
+    "name": "feedback",
+    "description": "Send feedback to Anthropic or report a bug",
+    "hint": "[report]"
+   },
+   {
+    "name": "fewer-permission-prompts",
+    "description": "Pre-approve safe read-only commands based on your usage"
+   },
+   {
+    "name": "focus",
+    "description": "Toggle focus view: just your prompt, summary, and response",
+    "hint": "[on|off]"
+   },
+   {
+    "name": "fork",
+    "description": "Copy this conversation into a new background session and keep working here",
+    "hint": "[prompt]"
+   },
+   {
+    "name": "goal",
+    "description": "Set a goal Claude checks before stopping",
+    "hint": "[<condition> | clear]"
+   },
+   {
+    "name": "help",
+    "description": "Show help and available commands",
+    "hint": "[command]"
+   },
+   {
+    "name": "hooks",
+    "description": "View hook configurations for tool events"
+   },
+   {
+    "name": "ide",
+    "description": "Manage IDE integrations and show status",
+    "hint": "[open]"
+   },
+   {
+    "name": "import",
+    "description": "Import config from another AI coding agent",
+    "hint": "[codex|gemini|cursor] [--dry-run]"
+   },
+   {
+    "name": "init",
+    "description": "Initialize a new CLAUDE.md file with codebase documentation"
+   },
+   {
+    "name": "insights",
+    "description": "Generate a report analyzing your Claude Code sessions"
+   },
+   {
+    "name": "install-github-app",
+    "description": "Set up Claude GitHub Actions for a repository"
+   },
+   {
+    "name": "install-slack-app",
+    "description": "Install the Claude Slack app"
+   },
+   {
+    "name": "keybindings",
+    "description": "Open your keyboard shortcuts file"
+   },
+   {
+    "name": "list-agents",
+    "description": "List subagents, teammates, and other Claude sessions you can message",
+    "aliases": [
+     "peers"
+    ]
+   },
+   {
+    "name": "login",
+    "description": "Sign in with your Anthropic account"
+   },
+   {
+    "name": "logout",
+    "description": "Sign out from your Anthropic account"
+   },
+   {
+    "name": "loop",
+    "description": "Repeat a prompt or command on an interval (e.g. /loop 5m /foo)",
+    "aliases": [
+     "proactive"
+    ]
+   },
+   {
+    "name": "mcp",
+    "description": "Manage MCP servers",
+    "hint": "[reconnect|enable|disable (<server>|all)]"
+   },
+   {
+    "name": "memory",
+    "description": "Edit CLAUDE.md files and memory settings"
+   },
+   {
+    "name": "mobile",
+    "description": "Show QR code to download the Claude mobile app",
+    "aliases": [
+     "ios",
+     "android"
+    ]
+   },
+   {
+    "name": "model",
+    "description": "Switch model",
+    "hint": "<model>"
+   },
+   {
+    "name": "output-style",
+    "description": "List output styles or switch to one",
+    "hint": "[style]"
+   },
+   {
+    "name": "permissions",
+    "description": "Manage allow and deny tool permission rules",
+    "aliases": [
+     "allowed-tools"
+    ]
+   },
+   {
+    "name": "plan",
+    "description": "Turn on plan mode or view the plan",
+    "hint": "[open|<description>]"
+   },
+   {
+    "name": "plugin",
+    "description": "Manage Claude Code plugins",
+    "aliases": [
+     "plugins",
+     "marketplace"
+    ]
+   },
+   {
+    "name": "plugin-authoring",
+    "description": "Write a mod: a live pane, view or behaviour change in Claude Code"
+   },
+   {
+    "name": "powerup",
+    "description": "Learn Claude Code features in short lessons"
+   },
+   {
+    "name": "privacy-settings",
+    "description": "View and update your privacy settings"
+   },
+   {
+    "name": "radio",
+    "description": "Listen to Claude FM lo-fi radio"
+   },
+   {
+    "name": "rate-limit-options",
+    "description": "Manage usage limits and upgrade options"
+   },
+   {
+    "name": "recap",
+    "description": "Generate a one-line session recap now"
+   },
+   {
+    "name": "release-notes",
+    "description": "View release notes"
+   },
+   {
+    "name": "reload-plugins",
+    "description": "Activate pending plugin changes in the current session",
+    "hint": "[--force]"
+   },
+   {
+    "name": "reload-skills",
+    "description": "Pick up skills added or changed on disk during this session"
+   },
+   {
+    "name": "remote-control",
+    "description": "Control this session from your phone or claude.ai/code",
+    "aliases": [
+     "rc"
+    ]
+   },
+   {
+    "name": "remote-env",
+    "description": "Choose the default environment for cloud agents"
+   },
+   {
+    "name": "rename",
+    "description": "Rename the current conversation",
+    "hint": "[name]",
+    "aliases": [
+     "name"
+    ]
+   },
+   {
+    "name": "restart",
+    "description": "Restart Claude Code and keep this session",
+    "aliases": [
+     "update"
+    ]
+   },
+   {
+    "name": "resume",
+    "description": "Resume a previous session"
+   },
+   {
+    "name": "rewind",
+    "description": "Restore earlier code, conversation, or both",
+    "aliases": [
+     "checkpoint",
+     "undo"
+    ]
+   },
+   {
+    "name": "run",
+    "description": "Launch this project’s app to see your change working"
+   },
+   {
+    "name": "run-skill-generator",
+    "description": "Create a skill that knows how to run this project’s app"
+   },
+   {
+    "name": "sandbox",
+    "description": "Configure the sandbox for shell commands"
+   },
+   {
+    "name": "schedule",
+    "description": "Create and manage scheduled tasks that run in the cloud",
+    "aliases": [
+     "routines"
+    ]
+   },
+   {
+    "name": "scroll-speed",
+    "description": "Adjust mouse wheel scroll speed"
+   },
+   {
+    "name": "security-review",
+    "description": "Complete a security review of the pending changes on the current branch"
+   },
+   {
+    "name": "send-to-project",
+    "description": "Send this session's work to a Claude Project"
+   },
+   {
+    "name": "ship",
+    "description": "Open a pull request if there is none (on GitHub), review your change, then watch it"
+   },
+   {
+    "name": "simplify",
+    "description": "Clean up the changed code without changing behavior"
+   },
+   {
+    "name": "skill-doctor",
+    "description": "Show which loaded skills are unused and costing context"
+   },
+   {
+    "name": "skills",
+    "description": "List available skills"
+   },
+   {
+    "name": "slides",
+    "description": "Make a new Slides deck artifact from a brief"
+   },
+   {
+    "name": "status",
+    "description": "Show version, account, model, MCP servers, and setup warnings"
+   },
+   {
+    "name": "statusline",
+    "description": "Set up the status line"
+   },
+   {
+    "name": "steward",
+    "description": "Watch your open pull request in this session and fix what comes up"
+   },
+   {
+    "name": "stickers",
+    "description": "Check Claude Code sticker availability"
+   },
+   {
+    "name": "subtask",
+    "description": "Send a subagent off with your full context; its result comes back here",
+    "hint": "<task>"
+   },
+   {
+    "name": "tasks",
+    "description": "View and manage this session's background work",
+    "aliases": [
+     "bashes"
+    ]
+   },
+   {
+    "name": "team-onboarding",
+    "description": "Help teammates ramp on Claude Code with a guide from your usage"
+   },
+   {
+    "name": "teleport",
+    "description": "Resume a cloud session here",
+    "aliases": [
+     "tp"
+    ]
+   },
+   {
+    "name": "terminal-setup",
+    "description": "Set up Shift+Enter for newlines"
+   },
+   {
+    "name": "theme",
+    "description": "Change the theme"
+   },
+   {
+    "name": "tui",
+    "description": "Set the terminal UI renderer (classic | fullscreen)",
+    "hint": "[classic|fullscreen]"
+   },
+   {
+    "name": "ultrareview",
+    "description": "Start a cloud agent that finds and verifies bugs in your branch"
+   },
+   {
+    "name": "update-config",
+    "description": "Change settings: hooks, permissions, environment variables"
+   },
+   {
+    "name": "upgrade",
+    "description": "Upgrade your plan for higher rate limits and more Opus"
+   },
+   {
+    "name": "usage",
+    "description": "Show session cost, plan usage, and activity stats",
+    "aliases": [
+     "cost",
+     "stats"
+    ]
+   },
+   {
+    "name": "usage-credits",
+    "description": "Configure usage credits or request them from your admin when you hit a limit"
+   },
+   {
+    "name": "verify",
+    "description": "Try your change and report if it works"
+   },
+   {
+    "name": "voice",
+    "description": "Toggle voice mode",
+    "hint": "[hold|tap|off]"
+   },
+   {
+    "name": "web-setup",
+    "description": "Set up cloud sessions with your GitHub account"
+   },
+   {
+    "name": "whiteboard",
+    "description": "Make a new Whiteboard artifact from a brief"
+   },
+   {
+    "name": "workflow-authoring",
+    "description": "Load the reference for writing Workflow tool scripts"
+   },
+   {
+    "name": "workflows",
+    "description": "Browse running and completed workflows"
+   }
+  ]
+ },
+ "codex": {
+  "checked": "Codex 0.172.0, 2026-12-07",
+  "commands": [
+   {
+    "name": "model",
+    "description": "choose what model and reasoning effort to use"
+   },
+   {
+    "name": "fast",
+    "description": "2x speed, increased usage"
+   },
+   {
+    "name": "presets",
+    "description": "run or save reusable prompts and slash commands"
+   },
+   {
+    "name": "daybreak",
+    "description": "Manage broader access for cybersecurity work"
+   },
+   {
+    "name": "ide",
+    "description": "include current selection, open files, and other context from your IDE"
+   },
+   {
+    "name": "permissions",
+    "description": "choose what Codex is allowed to do"
+   },
+   {
+    "name": "keymap",
+    "description": "remap TUI shortcuts"
+   },
+   {
+    "name": "vim",
+    "description": "toggle Vim mode for the composer"
+   },
+   {
+    "name": "experimental",
+    "description": "toggle experimental features"
+   },
+   {
+    "name": "approve",
+    "description": "approve one retry of a recent auto-review denial"
+   },
+   {
+    "name": "memories",
+    "description": "configure memory use and generation"
+   },
+   {
+    "name": "skills",
+    "description": "use skills to improve how Codex performs specific tasks"
+   },
+   {
+    "name": "import",
+    "description": "import setup, this project, and recent chats from Claude Code"
+   },
+   {
+    "name": "hooks",
+    "description": "view and manage lifecycle hooks"
+   },
+   {
+    "name": "review",
+    "description": "review my current changes and find issues"
+   },
+   {
+    "name": "rename",
+    "description": "rename the current thread"
+   },
+   {
+    "name": "new",
+    "description": "start a new chat during a conversation"
+   },
+   {
+    "name": "clear",
+    "description": "clear the terminal and start a new chat"
+   },
+   {
+    "name": "archive",
+    "description": "archive this session"
+   },
+   {
+    "name": "delete",
+    "description": "permanently delete this session"
+   },
+   {
+    "name": "resume",
+    "description": "resume a saved chat"
+   },
+   {
+    "name": "fork",
+    "description": "fork the current chat"
+   },
+   {
+    "name": "worktree",
+    "description": "start or continue a conversation in a new worktree"
+   },
+   {
+    "name": "app",
+    "description": "continue this session in the Desktop app"
+   },
+   {
+    "name": "init",
+    "description": "create an AGENTS.md file with instructions for Codex"
+   },
+   {
+    "name": "compact",
+    "description": "summarize conversation to prevent hitting the context limit"
+   },
+   {
+    "name": "config",
+    "description": "configure Codex preferences"
+   },
+   {
+    "name": "recap",
+    "description": "summarize the current conversation now"
+   },
+   {
+    "name": "plan",
+    "description": "switch to Plan mode"
+   },
+   {
+    "name": "voice",
+    "description": "start or stop voice; use /voice settings to choose a voice"
+   },
+   {
+    "name": "goal",
+    "description": "set or view the goal for a long-running task"
+   },
+   {
+    "name": "agents",
+    "description": "open the agent command center"
+   },
+   {
+    "name": "side",
+    "description": "start a side conversation"
+   },
+   {
+    "name": "copy",
+    "description": "copy the last response or part of it"
+   },
+   {
+    "name": "export",
+    "description": "export the conversation as markdown"
+   },
+   {
+    "name": "raw",
+    "description": "toggle raw scrollback mode for copy-friendly terminal selection"
+   },
+   {
+    "name": "tui",
+    "description": "choose the TUI mode for the next launch"
+   },
+   {
+    "name": "diff",
+    "description": "show git diff (including untracked files)"
+   },
+   {
+    "name": "mention",
+    "description": "mention a file"
+   },
+   {
+    "name": "status",
+    "description": "show current session configuration and token usage"
+   },
+   {
+    "name": "daemon",
+    "description": "Manage the local background server"
+   },
+   {
+    "name": "rc",
+    "description": "manage remote control for the local background server"
+   },
+   {
+    "name": "warnings",
+    "description": "view retained warnings and diagnostic details"
+   },
+   {
+    "name": "cd",
+    "description": "change the current working directory"
+   },
+   {
+    "name": "pwd",
+    "description": "show the current working directory"
+   },
+   {
+    "name": "title",
+    "description": "configure which items appear in the terminal title"
+   },
+   {
+    "name": "statusline",
+    "description": "configure which items appear in the status line"
+   },
+   {
+    "name": "theme",
+    "description": "choose a syntax highlighting theme"
+   },
+   {
+    "name": "pets",
+    "description": "choose or hide the terminal pet"
+   },
+   {
+    "name": "mcp",
+    "description": "list MCP tools; /mcp verbose or /mcp login <name> [--environment <id>]"
+   },
+   {
+    "name": "plugins",
+    "description": "browse plugins"
+   },
+   {
+    "name": "logout",
+    "description": "log out of Codex"
+   },
+   {
+    "name": "exit",
+    "description": "exit Codex"
+   },
+   {
+    "name": "feedback",
+    "description": "send logs to maintainers or save a ZIP"
+   },
+   {
+    "name": "ps",
+    "description": "list background terminals"
+   },
+   {
+    "name": "stop",
+    "description": "stop all background terminals"
+   }
+  ]
+ },
+ "grok": {
+  "checked": "Grok Build 1.0.92, 2026-12-07",
+  "commands": [
+   {
+    "name": "tutorial",
+    "description": "Quick tips to get the most out of Grok Build"
+   },
+   {
+    "name": "settings",
+    "description": "Open the settings modal"
+   },
+   {
+    "name": "dashboard",
+    "description": "Open the Agent Dashboard"
+   },
+   {
+    "name": "workflows",
+    "description": "Browse installed workflows"
+   },
+   {
+    "name": "plugins",
+    "description": "View plugins"
+   },
+   {
+    "name": "btw",
+    "description": "Ask a side question without interrupting",
+    "hint": "<question>"
+   },
+   {
+    "name": "voice",
+    "description": "Dictation (Ctrl+Space/F8; Esc/Enter to stop)"
+   },
+   {
+    "name": "new",
+    "description": "Start a new session"
+   },
+   {
+    "name": "effort",
+    "description": "Set reasoning effort for the current model",
+    "hint": "<level>"
+   },
+   {
+    "name": "model",
+    "description": "Switch the active model",
+    "hint": "<model> [window] [effort]"
+   },
+   {
+    "name": "models",
+    "description": "Refresh the model list"
+   },
+   {
+    "name": "context",
+    "description": "View context usage"
+   },
+   {
+    "name": "compact",
+    "description": "Compact conversation history"
+   },
+   {
+    "name": "fork",
+    "description": "Branch the current session into a peer agent",
+    "hint": "[directive]"
+   },
+   {
+    "name": "resume",
+    "description": "Resume a previous session by id or name, or pick one"
+   },
+   {
+    "name": "loop",
+    "description": "Run a prompt on a recurring interval",
+    "hint": "[interval] <prompt>"
+   },
+   {
+    "name": "plan",
+    "description": "Enter plan mode",
+    "hint": "[description]"
+   },
+   {
+    "name": "view-plan",
+    "description": "View the current plan"
+   },
+   {
+    "name": "remember",
+    "description": "Save a memory note",
+    "hint": "[memory note text]"
+   },
+   {
+    "name": "recap",
+    "description": "Summarize the session so far"
+   },
+   {
+    "name": "rewind",
+    "description": "Rewind to a previous turn"
+   },
+   {
+    "name": "jump",
+    "description": "Jump to a turn in the conversation"
+   },
+   {
+    "name": "edit-prompt",
+    "description": "Open an external editor for an empty prompt; use the command palette to preserve a draft"
+   },
+   {
+    "name": "queue",
+    "description": "List the prompts queued behind the running turn"
+   },
+   {
+    "name": "session-info",
+    "description": "Show session info"
+   },
+   {
+    "name": "rename",
+    "description": "Rename the current session",
+    "hint": "<title>"
+   },
+   {
+    "name": "history",
+    "description": "Search prompt history"
+   },
+   {
+    "name": "transcript",
+    "description": "View the conversation transcript in your pager ($PAGER)"
+   },
+   {
+    "name": "export",
+    "description": "Export the current conversation to a file or clipboard",
+    "hint": "[filename]"
+   },
+   {
+    "name": "copy",
+    "description": "Copy last response to clipboard or file (/copy [N] [file])",
+    "hint": "[N] [file]"
+   },
+   {
+    "name": "find",
+    "description": "Search the conversation scrollback",
+    "hint": "[text]"
+   },
+   {
+    "name": "usage",
+    "description": "View usage"
+   },
+   {
+    "name": "tasks",
+    "description": "List background tasks, subagents, and scheduled tasks"
+   },
+   {
+    "name": "skills",
+    "description": "View skills",
+    "hint": "[name]"
+   },
+   {
+    "name": "mcps",
+    "description": "Show MCP server status"
+   },
+   {
+    "name": "hooks",
+    "description": "View hooks"
+   },
+   {
+    "name": "marketplace",
+    "description": "View marketplace"
+   },
+   {
+    "name": "personas",
+    "description": "Manage personas (create, edit, delete)"
+   },
+   {
+    "name": "config-agents",
+    "description": "Manage agent definitions"
+   },
+   {
+    "name": "theme",
+    "description": "Switch the color theme",
+    "hint": "<theme>"
+   },
+   {
+    "name": "auto-review",
+    "description": "Toggle Auto-review (classifier approves safe tools)"
+   },
+   {
+    "name": "always-approve",
+    "description": "Toggle always-approve mode (skip all permission prompts)"
+   },
+   {
+    "name": "vim-mode",
+    "description": "Toggle vim keys between off and all, or pick off, nav or all",
+    "hint": "[off|nav|all]"
+   },
+   {
+    "name": "multiline",
+    "description": "Toggle multiline input mode (swap Enter and Shift+Enter)"
+   },
+   {
+    "name": "compact-mode",
+    "description": "Toggle compact UI (less padding, more content)"
+   },
+   {
+    "name": "density",
+    "description": "Set tool call density, from Detailed to Compact",
+    "hint": "<level>"
+   },
+   {
+    "name": "timestamps",
+    "description": "Set which messages show the clock time",
+    "hint": "<off|minimal|on>"
+   },
+   {
+    "name": "minimal",
+    "description": "Switch this session to minimal (scrollback-native) mode, back with /fullscreen"
+   },
+   {
+    "name": "timeline",
+    "description": "Toggle the timeline sidebar"
+   },
+   {
+    "name": "docs",
+    "description": "Open How-to Guides or online Build docs",
+    "hint": "[web|title]"
+   },
+   {
+    "name": "release-notes",
+    "description": "View release notes for the current version"
+   },
+   {
+    "name": "feedback",
+    "description": "Send feedback about the current session",
+    "hint": "[feedback text]"
+   },
+   {
+    "name": "privacy",
+    "description": "Open coding data, retention, and training settings"
+   },
+   {
+    "name": "import-claude",
+    "description": "Open the Claude settings import modal"
+   },
+   {
+    "name": "login",
+    "description": "Log in or re-authenticate with your account"
+   },
+   {
+    "name": "logout",
+    "description": "Log out and return to the login screen"
+   },
+   {
+    "name": "home",
+    "description": "Return to the welcome screen"
+   },
+   {
+    "name": "delete",
+    "description": "Delete this session"
+   },
+   {
+    "name": "help",
+    "description": "Browse commands and keyboard shortcuts"
+   },
+   {
+    "name": "quit",
+    "description": "Quit the application"
+   },
+   {
+    "name": "deep-research",
+    "description": "Research with bounded parallel agents, cross-check evidence, and write a cited report",
+    "hint": "<query>"
+   }
+  ]
+ },
+ "agy": {
+  "checked": "Antigravity CLI 1.5.25, 2026-12-07",
+  "commands": [
+   {
+    "name": "add-dir",
+    "description": "Add a directory to the workspace"
+   },
+   {
+    "name": "agents",
+    "description": "List available custom agents"
+   },
+   {
+    "name": "artifact",
+    "description": "View and review artifacts"
+   },
+   {
+    "name": "btw",
+    "description": "Ask a side question without interrupting the current task"
+   },
+   {
+    "name": "changelog",
+    "description": "Show release notes and changes"
+   },
+   {
+    "name": "context",
+    "description": "Visualize current context usage"
+   },
+   {
+    "name": "copy",
+    "description": "Copy the last planner response to the clipboard, the n-th with '/copy n', or the /btw answer"
+   },
+   {
+    "name": "credits",
+    "description": "Show remaining G1 credits and purchase link"
+   },
+   {
+    "name": "diff",
+    "description": "View uncommitted changes and per-turn diffs"
+   },
+   {
+    "name": "effort",
+    "description": "Set the reasoning effort"
+   },
+   {
+    "name": "feedback",
+    "description": "Submit qualitative feedback to improve the agent"
+   },
+   {
+    "name": "help",
+    "description": "Show available commands and keybindings"
+   },
+   {
+    "name": "hooks",
+    "description": "Manage hook configurations for tool events"
+   },
+   {
+    "name": "keybindings",
+    "description": "Set custom keybindings"
+   },
+   {
+    "name": "logout",
+    "description": "Log out"
+   },
+   {
+    "name": "mcp",
+    "description": "Manage MCP servers"
+   },
+   {
+    "name": "model",
+    "description": "Set a model, or run a single prompt on another model"
+   },
+   {
+    "name": "open",
+    "description": "Open a file or view opened/edited files"
+   },
+   {
+    "name": "permissions",
+    "description": "Manage tool permissions"
+   },
+   {
+    "name": "plugin",
+    "description": "Manage, discover, install, uninstall, enable, and disable plugins"
+   },
+   {
+    "name": "projects",
+    "description": "Create and edit projects"
+   },
+   {
+    "name": "record",
+    "description": "Dictate a prompt using your microphone"
+   },
+   {
+    "name": "remote-control",
+    "description": "Turn on remote control for this session (off to disable)"
+   },
+   {
+    "name": "rename",
+    "description": "Rename the current conversation"
+   },
+   {
+    "name": "skills",
+    "description": "List available skills"
+   },
+   {
+    "name": "statusline",
+    "description": "Toggle the statusline"
+   },
+   {
+    "name": "tasks",
+    "description": "View background tasks"
+   },
+   {
+    "name": "theme",
+    "description": "Select the CLI color scheme"
+   },
+   {
+    "name": "thinking",
+    "description": "Toggle streaming the model's full thinking in the transcript"
+   },
+   {
+    "name": "title",
+    "description": "Toggle custom terminal window title"
+   },
+   {
+    "name": "voice",
+    "description": "Dictate a prompt or talk with the agent by voice"
+   },
+   {
+    "name": "goal",
+    "description": "Run until the specified goal is completely finished."
+   },
+   {
+    "name": "compact",
+    "description": "Compact the conversation now (summarize history to free up the context window)."
+   },
+   {
+    "name": "schedule",
+    "description": "Run an instruction on a recurring schedule or as a one-time timer."
+   },
+   {
+    "name": "browser",
+    "description": "Invoke a browser agent for web tasks."
+   },
+   {
+    "name": "plan",
+    "description": "Plan carefully before executing a task."
+   },
+   {
+    "name": "grill-me",
+    "description": "Interview me to align on a plan."
+   },
+   {
+    "name": "teamwork",
+    "description": "Invoke a team of agents to autonomously tackle large projects."
+   },
+   {
+    "name": "learn",
+    "description": "Reflect on recent successes or corrections to capture reusable skills or rules."
+   },
+   {
+    "name": "boost",
+    "description": "Invoke the Boost multi-agent orchestrator for complex tasks."
+   },
+   {
+    "name": "agy-customizations",
+    "description": "Comprehensive guide and reference for the Antigravity Customization System. Use to explain h"
+   },
+   {
+    "name": "antigravity-guide",
+    "description": "Provides a comprehensive guide, quick reference, and sitemap for Google Antigravity (AGY), i"
+   },
+   {
+    "name": "run-workflow",
+    "description": "How to write and run a dynamic workflow script with the `run_workflow` tool: a Python script"
+   },
+   {
+    "name": "swarm",
+    "description": "(Preview & Quota Heavy) Run a swarm: several agents working in parallel on one task, each in"
+   }
+  ]
+ }
+}

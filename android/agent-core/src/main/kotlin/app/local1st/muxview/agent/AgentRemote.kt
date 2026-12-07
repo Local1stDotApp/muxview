@@ -349,6 +349,34 @@ class AgentRemote(val host: AgentHost) {
     }
 
     /**
+     * The next message Claude Code suggests in its empty box, or null. Only a
+     * screen read with its colours tells the dim suggestion from typed text
+     * (herdr-core keeps none).
+     */
+    fun promptSuggestion(agent: HerdrAgent): String? {
+        if (agent.kind != AgentKind.CLAUDE || !agent.screenHasColours) return null
+        return ClaudeInputBox.parse(ansiScreen(agent))?.suggestion
+    }
+
+    // ---- Completion ----
+
+    /**
+     * The commands `/` offers for [home]'s agent working in [cwd]: the CLI's
+     * own, then those its files add (see [AgentCommandFiles]).
+     */
+    fun commands(home: AgentHome, cwd: String?): List<AgentCommand> {
+        val command = AgentCommandFiles.listCommand(home, cwd) ?: return AgentCompletion.builtIn(home.kind)
+        val custom = AgentCommandFiles.parse(run(command, 20), home, cwd)
+            ?: throw IOException("The server did not finish listing the commands")
+        return AgentCompletion.merged(home.kind, custom)
+    }
+
+    /** The paths `@` offers in [cwd] for [query], the word typed after it (see [AgentFileSearch]). */
+    fun completionFiles(cwd: String, query: String): List<String> =
+        AgentFileSearch.parse(run(AgentFileSearch.command(cwd, query), 15))
+            ?: throw IOException("The server did not finish listing the files")
+
+    /**
      * The agent's screen with its colours where they are kept (Herdr's TUI
      * and Rex keep them, core does not): they tell a step Claude Code draws as under
      * way from a call that has ended (`ClaudeScreens.activityFromAnsi`).

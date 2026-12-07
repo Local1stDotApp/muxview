@@ -1,0 +1,731 @@
+{
+ "_about": "Samples both cores run (AgentCompletionTest on Android and the web server, AgentCompletionTests on iOS). Positions are UTF-16 offsets. Made-up words only.",
+ "tokens": [
+  {
+   "text": "/mo",
+   "cursor": 3,
+   "token": [
+    "command",
+    0,
+    3,
+    "mo"
+   ]
+  },
+  {
+   "text": "/",
+   "cursor": 1,
+   "token": [
+    "command",
+    0,
+    1,
+    ""
+   ]
+  },
+  {
+   "text": "/model opus",
+   "cursor": 3,
+   "token": [
+    "command",
+    0,
+    6,
+    "mo"
+   ]
+  },
+  {
+   "text": "/model opus",
+   "cursor": 9,
+   "token": null
+  },
+  {
+   "text": " /mo",
+   "cursor": 4,
+   "token": null
+  },
+  {
+   "text": "/usr/lib",
+   "cursor": 8,
+   "token": null
+  },
+  {
+   "text": "look at @src/ma",
+   "cursor": 15,
+   "token": [
+    "file",
+    8,
+    15,
+    "src/ma"
+   ]
+  },
+  {
+   "text": "look at @src/main.ts now",
+   "cursor": 12,
+   "token": [
+    "file",
+    8,
+    20,
+    "src"
+   ]
+  },
+  {
+   "text": "@",
+   "cursor": 1,
+   "token": [
+    "file",
+    0,
+    1,
+    ""
+   ]
+  },
+  {
+   "text": "see @a",
+   "cursor": 4,
+   "token": null
+  },
+  {
+   "text": "mail me@host.test",
+   "cursor": 17,
+   "token": null
+  },
+  {
+   "text": "/review @src",
+   "cursor": 12,
+   "token": [
+    "file",
+    8,
+    12,
+    "src"
+   ]
+  },
+  {
+   "text": "第一行\n@文件",
+   "cursor": 6,
+   "token": [
+    "file",
+    4,
+    7,
+    "文"
+   ]
+  },
+  {
+   "text": "hello",
+   "cursor": 9,
+   "token": null
+  }
+ ],
+ "commands": [
+  {
+   "agent": "claude",
+   "query": "mo",
+   "first": [
+    "/model",
+    "/mobile"
+   ]
+  },
+  {
+   "agent": "claude",
+   "query": "rev",
+   "first": [
+    "/code-review (review)",
+    "/security-review"
+   ]
+  },
+  {
+   "agent": "claude",
+   "query": "new",
+   "first": [
+    "/clear (new)"
+   ]
+  },
+  {
+   "agent": "claude",
+   "query": "stats",
+   "first": [
+    "/usage (stats)",
+    "/status",
+    "/statusline"
+   ]
+  },
+  {
+   "agent": "claude",
+   "query": "",
+   "first": [
+    "/access",
+    "/add-dir",
+    "/advisor"
+   ]
+  },
+  {
+   "agent": "claude",
+   "query": "hel",
+   "custom": [
+    [
+     "hello",
+     "Say hello to the team",
+     "user"
+    ]
+   ],
+   "first": [
+    "/help",
+    "/hello"
+   ]
+  },
+  {
+   "agent": "claude",
+   "query": "dep",
+   "custom": [
+    [
+     "deploy",
+     "Deploy the site",
+     "project"
+    ]
+   ],
+   "all": [
+    "/deploy"
+   ]
+  },
+  {
+   "agent": "claude",
+   "query": "xyzzy",
+   "all": []
+  },
+  {
+   "agent": "codex",
+   "query": "mo",
+   "all": [
+    "/model"
+   ]
+  },
+  {
+   "agent": "codex",
+   "query": "rev",
+   "all": [
+    "/review"
+   ]
+  },
+  {
+   "agent": "codex",
+   "query": "",
+   "first": [
+    "/model",
+    "/fast",
+    "/presets"
+   ]
+  },
+  {
+   "agent": "grok",
+   "query": "bt",
+   "first": [
+    "/btw"
+   ]
+  },
+  {
+   "agent": "claude",
+   "query": "mo",
+   "hints": {
+    "/model": "<model>"
+   }
+  },
+  {
+   "agent": "claude",
+   "query": "summarizing",
+   "all": [
+    "/autocompact",
+    "/compact"
+   ]
+  }
+ ],
+ "files": [
+  {
+   "agent": "claude",
+   "paths": [
+    "README.md",
+    "src/components/Button.tsx",
+    "src/main.ts",
+    "docs/guide.md",
+    ".claude/skills/release-check/SKILL.md"
+   ],
+   "query": "but",
+   "first": [
+    [
+     "src/components/Button.tsx",
+     "@src/components/Button.tsx "
+    ]
+   ]
+  },
+  {
+   "agent": "claude",
+   "paths": [
+    "README.md",
+    "src/components/Button.tsx",
+    "src/main.ts",
+    "docs/guide.md",
+    ".claude/skills/release-check/SKILL.md"
+   ],
+   "query": "src/",
+   "first": [
+    [
+     "src/components/",
+     "@src/components/"
+    ],
+    [
+     "src/main.ts",
+     "@src/main.ts "
+    ],
+    [
+     "src/components/Button.tsx",
+     "@src/components/Button.tsx "
+    ]
+   ]
+  },
+  {
+   "agent": "claude",
+   "paths": [
+    "README.md",
+    "src/components/Button.tsx",
+    "src/main.ts",
+    "docs/guide.md",
+    ".claude/skills/release-check/SKILL.md"
+   ],
+   "query": "READ",
+   "first": [
+    [
+     "README.md",
+     "@README.md "
+    ]
+   ]
+  },
+  {
+   "agent": "codex",
+   "paths": [
+    "README.md",
+    "src/components/Button.tsx",
+    "src/main.ts",
+    "docs/guide.md",
+    ".claude/skills/release-check/SKILL.md"
+   ],
+   "query": "but",
+   "first": [
+    [
+     "src/components/Button.tsx",
+     "src/components/Button.tsx "
+    ]
+   ]
+  },
+  {
+   "agent": "codex",
+   "paths": [
+    "README.md",
+    "src/components/Button.tsx",
+    "src/main.ts",
+    "docs/guide.md",
+    ".claude/skills/release-check/SKILL.md"
+   ],
+   "query": "src/comp",
+   "first": [
+    [
+     "src/components/",
+     "src/components "
+    ]
+   ]
+  },
+  {
+   "agent": "claude",
+   "paths": [
+    "README.md",
+    "src/",
+    "docs/",
+    ".claude/",
+    ".git/",
+    "notes.txt"
+   ],
+   "query": "",
+   "all": [
+    [
+     "docs/",
+     "@docs/"
+    ],
+    [
+     "src/",
+     "@src/"
+    ],
+    [
+     "notes.txt",
+     "@notes.txt "
+    ],
+    [
+     "README.md",
+     "@README.md "
+    ],
+    [
+     ".claude/",
+     "@.claude/"
+    ],
+    [
+     ".git/",
+     "@.git/"
+    ]
+   ]
+  },
+  {
+   "agent": "claude",
+   "paths": [
+    "README.md",
+    "src/components/Button.tsx",
+    "src/main.ts",
+    "docs/guide.md",
+    ".claude/skills/release-check/SKILL.md"
+   ],
+   "query": "zzz",
+   "all": []
+  }
+ ],
+ "apply": [
+  {
+   "text": "/mo",
+   "token": [
+    "command",
+    0,
+    3,
+    "mo"
+   ],
+   "insert": "/model ",
+   "result": "/model ",
+   "cursor": 7
+  },
+  {
+   "text": "/mo opus",
+   "token": [
+    "command",
+    0,
+    3,
+    "mo"
+   ],
+   "insert": "/model ",
+   "result": "/model opus",
+   "cursor": 7
+  },
+  {
+   "text": "see @but now",
+   "token": [
+    "file",
+    4,
+    8,
+    "but"
+   ],
+   "insert": "@src/Button.tsx ",
+   "result": "see @src/Button.tsx now",
+   "cursor": 20
+  },
+  {
+   "text": "@src/co",
+   "token": [
+    "file",
+    0,
+    7,
+    "src/co"
+   ],
+   "insert": "@src/components/",
+   "result": "@src/components/",
+   "cursor": 16
+  }
+ ],
+ "patterns": [
+  [
+   "src/bt",
+   "s.*r.*c.*/.*b.*t"
+  ],
+  [
+   "a.b",
+   "a.*\\..*b"
+  ],
+  [
+   "文件",
+   "文.*件"
+  ]
+ ],
+ "suggestions": [
+  {
+   "name": "a suggested message",
+   "screen": [
+    "────────────────────────────────────────",
+    "❯ \u001b[0m\u001b[2mAdd a multiply function to calc.py, nothing else.\u001b[0m",
+    "────────────────────────────────────────"
+   ],
+   "suggestion": "Add a multiply function to calc.py, nothing else."
+  },
+  {
+   "name": "the cursor on its first letter",
+   "screen": [
+    "────────────────────────────────────────",
+    "❯ \u001b[7mR\u001b[27m\u001b[2mun the tests\u001b[0m",
+    "────────────────────────────────────────"
+   ],
+   "suggestion": "Run the tests"
+  },
+  {
+   "name": "a long one over two lines",
+   "screen": [
+    "────────────────────────────────────────",
+    "❯ \u001b[2mRun the whole test suite and fix what fails\u001b[0m",
+    "  \u001b[2malong the way.\u001b[0m",
+    "────────────────────────────────────────"
+   ],
+   "suggestion": "Run the whole test suite and fix what fails along the way."
+  },
+  {
+   "name": "the example a new session starts with",
+   "screen": [
+    "────────────────────────────────────────",
+    "❯ \u001b[2mTry \"refactor <filepath>\"\u001b[0m",
+    "────────────────────────────────────────"
+   ],
+   "suggestion": null
+  },
+  {
+   "name": "the queued-message hint",
+   "screen": [
+    "────────────────────────────────────────",
+    "❯ \u001b[2mPress up to edit queued messages\u001b[0m",
+    "────────────────────────────────────────"
+   ],
+   "suggestion": null
+  },
+  {
+   "name": "typed text",
+   "screen": [
+    "────────────────────────────────────────",
+    "❯ fix the tests",
+    "────────────────────────────────────────"
+   ],
+   "suggestion": null,
+   "text": "fix the tests"
+  }
+ ],
+ "customCommands": [
+  {
+   "agent": "claude",
+   "home": "/home/dev/.claude",
+   "cwd": "/home/dev/code/atlas",
+   "output": [
+    "xf-doc 0 /home/dev/code/atlas/.claude/commands/deploy.md",
+    "description: Deploy the site",
+    "argument-hint: [env]",
+    "xf-body",
+    "Deploy to $1",
+    "",
+    "xf-end",
+    "xf-doc 1 /home/dev/code/atlas/.claude/skills/release-check/SKILL.md",
+    "name: release-check",
+    "description: Check a release before it ships",
+    "xf-body",
+    "Check.",
+    "",
+    "xf-end",
+    "xf-doc 2 /home/dev/.claude/commands/frontend/component.md",
+    "description: Make a component",
+    "xf-body",
+    "Make it.",
+    "",
+    "xf-end",
+    "xf-doc 2 /home/dev/.claude/commands/plain.md",
+    "xf-body",
+    "Explain the build steps in this folder.",
+    "",
+    "xf-end",
+    "xf-doc 3 /home/dev/.claude/skills/model-only/SKILL.md",
+    "name: model-only",
+    "description: Only for the model",
+    "user-invocable: false",
+    "xf-body",
+    "x",
+    "",
+    "xf-end",
+    "xf-settings",
+    "{",
+    "  \"enabledPlugins\": {",
+    "    \"tiles@demo-market\": true,",
+    "    \"quiet@demo-market\": false",
+    "  }",
+    "}",
+    "xf-settings-end",
+    "xf-plugin /home/dev/.claude/plugins/cache/demo-market/tiles/1.0.0",
+    "xf-doc p /home/dev/.claude/plugins/cache/demo-market/tiles/1.0.0/skills/tile-cache/SKILL.md",
+    "name: tile-cache",
+    "description: Tune the map tile cache",
+    "xf-body",
+    "x",
+    "",
+    "xf-end",
+    "xf-plugin /home/dev/.claude/plugins/cache/demo-market/quiet/2.0.0",
+    "xf-doc p /home/dev/.claude/plugins/cache/demo-market/quiet/2.0.0/commands/hush.md",
+    "description: Should not show",
+    "xf-body",
+    "x",
+    "",
+    "xf-end",
+    "xf-done"
+   ],
+   "commands": [
+    [
+     "deploy",
+     "Deploy the site",
+     "project",
+     "[env]"
+    ],
+    [
+     "release-check",
+     "Check a release before it ships",
+     "project",
+     null
+    ],
+    [
+     "frontend:component",
+     "Make a component",
+     "user",
+     null
+    ],
+    [
+     "plain",
+     "Explain the build steps in this folder.",
+     "user",
+     null
+    ],
+    [
+     "tiles:tile-cache",
+     "Tune the map tile cache",
+     "tiles",
+     null
+    ]
+   ]
+  },
+  {
+   "agent": "claude",
+   "home": "/home/dev/.claude",
+   "cwd": "/home/dev/code/atlas",
+   "output": [
+    "xf-doc 0 /home/dev/code/atlas/.claude/commands/deploy.md",
+    "description: cut off"
+   ],
+   "commands": null
+  }
+ ],
+ "scripts": {
+  "fileSearch": [
+   {
+    "cwd": "/home/dev/code/atlas",
+    "query": "it's",
+    "command": "exec /bin/sh -c 'export PATH=\"$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.nix-profile/bin:/home/linuxbrew/.linuxbrew/bin:/snap/bin\"; cd '\\''/home/dev/code/atlas'\\'' 2>/dev/null || { echo xf-done; exit 0; }; { if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git ls-files -co --exclude-standard 2>/dev/null; elif command -v rg >/dev/null 2>&1; then rg --files --hidden --max-depth 8 -g '\\''!.git'\\'' 2>/dev/null; else find . -maxdepth 8 -type f ! -path '\\''*/.git/*'\\'' 2>/dev/null | sed '\\''s|^\\./||'\\''; fi; } | grep -i -e '\\''i.*t.*'\\''\\'\\'''\\''.*s'\\'' | head -n 3000; echo xf-done'"
+   },
+   {
+    "cwd": "/home/dev/code/atlas",
+    "query": "",
+    "command": "exec /bin/sh -c 'export PATH=\"$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.nix-profile/bin:/home/linuxbrew/.linuxbrew/bin:/snap/bin\"; cd '\\''/home/dev/code/atlas'\\'' 2>/dev/null || { echo xf-done; exit 0; }; ls -1Ap 2>/dev/null | head -n 3000; echo xf-done'"
+   },
+   {
+    "cwd": "/home/o'neil/x y",
+    "query": "src/bt",
+    "command": "exec /bin/sh -c 'export PATH=\"$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.nix-profile/bin:/home/linuxbrew/.linuxbrew/bin:/snap/bin\"; cd '\\''/home/o'\\''\\'\\'''\\''neil/x y'\\'' 2>/dev/null || { echo xf-done; exit 0; }; { if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git ls-files -co --exclude-standard 2>/dev/null; elif command -v rg >/dev/null 2>&1; then rg --files --hidden --max-depth 8 -g '\\''!.git'\\'' 2>/dev/null; else find . -maxdepth 8 -type f ! -path '\\''*/.git/*'\\'' 2>/dev/null | sed '\\''s|^\\./||'\\''; fi; } | grep -i -e '\\''s.*r.*c.*/.*b.*t'\\'' | head -n 3000; echo xf-done'"
+   }
+  ],
+  "commandFiles": [
+   {
+    "agent": "claude",
+    "home": "/home/dev/.claude",
+    "cwd": "/home/dev/code/atlas",
+    "command": "exec /bin/sh -c 'r='\\''/home/dev/code/atlas/.claude/commands'\\''; find \"$r\" -type f -name '\\''*.md'\\'' 2>/dev/null | sort | while IFS= read -r f; do [ -f \"$f\" ] || continue; echo \"xf-doc 0 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; r='\\''/home/dev/code/atlas/.claude/skills'\\''; for f in \"$r\"/*/SKILL.md \"$r\"/synced/*/*/SKILL.md; do [ -f \"$f\" ] || continue; echo \"xf-doc 1 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; r='\\''/home/dev/.claude/commands'\\''; find \"$r\" -type f -name '\\''*.md'\\'' 2>/dev/null | sort | while IFS= read -r f; do [ -f \"$f\" ] || continue; echo \"xf-doc 2 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; r='\\''/home/dev/.claude/skills'\\''; for f in \"$r\"/*/SKILL.md \"$r\"/synced/*/*/SKILL.md; do [ -f \"$f\" ] || continue; echo \"xf-doc 3 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; h='\\''/home/dev/.claude'\\''; if [ -f \"$h/settings.json\" ]; then echo xf-settings; head -c 65536 \"$h/settings.json\"; echo; echo xf-settings-end; fi; if [ -f \"$h/plugins/installed_plugins.json\" ]; then sed -n '\\''s/.*\"installPath\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p'\\'' \"$h/plugins/installed_plugins.json\" | while IFS= read -r p; do echo \"xf-plugin $p\"; for f in \"$p\"/commands/*.md \"$p\"/skills/*/SKILL.md; do [ -f \"$f\" ] || continue; echo \"xf-doc p $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; done; fi; echo xf-done'"
+   },
+   {
+    "agent": "claude",
+    "home": "/home/o'neil/.claude",
+    "command": "exec /bin/sh -c 'r='\\''/home/o'\\''\\'\\'''\\''neil/.claude/commands'\\''; find \"$r\" -type f -name '\\''*.md'\\'' 2>/dev/null | sort | while IFS= read -r f; do [ -f \"$f\" ] || continue; echo \"xf-doc 0 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; r='\\''/home/o'\\''\\'\\'''\\''neil/.claude/skills'\\''; for f in \"$r\"/*/SKILL.md \"$r\"/synced/*/*/SKILL.md; do [ -f \"$f\" ] || continue; echo \"xf-doc 1 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; h='\\''/home/o'\\''\\'\\'''\\''neil/.claude'\\''; if [ -f \"$h/settings.json\" ]; then echo xf-settings; head -c 65536 \"$h/settings.json\"; echo; echo xf-settings-end; fi; if [ -f \"$h/plugins/installed_plugins.json\" ]; then sed -n '\\''s/.*\"installPath\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p'\\'' \"$h/plugins/installed_plugins.json\" | while IFS= read -r p; do echo \"xf-plugin $p\"; for f in \"$p\"/commands/*.md \"$p\"/skills/*/SKILL.md; do [ -f \"$f\" ] || continue; echo \"xf-doc p $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; done; fi; echo xf-done'"
+   },
+   {
+    "agent": "grok",
+    "home": "/home/dev/.grok",
+    "cwd": "/home/dev/code/atlas",
+    "command": "exec /bin/sh -c 'r='\\''/home/dev/code/atlas/.claude/commands'\\''; find \"$r\" -type f -name '\\''*.md'\\'' 2>/dev/null | sort | while IFS= read -r f; do [ -f \"$f\" ] || continue; echo \"xf-doc 0 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; r='\\''/home/dev/code/atlas/.claude/skills'\\''; for f in \"$r\"/*/SKILL.md \"$r\"/synced/*/*/SKILL.md; do [ -f \"$f\" ] || continue; echo \"xf-doc 1 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; r='\\''/home/dev/.grok/commands'\\''; find \"$r\" -type f -name '\\''*.md'\\'' 2>/dev/null | sort | while IFS= read -r f; do [ -f \"$f\" ] || continue; echo \"xf-doc 2 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; r='\\''/home/dev/.grok/skills'\\''; for f in \"$r\"/*/SKILL.md \"$r\"/synced/*/*/SKILL.md; do [ -f \"$f\" ] || continue; echo \"xf-doc 3 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; r='\\''/home/dev/.claude/commands'\\''; find \"$r\" -type f -name '\\''*.md'\\'' 2>/dev/null | sort | while IFS= read -r f; do [ -f \"$f\" ] || continue; echo \"xf-doc 4 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; r='\\''/home/dev/.claude/skills'\\''; for f in \"$r\"/*/SKILL.md \"$r\"/synced/*/*/SKILL.md; do [ -f \"$f\" ] || continue; echo \"xf-doc 5 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; r='\\''/home/dev/.agents/skills'\\''; for f in \"$r\"/*/SKILL.md \"$r\"/synced/*/*/SKILL.md; do [ -f \"$f\" ] || continue; echo \"xf-doc 6 $f\"; awk '\\''NR==1 { if ($0 ~ /^---[ \\t\\r]*$/) { fm=1; next } } fm==1 && /^---[ \\t\\r]*$/ { fm=2; print \"xf-body\"; next } fm==1 { print; next } fm==0 { fm=2; print \"xf-body\" } fm==2 && NF>0 { print; n++; if (n>=1) exit }'\\'' \"$f\" 2>/dev/null | head -c 8192; echo; echo xf-end; done; echo xf-done'"
+   }
+  ]
+ },
+ "narrowed": [
+  {
+   "name": "the same word",
+   "listedFor": "ti",
+   "paths": [
+    "Sources/Map/TileCache.swift",
+    "Sources/Map/RouteLine.swift",
+    "Sources/Views/MapView.swift",
+    "docs/tiles.md"
+   ],
+   "query": "ti",
+   "narrowed": [
+    "Sources/Map/TileCache.swift",
+    "Sources/Map/RouteLine.swift",
+    "Sources/Views/MapView.swift",
+    "docs/tiles.md"
+   ]
+  },
+  {
+   "name": "a word typed on",
+   "listedFor": "ti",
+   "paths": [
+    "Sources/Map/TileCache.swift",
+    "Sources/Map/RouteLine.swift",
+    "Sources/Views/MapView.swift",
+    "docs/tiles.md"
+   ],
+   "query": "tile",
+   "narrowed": [
+    "Sources/Map/TileCache.swift",
+    "docs/tiles.md"
+   ]
+  },
+  {
+   "name": "letters in order, any case",
+   "listedFor": "s",
+   "paths": [
+    "Sources/Map/TileCache.swift",
+    "Sources/Map/RouteLine.swift",
+    "Sources/Views/MapView.swift",
+    "docs/tiles.md"
+   ],
+   "query": "smt",
+   "narrowed": [
+    "Sources/Map/TileCache.swift",
+    "Sources/Map/RouteLine.swift",
+    "Sources/Views/MapView.swift"
+   ]
+  },
+  {
+   "name": "a shorter word asks again",
+   "listedFor": "tile",
+   "paths": [
+    "docs/tiles.md"
+   ],
+   "query": "til",
+   "narrowed": null
+  },
+  {
+   "name": "another word asks again",
+   "listedFor": "ti",
+   "paths": [
+    "Sources/Map/TileCache.swift",
+    "Sources/Map/RouteLine.swift",
+    "Sources/Views/MapView.swift",
+    "docs/tiles.md"
+   ],
+   "query": "ro",
+   "narrowed": null
+  },
+  {
+   "name": "the empty word lists only the top level",
+   "listedFor": "",
+   "paths": [
+    "Sources/",
+    "docs/"
+   ],
+   "query": "d",
+   "narrowed": null
+  }
+ ]
+}

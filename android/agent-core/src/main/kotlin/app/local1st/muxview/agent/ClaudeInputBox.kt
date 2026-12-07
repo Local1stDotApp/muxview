@@ -12,8 +12,9 @@ package app.local1st.muxview.agent
  *
  * Claude Code 2.1.3xx draws the box as a `❯` line between two full-width
  * rules above its footer, with the lines after the first indented by two
- * spaces. An empty box may show a suggestion in dim text
- * (`❯ Try "how does <filepath> work?"`), which the ANSI read tells apart.
+ * spaces. An empty box may show a hint in dim text (`❯ Try "how does
+ * <filepath> work?"`) or the next message Claude Code suggests, which the
+ * ANSI read tells apart from typed text.
  */
 data class ClaudeInputBox(
     /**
@@ -23,6 +24,11 @@ data class ClaudeInputBox(
     val text: String,
     /** Screen lines the text takes. */
     val lines: Int,
+    /**
+     * The next message Claude Code suggests, in dim text in the empty box,
+     * which its Tab takes; null when the box holds nothing but a hint.
+     */
+    val suggestion: String? = null,
 ) {
     val isEmpty: Boolean get() = text.isEmpty()
 
@@ -73,6 +79,23 @@ data class ClaudeInputBox(
 
         private fun squeezed(text: String): String = text.filterNot { it.isWhitespace() }
 
+        /**
+         * Dim text in an empty box that Claude Code offers as the next message
+         * (2.1.337 calls it a prompt suggestion), or null for one of the hints
+         * it shows there instead: the example a new session starts with
+         * (`Try "refactor <filepath>"`), which its Tab doesn't take, and the
+         * notes about queued messages, a message being taken back or a
+         * teammate being viewed.
+         */
+        internal fun suggestion(dim: String): String? {
+            val text = AgentText.trimSpaces(dim)
+            if (text.isEmpty() || text.startsWith("Try \"")) return null
+            if (HINTS.any { text.startsWith(it) }) return null
+            return text
+        }
+
+        private val HINTS = listOf("Press up to edit queued messages", "Taking your message back", "Message @")
+
         /** A screen read with `--format ansi`, without its styling. */
         fun plainText(screen: String): String = screen.split('\n').joinToString("\n") { StyledLine(it).plain }
 
@@ -98,8 +121,13 @@ data class ClaudeInputBox(
                 if (row.plain.isNotEmpty() && !row.plain.take(2).all { it == ' ' || it == ' ' }) return null
                 texts += row.text(2)
             }
-            // The suggestion an empty box shows.
-            if (inside.size == 1 && first.isDimOnly(start)) return ClaudeInputBox("", 1)
+            // An empty box shows a hint or a suggested message in dim text, over
+            // more than one line when it is long.
+            if (first.isDimOnly(start) && inside.drop(1).all { it.plain.isBlank() || it.isDimOnly(2) }) {
+                val shown = (listOf(first.plain.substring(start)) + inside.drop(1).map { it.plain })
+                    .map(AgentText::trimSpaces).filter { it.isNotEmpty() }.joinToString(" ")
+                return ClaudeInputBox("", 1, suggestion(shown))
+            }
             while (texts.isNotEmpty() && texts.last().isEmpty()) texts.removeAt(texts.size - 1)
             return ClaudeInputBox(texts.joinToString("\n"), inside.size)
         }

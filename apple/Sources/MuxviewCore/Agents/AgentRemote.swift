@@ -331,6 +331,34 @@ public final class AgentRemote: @unchecked Sendable {
         return AgentScreens.inputBox(kind: kind, ansiScreen: try ansiScreen(agent), plain: !agent.screenHasColours)
     }
 
+    /// The next message Claude Code suggests in its empty box, or nil. Only a
+    /// screen read with its colours tells the dim suggestion from typed text
+    /// (herdr-core keeps none).
+    public func promptSuggestion(_ agent: HerdrAgent) throws -> String? {
+        guard agent.kind == .claude, agent.screenHasColours else { return nil }
+        return ClaudeInputBox.parse(screen: try ansiScreen(agent))?.suggestion
+    }
+
+    // MARK: - Completion
+
+    /// The commands `/` offers for `home`'s agent working in `cwd`: the CLI's
+    /// own, then those its files add (see `AgentCommandFiles`).
+    public func commands(home: AgentHome, cwd: String?) throws -> [AgentCommand] {
+        guard let command = AgentCommandFiles.listCommand(home: home, cwd: cwd) else { return AgentCompletion.builtIn(home.kind) }
+        guard let custom = AgentCommandFiles.parse(try run(command, timeout: 20), home: home, cwd: cwd) else {
+            throw AgentError("The server did not finish listing the commands")
+        }
+        return AgentCompletion.merged(home.kind, custom: custom)
+    }
+
+    /// The paths `@` offers in `cwd` for `query`, the word typed after it (see `AgentFileSearch`).
+    public func completionFiles(cwd: String, query: String) throws -> [String] {
+        guard let paths = AgentFileSearch.parse(try run(AgentFileSearch.command(cwd: cwd, query: query), timeout: 15)) else {
+            throw AgentError("The server did not finish listing the files")
+        }
+        return paths
+    }
+
     /// The agent's screen with its colours where they are kept (Herdr's TUI
     /// and Rex keep them, core does not): they tell a step Claude Code draws as
     /// under way from a call that has ended (`ClaudeScreens.activity(ansiScreen:)`).

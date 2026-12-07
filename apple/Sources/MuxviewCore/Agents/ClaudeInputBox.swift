@@ -10,18 +10,23 @@ import Foundation
 ///
 /// Claude Code 2.1.3xx draws the box as a `❯` line between two full-width
 /// rules above its footer, with the lines after the first indented by two
-/// spaces. An empty box may show a suggestion in dim text
-/// (`❯ Try "how does <filepath> work?"`), which the ANSI read tells apart.
+/// spaces. An empty box may show a hint in dim text (`❯ Try "how does
+/// <filepath> work?"`) or the next message Claude Code suggests, which the
+/// ANSI read tells apart from typed text.
 public struct ClaudeInputBox: Equatable, Sendable {
     /// What the box holds, a line break between its screen lines. A line the
     /// box wrapped reads as two, so this is close to what was typed, not it.
     public let text: String
     /// Screen lines the text takes.
     public let lines: Int
+    /// The next message Claude Code suggests, in dim text in the empty box,
+    /// which its Tab takes; nil when the box holds nothing but a hint.
+    public let suggestion: String?
 
-    public init(text: String, lines: Int) {
+    public init(text: String, lines: Int, suggestion: String? = nil) {
         self.text = text
         self.lines = lines
+        self.suggestion = suggestion
     }
 
     public var isEmpty: Bool { text.isEmpty }
@@ -92,13 +97,34 @@ public struct ClaudeInputBox: Equatable, Sendable {
             guard row.plain.isEmpty || row.plain.prefix(2).allSatisfy({ $0 == " " || $0 == "\u{00A0}" }) else { return nil }
             texts.append(row.text(from: 2))
         }
-        if inside.count == 1, first.isDimOnly(from: start) {
-            // The suggestion an empty box shows.
-            return ClaudeInputBox(text: "", lines: 1)
+        // An empty box shows a hint or a suggested message in dim text, over
+        // more than one line when it is long.
+        if first.isDimOnly(from: start),
+           inside.dropFirst().allSatisfy({ row in row.plain.allSatisfy(\.isWhitespace) || row.isDimOnly(from: 2) }) {
+            let shown = ([String(first.plain.dropFirst(start))] + inside.dropFirst().map { String($0.plain) })
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+            return ClaudeInputBox(text: "", lines: 1, suggestion: suggestion(dim: shown))
         }
         while let last = texts.last, last.isEmpty { texts.removeLast() }
         return ClaudeInputBox(text: texts.joined(separator: "\n"), lines: inside.count)
     }
+
+    /// Dim text in an empty box that Claude Code offers as the next message
+    /// (2.1.337 calls it a prompt suggestion), or nil for one of the hints
+    /// it shows there instead: the example a new session starts with
+    /// (`Try "refactor <filepath>"`), which its Tab doesn't take, and the
+    /// notes about queued messages, a message being taken back or a
+    /// teammate being viewed.
+    static func suggestion(dim: String) -> String? {
+        let text = dim.trimmingCharacters(in: .whitespaces)
+        if text.isEmpty || text.hasPrefix("Try \"") { return nil }
+        if hints.contains(where: { text.hasPrefix($0) }) { return nil }
+        return text
+    }
+
+    private static let hints = ["Press up to edit queued messages", "Taking your message back", "Message @"]
 
     // MARK: - Text
 
