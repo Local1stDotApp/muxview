@@ -177,6 +177,19 @@ for folder in ("code/atlas", "code/harbor-api", "notes"):
     os.makedirs(os.path.join(out, folder), exist_ok=True)
 with open(os.path.join(out, "code", "atlas", "README.md"), "w") as f:
     f.write("# Atlas\n")
+# A few files and a command of the project's own, for `@` and `/` in the message box.
+for path, text in (
+    ("Sources/Map/TileCache.swift", "final class TileCache {}\n"),
+    ("Sources/Map/RouteLine.swift", "struct RouteLine {}\n"),
+    ("Sources/Views/MapView.swift", "struct MapView {}\n"),
+    ("docs/guide.md", "# Guide\n"),
+    (".claude/commands/deploy.md",
+     "---\ndescription: Deploy the map tiles to the test bucket\nargument-hint: [env]\n---\n\nDeploy to $1\n"),
+):
+    full = os.path.join(out, "code", "atlas", path)
+    os.makedirs(os.path.dirname(full), exist_ok=True)
+    with open(full, "w") as f:
+        f.write(text)
 
 
 # Codex: one log per session under sessions/YYYY/MM/DD, compact JSON. No title

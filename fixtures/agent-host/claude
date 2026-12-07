@@ -30,6 +30,9 @@
 # in English and Japanese, thoughts, runs of up to five shell commands) land
 # at once, then thirty-six more come a command at a time over two minutes,
 # with Claude Code's update notice under the working line.
+# A message with "suggest" in it ends with the next message Claude Code
+# suggests, in dim text in the empty box 1.5 s after the turn, as 2.1.337
+# writes one; the next turn takes it away.
 SID=""; FIRST=""; MODE=""; EFFORT=""; MODEL="opus"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -56,6 +59,7 @@ FOOT="  ⏵⏵ stand-in agent${OPTS:+ ($OPTS)}"
 [ -z "$SID" ] && SID="$(cat /proc/sys/kernel/random/uuid)"
 CWD="$(pwd)"
 LOG="$HOME/.claude/projects/$(printf '%s' "$CWD" | sed 's/[^A-Za-z0-9]/-/g')/$SID.jsonl"
+DIM=$'\e[2m'; UNDIM=$'\e[0m'
 RULE="────────────────────────────────────────────────────────────────────────"
 EDGE="▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔"
 HISTORY=" Claude Code (acceptance stand-in)"
@@ -174,7 +178,7 @@ draw() { # idle | working | dialog | question
       printf '  9  /// Keeps map tiles on disk.\n 10  final class TileCache {\n 11      let folder: URL\n 12 -    let capacity = 200 * MB\n 12 +    let capacity = 500 * MB\n 13      var used = 0\n 14\n 15      func evictIfNeeded() {\n'
       printf '%s\n\n Do you want to make this edit to TileCache.swift?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits (auto-approve file edits and\n      common file commands) for this session (shift+tab)\n   3. No\n\n Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt\n' "$dashes" ;;
     dialog) printf '\n%s\n Create file\n hello.txt\n  1 hi\n Do you want to create hello.txt?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits for this session\n   3. No\n\n Enter to confirm · Esc to cancel\n' "$RULE" ;;
-    *) printf '\n%s\n❯ \n%s\n%s\n' "$RULE" "$RULE" "$FOOT" ;;
+    *) printf '\n%s\n❯ %s\n%s\n%s\n' "$RULE" "${SUGGEST:+$DIM$SUGGEST$UNDIM}" "$RULE" "$FOOT" ;;
   esac
 }
 turn() {
@@ -183,7 +187,7 @@ turn() {
   # (@/tmp/xfiles-…) would otherwise read as asking to write a file.
   local words
   words=$(printf '%s' "$text" | sed 's#@/[^ ]*##g')
-  TIP=""
+  TIP=""; SUGGEST=""
   say ""; say "❯ $text"; draw working
   line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"message\":{\"role\":\"user\",\"content\":\"$(esc "$text")\"},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
   line "{\"type\":\"last-prompt\",\"lastPrompt\":\"$(esc "$text")\",\"sessionId\":\"$SID\"}"
@@ -322,6 +326,9 @@ ${grey}  ⎿  \$ curl -sO https://example.com/shots/a.png ($((s < 14 ? s : 14))s
   [ -n "$ABSORBED" ] && answer="$answer Also read: $ABSORBED."
   reply "$answer"
   say ""; say "⏺ $answer"; draw idle
+  case "$words" in *suggest*)
+    sleep 1.5; SUGGEST="Add a test for the tile cache eviction"; draw idle ;;
+  esac
 }
 # /new, /clear and /reset start a new conversation in the same process, as
 # Claude Code 2.1.3xx does: the old log gets a last line, and a new log begins
