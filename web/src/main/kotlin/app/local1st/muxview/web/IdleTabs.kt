@@ -23,7 +23,7 @@ fun Application.closeIdleTabs(state: WebState, everyMillis: Long = 5 * 60_000L) 
                 val homes = runCatching { host.homes() }.getOrNull() ?: continue
                 for (home in homes) {
                     val keep = state.streams.shown(host.config.id, home.kind)
-                    runCatching { host.remote.closeIdleTabs(home, keep) }
+                    runCatching { host.closeIdleTabs(home, keep) }
                         .onSuccess { closed -> if (closed.isNotEmpty()) log.info("Closed ${closed.size} idle tab(s) on ${host.config.id}") }
                 }
             }

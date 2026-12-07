@@ -114,6 +114,12 @@ export interface Live {
   dialog?: { text: string; keys: { label: string; key: string }[]; answer?: string } | null;
   working?: Working | null;
   background?: Background | null;
+  /** A terminal with no log, nor a session to look for: its screen, as the apps mirror it. */
+  screen?: string | null;
+  /** Herdr's hook would tie it to its log, and isn't installed (or is out of date). */
+  offerHook?: boolean;
+  /** Not running: this server closed its idle tab, and a message resumes it. */
+  resumes?: boolean;
 }
 
 /**
@@ -140,4 +146,6 @@ export interface Working {
   trailing?: string | null;
   notes: string[];
   progress: string[];
+  /** Claude Code's steps under way over its working line, top first, each with the lines under it. */
+  steps?: { title: string; under: string[] }[];
 }

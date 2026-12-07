@@ -30,7 +30,26 @@ use at your desk.
 - Follows the session live through the multiplexer: new entries as the agent
   writes them, the working line off its screen
   ("✻ Cooking… (3s · ↓ 120 tokens · esc to interrupt)"), messages it has
-  queued, and the model, effort and mode.
+  queued, and the model, effort and mode. Above the working line, the page
+  shows the steps Claude Code has under way as its terminal draws them,
+  each until its result is in the log (not under herdr-core, which reports
+  the screen without the colours that mark them). Clicking a running
+  session's title opens a panel with what the terminal shows around the
+  agent's input box, such as Claude Code's status line and mode or Codex's
+  footer, as in the apps; while the panel is open, the page refreshes it
+  every 2 seconds.
+- Shows the terminal's screen in place of the conversation while the page
+  can't tell which log a running session writes to, as the apps do; a
+  Codex session started from the page, for one, shows its screen until its
+  first message is logged. Messages you send while the screen shows appear
+  there. When Herdr's integration hook for Claude Code or Codex isn't
+  installed or is out of date, the page offers it on that screen (Show
+  Whole Conversation…); once installed, it tells Herdr which log each
+  session writes to when it starts or resumes. Nothing is installed until
+  you have seen the host, the command, every file it changes and how to
+  undo it, and picked Install. A Codex session started from the page isn't
+  offered the hook in its first minute, while the page waits for its log to
+  appear.
 - Lists what the agent is still running in the background, under the
   conversation, as the apps do: the agents and the count of shell commands
   Claude Code shows under its footer, with each command's description from
@@ -47,11 +66,22 @@ use at your desk.
   and never writes it to its log. The page's copy button puts the answer on
   the clipboard of the computer you're browsing on rather than the host's.
 - Sends your words to the agent unchanged, answers a dialog with that
-  dialog's own keys, stops a turn (Esc), and continues a session in a new
-  Herdr tab. A message appears at the end of the conversation as soon as
-  you send it, marked "Sending…", "Sent" or "Queued" until the agent writes
-  it into its log. The page stays at the end as new entries arrive, unless
-  you scroll up to read; a button then takes you back.
+  dialog's own keys, stops a turn, and continues a session in a new Herdr
+  tab. While the agent works and the message box is empty, Send becomes
+  Stop, which presses Esc, as in the apps. When you stop a turn before
+  Claude Code answers and it puts your message back in its input box, the
+  page puts the message back in its own box to edit and send again, and
+  hides it from the conversation in the meantime, as Claude Code's screen
+  does. A session whose Herdr tab the server closed after it sat idle keeps
+  its message box rather than offering "Continue this session": a message
+  sent there continues the session in a new tab with your saved start
+  options, then goes to the agent once it is ready. A message appears at the
+  end of the conversation as soon as you send it, marked "Sending…", "Sent"
+  or "Queued" until the agent writes it into its log. The page stays at the
+  end as new entries arrive, unless you scroll up to read; a button then
+  takes you back. A long log is read from its end; when you scroll to the
+  top of what has loaded, the page loads earlier entries by itself and keeps
+  your place.
 - Saves unsent text from a session's message box in the browser, as the
   apps do on the device, so leaving the conversation or reloading the page
   doesn't lose it. The 40 most recent drafts are kept.
@@ -76,7 +106,8 @@ use at your desk.
 - Moves to the new conversation when you start one from the page in the
   same Herdr tab, as the apps do: Claude Code's `/new`, `/clear` or
   `/reset`, Grok Build's `/new`, the Antigravity CLI's `/new` or `/clear`,
-  and Codex's `/new`, `/clear` or `/fork`. Codex writes no log for the new
+  and Codex's `/new`, `/clear`, `/fork` or "Yes, clear context and
+  implement" at the end of a plan. Codex writes no log for the new
   conversation until its first message, so the page follows the terminal
   until then. The previous conversation stays in the list. When you type
   `/new` or `/clear` in Claude Code at the desk and Herdr's integration hook
@@ -235,9 +266,11 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET …/agents/{kind}/projects`, `GET …/agents/{kind}/project?key=` | The folders the sessions ran in, the one with the newest session first, each with its session count; one folder with its sessions. |
 | `GET …/agents/{kind}/new`, `POST …/agents/{kind}/start` | Options for a new session (folders, permissions, models, effort levels; `?project=` adds a folder that is not among the newest 30); starting one. In the paths below, a session the page has no id for yet is written as `agent:<agent id>`. |
 | `GET …/agents/{kind}/search?q=` | A search of the sessions' logs: one JSON line per batch (`hits`, each a session id and the words around the match, plus `searched` and `total`), then `done` or `error`. Closing the request stops it. |
-| `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state, including what runs in the background), `session` (the session id of a terminal started from the page, once it is known), `moved` (the new conversation started by `/new` or a similar command sent from the page), `earlier` (whether a read further back found anything, or why it failed), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
+| `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state, including what runs in the background), `session` (the session id of a terminal started from the page, once it is known), `moved` (the new conversation started by `/new` or a similar command sent from the page), `earlier` (whether a read further back found anything, or why it failed), `takeBack` (the message the agent put back in its input box after a Stop), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
 | `POST /api/streams/{stream}/earlier` | Earlier entries of a long log; with `{"matching": words}`, back to the newest earlier entry that holds them (for Find). |
 | `POST …/sessions/{id}/send`, `/keys`, `/stop`, `/continue` | A message (it appears at once on the page whose `stream` id comes with it), a dialog's key, Esc, a new tab for the session. |
+| `POST …/sessions/{id}/took-back`, `GET …/sessions/{id}/status-lines` | That the page put a stopped message back in its own box (the server then leaves it out of the conversation and stops showing it as on its way); what the terminal shows around the agent's input box. |
+| `POST …/sessions/{id}/integration` | Installing Herdr's integration hook for Claude Code or Codex, after the page has shown what it changes. |
 | `GET …/agents/{kind}/choices` | The permissions, models and effort levels "Continue this session" can use. |
 | `GET …/sessions/{id}/settings` | The mode, model and effort the terminal shows now, which switches the agent saves and in which file, and the choices. |
 | `POST …/sessions/{id}/switch`, `/answer`, `/restart` | A switch of mode, model, effort or Codex's Plan mode; the answer to a question the agent asks during a switch; restarting Claude Code in Bypass permissions. |

@@ -234,10 +234,11 @@ private fun Route.browse(state: WebState) {
                 host.remote.start(home.kind, cwd, label, options = startOptions(host, home, body))
             }
             started.sessionId?.let { host.opened(home.kind, it, started) }
+            host.noteStarted(started.id)
             call.json(mapOf("agent" to Views.agent(started), "session" to started.sessionId?.lowercase()))
             // As after a start in XFiles' apps, idle tabs it opened close now.
             call.application.launch(Dispatchers.IO) {
-                runCatching { host.remote.closeIdleTabs(home, keep = setOf(started.id), force = true) }
+                runCatching { host.closeIdleTabs(home, keep = setOf(started.id), force = true) }
             }
         }
     }
@@ -332,6 +333,7 @@ private fun Route.act(state: WebState) {
                 throw error
             }
             added?.let { (outboxId) -> stream.sent(outboxId) }
+            stream?.noteSent(text)
             // A /new or /clear from here: the page moves to the conversation it begins.
             stream?.followIfNew(agent, text, sentAt, call.application)
             if (command) stream?.readCommandOutput(agent, text.trim(), before, added?.first, at, call.application)
@@ -372,17 +374,59 @@ private fun Route.act(state: WebState) {
             call.json(mapOf("ok" to true))
         }
     }
+    // Herdr's integration hook changes the agent's settings on the host: the
+    // page installs it only after the person has read what changes and said yes.
+    post("$SESSION_PATH/integration") {
+        if (call.denied(state, mutating = true)) return@post
+        val (host, home) = call.target(state) ?: return@post
+        if (home.kind != AgentKind.CLAUDE && home.kind != AgentKind.CODEX) {
+            return@post call.fail(HttpStatusCode.BadRequest, "Herdr has no hook for ${home.kind.displayName}")
+        }
+        handled {
+            io { host.installIntegration(home.kind) }
+            state.streams.wake(host.config.id, home.kind, call.parameters["id"].orEmpty())
+            call.json(mapOf("ok" to true))
+        }
+    }
     post("$SESSION_PATH/stop") {
         if (call.denied(state, mutating = true)) return@post
         val (host, home) = call.target(state) ?: return@post
         val id = call.parameters["id"].orEmpty()
+        val stream = call.body()?.get("stream")?.str()?.let { state.streams[it] }?.takeIf { it.shows(host.config.id, home.kind, id) }
         handled {
             io {
                 val agent = host.agent(home.kind, id) ?: throw NotRunning()
                 host.remote.sendKeys(agent, listOf("esc"))
             }
+            // Claude Code puts a message stopped before its answer back in its own box; the page's box gets it.
+            stream?.stopped()
             state.streams.wake(host.config.id, home.kind, id)
             call.json(mapOf("ok" to true))
+        }
+    }
+    // The page put the message the agent took back in its box: it is no longer on its way, nor in the conversation.
+    post("$SESSION_PATH/took-back") {
+        if (call.denied(state, mutating = true)) return@post
+        val (host, home) = call.target(state) ?: return@post
+        val id = call.parameters["id"].orEmpty()
+        val body = call.body()
+        val stream = body?.get("stream")?.str()?.let { state.streams[it] }?.takeIf { it.shows(host.config.id, home.kind, id) }
+        val text = body?.get("text")?.str().orEmpty()
+        if (stream == null || text.isBlank()) return@post call.fail(HttpStatusCode.BadRequest, "Nothing was taken back")
+        stream.tookBack(text)
+        call.json(mapOf("ok" to true))
+    }
+    // What the terminal shows around the agent's box (Claude Code's status line and mode, Codex's footer), for the title's menu.
+    get("$SESSION_PATH/status-lines") {
+        if (call.denied(state)) return@get
+        val (host, home) = call.target(state) ?: return@get
+        val id = call.parameters["id"].orEmpty()
+        handled {
+            val lines = io {
+                val agent = host.agent(home.kind, id) ?: throw NotRunning()
+                AgentScreens.statusLines(home.kind, host.remote.screen(agent))
+            }
+            call.json(mapOf("lines" to lines))
         }
     }
     post("$SESSION_PATH/continue") {
@@ -396,12 +440,15 @@ private fun Route.act(state: WebState) {
                 val cwd = session?.cwd ?: host.remote.run("printf %s \"\$HOME\"", timeoutSeconds = 10).ifBlank { "/" }
                 val label = (session?.displayTitle ?: home.kind.displayName).take(24)
                 host.remote.start(home.kind, cwd, label, resume = id, options = startOptions(host, home, body))
-                    .also { host.opened(home.kind, id, it) }
+                    .also {
+                        host.opened(home.kind, id, it)
+                        host.forgetClosedIdle(home.kind, id)
+                    }
             }
             state.streams.wake(host.config.id, home.kind, id)
             call.json(mapOf("agent" to Views.agent(started)))
             call.application.launch(Dispatchers.IO) {
-                runCatching { host.remote.closeIdleTabs(home, keep = setOf(started.id, id), force = true) }
+                runCatching { host.closeIdleTabs(home, keep = setOf(started.id, id), force = true) }
             }
         }
     }
@@ -480,7 +527,7 @@ private fun listState(host: Host, state: AgentLiveState?, live: ListLive?): Map<
  * their list shows.
  */
 private fun closeIdleTabs(host: Host, home: AgentHome, application: Application) {
-    if (host.config.herdr) application.launch(Dispatchers.IO) { runCatching { host.remote.closeIdleTabs(home) } }
+    if (host.config.herdr) application.launch(Dispatchers.IO) { runCatching { host.closeIdleTabs(home) } }
 }
 
 private fun startOptions(host: Host, home: AgentHome, body: JsonVal?): AgentStartOptions {

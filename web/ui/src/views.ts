@@ -5,12 +5,13 @@ import { api, ApiError, path } from "./api";
 import type { Background, Head, HostAgents, Host, Item, ListLive, Live, OtherAgent, OutboxEntry, Session, TranscriptEvent, Working } from "./api";
 import { attachCompletion } from "./completion";
 import { attachFiles } from "./attach";
-import { busy, clear, clock, copyText, h, relativeTime, toast } from "./dom";
+import { busy, clear, clock, copyText, h, modal, relativeTime, toast } from "./dom";
 import { draft, moveDraft, setDraft } from "./drafts";
 import { takeFirst } from "./handoff";
 import { cameFrom, listBack, replaceAddress, replaceWith } from "./nav";
 import { t } from "./l10n";
 import { agentName, savedOptions, startSummary } from "./options";
+import { statusLines as titleStatus } from "./status";
 import { switcher } from "./switch";
 import { finder } from "./find";
 import { isSearchable, ranges } from "./fold";
@@ -732,10 +733,14 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     },
   });
   const bar = topBar("Conversation", listBack(`#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`), subtitle, h("span", { class: "bar-end" }, chip, switches.button));
+  // A click on a running session's title shows its terminal's status, as in the apps.
+  const statusLines = titleStatus(bar, base);
   const continueNotes = h("div", { class: "continue-notes" });
 
   // The session has no log yet (a terminal started before its first message).
   let noLog = false;
+  /** The terminal's screen shows in place of the log there isn't. */
+  let mirrored = false;
 
   /** The model, effort and mode: as the log says, or as a switch from here set them since. */
   function drawSubtitle(): void {
@@ -747,6 +752,8 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     continueNotes.replaceChildren();
     const live = lastLive;
     if (!live || !(live.herdr === "running" || live.herdr === "stopped") || (live.herdr === "running" && live.agent)) return;
+    // A session that resumes when a message goes to it has no Continue to explain, as in the apps.
+    if (live.resumes) return;
     continueNotes.appendChild(h("div", { class: "live-note" }, t("agent_continue_note", hostName)));
     const summary = startSummary(savedOptions(hostId, kind), kind);
     if (summary) continueNotes.appendChild(h("div", { class: "live-note" }, summary));
@@ -759,15 +766,21 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   const spin = h("span", { class: "spin", "aria-hidden": "true" });
   const workingLine = h("span", { class: "working-line" });
   const workingNotes = h("div", { class: "working-notes" });
-  const workingRow = h("div", { class: "row working-row", role: "status", hidden: true }, h("div", { class: "working-head" }, spin, workingLine), workingNotes);
+  // Claude Code's steps under way stand over its working line, as in the terminal.
+  const workingSteps = h("div", { class: "working-steps" });
+  const workingRow = h("div", { class: "row working-row", role: "status", hidden: true }, workingSteps, h("div", { class: "working-head" }, spin, workingLine), workingNotes);
   // Under it, what the agent still runs in the background.
   const backgroundRow = h("div", { class: "row background-work", hidden: true });
+  // A terminal with no log shows its screen, as in the apps, with Herdr's
+  // hook offered where it would tie the session to its log.
+  const mirrorText = h("pre", { class: "screen-text" });
+  const hookButton = h("button", { class: "hook-offer", hidden: true }, t("agent_whole_conversation"));
+  const mirror = h("div", { class: "screen-mirror", hidden: true }, h("div", { class: "screen-head" }, h("span", null, t("agent_screen_label")), hookButton), mirrorText);
   const status = h("div", { class: "status" }, spinnerRow("Reading the session…"));
   const livePanel = h("div", { class: "live" });
   // No control shows until Herdr has said whether the agent runs.
   const field = h("textarea", { rows: 1, placeholder: "Message", "aria-label": "Message", hidden: true });
   const send = h("button", { class: "primary send", "aria-label": "Send", hidden: true }, "Send");
-  const stop = h("button", { class: "stop", hidden: true }, "Stop");
   const resume = h("button", { class: "primary resume", hidden: true }, t("agent_continue"));
   const jump = h("button", { class: "jump", "aria-label": "Jump to latest", title: "Jump to latest", hidden: true }, "↓");
   // Files go up and their paths into the box (attach.ts); Send waits for them.
@@ -776,13 +789,13 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     kind,
     field,
     ready: () => !field.hidden && !box.hidden,
-    changed: () => (send.disabled = sendBlocked()),
+    changed: () => drawSend(),
   });
   const [attachButton] = attacher.controls;
   attachButton.hidden = true;
-  const box = h("div", { class: "box" }, ...attacher.controls, field, stop, send, resume);
+  const box = h("div", { class: "box" }, ...attacher.controls, field, send, resume);
   const composer = h("div", { class: "composer" }, livePanel, box);
-  const main = h("main", { class: "page conversation" }, earlier, rows, outgoing, workingRow, backgroundRow, status);
+  const main = h("main", { class: "page conversation" }, earlier, rows, mirror, outgoing, workingRow, backgroundRow, status);
   const el = h("div", null, bar, main, jump, composer);
 
   // ---- Find ----
@@ -953,9 +966,13 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     head = event.head;
     switches.headChanged();
     earlier.hidden = !head.earlier;
+    // Still in view after the earlier text came: the next stretch follows.
+    if (event.reset || event.from === 0) armEarlier();
     document.title = `${head.title ?? "Conversation"} · Muxview`;
-    bar.querySelector(".title")!.textContent = head.title ?? "Conversation";
+    statusLines.title(head.title ?? "Conversation");
     drawSubtitle();
+    // The log is here: the screen shown in its place goes.
+    drawNoLog();
     outbox = head.outbox ?? [];
     seenRev = Math.max(seenRev, head.rev ?? 0);
     // The stream holds them now, or they are in the log already.
@@ -1010,6 +1027,10 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   function sendNow(): void {
     const text = field.value;
     if (!text.trim() || send.disabled) return;
+    if (!lastLive?.agent && lastLive?.resumes) {
+      resumeAndSend(text);
+      return;
+    }
     // The message leaves the box at once and shows at the end of the
     // conversation, marked as on its way, until the agent's log has it.
     // The box is free for the next one.
@@ -1022,6 +1043,39 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     drawOutgoing();
     settle();
     void pump();
+  }
+
+  /**
+   * A message typed into a session whose idle tab was closed: the session
+   * opens again with the start options, then the message goes, once the
+   * agent is at its prompt, as in the apps.
+   */
+  function resumeAndSend(text: string): void {
+    const message: Typed = { nonce: nonce(), text };
+    first = message;
+    local.push(message);
+    field.value = "";
+    edited();
+    follow = true;
+    drawOutgoing();
+    settle();
+    void busy(send, async () => {
+      try {
+        await api("POST", `${base}/continue`, savedOptions(hostId, kind));
+      } catch (error) {
+        // Not opened again: the message goes back in the box.
+        if (first === message) first = null;
+        local = local.filter((typed) => typed !== message);
+        drawOutgoing();
+        if (!field.value.trim()) {
+          field.value = text;
+          edited();
+        }
+        throw error;
+      } finally {
+        drawSend();
+      }
+    });
   }
 
   async function pump(): Promise<void> {
@@ -1104,6 +1158,11 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   }
 
   function drawWorkingNotes(): void {
+    workingSteps.replaceChildren(
+      ...(working?.steps ?? []).map((step) =>
+        h("div", { class: "working-step" }, h("div", { class: "step-title" }, step.title), ...step.under.map((line) => h("div", { class: "step-under" }, line))),
+      ),
+    );
     workingNotes.replaceChildren(...(working ? [...working.progress, ...working.notes] : []).map((line) => h("div", { class: "working-note" }, line)));
   }
 
@@ -1166,7 +1225,9 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     if (next.herdr === "missing") livePanel.appendChild(h("div", { class: "working-note" }, "Herdr is not installed on this host, so only the history shows."));
     if (next.herdr === "off") livePanel.appendChild(h("div", { class: "working-note" }, "History only: Herdr is off for this host in the config."));
     const canResume = (next.herdr === "running" || next.herdr === "stopped") && !running;
-    resume.hidden = !canResume;
+    // A session whose idle tab this server closed keeps its box: a message resumes it.
+    const resumes = canResume && Boolean(next.resumes);
+    resume.hidden = !canResume || resumes;
     livePanel.appendChild(continueNotes);
     drawContinueNotes();
     if (first && running && (next.status === "idle" || next.status === "done") && !next.dialog) {
@@ -1175,17 +1236,62 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       queue.push(firstSent);
       void pump();
     }
-    const appears = field.hidden && running;
-    field.hidden = !running;
+    statusLines.running(Boolean(running));
+    const typing = Boolean(running) || resumes;
+    const appears = field.hidden && typing;
+    field.hidden = !typing;
     // A draft of several lines gets its height once the box shows.
     if (appears) grow();
-    attachButton.hidden = !running;
-    send.hidden = !running;
-    stop.hidden = !(running && next.status === "working");
-    send.disabled = sendBlocked();
+    attachButton.hidden = !typing;
+    send.hidden = !typing;
+    drawSend();
     switches.liveChanged(previous, next);
+    drawNoLog();
     settle();
   }
+
+  /**
+   * A session with no log: the terminal's screen where there is one to show
+   * (a question card already shows the part of it that matters), else a word
+   * that there is no log yet.
+   */
+  function drawNoLog(missing = false): void {
+    const live = lastLive;
+    // The rows tell whether there is a log: a message sent from here brings a head without one.
+    const screen = noLog && items.length === 0 && live?.screen && !live.dialog ? live.screen : null;
+    const shows = screen !== null;
+    mirror.hidden = !shows;
+    // What is sent shows on the screen itself, as in the apps; no log will ever confirm it.
+    outgoing.hidden = shows;
+    if (screen !== null) {
+      if (mirrorText.textContent !== screen) mirrorText.textContent = screen;
+      hookButton.hidden = !live?.offerHook;
+    }
+    // The word that there is no log gives way to the screen, and comes back without it.
+    if ((missing || shows !== mirrored) && noLog && items.length === 0 && outgoing.childElementCount === 0) {
+      status.replaceChildren(...(shows ? [] : [h("div", { class: "empty" }, "This session has no log yet.")]));
+    }
+    mirrored = shows;
+  }
+
+  // Herdr's hook changes the agent's settings on the host: nothing is written
+  // before the person has read what changes and said yes.
+  hookButton.addEventListener("click", () => {
+    const words = t(kind === "codex" ? "agent_link_ask_codex" : "agent_link_ask_claude", hostName);
+    modal(t("agent_link_ask_title", agentName(kind)), h("p", null, words), [
+      { label: t("agent_cancel") },
+      {
+        label: t("agent_install"),
+        primary: true,
+        act: () =>
+          void busy(hookButton, async () => {
+            await api("POST", `${base}/integration`, {});
+            hookButton.hidden = true;
+            modal(null, h("p", null, t("agent_link_done")), [{ label: t("agent_ok"), primary: true }]).showModal();
+          }),
+      },
+    ]).showModal();
+  });
 
   /** Copies a side answer here, and shows ✓ on its key for a moment, as the apps do. */
   async function copied(button: HTMLButtonElement, text: string): Promise<void> {
@@ -1199,6 +1305,22 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   // A file still going up has no path in the message yet.
   function sendBlocked(): boolean {
     return Boolean(lastLive?.dialog) || attacher.uploading();
+  }
+
+  /** While the agent works and the box is empty, Send stops the turn (Esc), as in the apps. */
+  function stops(): boolean {
+    return !field.value.trim() && lastLive?.herdr === "running" && Boolean(lastLive.agent) && lastLive.status === "working";
+  }
+
+  function drawSend(): void {
+    const stopping = stops();
+    const word = t(stopping ? "agent_stop" : "agent_send");
+    if (send.textContent !== word) {
+      send.textContent = word;
+      send.setAttribute("aria-label", word);
+    }
+    send.classList.toggle("stopping", stopping);
+    send.disabled = sendBlocked() || (!stopping && !field.value.trim());
   }
 
   function grow(): void {
@@ -1215,6 +1337,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   function edited(): void {
     grow();
     setDraft(hostId, kind, draftId, field.value);
+    drawSend();
   }
 
   // Enter sends where there is a keyboard to hold Shift on; on a phone it
@@ -1229,8 +1352,10 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       sendNow();
     }
   });
-  send.addEventListener("click", sendNow);
-  stop.addEventListener("click", () => void busy(stop, () => api("POST", `${base}/stop`)));
+  send.addEventListener("click", () => {
+    if (stops()) void busy(send, () => api("POST", `${base}/stop`, { stream: streamId }));
+    else sendNow();
+  });
   resume.addEventListener("click", () =>
     void busy(resume, async () => {
       // A log written this recently may still be open in another terminal.
@@ -1242,14 +1367,32 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       await api("POST", `${base}/continue`, savedOptions(hostId, kind));
     }),
   );
-  earlier.addEventListener("click", () =>
+  function loadEarlier(asked: boolean): void {
     void busy(earlier, async () => {
       if (!streamId) throw new ApiError("Still connecting", 0);
       // The reader wants what came before: the end lets go of them.
-      follow = false;
+      if (asked) follow = false;
       await api("POST", path("streams", streamId, "earlier"));
-    }),
-  );
+    });
+  }
+  earlier.addEventListener("click", () => loadEarlier(true));
+  // Near the top, earlier text loads by itself once its row has stayed in view
+  // a moment, as in the apps: the page goes to the end first, and a row merely
+  // drawn on the way there is not enough.
+  let earlierInView = false;
+  let earlierTimer = 0;
+  function armEarlier(): void {
+    window.clearTimeout(earlierTimer);
+    if (!earlierInView) return;
+    earlierTimer = window.setTimeout(() => {
+      if (earlierInView && !earlier.hidden && !earlier.classList.contains("busy") && streamId) loadEarlier(false);
+    }, 350);
+  }
+  const earlierWatch = new IntersectionObserver((entries) => {
+    earlierInView = entries.some((entry) => entry.isIntersecting);
+    armEarlier();
+  });
+  earlierWatch.observe(earlier);
 
   // The browser connects again by itself after a drop, naming the stream it
   // had: the server goes on with it and sends the conversation whole again.
@@ -1275,6 +1418,15 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     replaceWith(`#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`);
   });
   source.addEventListener("transcript", (event) => applyTranscript(JSON.parse((event as MessageEvent).data)));
+  // Claude Code put a message stopped before its answer back in its own box:
+  // it comes back to this one, to fix and send again, as at the desk.
+  source.addEventListener("takeBack", (event) => {
+    const text = JSON.parse((event as MessageEvent).data).text as string;
+    if (field.hidden || field.value.trim()) return;
+    field.value = text;
+    edited();
+    void api("POST", `${base}/took-back`, { stream: streamId, text }).catch(() => {});
+  });
   // The answer to a read further back, after the rows it read.
   source.addEventListener("earlier", (event) => {
     const answer = JSON.parse((event as MessageEvent).data) as { found: boolean; error?: string | null };
@@ -1288,7 +1440,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   source.addEventListener("missing", () => {
     noLog = true;
     drawSubtitle();
-    if (outgoing.childElementCount === 0) status.replaceChildren(h("div", { class: "empty" }, "This session has no log yet."));
+    drawNoLog(true);
   });
   source.addEventListener("problem", (event) => {
     const message = JSON.parse((event as MessageEvent).data).error as string;
@@ -1333,6 +1485,9 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       fit.disconnect();
       grows.disconnect();
       clearInterval(ticker);
+      earlierWatch.disconnect();
+      window.clearTimeout(earlierTimer);
+      statusLines.close();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("wheel", onWheel);
       viewport?.removeEventListener("resize", place);

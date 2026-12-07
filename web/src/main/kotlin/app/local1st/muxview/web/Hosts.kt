@@ -14,6 +14,7 @@ import app.local1st.muxview.agent.AgentRestingScreen
 import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.AgentSession
 import app.local1st.muxview.agent.AgentSessionScan
+import app.local1st.muxview.agent.ClaudeInputBox
 import app.local1st.muxview.agent.ClaudeNewSession
 import app.local1st.muxview.agent.ClaudeScreens
 import app.local1st.muxview.agent.CodexCommandOutput
@@ -21,6 +22,7 @@ import app.local1st.muxview.agent.CodexNewSession
 import app.local1st.muxview.agent.CodexScreens
 import app.local1st.muxview.agent.HerdrAgent
 import app.local1st.muxview.agent.HerdrAgentStatus
+import app.local1st.muxview.agent.HerdrIntegrationState
 import app.local1st.muxview.agent.restingScreens
 import app.local1st.muxview.agent.transcript.SessionTranscript
 import app.local1st.muxview.json.Json
@@ -75,6 +77,50 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
 
     /** What the screens of agents that ended their turn last said, by agent id, and when they were read. */
     private val resting = ConcurrentHashMap<AgentKind, Pair<Long, Map<String, AgentRestingScreen>>>()
+
+    /** When a page started each agent, by agent id. */
+    private val started = ConcurrentHashMap<String, Long>()
+
+    /** Herdr's integration hook for each agent, and when that was asked. */
+    private val integrations = ConcurrentHashMap<AgentKind, Pair<Long, HerdrIntegrationState?>>()
+
+    fun noteStarted(agentId: String) {
+        started[agentId] = System.currentTimeMillis()
+    }
+
+    /** A page started [agentId] within the last minute. */
+    fun startedRecently(agentId: String): Boolean = started[agentId]?.let { System.currentTimeMillis() - it < 60_000 } == true
+
+    /** Whether Herdr's hook for [kind] is installed and current, asked again after a while; null if Herdr didn't say. Blocking. */
+    fun integration(kind: AgentKind): HerdrIntegrationState? {
+        val now = System.currentTimeMillis()
+        integrations[kind]?.takeIf { now - it.first < INTEGRATION_LOOK_MS }?.let { return it.second }
+        val state = runCatching { remote.integrationState(kind) }.getOrNull()
+        integrations[kind] = now to state
+        return state
+    }
+
+    /** Runs `herdr integration install` for [kind]: only once the person has read what it changes and said yes. Blocking. */
+    fun installIntegration(kind: AgentKind) {
+        remote.installIntegration(kind)
+        integrations[kind] = System.currentTimeMillis() to HerdrIntegrationState.CURRENT
+    }
+
+    /** Sessions whose idle tab this server closed, by kind and id, while it runs: a message typed into one resumes it. */
+    private val closedIdle = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Closes the idle tabs that pages and XFiles opened ([AgentRemote.closeIdleTabs])
+     * and notes the sessions they ran. Blocking.
+     */
+    fun closeIdleTabs(home: AgentHome, keep: Set<String> = emptySet(), force: Boolean = false): List<String> =
+        remote.closeIdleTabs(home, keep, force).onEach { closedIdle += home.kind.rawValue + "/" + it.lowercase() }
+
+    fun closedIdle(kind: AgentKind, session: String): Boolean = (kind.rawValue + "/" + session.lowercase()) in closedIdle
+
+    fun forgetClosedIdle(kind: AgentKind, session: String) {
+        closedIdle -= kind.rawValue + "/" + session.lowercase()
+    }
 
     /**
      * The running agents of [kind] a session list shows, as the apps match
@@ -260,6 +306,9 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
         /** How long what resting agents' screens said holds for a session list. */
         const val RESTING_LOOK_MS = 5_000L
 
+        /** How long Herdr's word on its hook holds. */
+        const val INTEGRATION_LOOK_MS = 60_000L
+
         /** How long a terminal waits for the log of the conversation a page began in it. */
         const val AWAITING_MS = 12 * 60 * 60 * 1000L
     }
@@ -368,6 +417,27 @@ class SessionStream(
     /** Whether the agent sat at its prompt (or was gone) on the last look. */
     @Volatile private var agentIdle = false
 
+    /** Herdr's word on the agent at the last look, and since when a blocked one has read unknown. */
+    @Volatile private var lastStatus: HerdrAgentStatus? = null
+    @Volatile private var blockedUnknownSince: Long? = null
+
+    /** Stop went from the page: once the agent is back at its prompt, what it put back in its own box goes to the page's. */
+    @Volatile private var takeBackAfterStop = false
+
+    /** The last message sent from the page, exactly as typed. */
+    @Volatile private var lastSent: String? = null
+
+    /** What the agent put back in its box after a Stop, for the page's box; sent once. */
+    @Volatile private var takeBackText: String? = null
+
+    /**
+     * The message the agent took back after a Stop, as its log line reads,
+     * and where the line sits. The log keeps it until the next message
+     * replaces it; it is left out meanwhile, as the agent's own screen leaves
+     * it out.
+     */
+    private var takenBack: TakenBack? = null
+
     @Volatile private var agentWorking = false
 
     /**
@@ -444,7 +514,44 @@ class SessionStream(
         val (next, id) = outbox.add(text, AgentOutbox.State.SENDING, transcript)
         outbox = next
         nonce?.let { nonces[id] = it }
+        // It replaces a message the agent took back: that one stays out until this one is in the log.
+        takenBack = takenBack?.copy(replacedBy = id)
         id to ++revision
+    }
+
+    /** A message from the page reached the agent. */
+    fun noteSent(text: String) {
+        lastSent = text
+    }
+
+    /** Stop went from the page, its box empty. */
+    fun stopped() {
+        takeBackAfterStop = true
+        wake.trySend(Unit)
+    }
+
+    /**
+     * The page put what the agent took back after a Stop in its box: a
+     * message still waiting in the agent's queue came back with it and is no
+     * longer on its way, and the log's line for it is left out.
+     */
+    fun tookBack(text: String) {
+        synchronized(outgoing) {
+            outbox.messages
+                .filter { (it.state == AgentOutbox.State.QUEUED || it.state == AgentOutbox.State.SENT) && sameText(it.text, text) }
+                .forEach {
+                    outbox = outbox.removing(it.id)
+                    nonces.remove(it.id)
+                }
+            val all = transcript?.entries.orEmpty()
+            val last = all.lastOrNull()
+            if (last != null && last.kind == SessionTranscript.Entry.Kind.User && sameText(last.text, text)) {
+                takenBack = TakenBack(all.size - 1, last.text)
+            }
+            revision++
+        }
+        outputsChanged = true
+        wake.trySend(Unit)
     }
 
     /** Message [id] reached the agent. */
@@ -501,6 +608,7 @@ class SessionStream(
         synchronized(outgoing) {
             outbox = outbox.removing(id)
             nonces.remove(id)
+            if (takenBack?.replacedBy == id) takenBack = takenBack?.copy(replacedBy = null)
             revision++
         }
     }
@@ -620,7 +728,11 @@ class SessionStream(
                 if (earlier != null) {
                     val before = users(synchronized(outgoing) { transcript })
                     // What a command printed stays where it was sent.
-                    synchronized(outgoing) { commandOutputs = commandOutputs.map { it.copy(after = it.after + earlier.entries) } }
+                    synchronized(outgoing) {
+                        commandOutputs = commandOutputs.map { it.copy(after = it.after + earlier.entries) }
+                        // The line taken back moves down with the rest.
+                        takenBack = takenBack?.let { it.copy(index = it.index + earlier.entries) }
+                    }
                     read(earlier.transcript)
                     // What was sent from here still waits after the same messages.
                     synchronized(outgoing) { outbox = outbox.shifted(users(transcript) - before) }
@@ -636,11 +748,23 @@ class SessionStream(
                     outbox = next
                     landed.forEach(nonces::remove)
                 }
+                // The message sent after the one taken back is in the log now, in its place; or the log moved on.
+                val back = synchronized(outgoing) {
+                    takenBack?.takeIf { back ->
+                        val all = transcript?.entries.orEmpty()
+                        back.replacedBy?.let { outbox.state(it) == null } == true || all.size != back.index + 1 || all.last().text != back.text
+                    }?.also { takenBack = null }
+                }
+                if (back != null) render()
             }
         }
         if (outputsChanged) render()
         if (current != null || synchronized(outgoing) { !outbox.isEmpty || commandOutputs.isNotEmpty() }) transcriptEvent(fromStart)?.let(events::add)
         (if (host.config.herdr) liveEvent() else offEvent())?.let(events::add)
+        takeBackText?.let { text ->
+            takeBackText = null
+            events += SseEvent("takeBack", Json.stringify(mapOf("text" to text)))
+        }
         // After the rows it read, so the page counts its matches in them first.
         earlierRead?.let { events += SseEvent("earlier", Json.stringify(mapOf("found" to it, "error" to earlierFailed))) }
         // A failed read is the stream's problem too, as any failed look is.
@@ -687,11 +811,14 @@ class SessionStream(
     /** The page's rows: the log, with what Codex's commands printed where they were sent. */
     private fun render() {
         outputsChanged = false
-        val (shown, outputs) = synchronized(outgoing) { transcript to commandOutputs }
+        val (shown, outputs, back) = synchronized(outgoing) { Triple(transcript, commandOutputs, takenBack) }
+        val entries = shown?.entries.orEmpty().let { all ->
+            if (back != null && all.size == back.index + 1 && all.last().text == back.text) all.dropLast(1) else all
+        }
         items = if (shown == null && outputs.isEmpty()) {
             emptyList()
         } else {
-            Views.items(Views.withCommandOutputs(shown?.entries.orEmpty(), outputs)).map(Json::stringify)
+            Views.items(Views.withCommandOutputs(entries, outputs)).map(Json::stringify)
         }
     }
 
@@ -745,16 +872,48 @@ class SessionStream(
             sessionId?.let { host.bySession(kind, running.agents)[it.lowercase()] }
                 ?: terminal?.let { id -> running.agents.firstOrNull { it.id == id } }
         }
+        // Herdr reports a blocked agent as unknown for 3–4 s now and then
+        // (seen ~20 s after a start): for up to 5 s the question stays.
+        if (agent?.status == HerdrAgentStatus.UNKNOWN && lastStatus == HerdrAgentStatus.BLOCKED) {
+            val now = System.currentTimeMillis()
+            val since = blockedUnknownSince ?: now.also { blockedUnknownSince = it }
+            if (now - since < 5_000) return null
+        } else {
+            blockedUnknownSince = null
+        }
+        lastStatus = agent?.status
         // A turn that ended may have left work running in the background.
         val ended = agentWorking && agent?.status?.acceptsPrompt == true
         agentIdle = agent == null || agent.status.acceptsPrompt
         agentWorking = agent?.status == HerdrAgentStatus.WORKING
         val payload = when (state) {
             AgentLiveState.NotInstalled -> mapOf("herdr" to "missing")
-            AgentLiveState.NotRunning -> mapOf("herdr" to "stopped")
-            is AgentLiveState.Running -> agent?.let { agentLive(it, ended) } ?: mapOf("herdr" to "running")
+            AgentLiveState.NotRunning -> mapOf("herdr" to "stopped", "resumes" to resumes())
+            is AgentLiveState.Running -> agent?.let { agentLive(it, ended) } ?: mapOf("herdr" to "running", "resumes" to resumes())
         }
         return changed(payload)
+    }
+
+    /**
+     * This server closed the session's tab after it sat idle past the prompt
+     * cache: the box stays, as if the tab had, and a message resumes the
+     * session in a new one, as in the apps.
+     */
+    private fun resumes(): Boolean {
+        val id = sessionId ?: return false
+        return session?.cwd != null && host.closedIdle(kind, id)
+    }
+
+    /** What the agent put back in its own box after a Stop, to go back to the page's; null if nothing should. */
+    private fun takeBack(box: ClaudeInputBox?): String? {
+        if (box == null || box.isEmpty) return null
+        val sent = lastSent
+        return when {
+            sent != null && box.shows(sent) -> sent
+            // Typed at the desk: as close as the screen shows it.
+            !box.hasStandIns -> box.text
+            else -> null
+        }
     }
 
     private fun offEvent(): SseEvent? {
@@ -803,12 +962,19 @@ class SessionStream(
                 if (shown != null) side = noteSide(ClaudeScreens.sideQuestion(shown))
             }
             status == HerdrAgentStatus.WORKING -> {
-                val shown = runCatching { remote.screen(agent) }.getOrNull()
+                // Claude Code's screen with its colours: they tell the steps under
+                // way over the working line from calls that have ended.
+                val coloured = if (kind == AgentKind.CLAUDE) runCatching { remote.ansiScreen(agent) }.getOrNull() else null
+                val shown = coloured?.let(ClaudeInputBox::plainText) ?: runCatching { remote.screen(agent) }.getOrNull()
                 if (kind == AgentKind.CLAUDE) {
                     shown?.let(ClaudeScreens::background)?.let { claudeBackground = it }
                     if (shown != null) side = noteSide(ClaudeScreens.sideQuestion(shown))
                 }
-                shown?.let { AgentScreens.activity(kind, it) }?.let { activity ->
+                val read = coloured?.let(ClaudeScreens::activityFromAnsi) ?: shown?.let { AgentScreens.activity(kind, it) }
+                read?.let { activity ->
+                    val log = synchronized(outgoing) { transcript }
+                    // What the terminal draws under a call still running shows with it.
+                    val endsInCall = log?.entries?.lastOrNull()?.kind is SessionTranscript.Entry.Kind.Tool
                     working = mapOf(
                         "line" to activity.line(),
                         "verb" to activity.verb,
@@ -817,17 +983,33 @@ class SessionStream(
                         "codex" to activity.codex,
                         "trailing" to activity.trailing,
                         "notes" to activity.notes,
-                        "progress" to activity.progress,
+                        "progress" to (if (endsInCall) activity.progress else emptyList()),
+                        // The steps the terminal draws as under way, but those whose
+                        // call has come back and shows in the conversation.
+                        "steps" to ClaudeScreens.unlogged(activity.steps, log).map { mapOf("title" to it.title, "under" to it.under) },
                     )
                 }
                 // Only the panel is up: the turn before it ended, and Claude Code waits there as at its prompt.
                 if (side != null && working == null) status = HerdrAgentStatus.IDLE
             }
         }
+        // After a Stop from the page, what the agent put back in its own box goes to the page's.
+        if (takeBackAfterStop && status.acceptsPrompt) {
+            takeBackAfterStop = false
+            takeBackText = takeBack(runCatching { remote.inputBox(agent) }.getOrNull())
+        }
+        // A terminal with no log, nor a session to look for, shows its screen, as in the apps.
+        val screen = if (terminal != null && sessionId == null && host.awaiting(terminal) == null) {
+            runCatching { remote.screen(agent) }.getOrNull()
+        } else {
+            null
+        }
         return mapOf(
             "herdr" to "running",
             "agent" to agent.id,
             "status" to status.rawValue,
+            "screen" to screen,
+            "offerHook" to (screen != null && hookHelps(agent)),
             // Claude Code's side-question panel takes its box's place, as a dialog does, with its own keys.
             "dialog" to (
                 side?.let { panel ->
@@ -846,6 +1028,20 @@ class SessionStream(
             "working" to working,
             "background" to background(),
         )
+    }
+
+    /**
+     * Whether Herdr's hook would tie this terminal to its log, as the apps
+     * offer it: for Claude Code and Codex in Herdr's TUI (herdr-core and Rex
+     * have no hooks), and not for a Codex started here, which is being matched
+     * to its log, in its first minute.
+     */
+    private fun hookHelps(agent: HerdrAgent): Boolean {
+        if (kind != AgentKind.CLAUDE && kind != AgentKind.CODEX) return false
+        if (agent.knownByProcess) return false
+        if (kind == AgentKind.CODEX && host.startedRecently(agent.id)) return false
+        val state = host.integration(kind)
+        return state == HerdrIntegrationState.NOT_INSTALLED || state == HerdrIntegrationState.OUTDATED
     }
 
     /** Whether a resting Claude Code's screen is read for its side-question panel: while one shows, or was just asked. */
@@ -987,4 +1183,13 @@ class SessionStreams {
     private companion object {
         const val KEEP_MILLIS = 5 * 60_000L
     }
+}
+
+/** A message the agent took back after a Stop: its log line, where it sits, and the message sent in its place. */
+private data class TakenBack(val index: Int, val text: String, val replacedBy: Int? = null)
+
+/** Two texts alike but for tags and spaces, as a log may keep what was typed. */
+private fun sameText(logged: String, typed: String): Boolean {
+    fun squeezed(text: String) = text.replace(Regex("<[^>\n]*>"), "").filterNot { it.isWhitespace() }
+    return squeezed(logged) == squeezed(typed)
 }
