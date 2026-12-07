@@ -20,6 +20,10 @@
 # process; Grok keeps the old one open beside it, as 1.0.92 does. The
 # Antigravity CLI's word for --dangerously-skip-permissions on its footer was
 # not seen, so that mode is taken and not drawn.
+# Codex prints its own /status and /ps on its screen only. A message to Codex
+# with "in the background" in it leaves `sleep 600` running as a background
+# terminal, named over its box and by /ps, until the first message 20 s or
+# more later.
 KIND="$(basename "$0")"
 SID=""; RESUME=""; FIRST=""; MODE=""; MODEL=""; EFFORT=""
 case "$KIND" in
@@ -172,12 +176,40 @@ codex_answer() {
   codex_line response_item "{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"$(esc "$1")\"}]}"
   codex_line event_msg "{\"type\":\"agent_message\",\"message\":\"$(esc "$1")\"}"
 }
+BG_CMDS=(); BG_UNTIL=0
 codex_box() {
-  local folder="$CWD"
+  local folder="$CWD" n=${#BG_CMDS[@]}
   case "$CWD" in "$HOME"|"$HOME"/*) folder="~${CWD#"$HOME"}" ;; esac
+  [ "$n" -gt 0 ] && printf '  %s background terminal%s running · /ps to view · /stop to close\n\n\n' "$n" "$( [ "$n" = 1 ] || printf s)"
   printf '› \033[2mAsk Codex to do anything\033[0m\n\n  %s %s · %s\n' "${MODEL:-gpt-5.2-codex}" "${EFFORT:-medium}" "$folder"
 }
 codex_working() { printf '• Working (%ss • esc to interrupt)\n' "$1"; }
+# What Codex 0.169 prints for its own /status and /ps: on its screen, under
+# the command, and nothing of it in its log.
+codex_command() {
+  local folder="$CWD"
+  case "$CWD" in "$HOME"|"$HOME"/*) folder="~${CWD#"$HOME"}" ;; esac
+  say "$1"
+  say ""
+  case "$1" in
+    /status)
+      say "  >_ OpenAI Codex (v0.169.0)"
+      say ""
+      say "  Model:               ${MODEL:-gpt-5.2-codex} (reasoning ${EFFORT:-medium})"
+      say "  Directory:           $folder"
+      say "  Session:             ${SID:-none yet}" ;;
+    /ps)
+      say "Background terminals"
+      say ""
+      if [ "${#BG_CMDS[@]}" -gt 0 ]; then
+        local c
+        for c in "${BG_CMDS[@]}"; do say "  • $c"; done
+      else
+        say "  • No background terminals running."
+      fi ;;
+  esac
+  say ""
+}
 
 # ---- the screen and the turns
 case "$KIND" in grok) APP=grok ;; agy) APP=antigravity ;; *) APP=codex ;; esac
@@ -214,9 +246,11 @@ turn() {
 draw idle
 [ -n "$FIRST" ] && turn "$FIRST"
 while IFS= read -r line; do
+  [ "${#BG_CMDS[@]}" -gt 0 ] && [ "$SECONDS" -ge "$BG_UNTIL" ] && BG_CMDS=()
   case "$line" in
     "") continue ;;
     /exit|/quit) exit 0 ;;
+    /status|/ps) [ "$KIND" = codex ] && { codex_command "$line"; draw idle; continue; } ;;
     /new|/new\ *|/clear|/clear\ *)
       case "$KIND:$line" in
         grok:/new*|agy:/new*|agy:/clear*|codex:/new*)
@@ -224,4 +258,5 @@ while IFS= read -r line; do
       esac ;;
   esac
   turn "$line"
+  case "$KIND:$line" in codex:*"in the background"*) BG_CMDS=("sleep 600"); BG_UNTIL=$((SECONDS + 20)); draw done ;; esac
 done

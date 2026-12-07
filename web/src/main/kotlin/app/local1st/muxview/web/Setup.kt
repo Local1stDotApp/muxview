@@ -10,7 +10,7 @@ import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentPath
 import app.local1st.muxview.agent.AgentPermissions
 import app.local1st.muxview.agent.AgentPlugins
-import app.local1st.muxview.agent.AgentSession
+import app.local1st.muxview.agent.AgentProject
 import app.local1st.muxview.agent.AgentSessionScan
 import app.local1st.muxview.agent.AgentSetupSummary
 import app.local1st.muxview.agent.CodexConfigToml
@@ -196,8 +196,8 @@ internal object SetupViews {
     )
 
     /** Memory notes are grouped by project: each group's folder with the project's name. */
-    fun projectNames(items: List<AgentDocumentSummary>, sessions: List<AgentSession>): Map<String, String> {
-        val known = AgentSessionScan.projects(sessions).associate { AgentPath.lastComponent(it.key) to it.name }
+    fun projectNames(items: List<AgentDocumentSummary>, projects: List<AgentProject>): Map<String, String> {
+        val known = projects.associate { AgentPath.lastComponent(it.key) to it.name }
         return items.mapNotNull { it.group?.takeIf(String::isNotEmpty) }.distinct()
             .associateWith { known[it] ?: AgentSessionScan.projectName(null, it) }
     }
@@ -250,7 +250,8 @@ internal fun Route.setup(state: WebState) {
             val answer = io {
                 val items = AgentDocuments.parseList(host.remote.run(AgentDocuments.listCommand(kind, home), timeoutSeconds = 30), kind, home)
                     ?: throw Refused(HttpStatusCode.BadGateway, "list_incomplete", "The server did not finish the list")
-                val projects = if (kind == AgentDocumentKind.MEMORY) SetupViews.projectNames(items, runCatching { host.known(home) }.getOrDefault(emptyList())) else emptyMap()
+                // Named as on the Projects tab: from each project's newest log, read now where it was not read yet.
+                val projects = if (kind == AgentDocumentKind.MEMORY) SetupViews.projectNames(items, runCatching { host.projects(home) }.getOrDefault(emptyList())) else emptyMap()
                 // Where a new one goes, with "{name}" for the name typed.
                 val newShown = if (kind.canCreate) AgentDocuments.newLocation(kind, home, "{name}").let { SetupViews.shown(AgentPath.appending(it.folder, it.file), home) } else null
                 mapOf(

@@ -246,6 +246,8 @@ dialog.sheet .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .working-head { display: flex; gap: 8px; align-items: baseline; color: var(--accent); font-size: 13px; }
 .working-row .spin { flex: none; width: 1.1em; text-align: center; font-family: var(--mono); }
 .working-notes { padding-left: calc(1.1em + 8px); }
+.background-work { margin-top: 10px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.background-work .background-title { font-weight: 600; }
 .row.assistant > :first-child { margin-top: 0; }
 .row.assistant > :last-child { margin-bottom: 0; }
 .row.assistant p { margin: 0 0 8px; }

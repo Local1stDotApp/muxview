@@ -24,6 +24,16 @@ use at your desk.
   writes them, the working line off its screen
   ("✻ Cooking… (3s · ↓ 120 tokens · esc to interrupt)"), messages it has
   queued, and the model, effort and mode.
+- Lists what the agent is still running in the background, under the
+  conversation, as the apps do: the agents and the count of shell commands
+  Claude Code shows under its footer, with each command's description from
+  its log, and Codex's background terminals (only a count until you send
+  `/ps` from the page to name them).
+- Shows what Codex's own slash commands print when you send one from the
+  page, such as `/status` or `/ps`. Codex prints the output only on its
+  screen and never writes it to its log, so the page reads it there and
+  shows it under the command, as the apps do. It stays until you leave the
+  conversation or reload the page.
 - Sends your words to the agent unchanged, answers a dialog with that
   dialog's own keys, stops a turn (Esc), and continues a session in a new
   Herdr tab. A message appears at the end of the conversation as soon as
@@ -210,7 +220,7 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET …/agents/{kind}/projects`, `GET …/agents/{kind}/project?key=` | The folders the sessions ran in, the one with the newest session first, each with its session count; one folder with its sessions. |
 | `GET …/agents/{kind}/new`, `POST …/agents/{kind}/start` | Options for a new session (folders, permissions, models, effort levels; `?project=` adds a folder that is not among the newest 30); starting one. In the paths below, a session the page has no id for yet is written as `agent:<agent id>`. |
 | `GET …/agents/{kind}/search?q=` | A search of the sessions' logs: one JSON line per batch (`hits`, each a session id and the words around the match, plus `searched` and `total`), then `done` or `error`. Closing the request stops it. |
-| `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state), `earlier` (whether a read further back found anything, or why it failed), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
+| `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state, including what runs in the background), `session` (the session id of a terminal started from the page, once it is known), `moved` (the new conversation started by `/new` or a similar command sent from the page), `earlier` (whether a read further back found anything, or why it failed), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
 | `POST /api/streams/{stream}/earlier` | Earlier entries of a long log; with `{"matching": words}`, back to the newest earlier entry that holds them (for Find). |
 | `POST …/sessions/{id}/send`, `/keys`, `/stop`, `/continue` | A message (it appears at once on the page whose `stream` id comes with it), a dialog's key, Esc, a new tab for the session. |
 | `GET …/agents/{kind}/choices` | The permissions, models and effort levels "Continue this session" can use. |

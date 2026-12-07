@@ -83,4 +83,24 @@ class ViewsTest {
         assertEquals(0, ItemDiff.firstChange(emptyList(), listOf("a")))
         assertEquals(1, ItemDiff.firstChange(listOf("a", "b"), listOf("a")))
     }
+
+    /** Codex's commands show where they were sent, in order, even two in a row. */
+    @Test
+    fun commandOutputsGoWhereTheyWereSent() {
+        val log = listOf(Entry(Kind.User, "Plant the beans"), Entry(Kind.Assistant, "Planted."), Entry(Kind.User, "Water them"))
+        val outputs = listOf(
+            Views.CommandOutput(2, "/status", "Model: lantern-2"),
+            Views.CommandOutput(2, "/ps", "Background terminals"),
+            Views.CommandOutput(9, "/pwd", "~/garden"),
+        )
+        val shown = Views.withCommandOutputs(log, outputs)
+        assertEquals(
+            listOf("Plant the beans", "Planted.", "/status", "Model: lantern-2", "/ps", "Background terminals", "Water them", "/pwd", "~/garden"),
+            shown.map { it.text },
+        )
+        assertEquals(Kind.User, shown[2].kind)
+        assertEquals(Kind.Note, shown[3].kind)
+        assertEquals(listOf("user", "assistant", "user", "note", "user", "note", "user", "user", "note"), Views.items(shown).map { it["t"] })
+        assertEquals(log, Views.withCommandOutputs(log, emptyList()))
+    }
 }

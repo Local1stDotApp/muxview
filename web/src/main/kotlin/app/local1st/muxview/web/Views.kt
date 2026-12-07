@@ -114,6 +114,29 @@ object Views {
         "mtime" to project.latest,
     )
 
+    /**
+     * What a Codex slash command sent from the page printed, which its log
+     * never holds: [command] went after the first [after] entries.
+     */
+    data class CommandOutput(val after: Int, val command: String, val text: String)
+
+    /**
+     * The log with what Codex's slash commands printed where they were sent:
+     * the command as the person's message, its output as a note, as Claude
+     * Code's own commands show and as the apps show them.
+     */
+    fun withCommandOutputs(entries: List<SessionTranscript.Entry>, outputs: List<CommandOutput>): List<SessionTranscript.Entry> {
+        if (outputs.isEmpty()) return entries
+        val out = entries.toMutableList()
+        for (output in outputs.asReversed()) {
+            out.addAll(
+                output.after.coerceIn(0, out.size),
+                listOf(SessionTranscript.Entry(Kind.User, output.command), SessionTranscript.Entry(Kind.Note, output.text)),
+            )
+        }
+        return out
+    }
+
     /** The conversation as rows: each run of tool calls is one, folded the way Claude Code folds it. */
     fun items(entries: List<SessionTranscript.Entry>): List<Map<String, Any?>> {
         val items = ArrayList<Map<String, Any?>>()

@@ -8,6 +8,7 @@ import app.local1st.muxview.agent.AgentPath
 import app.local1st.muxview.agent.AgentStartOptions
 import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.AgentSessionScan
+import app.local1st.muxview.agent.CodexCommandOutput
 import app.local1st.muxview.agent.HerdrAgentStatus
 import app.local1st.muxview.agent.HerdrError
 import app.local1st.muxview.json.Json
@@ -288,16 +289,21 @@ private fun Route.act(state: WebState) {
         if (text.length > MAX_MESSAGE) return@post call.fail(HttpStatusCode.BadRequest, "The message is too long")
         // The page's stream shows the message at once, as on its way, until the log has it.
         val stream = body?.get("stream")?.str()?.let { state.streams[it] }?.takeIf { it.shows(host.config.id, home.kind, id) }
+        // Codex prints what its own commands (/status, /ps) show on its screen
+        // only: the conversation there is read before and after.
+        val command = stream != null && home.kind == AgentKind.CODEX && CodexCommandOutput.isCommand(text)
+        val at = stream?.entries() ?: 0
         val added = stream?.add(text, body["nonce"]?.str()?.take(64)?.ifEmpty { null })
         stream?.wake?.trySend(Unit)
         handled {
             val sentAt = System.currentTimeMillis()
-            val agent = try {
+            val (agent, before) = try {
                 io {
                     val agent = host.agent(home.kind, id) ?: throw NotRunning()
+                    val before = if (command) runCatching { host.remote.codexConversation(agent) }.getOrNull() else null
                     // The words go to the agent as typed: Herdr types them and presses Enter.
                     host.remote.prompt(agent, text)
-                    agent
+                    agent to before
                 }
             } catch (error: Throwable) {
                 // Cut off on its way it may have reached the agent: the log tells then.
@@ -307,6 +313,7 @@ private fun Route.act(state: WebState) {
             added?.let { (outboxId) -> stream.sent(outboxId) }
             // A /new or /clear from here: the page moves to the conversation it begins.
             stream?.followIfNew(agent, text, sentAt, call.application)
+            if (command) stream?.readCommandOutput(agent, text.trim(), before, added?.first, at, call.application)
             state.streams.wake(host.config.id, home.kind, id)
             call.json(mapOf("ok" to true, "rev" to added?.second))
         }

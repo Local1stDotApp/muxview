@@ -96,6 +96,20 @@ export interface Live {
   status?: string;
   dialog?: { text: string; keys: { label: string; key: string }[] } | null;
   working?: Working | null;
+  background?: Background | null;
+}
+
+/**
+ * What the agent still runs in the background. Claude Code: the agents and
+ * the count of shell commands its screen lists, with the log's words for the
+ * commands. Codex: its count of background terminals, and the commands a
+ * `/ps` sent from the page named (null when they no longer hold).
+ */
+export interface Background {
+  shells: number;
+  agents?: { name: string; activity: string | null; elapsed: string | null }[];
+  titles?: string[];
+  commands?: string[] | null;
 }
 
 /** The line the agent draws over its box while it works, in parts so its time can count on. */

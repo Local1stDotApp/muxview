@@ -1,8 +1,10 @@
 package app.local1st.muxview.web
 
 import app.local1st.muxview.agent.AgentDocumentKind
+import app.local1st.muxview.agent.AgentDocumentSummary
 import app.local1st.muxview.agent.AgentHome
 import app.local1st.muxview.agent.AgentKind
+import app.local1st.muxview.agent.AgentProject
 import app.local1st.muxview.agent.AgentSetupSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,5 +114,17 @@ class SetupTest {
         @Suppress("UNCHECKED_CAST")
         val sandbox = codexView["sandbox_mode"] as Map<String, Any?>
         assertNull(sandbox["value"])
+    }
+
+    /** A memory group is named as its project is; a folder no known session ran in, after its folder. */
+    @Test
+    fun memoryGroupsAreNamedAsTheirProjects() {
+        fun note(group: String) = AgentDocumentSummary(AgentDocumentKind.MEMORY, "/home/dev/.claude/projects/$group/memory/a.md", "a", null, null, false, group)
+        val items = listOf(note("-home-dev-code-lantern"), note("-home-dev-code-lantern"), note("-home-dev-old-kite"))
+        val projects = listOf(AgentProject("/home/dev/.claude/projects/-home-dev-code-lantern", "/home/dev/code/lantern", "lantern", emptyList()))
+        assertEquals(
+            mapOf("-home-dev-code-lantern" to "lantern", "-home-dev-old-kite" to "home-dev-old-kite"),
+            SetupViews.projectNames(items, projects),
+        )
     }
 }

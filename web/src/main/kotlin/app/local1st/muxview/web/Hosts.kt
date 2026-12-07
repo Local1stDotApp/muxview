@@ -13,7 +13,10 @@ import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.AgentSession
 import app.local1st.muxview.agent.AgentSessionScan
 import app.local1st.muxview.agent.ClaudeNewSession
+import app.local1st.muxview.agent.ClaudeScreens
+import app.local1st.muxview.agent.CodexCommandOutput
 import app.local1st.muxview.agent.CodexNewSession
+import app.local1st.muxview.agent.CodexScreens
 import app.local1st.muxview.agent.HerdrAgent
 import app.local1st.muxview.agent.HerdrAgentStatus
 import app.local1st.muxview.agent.transcript.SessionTranscript
@@ -24,8 +27,10 @@ import app.local1st.muxview.ssh.SshHost
 import app.local1st.muxview.ssh.SshLogin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -287,6 +292,15 @@ class SessionStream(
     private val nonces = HashMap<Int, String>()
     private var revision = 0
 
+    /** What Codex's own slash commands sent from the page printed, where each went. */
+    private var commandOutputs = emptyList<Views.CommandOutput>()
+
+    /** The screen read for the last command's output, while it runs. */
+    private var commandRead: Job? = null
+
+    /** A command's output came in since the rows were last made. */
+    @Volatile private var outputsChanged = false
+
     /**
      * Where the page goes next: the conversation a `/new` (or the like) sent
      * from it began, or `agent:<id>` while that one has no log yet.
@@ -301,6 +315,19 @@ class SessionStream(
     @Volatile private var agentIdle = false
 
     @Volatile private var agentWorking = false
+
+    /**
+     * What Claude Code's screen last showed running in the background, under
+     * its footer; null until a read found its box.
+     */
+    @Volatile private var claudeBackground: ClaudeScreens.Background? = null
+    private var backgroundLooked = false
+
+    /** Codex's count of background terminals over its box, as last read at rest. */
+    @Volatile private var codexBackground = 0
+
+    /** What a `/ps` sent from the page named; it holds while Codex's count stays the same. */
+    @Volatile private var codexBackgroundCommands = emptyList<String>()
 
     /** Counts the connections that took the stream; only the latest one looks. */
     @Volatile var generation = 0
@@ -348,6 +375,9 @@ class SessionStream(
      * outbox and the first revision that holds it.
      */
     fun add(text: String, nonce: String?): Pair<Int, Int> = synchronized(outgoing) {
+        // Sent since a command's output was asked for: the screen may show either.
+        commandRead?.cancel()
+        commandRead = null
         val (next, id) = outbox.add(text, AgentOutbox.State.SENDING, transcript)
         outbox = next
         nonce?.let { nonces[id] = it }
@@ -360,6 +390,39 @@ class SessionStream(
             if (outbox.state(id) == AgentOutbox.State.SENDING) {
                 outbox = outbox.withState(AgentOutbox.State.SENT, id)
                 revision++
+            }
+        }
+    }
+
+    /** How many entries the conversation had when last read: where a command sent now goes. */
+    fun entries(): Int = synchronized(outgoing) { transcript?.entries?.size ?: 0 }
+
+    /**
+     * Reads what a Codex slash command sent from the page ([CodexCommandOutput])
+     * printed on its screen, read [before] it was sent too, and shows it where
+     * the command went: the command as the person's message from then on, its
+     * output as a note under it.
+     */
+    fun readCommandOutput(agent: HerdrAgent, command: String, before: List<String>?, outboxId: Int?, at: Int, scope: CoroutineScope) {
+        synchronized(outgoing) {
+            commandRead?.cancel()
+            commandRead = scope.launch(Dispatchers.IO) {
+                val output = runCatching { remote.codexCommandOutput(agent, command, before, cancelled = { !isActive }) }.getOrNull()
+                synchronized(outgoing) {
+                    if (!isActive) return@launch
+                    commandRead = null
+                    if (output != null) {
+                        outboxId?.let {
+                            outbox = outbox.removing(it)
+                            nonces.remove(it)
+                        }
+                        commandOutputs = commandOutputs + Views.CommandOutput(at, command, output)
+                        if (command.split(" ").first() == "/ps") codexBackgroundCommands = CodexCommandOutput.backgroundCommands(output).orEmpty()
+                    }
+                    revision++
+                }
+                outputsChanged = true
+                wake.trySend(Unit)
             }
         }
     }
@@ -478,6 +541,8 @@ class SessionStream(
                 earlierRead = earlier != null
                 if (earlier != null) {
                     val before = users(synchronized(outgoing) { transcript })
+                    // What a command printed stays where it was sent.
+                    synchronized(outgoing) { commandOutputs = commandOutputs.map { it.copy(after = it.after + earlier.entries) } }
                     read(earlier.transcript)
                     // What was sent from here still waits after the same messages.
                     synchronized(outgoing) { outbox = outbox.shifted(users(transcript) - before) }
@@ -486,14 +551,17 @@ class SessionStream(
             }
             if (readToEnd) {
                 synchronized(outgoing) {
-                    val (next, landed) = outbox.reconciling(transcript, agentIdle)
+                    // A command whose output is being read waits for it, rather
+                    // than leaving as a message the log never got.
+                    val (next, landed) = outbox.reconciling(transcript, agentIdle && commandRead == null)
                     if (next != outbox) revision++
                     outbox = next
                     landed.forEach(nonces::remove)
                 }
             }
         }
-        if (current != null || synchronized(outgoing) { !outbox.isEmpty }) transcriptEvent(fromStart)?.let(events::add)
+        if (outputsChanged) render()
+        if (current != null || synchronized(outgoing) { !outbox.isEmpty || commandOutputs.isNotEmpty() }) transcriptEvent(fromStart)?.let(events::add)
         (if (host.config.herdr) liveEvent() else offEvent())?.let(events::add)
         // After the rows it read, so the page counts its matches in them first.
         earlierRead?.let { events += SseEvent("earlier", Json.stringify(mapOf("found" to it, "error" to earlierFailed))) }
@@ -534,8 +602,19 @@ class SessionStream(
     }
 
     private fun read(next: SessionTranscript?) {
-        items = next?.let { Views.items(it.entries).map(Json::stringify) }.orEmpty()
         synchronized(outgoing) { transcript = next }
+        render()
+    }
+
+    /** The page's rows: the log, with what Codex's commands printed where they were sent. */
+    private fun render() {
+        outputsChanged = false
+        val (shown, outputs) = synchronized(outgoing) { transcript to commandOutputs }
+        items = if (shown == null && outputs.isEmpty()) {
+            emptyList()
+        } else {
+            Views.items(Views.withCommandOutputs(shown?.entries.orEmpty(), outputs)).map(Json::stringify)
+        }
     }
 
     private fun transcriptEvent(fromStart: Boolean): SseEvent? {
@@ -588,12 +667,14 @@ class SessionStream(
             sessionId?.let { host.bySession(kind, running.agents)[it.lowercase()] }
                 ?: terminal?.let { id -> running.agents.firstOrNull { it.id == id } }
         }
+        // A turn that ended may have left work running in the background.
+        val ended = agentWorking && agent?.status?.acceptsPrompt == true
         agentIdle = agent == null || agent.status.acceptsPrompt
         agentWorking = agent?.status == HerdrAgentStatus.WORKING
         val payload = when (state) {
             AgentLiveState.NotInstalled -> mapOf("herdr" to "missing")
             AgentLiveState.NotRunning -> mapOf("herdr" to "stopped")
-            is AgentLiveState.Running -> agent?.let(::agentLive) ?: mapOf("herdr" to "running")
+            is AgentLiveState.Running -> agent?.let { agentLive(it, ended) } ?: mapOf("herdr" to "running")
         }
         return changed(payload)
     }
@@ -616,7 +697,7 @@ class SessionStream(
      * keys that answer it, or the working line its log never holds, in parts
      * so the page can count its time on between looks.
      */
-    private fun agentLive(agent: HerdrAgent): Map<String, Any?> {
+    private fun agentLive(agent: HerdrAgent, ended: Boolean): Map<String, Any?> {
         var status = agent.status
         var dialog: String? = null
         var working: Map<String, Any?>? = null
@@ -629,9 +710,20 @@ class SessionStream(
                     dialog = it
                     status = HerdrAgentStatus.BLOCKED
                 }
+                // Codex's line over its box: "1 background terminal running".
+                if (kind == AgentKind.CODEX) shown?.let(CodexScreens::backgroundTerminals)?.let { count ->
+                    // Another count: the list `/ps` gave no longer holds.
+                    if (count != codexBackgroundCommands.size) codexBackgroundCommands = emptyList()
+                    codexBackground = count
+                }
+            }
+            status.acceptsPrompt && kind == AgentKind.CLAUDE && watchesBackground(ended) -> {
+                backgroundLooked = true
+                runCatching { remote.screen(agent) }.getOrNull()?.let(ClaudeScreens::background)?.let { claudeBackground = it }
             }
             status == HerdrAgentStatus.WORKING -> {
                 val shown = runCatching { remote.screen(agent) }.getOrNull()
+                if (kind == AgentKind.CLAUDE) shown?.let(ClaudeScreens::background)?.let { claudeBackground = it }
                 shown?.let { AgentScreens.activity(kind, it) }?.let { activity ->
                     working = mapOf(
                         "line" to activity.line(),
@@ -657,7 +749,47 @@ class SessionStream(
                 )
             },
             "working" to working,
+            "background" to background(),
         )
+    }
+
+    /**
+     * Whether a resting Claude Code's screen is read for what it runs in the
+     * background, as the apps read it: at first, when a turn ends, and every
+     * other look while the log or the screen says work went there.
+     */
+    private fun watchesBackground(ended: Boolean): Boolean {
+        if (!backgroundLooked || ended) return true
+        val logged = synchronized(outgoing) { transcript?.background.orEmpty().isNotEmpty() }
+        return looks % 2 == 0 && (logged || (claudeBackground?.count ?: 0) > 0)
+    }
+
+    /**
+     * What the agent still runs in the background, for the block under the
+     * conversation; null when nothing. Claude Code's screen counts the shell
+     * commands and lists the agents, and the log gives the commands' words
+     * (the log alone can't tell work that ended with an earlier process).
+     * Codex's screen counts its background terminals, and a `/ps` sent from
+     * the page names them.
+     */
+    private fun background(): Map<String, Any?>? = when (kind) {
+        AgentKind.CLAUDE -> claudeBackground?.takeIf { it.count > 0 }?.let { work ->
+            val titles = if (work.shells == 0) {
+                emptyList()
+            } else {
+                synchronized(outgoing) { transcript?.background.orEmpty() }
+                    .filter { it.kind == SessionTranscript.BackgroundTask.Kind.SHELL && it.title.isNotEmpty() }.map { it.title }
+            }
+            mapOf(
+                "agents" to work.agents.map { mapOf("name" to it.name, "activity" to it.activity.ifEmpty { null }, "elapsed" to it.elapsed) },
+                "shells" to work.shells,
+                "titles" to titles,
+            )
+        }
+        AgentKind.CODEX -> codexBackground.takeIf { it > 0 }?.let { count ->
+            mapOf("shells" to count, "commands" to codexBackgroundCommands.takeIf { it.size == count })
+        }
+        else -> null
     }
 
     companion object {

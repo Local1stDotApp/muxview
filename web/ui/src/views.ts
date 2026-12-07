@@ -2,7 +2,7 @@
 // sessions, and one conversation followed live.
 
 import { api, ApiError, path } from "./api";
-import type { Head, HostAgents, Host, Item, Live, OutboxEntry, Session, TranscriptEvent, Working } from "./api";
+import type { Background, Head, HostAgents, Host, Item, Live, OutboxEntry, Session, TranscriptEvent, Working } from "./api";
 import { attachCompletion } from "./completion";
 import { attachFiles } from "./attach";
 import { busy, clear, h, relativeTime, toast } from "./dom";
@@ -579,6 +579,8 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   const workingLine = h("span", { class: "working-line" });
   const workingNotes = h("div", { class: "working-notes" });
   const workingRow = h("div", { class: "row working-row", role: "status", hidden: true }, h("div", { class: "working-head" }, spin, workingLine), workingNotes);
+  // Under it, what the agent still runs in the background.
+  const backgroundRow = h("div", { class: "row background-work", hidden: true });
   const status = h("div", { class: "status" }, spinnerRow("Reading the session…"));
   const livePanel = h("div", { class: "live" });
   // No control shows until Herdr has said whether the agent runs.
@@ -599,7 +601,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   attachButton.hidden = true;
   const box = h("div", { class: "box" }, ...attacher.controls, field, stop, send, resume);
   const composer = h("div", { class: "composer" }, livePanel, box);
-  const main = h("main", { class: "page conversation" }, earlier, rows, outgoing, workingRow, status);
+  const main = h("main", { class: "page conversation" }, earlier, rows, outgoing, workingRow, backgroundRow, status);
   const el = h("div", null, bar, main, jump, composer);
 
   // ---- Find ----
@@ -899,6 +901,27 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     workingLine.textContent = working ? workingText(working, later) : t("agent_working");
   }
 
+  /**
+   * What the agent still runs in the background, as the apps list it under
+   * the conversation: a heading, then a line each.
+   */
+  function drawBackground(work: Background | null): void {
+    const lines: string[] = [];
+    if (work) {
+      for (const agent of work.agents ?? []) lines.push([agent.name, agent.activity, agent.elapsed].filter(Boolean).join(" · "));
+      const count = t("agent_background_shells", work.shells);
+      if (kind === "codex") {
+        // Codex's `/ps` names them; until it has, how to ask.
+        if (work.commands) lines.push(count + " · " + work.commands.join(", "));
+        else lines.push(count, t("agent_codex_background_hint"));
+      } else if (work.shells > 0) {
+        lines.push(work.titles?.length ? count + " · " + work.titles.join(", ") : count);
+      }
+    }
+    backgroundRow.hidden = lines.length === 0;
+    backgroundRow.replaceChildren(...(lines.length ? [h("div", { class: "background-title" }, t("agent_background")), ...lines.map((line) => h("div", null, line))] : []));
+  }
+
   function drawWorkingNotes(): void {
     workingNotes.replaceChildren(...(working ? [...working.progress, ...working.notes] : []).map((line) => h("div", { class: "working-note" }, line)));
   }
@@ -928,6 +951,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     shownSeconds = -1;
     drawWorking();
     drawWorkingNotes();
+    drawBackground(running ? next.background ?? null : null);
     if (next.dialog) {
       const dialog = next.dialog;
       livePanel.appendChild(

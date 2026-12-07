@@ -33,6 +33,10 @@
 # A message with "suggest" in it ends with the next message Claude Code
 # suggests, in dim text in the empty box 1.5 s after the turn, as 2.1.337
 # writes one; the next turn takes it away.
+# "in the background" leaves a shell command and an agent running in the
+# background, logged as Claude Code 2.1.33x logs them and listed under its
+# footer (" · 1 shell" and the agent's row); both report back when the first
+# message 20 s or more later comes.
 SID=""; FIRST=""; MODE=""; EFFORT=""; MODEL="opus"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -104,6 +108,23 @@ say() { HISTORY="$HISTORY
 $1"; }
 QUEUE=()
 QUEUED_AT=0
+# Work left running in the background (see the top), and when it is done.
+BG_SHELL=""; BG_AGENT=""; BG_UNTIL=0
+bgfoot() {
+  [ -n "$BG_SHELL" ] && printf ' · 1 shell'
+  [ -n "$BG_AGENT" ] && printf '\n\n  ⏺ main\n  ◯ general-purpose  Count the seeds%30s6s · ↓ 1.2k tokens' ''
+  return 0
+}
+# Claude Code's word that the work ended: the command's notice as a message
+# of its own, the agent's as a queued one.
+bg_report() {
+  { [ -n "$BG_SHELL$BG_AGENT" ] && [ "$SECONDS" -ge "$BG_UNTIL" ]; } || return 0
+  line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"origin\":{\"kind\":\"task-notification\"},\"message\":{\"role\":\"user\",\"content\":\"<task-notification>\\n<task-id>$BG_SHELL</task-id>\\n<status>completed</status>\\n<summary>Background command \\\"Watch the beans grow\\\" completed (exit code 0)</summary>\\n</task-notification>\"},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+  line "{\"type\":\"attachment\",\"timestamp\":\"$(now)\",\"attachment\":{\"type\":\"queued_command\",\"origin\":{\"kind\":\"task-notification\"},\"commandMode\":\"task-notification\",\"prompt\":\"<task-notification>\\n<task-id>$BG_AGENT</task-id>\\n<status>completed</status>\\n<summary>Agent \\\"Count the seeds\\\" finished</summary>\\n</task-notification>\"},\"sessionId\":\"$SID\"}"
+  BG_SHELL=""; BG_AGENT=""
+  say ""; say "⏺ Background command \"Watch the beans grow\" completed (exit code 0)"
+  draw idle
+}
 # Works for $1 seconds; a message typed meanwhile joins the queue. With
 # "absorb", the queue is read once its oldest message has waited 4 s.
 work() {
@@ -156,7 +177,7 @@ draw() { # idle | working | dialog | question
       printf '%s\n  6. Chat about this\n\nEnter to select · ↑/↓ to navigate · Esc to cancel\n' "$RULE" ;;
     working) # The steps under way, if any, stand over the working line.
       [ -n "${STEPS:-}" ] && printf '\n%s\n' "$STEPS"
-      printf '\n✻ Cooking… (3s · ↓ 120 tokens · esc to interrupt)\n%s\n%s\n❯ \n%s\n%s\n' "${TIP:-}" "$RULE" "$RULE" "$FOOT" ;;
+      printf '\n✻ Cooking… (3s · ↓ 120 tokens · esc to interrupt)\n%s\n%s\n❯ \n%s\n%s\n' "${TIP:-}" "$RULE" "$RULE" "$FOOT$(bgfoot)" ;;
     longedit) # An overwrite whose diff is taller than the phone's question card.
       printf '\n%s\n Overwrite file\n src/theme/tokens.ts\n' "$RULE"
       for i in $(seq 29 50); do printf '  %d +  export const surface%d = { light: "#f4f1ea", dark: "#1c1b19", contrast: "#0b0a09" };\n' "$i" "$i"; done
@@ -178,7 +199,7 @@ draw() { # idle | working | dialog | question
       printf '  9  /// Keeps map tiles on disk.\n 10  final class TileCache {\n 11      let folder: URL\n 12 -    let capacity = 200 * MB\n 12 +    let capacity = 500 * MB\n 13      var used = 0\n 14\n 15      func evictIfNeeded() {\n'
       printf '%s\n\n Do you want to make this edit to TileCache.swift?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits (auto-approve file edits and\n      common file commands) for this session (shift+tab)\n   3. No\n\n Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt\n' "$dashes" ;;
     dialog) printf '\n%s\n Create file\n hello.txt\n  1 hi\n Do you want to create hello.txt?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits for this session\n   3. No\n\n Enter to confirm · Esc to cancel\n' "$RULE" ;;
-    *) printf '\n%s\n❯ %s\n%s\n%s\n' "$RULE" "${SUGGEST:+$DIM$SUGGEST$UNDIM}" "$RULE" "$FOOT" ;;
+    *) printf '\n%s\n❯ %s\n%s\n%s\n' "$RULE" "${SUGGEST:+$DIM$SUGGEST$UNDIM}" "$RULE" "$FOOT$(bgfoot)" ;;
   esac
 }
 turn() {
@@ -283,6 +304,14 @@ ${grey}  ⎿  \$ curl -sO https://example.com/shots/a.png ($((s < 14 ? s : 14))s
       done
       TIP=""
       answer="All caught up." ;;
+    *"in the background"*)
+      local sh="toolu_bg$RANDOM" ag="toolu_ag$RANDOM"
+      BG_SHELL="b$RANDOM$RANDOM"; BG_AGENT="a$RANDOM$RANDOM"; BG_UNTIL=$((SECONDS + 20))
+      line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_bg$RANDOM\",\"model\":\"$MODEL_ID\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"$sh\",\"name\":\"Bash\",\"input\":{\"command\":\"sleep 600\",\"description\":\"Watch the beans grow\",\"run_in_background\":true}},{\"type\":\"tool_use\",\"id\":\"$ag\",\"name\":\"Agent\",\"input\":{\"description\":\"Count the seeds\",\"subagent_type\":\"general-purpose\",\"prompt\":\"Count the seeds in the tray.\",\"run_in_background\":true}}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+      line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"toolUseResult\":{\"stdout\":\"\",\"backgroundTaskId\":\"$BG_SHELL\"},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$sh\",\"content\":\"Command running in background with ID: $BG_SHELL.\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+      line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"toolUseResult\":{\"isAsync\":true,\"status\":\"async_launched\",\"agentId\":\"$BG_AGENT\",\"description\":\"Count the seeds\"},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$ag\",\"content\":\"Async agent launched successfully.\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+      say ""; say "⏺ Bash(sleep 600)"; say "  ⎿  Running in the background"
+      answer="Both are running in the background." ;;
     *"cap set"*)
       answer="It is \`capacity\` in Sources/Map/TileCache.swift, line 12: 200 MB. \`evictIfNeeded()\` drops the least recently used tiles after each write until the cache is back under it." ;;
     *"cache hit"*)
@@ -438,6 +467,7 @@ draw idle
 while IFS= read -r text; do
   [ -z "$text" ] && continue
   [ "$text" = "/exit" ] && break
+  bg_report
   if is_clear "$text"; then clear_session "$text"; continue; fi
   if is_resume "$text"; then resume_session "$text"; continue; fi
   if is_side_question "$text"; then side_question "$text"; continue; fi
