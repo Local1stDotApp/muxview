@@ -4,6 +4,8 @@
 // and sends the message once the agent is at its prompt.
 
 import { api, path } from "./api";
+import { attachFiles } from "./attach";
+import type { Attacher } from "./attach";
 import { busy, h } from "./dom";
 import { handOver } from "./handoff";
 import { t } from "./l10n";
@@ -39,6 +41,7 @@ export function newSessionView(hostId: string, kind: string): View {
   const body = h("div", { class: "form" }, spinnerRow("Loading…"));
   const el = h("div", null, bar, h("main", { class: "page" }, body));
   let closed = false;
+  let attacher: Attacher | null = null;
 
   function render(form: NewForm): void {
     const kept = savedOptions(hostId, kind);
@@ -53,6 +56,15 @@ export function newSessionView(hostId: string, kind: string): View {
     options.effort = kept.effort && offeredEfforts().includes(kept.effort) ? kept.effort : null;
 
     const prompt = h("textarea", { class: "prompt", rows: 5, placeholder: t("agent_prompt_placeholder", form.speaker), "aria-label": t("agent_prompt") });
+    // As in the box of a running session: files go up and their paths into the message; Start waits for them.
+    const files = attachFiles({
+      hostId,
+      kind,
+      field: prompt,
+      ready: () => !prompt.disabled,
+      changed: (uploading) => (start.disabled = !form.canStart || uploading),
+    });
+    attacher = files;
 
     const folder = h("select", { "aria-label": t("agent_project") });
     for (const project of form.projects) folder.appendChild(h("option", { value: project.cwd }, `${project.name} — ${shown(project.cwd, form.homeFolder)}`));
@@ -108,7 +120,7 @@ export function newSessionView(hostId: string, kind: string): View {
       : h("div", { class: "problem" }, `${agentName(kind)} cannot start here: Herdr must be installed on the host and the ${agentName(kind)} command must be on the SSH login's PATH.`);
 
     body.replaceChildren(
-      prompt,
+      h("div", { class: "prompt-box" }, prompt, h("div", { class: "prompt-tools" }, ...files.controls)),
       h("div", { class: "fields" },
         h("label", { class: "field-row" }, h("span", null, t("agent_project")), folder),
         choiceRow(t("agent_permissions"), modeSelect, modeNote),
@@ -122,7 +134,7 @@ export function newSessionView(hostId: string, kind: string): View {
     start.disabled = !form.canStart;
     setTimeout(() => prompt.focus(), 0);
 
-    const controls = [prompt, folder, modeSelect, modelSelect, effortSelect];
+    const controls: (HTMLTextAreaElement | HTMLSelectElement | HTMLButtonElement)[] = [prompt, folder, modeSelect, modelSelect, effortSelect, files.controls[0] as HTMLButtonElement];
     start.addEventListener("click", () =>
       void busy(start, async () => {
         error.hidden = true;
@@ -165,6 +177,7 @@ export function newSessionView(hostId: string, kind: string): View {
     el,
     close() {
       closed = true;
+      attacher?.dispose();
     },
   };
 }

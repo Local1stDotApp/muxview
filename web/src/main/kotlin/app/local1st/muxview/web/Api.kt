@@ -68,6 +68,7 @@ fun Application.muxview(state: WebState) {
         switching(state)
         searching(state)
         setup(state)
+        attachments(state)
         complete(state)
         if (javaClass.classLoader.getResource("static/index.html") != null) {
             staticResources("/", "static") { default("index.html") }

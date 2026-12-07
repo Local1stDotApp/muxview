@@ -26,6 +26,17 @@ use at your desk.
   you send it, marked "Sending…", "Sent" or "Queued" until the agent writes
   it into its log. The page stays at the end as new entries arrive, unless
   you scroll up to read; a button then takes you back.
+- Adds images and other files to a message, as the apps do: choose them
+  with the paperclip beside the message box (or under the message on the
+  New session page), paste them into the box, or drop them on the page.
+  Each file goes to the host's `/tmp` (the home folder on a host without
+  one) as `xfiles-<token>-<name>`, readable only by the SSH login.
+  Muxview doesn't delete it: a file in `/tmp` stays until the host clears
+  `/tmp`, one in the home folder until you remove it. Each file's path goes
+  into the message at the caret, so you see it before sending: `@/tmp/…`
+  for Claude Code, which then reads the file, an image included; the plain
+  path for the other agents. Up to 10 files at a time, 32 MB each. While
+  they upload, Send (Start on the New session page) is off.
 - Starts a new session in a new Herdr tab. Pick a folder the agent has
   worked in or the home folder, plus the permissions, model and effort
   options available for that agent. The browser remembers your picks for
@@ -85,8 +96,8 @@ use at your desk.
   the other. A session open on a page is left alone, and a tab it did not
   open is never closed.
 
-Not here yet: following a Codex `/new` under herdr-core, images, and a
-terminal view.
+Not here yet: following a Codex `/new` under herdr-core, and a terminal
+view.
 
 ## Run it
 
@@ -198,3 +209,4 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET …/agents/{kind}/file?path=`, `PUT …/agents/{kind}/file` | One of the agent's text files, whole, with its modification time; writing it back, refused with `file_changed` when the file changed on the host since. Only files in the agent's folder, plus the Antigravity CLI's instructions file beside its folder. |
 | `PUT …/agents/{kind}/settings/{setting}` | Claude Code's `model` or a `plugin`'s switch; Codex's `model`, `approval_policy` or `sandbox_mode`. |
 | `GET`, `PUT …/agents/{kind}/permissions` | Claude Code's default mode and its allow and deny rules. |
+| `POST …/agents/{kind}/attachments` | Files for a message, as the file parts of a `multipart/form-data` body (at most 10, 32 MB each). They are written to the host with mode 0600, all of them or none. Returns each file's path (`paths`) and the text to put in the message (`references`). |

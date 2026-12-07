@@ -4,6 +4,7 @@
 import { api, ApiError, path } from "./api";
 import type { Head, HostAgents, Host, Item, Live, OutboxEntry, Session, TranscriptEvent, Working } from "./api";
 import { attachCompletion } from "./completion";
+import { attachFiles } from "./attach";
 import { busy, clear, h, relativeTime, toast } from "./dom";
 import { takeFirst } from "./handoff";
 import { cameFrom, replaceAddress } from "./nav";
@@ -544,7 +545,17 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   const stop = h("button", { class: "stop", hidden: true }, "Stop");
   const resume = h("button", { class: "primary resume", hidden: true }, t("agent_continue"));
   const jump = h("button", { class: "jump", "aria-label": "Jump to latest", title: "Jump to latest", hidden: true }, "↓");
-  const box = h("div", { class: "box" }, field, stop, send, resume);
+  // Files go up and their paths into the box (attach.ts); Send waits for them.
+  const attacher = attachFiles({
+    hostId,
+    kind,
+    field,
+    ready: () => !field.hidden && !box.hidden,
+    changed: () => (send.disabled = sendBlocked()),
+  });
+  const [attachButton] = attacher.controls;
+  attachButton.hidden = true;
+  const box = h("div", { class: "box" }, ...attacher.controls, field, stop, send, resume);
   const composer = h("div", { class: "composer" }, livePanel, box);
   const main = h("main", { class: "page conversation" }, earlier, rows, outgoing, workingRow, status);
   const el = h("div", null, bar, main, jump, composer);
@@ -907,12 +918,18 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       void pump();
     }
     field.hidden = !running;
+    attachButton.hidden = !running;
     send.hidden = !running;
     stop.hidden = !(running && next.status === "working");
-    // While a dialog waits, words typed would land in it: its keys answer it.
-    send.disabled = Boolean(next.dialog);
+    send.disabled = sendBlocked();
     switches.liveChanged(previous, next);
     settle();
+  }
+
+  // While a dialog waits, words typed would land in it: its keys answer it.
+  // A file still going up has no path in the message yet.
+  function sendBlocked(): boolean {
+    return Boolean(lastLive?.dialog) || attacher.uploading();
   }
 
   function grow(): void {
@@ -1022,6 +1039,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       find.end();
       window.removeEventListener("keydown", onKey);
       completer.dispose();
+      attacher.dispose();
       fit.disconnect();
       grows.disconnect();
       clearInterval(ticker);

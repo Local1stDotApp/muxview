@@ -19,8 +19,9 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: st
     response = await fetch(path, {
       method,
       credentials: "same-origin",
-      headers: body === undefined ? { "X-Muxview": "1" } : { "X-Muxview": "1", "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      // A form (files) sets its own type, with the boundary between its parts.
+      headers: body === undefined || body instanceof FormData ? { "X-Muxview": "1" } : { "X-Muxview": "1", "Content-Type": "application/json" },
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError("Couldn't reach the Muxview server", 0);
