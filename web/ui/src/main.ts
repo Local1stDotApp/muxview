@@ -2,6 +2,8 @@
 
 import { api, onSignedOut } from "./api";
 import { clear } from "./dom";
+import { loadStrings } from "./l10n";
+import { newSessionView } from "./start";
 import { conversationView, hostsView, sessionsView, signInView } from "./views";
 import type { View } from "./views";
 
@@ -22,6 +24,7 @@ function route(): void {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   document.title = "Muxview";
   if (parts[0] === "h" && parts.length === 3) show(sessionsView(parts[1], parts[2]));
+  else if (parts[0] === "h" && parts.length === 4 && parts[3] === "new") show(newSessionView(parts[1], parts[2]));
   else if (parts[0] === "h" && parts.length >= 4) show(conversationView(parts[1], parts[2], parts[3]));
   else show(hostsView());
 }
@@ -32,6 +35,7 @@ function signIn(): void {
 
 onSignedOut(signIn);
 window.addEventListener("hashchange", route);
-void api<{ signedIn: boolean }>("GET", "/api/me")
+void loadStrings()
+  .then(() => api<{ signedIn: boolean }>("GET", "/api/me"))
   .then((me) => (me.signedIn ? route() : signIn()))
   .catch(() => signIn());

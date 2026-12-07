@@ -3,6 +3,8 @@ package app.local1st.muxview.web
 import app.local1st.muxview.agent.AgentHome
 import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentLiveState
+import app.local1st.muxview.agent.AgentPath
+import app.local1st.muxview.agent.AgentStartOptions
 import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.HerdrAgentStatus
 import app.local1st.muxview.agent.HerdrError
@@ -136,10 +138,14 @@ private fun Route.browse(state: WebState) {
         if (call.denied(state)) return@get
         val (host, home) = call.target(state) ?: return@get
         handled {
-            val (sessions, live) = io { host.sessions(home) to host.liveAgents(home.kind) }
+            val (sessions, state) = io {
+                host.sessions(home) to if (host.config.herdr) runCatching { host.remote.liveState() }.getOrNull() else null
+            }
+            val live = (state as? AgentLiveState.Running)?.let { host.bySession(home.kind, it.agents) }.orEmpty()
             call.json(
                 mapOf(
                     "home" to Views.home(home),
+                    "canStart" to host.canStart(home, state),
                     "sessions" to sessions.map { Views.session(it, live[it.id.lowercase()]) },
                 ),
             )
@@ -147,6 +153,53 @@ private fun Route.browse(state: WebState) {
             // prompt cache, as XFiles' apps close theirs when this list opens.
             if (host.config.herdr) {
                 call.application.launch(Dispatchers.IO) { runCatching { host.remote.closeIdleTabs(home) } }
+            }
+        }
+    }
+    get("/api/hosts/{host}/agents/{kind}/new") {
+        if (call.denied(state)) return@get
+        val (host, home) = call.target(state) ?: return@get
+        handled {
+            val form = io {
+                val live = if (host.config.herdr) runCatching { host.remote.liveState() }.getOrNull() else null
+                // Codex's and Grok Build's models come from the list each keeps, read again in case it changed.
+                val codex = if (home.kind == AgentKind.CODEX || home.kind == AgentKind.GROK) runCatching { host.remote.codexModels(home) }.getOrNull() else null
+                mapOf(
+                    "home" to Views.home(home),
+                    "host" to host.config.name,
+                    "speaker" to home.kind.speakerName,
+                    "canStart" to host.canStart(home, live),
+                    "homeFolder" to AgentPath.deletingLastComponent(home.path),
+                    "projects" to Views.projects(host.sessions(home)),
+                    "herdrSession" to host.remote.herdr?.session,
+                    "choices" to Views.startChoices(home.kind, codex),
+                )
+            }
+            call.json(form)
+        }
+    }
+    post("/api/hosts/{host}/agents/{kind}/start") {
+        if (call.denied(state, mutating = true)) return@post
+        val (host, home) = call.target(state) ?: return@post
+        val body = call.body()
+        handled {
+            val started = io {
+                val live = runCatching { host.remote.liveState() }.getOrNull()
+                if (!host.canStart(home, live)) throw CannotStart(home.kind)
+                val homeFolder = AgentPath.deletingLastComponent(home.path)
+                val asked = body?.get("cwd")?.str()?.takeIf { it.isNotEmpty() }
+                // A folder the agent has worked in, or the home folder: no path typed on the page.
+                val project = asked?.let { cwd -> Views.projects(host.sessions(home)).firstOrNull { it["cwd"] == cwd } }
+                if (asked != null && asked != homeFolder && project == null) throw UnknownFolder()
+                val cwd = asked ?: homeFolder
+                val label = ((project?.get("name") as? String) ?: home.kind.displayName).take(24)
+                host.remote.start(home.kind, cwd, label, options = startOptions(host, home, body))
+            }
+            started.sessionId?.let { host.opened(home.kind, it, started) }
+            call.json(mapOf("agent" to Views.agent(started), "session" to started.sessionId?.lowercase()))
+            // As after a start in XFiles' apps, idle tabs it opened close now.
+            call.application.launch(Dispatchers.IO) {
+                runCatching { host.remote.closeIdleTabs(home, keep = setOf(started.id), force = true) }
             }
         }
     }
@@ -173,7 +226,7 @@ private fun Route.live(state: WebState) {
         call.response.header("X-Accel-Buffering", "no")
         try {
             call.respondTextWriter(ContentType.Text.EventStream) {
-                write(SseEvent("hello", Json.stringify(mapOf("stream" to stream.id)), id = stream.id).text)
+                write(SseEvent("hello", Json.stringify(mapOf("stream" to stream.id, "host" to host.config.name)), id = stream.id).text)
                 flush()
                 var quiet = 0
                 while (true) {
@@ -271,12 +324,14 @@ private fun Route.act(state: WebState) {
         if (call.denied(state, mutating = true)) return@post
         val (host, home) = call.target(state) ?: return@post
         val id = call.parameters["id"].orEmpty()
+        val body = call.body()
         handled {
             val started = io {
                 val session = host.remote.session(home, id)
                 val cwd = session?.cwd ?: host.remote.run("printf %s \"\$HOME\"", timeoutSeconds = 10).ifBlank { "/" }
                 val label = (session?.displayTitle ?: home.kind.displayName).take(24)
-                host.remote.start(home.kind, cwd, label, resume = id).also { host.opened(home.kind, id, it) }
+                host.remote.start(home.kind, cwd, label, resume = id, options = startOptions(host, home, body))
+                    .also { host.opened(home.kind, id, it) }
             }
             state.streams.wake(host.config.id, home.kind, id)
             call.json(mapOf("agent" to Views.agent(started)))
@@ -300,6 +355,23 @@ internal fun ApplicationCall.overHttps(): Boolean {
         ?.any { it.trim().equals("proto=https", ignoreCase = true) } == true
 }
 
+/**
+ * The permissions, model and effort the page picked for a new process, as
+ * the agent takes them; one it does not know is left out. Codex's and Grok
+ * Build's are checked against the list each keeps. Blocking.
+ */
+private fun startOptions(host: Host, home: AgentHome, body: JsonVal?): AgentStartOptions {
+    fun pick(key: String) = body?.get(key)?.str()?.takeIf { it.isNotEmpty() }
+    val options = AgentStartOptions(mode = pick("mode"), effort = pick("effort"), model = pick("model"))
+    if (options.mode == null && options.effort == null && options.model == null) return options
+    val codex = if (home.kind == AgentKind.CODEX || home.kind == AgentKind.GROK) runCatching { host.remote.codexModels(home) }.getOrNull() else null
+    return options.known(home.kind, codex)
+}
+
+private class CannotStart(kind: AgentKind) : Exception("${kind.displayName} cannot start here: Herdr must be installed on the host and the ${kind.displayName} command must be on the SSH login's PATH.")
+
+private class UnknownFolder : Exception("That folder is not one the agent has worked in.")
+
 private class NotRunning : Exception("The agent is not running this session in Herdr. Continue it first.")
 
 private class NoDialog : Exception("The agent shows no dialog with that key.")
@@ -315,6 +387,10 @@ private suspend fun RoutingContext.handled(block: suspend () -> Unit) {
         call.fail(HttpStatusCode.Conflict, error.message.orEmpty(), "not_running")
     } catch (error: NoDialog) {
         call.fail(HttpStatusCode.Conflict, error.message.orEmpty(), "no_dialog")
+    } catch (error: CannotStart) {
+        call.fail(HttpStatusCode.Conflict, error.message.orEmpty(), "cannot_start")
+    } catch (error: UnknownFolder) {
+        call.fail(HttpStatusCode.BadRequest, error.message.orEmpty(), "unknown_folder")
     } catch (error: HerdrError) {
         call.fail(HttpStatusCode.Conflict, error.message, error.code)
     } catch (error: Exception) {

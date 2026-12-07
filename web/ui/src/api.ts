@@ -79,6 +79,8 @@ export interface Head {
   /** Messages the agent holds in its queue that were not typed on this page. */
   queued: string[];
   earlier: boolean;
+  /** When the log was last written, in seconds. */
+  mtime?: number | null;
   outbox?: OutboxEntry[];
   /** Counts the changes to the outbox; a send's reply names the first that holds its message. */
   rev?: number;

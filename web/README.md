@@ -26,15 +26,22 @@ use at your desk.
   you send it, marked "Sending…", "Sent" or "Queued" until the agent writes
   it into its log. The page stays at the end as new entries arrive, unless
   you scroll up to read; a button then takes you back.
+- Starts a new session in a new Herdr tab. Pick a folder the agent has
+  worked in or the home folder, plus the permissions, model and effort
+  options available for that agent. The browser remembers your picks for
+  each host and agent, and "Continue this session" uses them too. Any
+  starting message is sent once the agent is at its prompt. Because Codex
+  is not given a session id when it starts, the page follows the new
+  terminal until Codex's log file appears, then switches to that session.
 - Closes the tabs it opened once their agents have sat idle past the prompt
   cache, looking every few minutes, as XFiles does while it is open. They
   are named the way XFiles names its tabs (`xf-…`), so each tidies up after
   the other. A session open on a page is left alone, and a tab it did not
   open is never closed.
 
-Not here yet: starting a new session, start options and switching mode,
-model or effort, following a Codex `/new` under herdr-core, images, search,
-and a terminal view.
+Not here yet: switching mode, model or effort in a running session,
+following a Codex `/new` under herdr-core, images, search, and a terminal
+view.
 
 ## Run it
 
@@ -130,7 +137,8 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `POST /api/login`, `/api/logout`, `GET /api/me` | Signing in and out. |
 | `GET /api/hosts` | The hosts. |
 | `GET /api/hosts/{host}/agents` | The agents' folders on a host, and whether Herdr runs there. |
-| `GET …/agents/{kind}/sessions`, `POST …/sessions/details` | Sessions; titles for more of them. |
+| `GET …/agents/{kind}/sessions`, `POST …/sessions/details` | Sessions and whether a new one can start; titles for more sessions. |
+| `GET …/agents/{kind}/new`, `POST …/agents/{kind}/start` | Options for a new session (folders, permissions, models, effort levels); starting one. In the paths below, a session the page has no id for yet is written as `agent:<agent id>`. |
 | `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
 | `POST /api/streams/{stream}/earlier` | Earlier entries of a long log. |
 | `POST …/sessions/{id}/send`, `/keys`, `/stop`, `/continue` | A message (it appears at once on the page whose `stream` id comes with it), a dialog's key, Esc, a new tab for the session. |

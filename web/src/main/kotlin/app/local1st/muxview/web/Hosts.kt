@@ -101,7 +101,23 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
         opened[kind.rawValue + "|" + sessionId.lowercase()] = agent.id
     }
 
-    fun agent(kind: AgentKind, sessionId: String): HerdrAgent? = liveAgents(kind)[sessionId.lowercase()]
+    /**
+     * The agent running [id]: a session id, or `agent:<id>` for a terminal
+     * started here whose log is not known yet. Blocking.
+     */
+    fun agent(kind: AgentKind, id: String): HerdrAgent? {
+        val terminal = terminalId(id) ?: return liveAgents(kind)[id.lowercase()]
+        if (!config.herdr) return null
+        val state = runCatching { remote.liveState() }.getOrNull() as? AgentLiveState.Running ?: return null
+        return state.agents.firstOrNull { it.id == terminal }
+    }
+
+    /**
+     * Whether a session of [home]'s agent can start here: through Herdr, with
+     * the agent on PATH, and Herdr installed ([live] as last read).
+     */
+    fun canStart(home: AgentHome, live: AgentLiveState?): Boolean =
+        config.herdr && home.binaryInstalled && live != null && live != AgentLiveState.NotInstalled
 
     override fun close() = ssh.close()
 
@@ -109,6 +125,12 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
         const val FIRST_PAGE = 40
     }
 }
+
+/** How a page names a terminal started here before its session is known. */
+const val AGENT_PREFIX = "agent:"
+
+/** The agent id in `agent:<id>`; null for a session id. */
+fun terminalId(id: String): String? = id.takeIf { it.startsWith(AGENT_PREFIX) }?.removePrefix(AGENT_PREFIX)?.takeIf { it.isNotEmpty() }
 
 class Hosts(configs: List<HostConfig>, knownHosts: KnownHostsFile) : AutoCloseable {
     private val byId: Map<String, Host> = configs.associate { it.id to Host(it, knownHosts) }
@@ -149,11 +171,20 @@ class SessionStream(
     val id: String,
     val host: Host,
     val home: AgentHome,
-    val sessionId: String,
+    /** What the page opened: a session id, or `agent:<id>` for a terminal started here. */
+    val opened: String,
 ) {
     private val kind = home.kind
     private val remote = host.remote
     private val reader = AgentLogReader()
+
+    /** The terminal followed until its session is known. */
+    private val terminal: String? = terminalId(opened)
+    private val openedAt = System.currentTimeMillis()
+
+    /** The session shown; for a terminal started here, null until its log is found. */
+    @Volatile var sessionId: String? = if (terminal == null) opened else null
+        private set
 
     /** One look at a time. */
     private val lock = Any()
@@ -209,8 +240,9 @@ class SessionStream(
         synchronized(lock) { if (generation == this.generation) closedAt = System.currentTimeMillis() }
     }
 
-    fun shows(hostId: String, kind: AgentKind, sessionId: String): Boolean =
-        host.config.id == hostId && home.kind == kind && this.sessionId.equals(sessionId, ignoreCase = true)
+    fun shows(hostId: String, kind: AgentKind, id: String): Boolean =
+        host.config.id == hostId && home.kind == kind &&
+            (opened.equals(id, ignoreCase = true) || sessionId?.equals(id, ignoreCase = true) == true)
 
     /** How long until the next look: sooner while the agent works or a message is on its way. */
     val pause: Long
@@ -251,10 +283,14 @@ class SessionStream(
     fun look(generation: Int): List<SseEvent>? = synchronized(lock) {
         if (generation != this.generation) return null
         val events = ArrayList<SseEvent>()
+        if (sessionId == null) runCatching { findSession() }.getOrNull()?.let { found ->
+            events += SseEvent("session", Json.stringify(mapOf("id" to found)))
+        }
+        val wanted = sessionId
         // Codex begins a new file when a thread is opened again, so its files
         // are listed again now and then.
-        if (session == null || (kind == AgentKind.CODEX && looks % 15 == 14)) {
-            session = remote.session(home, sessionId) ?: session
+        if (wanted != null && (session == null || (kind == AgentKind.CODEX && looks % 15 == 14))) {
+            session = remote.session(home, wanted) ?: session
         }
         looks++
         val current = session
@@ -299,6 +335,31 @@ class SessionStream(
         events
     }
 
+    /**
+     * The session of the terminal started here, once there is one: the one
+     * Herdr names, or for a Codex, which takes no session id, the thread
+     * begun in its folder since it started that no other agent runs; Herdr
+     * is then told, as its hook would. Blocking.
+     */
+    private fun findSession(): String? {
+        val id = terminal ?: return null
+        val state = remote.liveState() as? AgentLiveState.Running ?: return null
+        val agent = state.agents.firstOrNull { it.id == id } ?: return null
+        val found = agent.sessionId?.lowercase() ?: run {
+            val cwd = agent.cwd
+            if (kind != AgentKind.CODEX || cwd == null) return null
+            val since = (System.currentTimeMillis() - openedAt) / 1000.0
+            val claimed = state.agents.mapNotNull { it.sessionId?.lowercase() }.toSet()
+            val thread = remote.newCodexSession(home, cwd, (since / 60).toInt() + 2, claimed, bornWithinSeconds = since + 10)
+                ?.lowercase() ?: return null
+            runCatching { remote.report(agent, kind, thread) }
+            thread
+        }
+        host.opened(kind, found, agent)
+        sessionId = found
+        return found
+    }
+
     private fun read(next: SessionTranscript?) {
         items = next?.let { Views.items(it.entries).map(Json::stringify) }.orEmpty()
         synchronized(outgoing) { transcript = next }
@@ -321,6 +382,8 @@ class SessionStream(
                 "run" to shown?.let(Views::run),
                 "queued" to deskQueued(shown, outboxRows),
                 "earlier" to reader.hasEarlier,
+                // When the log was last written, in seconds: Continue asks first when that was recent.
+                "mtime" to session?.mtime,
                 "outbox" to outboxRows,
                 "rev" to rev,
             ),
@@ -348,7 +411,10 @@ class SessionStream(
             agentWorking = false
             return changed(mapOf("herdr" to "unreachable", "error" to error.message))
         }
-        val agent = (state as? AgentLiveState.Running)?.let { host.bySession(kind, it.agents)[sessionId.lowercase()] }
+        val agent = (state as? AgentLiveState.Running)?.let { running ->
+            sessionId?.let { host.bySession(kind, running.agents)[it.lowercase()] }
+                ?: terminal?.let { id -> running.agents.firstOrNull { it.id == id } }
+        }
         agentIdle = agent == null || agent.status.acceptsPrompt
         agentWorking = agent?.status == HerdrAgentStatus.WORKING
         val payload = when (state) {
@@ -464,10 +530,10 @@ class SessionStreams {
      * stream the page had before ([resume], the last event id its browser sends
      * when it connects again) when it shows the same session, or a new one.
      */
-    fun open(host: Host, home: AgentHome, sessionId: String, resume: String? = null): Pair<SessionStream, Int> {
+    fun open(host: Host, home: AgentHome, opened: String, resume: String? = null): Pair<SessionStream, Int> {
         tidy()
-        val stream = resume?.let { open[it] }?.takeIf { it.shows(host.config.id, home.kind, sessionId) }
-            ?: SessionStream(UUID.randomUUID().toString(), host, home, sessionId).also { open[it.id] = it }
+        val stream = resume?.let { open[it] }?.takeIf { it.shows(host.config.id, home.kind, opened) }
+            ?: SessionStream(UUID.randomUUID().toString(), host, home, opened).also { open[it.id] = it }
         return stream to stream.attach()
     }
 
@@ -487,7 +553,7 @@ class SessionStreams {
     /** The sessions of [kind] on host [hostId] that a page shows now. */
     fun shown(hostId: String, kind: AgentKind): Set<String> =
         open.values.filter { it.closedAt == null && it.host.config.id == hostId && it.home.kind == kind }
-            .map { it.sessionId.lowercase() }.toSet()
+            .mapNotNull { it.sessionId?.lowercase() }.toSet()
 
     /** Looks again at once on every page that shows the session. */
     fun wake(hostId: String, kind: AgentKind, sessionId: String) {

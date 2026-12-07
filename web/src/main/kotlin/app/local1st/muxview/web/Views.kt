@@ -4,6 +4,9 @@ import app.local1st.muxview.agent.AgentHome
 import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentModelName
 import app.local1st.muxview.agent.AgentSession
+import app.local1st.muxview.agent.AgentSessionScan
+import app.local1st.muxview.agent.AgentStartOptions
+import app.local1st.muxview.agent.CodexModelCatalog
 import app.local1st.muxview.agent.HerdrAgent
 import app.local1st.muxview.agent.transcript.MarkdownBlock
 import app.local1st.muxview.agent.transcript.MarkdownDocument
@@ -46,6 +49,35 @@ object Views {
         "details" to !session.needsDetails,
         "live" to live?.status?.rawValue,
     )
+
+    /**
+     * What a new session can start with: the permission modes, models and
+     * efforts [kind] takes, the efforts by model where they differ (Codex's
+     * and Grok Build's come from the list each keeps, [codex]). The page
+     * words them; a Codex or Grok model carries the name and summary its
+     * list gives it.
+     */
+    fun startChoices(kind: AgentKind, codex: CodexModelCatalog?): Map<String, Any?> {
+        val models = AgentStartOptions.models(kind, codex)
+        val listed = kind == AgentKind.CODEX || kind == AgentKind.GROK
+        return mapOf(
+            "modes" to AgentStartOptions.modes(kind),
+            "models" to models.map { slug ->
+                if (listed) {
+                    mapOf("id" to slug, "title" to CodexModelCatalog.displayName(slug, codex), "detail" to codex?.model(slug)?.summary)
+                } else {
+                    mapOf("id" to slug)
+                }
+            },
+            "efforts" to (listOf<String?>(null) + models).associate { (it ?: "") to AgentStartOptions.efforts(kind, it, codex) },
+        )
+    }
+
+    /** The folders a new session can start in, newest first: those the agent has worked in. */
+    fun projects(sessions: List<AgentSession>): List<Map<String, Any?>> =
+        AgentSessionScan.projects(sessions).mapNotNull { project ->
+            project.cwd?.let { mapOf("name" to project.name, "cwd" to it) }
+        }.take(30)
 
     /** The conversation as rows: each run of tool calls is one, folded the way Claude Code folds it. */
     fun items(entries: List<SessionTranscript.Entry>): List<Map<String, Any?>> {

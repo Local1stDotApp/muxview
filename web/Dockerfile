@@ -9,6 +9,8 @@ WORKDIR /src/web/ui
 COPY web/ui/package.json web/ui/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY web/ui/ ./
+# The apps' strings, which the page shares.
+COPY spec/l10n/strings.json /src/spec/l10n/strings.json
 RUN npm run build
 
 # The server, with the page inside its jar.
