@@ -3,6 +3,7 @@
 
 import { api, ApiError, path } from "./api";
 import type { Head, HostAgents, Host, Item, Live, OutboxEntry, Session, TranscriptEvent, Working } from "./api";
+import { attachCompletion } from "./completion";
 import { busy, clear, h, relativeTime, toast } from "./dom";
 import { takeFirst } from "./handoff";
 import { cameFrom, replaceAddress } from "./nav";
@@ -543,14 +544,14 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   const stop = h("button", { class: "stop", hidden: true }, "Stop");
   const resume = h("button", { class: "primary resume", hidden: true }, t("agent_continue"));
   const jump = h("button", { class: "jump", "aria-label": "Jump to latest", title: "Jump to latest", hidden: true }, "↓");
-  const composer = h("div", { class: "composer" }, livePanel, h("div", { class: "box" }, field, stop, send, resume));
+  const box = h("div", { class: "box" }, field, stop, send, resume);
+  const composer = h("div", { class: "composer" }, livePanel, box);
   const main = h("main", { class: "page conversation" }, earlier, rows, outgoing, workingRow, status);
   const el = h("div", null, bar, main, jump, composer);
 
   // ---- Find ----
 
   // Its bar takes the message box's place; what the agent asks still shows above it.
-  const box = composer.querySelector<HTMLElement>(".box")!;
   // The session was opened from a search: Find runs on its words once the conversation shows.
   let pendingFind = findOnOpen?.trim() ? findOnOpen : null;
   const find = finder({
@@ -922,6 +923,8 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   // Enter sends where there is a keyboard to hold Shift on; on a phone it
   // starts a new line, and the Send button sends.
   const enterSends = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  // Commands, files and Claude Code's suggestion (completion.ts); its keys go first.
+  const completer = attachCompletion({ field, composer, box, base, kind, send: sendNow, grow, keyboard: enterSends, sendButton: send });
   field.addEventListener("input", grow);
   field.addEventListener("keydown", (event) => {
     if (enterSends && event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -971,6 +974,10 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     find.earlierRead(answer.found, answer.error ?? null);
   });
   source.addEventListener("live", (event) => applyLive(JSON.parse((event as MessageEvent).data)));
+  source.addEventListener("live", (event) => {
+    const next = JSON.parse((event as MessageEvent).data) as Live;
+    completer.live(next.herdr === "running" && Boolean(next.agent), next.status);
+  });
   source.addEventListener("missing", () => {
     noLog = true;
     drawSubtitle();
@@ -1014,6 +1021,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       switches.close();
       find.end();
       window.removeEventListener("keydown", onKey);
+      completer.dispose();
       fit.disconnect();
       grows.disconnect();
       clearInterval(ticker);

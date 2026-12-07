@@ -22,6 +22,8 @@ jobs:
         run: python3 spec/transcripts/generate.py --check
       - name: Generated strings match strings.json
         run: python3 spec/l10n/generate.py --check
+      - name: Generated command lists match commands.json
+        run: python3 spec/completion/generate.py --check
 
   feishu-bridge:
     runs-on: ubuntu-latest
@@ -73,9 +75,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - name: Page (type check and bundle)
+      - name: Page (type check, bundle and shared samples)
         working-directory: web/ui
-        run: npm ci && npm run build
+        run: npm ci && npm run build && npm test
       - name: Server tests
         working-directory: web
         run: ./gradlew test installDist

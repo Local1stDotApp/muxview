@@ -1,5 +1,6 @@
 package app.local1st.muxview.web
 
+import app.local1st.muxview.agent.AgentCompletion
 import app.local1st.muxview.agent.AgentHome
 import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentLiveState
@@ -38,10 +39,17 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Everything the server shares between calls. */
-class WebState(val hosts: Hosts, val auth: Auth, val streams: SessionStreams = SessionStreams(), val switches: Switches = Switches())
+class WebState(
+    val hosts: Hosts,
+    val auth: Auth,
+    val streams: SessionStreams = SessionStreams(),
+    val switches: Switches = Switches(),
+    val completions: Completions = Completions(),
+)
 
 internal const val SESSION_PATH = "/api/hosts/{host}/agents/{kind}/sessions/{id}"
 private const val MAX_MESSAGE = 200_000
+private const val MAX_QUERY = 200
 private const val CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; " +
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
@@ -60,6 +68,7 @@ fun Application.muxview(state: WebState) {
         switching(state)
         searching(state)
         setup(state)
+        complete(state)
         if (javaClass.classLoader.getResource("static/index.html") != null) {
             staticResources("/", "static") { default("index.html") }
         } else {
@@ -349,6 +358,44 @@ private fun Route.act(state: WebState) {
 }
 
 /**
+ * What the message box completes: the commands `/` offers and the files `@`
+ * offers, ranked as the agent's CLI ranks them, and the next message Claude
+ * Code suggests in its empty box. All of it only reads.
+ */
+private fun Route.complete(state: WebState) {
+    get("$SESSION_PATH/complete") {
+        if (call.denied(state)) return@get
+        // Not `kind`: the path's {kind} is the agent's.
+        val type = call.request.queryParameters["type"]
+        if (type != "command" && type != "file") return@get call.fail(HttpStatusCode.BadRequest, "Complete a command or a file")
+        val query = call.request.queryParameters["word"].orEmpty().take(MAX_QUERY)
+        val (host, home) = call.target(state) ?: return@get
+        val id = call.parameters["id"].orEmpty()
+        handled {
+            val items = io {
+                val cwd = state.completions.folder(host, home, id)
+                if (type == "command") {
+                    AgentCompletion.commandItems(state.completions.commands(host, home, cwd), query, home.kind)
+                } else {
+                    val folder = cwd ?: throw NoFolder()
+                    AgentCompletion.fileItems(state.completions.files(host, folder, query), query, home.kind)
+                }
+            }
+            call.json(mapOf("items" to items.map(Completions::row)))
+        }
+    }
+    get("$SESSION_PATH/suggestion") {
+        if (call.denied(state)) return@get
+        val (host, home) = call.target(state) ?: return@get
+        val id = call.parameters["id"].orEmpty()
+        handled {
+            val suggestion = io { host.agent(home.kind, id)?.let { host.remote.promptSuggestion(it) } }
+            call.json(mapOf("suggestion" to suggestion))
+        }
+    }
+}
+
+/**
  * Whether the page was opened over https: straight, or through a proxy that
  * ends TLS and says so. Believing the proxy's word is safe here, because all
  * it changes is that the cookie is sent over https alone.
@@ -381,6 +428,8 @@ private class UnknownFolder : Exception("That folder is not one the agent has wo
 internal class NotRunning : Exception("The agent is not running this session in Herdr. Continue it first.")
 
 internal class NoDialog : Exception("The agent shows no dialog with that key.")
+
+private class NoFolder : Exception("The session's folder is not known, so there are no files to offer.")
 
 internal suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 

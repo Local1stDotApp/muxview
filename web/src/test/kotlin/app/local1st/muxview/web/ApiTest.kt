@@ -118,4 +118,19 @@ class ApiTest {
         start()
         assertEquals(HttpStatusCode.NotFound, client.get("/api/hosts/lab/agents") { bearerAuth(token) }.status)
     }
+
+    @Test
+    fun completionAsksForACommandOrAFile() = testApplication {
+        start()
+        val path = "/api/hosts/desk/agents/claude/sessions/abc/complete"
+        assertEquals(HttpStatusCode.Unauthorized, client.get("$path?type=command&word=mo").status)
+        val signedIn = client.post("/api/login") {
+            header(Auth.HEADER, "1")
+            setBody("""{"token":"$token"}""")
+        }
+        val session = signedIn.headers[HttpHeaders.SetCookie].orEmpty().substringBefore(';')
+        val wrong = client.get("$path?type=folder&word=x") { header(HttpHeaders.Cookie, session) }
+        assertEquals(HttpStatusCode.BadRequest, wrong.status)
+        assertTrue(wrong.bodyAsText().contains("Complete a command or a file"))
+    }
 }

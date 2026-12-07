@@ -447,3 +447,35 @@ dialog.sheet .field-input { margin: 4px 0 8px; }
 .switch:checked::after { transform: translateX(16px); }
 .switch:disabled { opacity: 0.6; cursor: default; }
 .plugin-row .spinner[hidden] { display: none; }
+
+/* Completion: commands, files and Claude Code's suggestion, floating above the box (completion.ts). */
+.completion {
+  margin-bottom: 8px;
+  max-height: min(40vh, 300px);
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+}
+.completion[hidden] { display: none; }
+.completion-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.completion-row[aria-selected="true"] { background: var(--bubble); }
+.completion-row .label { flex-shrink: 0; font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+.completion-row .hint { flex-shrink: 1; min-width: 0; max-width: 40%; font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.completion-row .tag { flex-shrink: 0; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 0 5px; white-space: nowrap; }
+.completion-row .detail { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.completion-row.note { cursor: default; color: var(--muted); font-size: 13px; }
+.completion-row.suggestion .label { flex: 1; font-family: inherit; font-size: 14px; color: var(--muted); white-space: normal; }
+.keycap { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; white-space: nowrap; }
+@media (hover: hover) { .completion-row:not(.note):hover { background: var(--code); } .completion-row[aria-selected="true"]:hover { background: var(--bubble); } }
+@media (pointer: coarse) { .completion-row { padding: 10px 8px; } }
