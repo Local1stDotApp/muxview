@@ -33,7 +33,7 @@ data class WebConfig(
     val token: String?,
     val bind: String,
     val port: Int,
-    /** Where the server keeps what it learns (host keys); it never writes elsewhere. */
+    /** Where the server keeps what it learns (host keys, sign-ins); it never writes elsewhere. */
     val dataDir: File,
 ) {
     companion object {

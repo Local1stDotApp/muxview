@@ -73,7 +73,7 @@ MUXVIEW_BIND=127.0.0.1 MUXVIEW_CONFIG=config/muxview.json MUXVIEW_DATA=data buil
 | `MUXVIEW_TOKEN` | a new one each start, printed | The sign-in token. |
 | `MUXVIEW_BIND` | `0.0.0.0` | The address to listen on. |
 | `MUXVIEW_PORT` | `8080` | |
-| `MUXVIEW_DATA` | `/data` | Where host keys met for the first time are kept (`known_hosts`). The server writes nowhere else. |
+| `MUXVIEW_DATA` | `/data` | Where host keys met for the first time (`known_hosts`) and sign-ins (`sessions`) are kept. The server writes nowhere else. |
 
 ## Keep it private
 
@@ -85,9 +85,11 @@ commands. Treat its address like an SSH port.
   put it on the open internet as it is.
 - One token signs in. Signing in gives a cookie that only this site sends
   (`HttpOnly`, `SameSite=Strict`, `Secure` over https, also behind a proxy
-  that sends `X-Forwarded-Proto`). It lasts 30 days and is kept in memory,
-  so a restart signs everyone out. After ten wrong tokens in ten minutes from
-  one address, that address waits ten minutes.
+  that sends `X-Forwarded-Proto`). It lasts 30 days, across restarts too
+  while the token stays the same: the data folder holds only a hash of it
+  keyed with the token, never the cookie or the token. Signing out revokes
+  it, and a new token signs everyone out. After ten wrong tokens in ten
+  minutes from one address, that address waits ten minutes.
 - Every change also needs the `X-Muxview: 1` header, which a page on another
   site cannot send. The page loads nothing from elsewhere.
 - Scripts can use the token as a bearer:

@@ -22,7 +22,7 @@ fun main() {
     val hosts = Hosts(config.hosts, KnownHostsFile(File(config.dataDir, "known_hosts")))
     Runtime.getRuntime().addShutdownHook(Thread { hosts.close() })
     println("Muxview web on http://${config.bind}:${config.port}, hosts: ${config.hosts.joinToString { it.id }}")
-    val state = WebState(hosts, Auth(token))
+    val state = WebState(hosts, Auth(token, File(config.dataDir, "sessions")))
     embeddedServer(CIO, port = config.port, host = config.bind) {
         muxview(state)
         closeIdleTabs(state)
