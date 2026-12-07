@@ -12,6 +12,11 @@ export interface Openings {
 
 const OUTPUT_LINES = 14;
 
+/** Whether an output shows folded to its first lines until it is opened. */
+export function isLongOutput(text: string): boolean {
+  return text.split("\n").length > OUTPUT_LINES;
+}
+
 export function renderItem(item: Item, index: number, open: Openings, redraw: (index: number) => void): HTMLElement {
   switch (item.t) {
     case "user":

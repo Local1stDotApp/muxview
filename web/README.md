@@ -49,14 +49,30 @@ use at your desk.
   mode, and shows the host and the exact command first. For a session that
   is not running, the same menu sets the options "Continue this session"
   uses.
+- Searches an agent's sessions from the field above the list. Titles the
+  page has already read match as you type; once you pause, the server
+  searches the logs on the host in batches, newest first, and matching
+  sessions appear with the words around the match as each batch finishes. As
+  in the apps, a log hit counts only when the conversation shows the matched
+  line. A result opens the session with Find already running on the same
+  words.
+- Finds words in a conversation, ignoring case: in the title, the messages,
+  tool calls and their output, and the summaries of compacted parts. Open
+  Find from the More menu or with ⌘F (Ctrl+F on other systems). Every match
+  is tinted and the current one is marked; Return and the up-arrow button go
+  to older matches, Shift+Return, the down-arrow button and ⌘G (Ctrl+G) to
+  newer ones. A folded tool run, compacted summary or long output opens when
+  it holds the current match. Since the page first reads only the end of a
+  long log, Find reads further back to the newest earlier match when nothing
+  read so far matches, or when you go up from the oldest match read.
 - Closes the tabs it opened once their agents have sat idle past the prompt
   cache, looking every few minutes, as XFiles does while it is open. They
   are named the way XFiles names its tabs (`xf-…`), so each tidies up after
   the other. A session open on a page is left alone, and a tab it did not
   open is never closed.
 
-Not here yet: following a Codex `/new` under herdr-core, images, search,
-and a terminal view.
+Not here yet: following a Codex `/new` under herdr-core, images, and a
+terminal view.
 
 ## Run it
 
@@ -154,8 +170,9 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET /api/hosts/{host}/agents` | The agents' folders on a host, and whether Herdr runs there. |
 | `GET …/agents/{kind}/sessions`, `POST …/sessions/details` | Sessions and whether a new one can start; titles for more sessions. |
 | `GET …/agents/{kind}/new`, `POST …/agents/{kind}/start` | Options for a new session (folders, permissions, models, effort levels); starting one. In the paths below, a session the page has no id for yet is written as `agent:<agent id>`. |
-| `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
-| `POST /api/streams/{stream}/earlier` | Earlier entries of a long log. |
+| `GET …/agents/{kind}/search?q=` | A search of the sessions' logs: one JSON line per batch (`hits`, each a session id and the words around the match, plus `searched` and `total`), then `done` or `error`. Closing the request stops it. |
+| `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state), `earlier` (whether a read further back found anything, or why it failed), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
+| `POST /api/streams/{stream}/earlier` | Earlier entries of a long log; with `{"matching": words}`, back to the newest earlier entry that holds them (for Find). |
 | `POST …/sessions/{id}/send`, `/keys`, `/stop`, `/continue` | A message (it appears at once on the page whose `stream` id comes with it), a dialog's key, Esc, a new tab for the session. |
 | `GET …/agents/{kind}/choices` | The permissions, models and effort levels "Continue this session" can use. |
 | `GET …/sessions/{id}/settings` | The mode, model and effort the terminal shows now, which switches the agent saves and in which file, and the choices. |

@@ -48,7 +48,7 @@ button {
   padding: 3px 10px;
   cursor: pointer;
 }
-button:hover { border-color: var(--muted); }
+button:hover:not(:disabled) { border-color: var(--muted); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button.busy { opacity: 0.6; pointer-events: none; position: relative; }
@@ -202,6 +202,29 @@ dialog.sheet .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .item-title.muted { color: var(--muted); font-family: var(--mono); font-size: 13px; }
 .item-sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item-side { flex: none; display: flex; gap: 6px; }
+/* The search of the sessions, and the words around a match under a result. */
+.search-field {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-bottom: 6px;
+}
+.search-field:focus { outline: none; border-color: var(--accent); }
+.item-snippet {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.item-snippet b { color: var(--fg); font-weight: 600; }
 .badge { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--code); color: var(--muted); }
 .badge.live { color: var(--good); }
 .badge.live.working { color: var(--accent); }
@@ -276,6 +299,33 @@ pre.code code { background: none; padding: 0; }
 .composer .send, .composer .stop, .composer .resume { height: 38px; }
 .composer .resume { flex: 1; }
 .composer.over-keyboard { padding-bottom: 8px; }
+/* Find, where the message box is: the field and its count, older and newer matches, and the way out. */
+.find-bar { display: flex; flex-direction: column; gap: 4px; }
+.find-row { display: flex; gap: 4px; align-items: center; }
+.find-note { color: var(--bad); font-size: 12px; padding: 0 12px; overflow-wrap: anywhere; }
+.find-box {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 19px;
+}
+.find-box:focus-within { border-color: var(--accent); }
+.find-box svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.find-field { flex: 1; min-width: 0; padding: 0; border: none; outline: none; background: transparent; font: inherit; color: inherit; }
+.find-field::-webkit-search-cancel-button { display: none; }
+.find-count { flex: none; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.find-step { flex: none; width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.find-step svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Every match on a tint, the one shown strongest, as Find in Safari marks them. */
+::highlight(muxview-find) { background-color: rgba(255, 196, 0, 0.32); }
+::highlight(muxview-find-current) { background-color: #ffc400; color: #16171a; }
+.find-current { outline: 2px solid #ffc400; outline-offset: 2px; border-radius: 6px; }
 .live:empty { display: none; }
 .live { margin-bottom: 8px; }
 /* Floats over the conversation, above the composer, while the reader is away from the end. */

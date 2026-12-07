@@ -8,7 +8,9 @@ import { takeFirst } from "./handoff";
 import { t } from "./l10n";
 import { agentName, savedOptions, startSummary } from "./options";
 import { switcher } from "./switch";
-import { renderItem } from "./render";
+import { finder } from "./find";
+import { isSearchable, ranges } from "./fold";
+import { isLongOutput, renderItem } from "./render";
 import type { Openings } from "./render";
 
 export interface View {
@@ -126,14 +128,36 @@ const statusWords: Record<string, string> = {
   unknown: "Running",
 };
 
-export function sessionsView(hostId: string, kind: string): View {
+/**
+ * The last search of an agent's sessions that finished: coming back from a
+ * session it found lands on the same results, as in the apps.
+ */
+let lastSearch: { key: string; query: string; hits: Map<string, string>; searched: number; total: number } | null = null;
+
+export function sessionsView(hostId: string, kind: string, initialQuery = ""): View {
   const list = h("div", { class: "list" }, spinnerRow("Reading sessions…"));
   const title = h("span", null, "Sessions");
   const newSession = h("a", { class: "bar-action button-link", href: `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/new`, hidden: true }, t("agent_new_session"));
   const bar = topBar("Sessions", "#/", null, newSession);
   bar.querySelector(".title")?.replaceChildren(title);
-  const el = h("div", null, bar, h("main", { class: "page" }, list));
+  const searchField = h("input", {
+    type: "search",
+    class: "search-field",
+    placeholder: t("agent_search_sessions"),
+    "aria-label": t("agent_search_sessions"),
+    autocomplete: "off",
+    autocapitalize: "off",
+    spellcheck: "false",
+    enterkeyhint: "search",
+    hidden: true,
+  });
+  const results = h("div", { class: "list results", hidden: true });
+  const el = h("div", null, bar, h("main", { class: "page" }, searchField, results, list));
+  const home = `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`;
+  const searchKey = `${hostId}/${kind}`;
+  let sessions: Session[] = [];
   const rows = new Map<string, HTMLElement>();
+  const resultRows = new Map<string, HTMLElement>();
   const wanted = new Set<string>();
   let timer: number | undefined;
   let closed = false;
@@ -154,30 +178,161 @@ export function sessionsView(hostId: string, kind: string): View {
     const ids = [...wanted].slice(0, 40);
     ids.forEach((id) => wanted.delete(id));
     try {
-      const { sessions } = await api<{ sessions: Session[] }>("POST", path("hosts", hostId, "agents", kind, "sessions", "details"), { ids });
-      for (const session of sessions) rows.get(session.id)?.replaceWith(sessionRow(session));
+      const { sessions: filled } = await api<{ sessions: Session[] }>("POST", path("hosts", hostId, "agents", kind, "sessions", "details"), { ids });
+      for (const session of filled) {
+        const at = sessions.findIndex((known) => known.id === session.id);
+        if (at >= 0) sessions[at] = session;
+        rows.get(session.id)?.replaceWith(sessionRow(session));
+      }
+      // A title read now may hold the words looked for.
+      if (filled.length > 0 && isSearchable(search.query)) drawResults();
     } catch {
       // The rows keep their file names; a later scroll asks again.
     }
     if (wanted.size > 0 && !closed) timer = window.setTimeout(fetchDetails, 150);
   }
 
-  function sessionRow(session: Session): HTMLElement {
+  /** A session's row; one a search found opens with Find on its words, and shows the words around the match. */
+  function sessionRow(session: Session, into: Map<string, HTMLElement> = rows, found?: { query: string; snippet?: string }): HTMLElement {
+    const href = `${home}/${encodeURIComponent(session.id)}` + (found ? `?find=${encodeURIComponent(found.query)}` : "");
     const row = h(
       "a",
-      { class: "item", href: `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/${encodeURIComponent(session.id)}`, "data-id": session.id },
+      { class: "item", href, "data-id": session.id },
       h(
         "div",
         { class: "item-main" },
         h("div", { class: "item-title" + (session.title ? "" : " muted") }, session.title ?? session.id),
         h("div", { class: "item-sub" }, [session.cwd, relativeTime(session.mtime)].filter(Boolean).join(" · ")),
+        found?.snippet ? snippetLine(found.snippet, found.query) : null,
       ),
       h("div", { class: "item-side" }, session.live ? h("span", { class: `badge live ${session.live}` }, statusWords[session.live] ?? session.live) : null),
     );
-    rows.set(session.id, row);
+    into.set(session.id, row);
     if (!session.details) observer.observe(row);
     return row;
   }
+
+  /** "…the words…" with the match in bold, as the apps show it under a result. */
+  function snippetLine(snippet: string, query: string): HTMLElement {
+    const words = `…${snippet}…`;
+    const line = h("div", { class: "item-snippet" });
+    let at = 0;
+    for (const [start, end] of ranges(query, words)) {
+      if (start > at) line.append(words.slice(at, start));
+      line.append(h("b", null, words.slice(start, end)));
+      at = end;
+    }
+    if (at < words.length) line.append(words.slice(at));
+    return line;
+  }
+
+  // ---- Search ----
+
+  // Titles match at once; the logs are searched on the server once the typing
+  // pauses, newest first, a batch at a time, and each batch's matches show as
+  // they come.
+  const search = {
+    query: "",
+    /** Sessions whose logs matched, with the words around the match. */
+    hits: new Map<string, string>(),
+    searched: 0,
+    total: 0,
+    state: "idle" as "idle" | "running" | "done" | "failed",
+    error: "",
+    controller: null as AbortController | null,
+    timer: undefined as number | undefined,
+  };
+
+  const titleMatches = (session: Session, query: string): boolean => Boolean(session.title) && ranges(query, session.title!).length > 0;
+
+  function drawResults(): void {
+    const searching = isSearchable(search.query);
+    results.hidden = !searching;
+    list.hidden = searching;
+    if (!searching) return;
+    for (const row of resultRows.values()) observer.unobserve(row);
+    resultRows.clear();
+    const found = sessions.filter((session) => search.hits.has(session.id) || titleMatches(session, search.query));
+    const children: HTMLElement[] = found.map((session) => sessionRow(session, resultRows, { query: search.query, snippet: search.hits.get(session.id) }));
+    if (search.state === "running") children.push(spinnerRow(t("agent_search_progress", search.searched, search.total)));
+    else if (search.state === "failed") children.push(h("div", { class: "problem" }, t("agent_search_failed", search.error)));
+    else if (found.length === 0) children.push(h("div", { class: "empty" }, t("agent_search_none")));
+    results.replaceChildren(...children);
+  }
+
+  function searchChanged(): void {
+    const query = searchField.value.trim();
+    if (query === search.query) return;
+    search.query = query;
+    // The address keeps the words: coming back from a session lands on the same results.
+    history.replaceState(null, "", query ? `${home}?q=${encodeURIComponent(query)}` : home);
+    search.controller?.abort();
+    search.controller = null;
+    window.clearTimeout(search.timer);
+    search.hits = new Map();
+    if (!isSearchable(query)) {
+      search.state = "idle";
+      drawResults();
+      return;
+    }
+    search.state = "running";
+    search.searched = 0;
+    search.total = sessions.length;
+    drawResults();
+    search.timer = window.setTimeout(() => void runSearch(query), 400);
+  }
+
+  async function runSearch(query: string): Promise<void> {
+    const controller = new AbortController();
+    search.controller = controller;
+    try {
+      const response = await fetch(`${path("hosts", hostId, "agents", kind, "search")}?q=${encodeURIComponent(query)}`, {
+        credentials: "same-origin",
+        headers: { "X-Muxview": "1" },
+        signal: controller.signal,
+      });
+      if (!response.ok || !response.body) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error ?? `The server answered ${response.status}`);
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        for (let newline = buffer.indexOf("\n"); newline >= 0; newline = buffer.indexOf("\n")) {
+          const line = buffer.slice(0, newline).trim();
+          buffer = buffer.slice(newline + 1);
+          if (!line || search.query !== query) continue;
+          const answer = JSON.parse(line) as { hits?: { id: string; snippet: string }[]; searched?: number; total?: number; done?: boolean; error?: string };
+          if (answer.error) {
+            search.state = "failed";
+            search.error = answer.error;
+          } else if (answer.done) {
+            search.state = "done";
+            lastSearch = { key: searchKey, query, hits: new Map(search.hits), searched: search.searched, total: search.total };
+          } else {
+            for (const hit of answer.hits ?? []) if (!search.hits.has(hit.id)) search.hits.set(hit.id, hit.snippet);
+            search.searched = answer.searched ?? search.searched;
+            search.total = answer.total ?? search.total;
+          }
+          drawResults();
+        }
+      }
+      if (search.query === query && search.state === "running") throw new Error("The connection to the server closed");
+    } catch (error) {
+      if (controller.signal.aborted || search.query !== query) return;
+      search.state = "failed";
+      search.error = error instanceof Error ? error.message : String(error);
+      drawResults();
+    } finally {
+      if (search.controller === controller) search.controller = null;
+    }
+  }
+
+  searchField.addEventListener("input", searchChanged);
 
   void (async () => {
     try {
@@ -185,9 +340,22 @@ export function sessionsView(hostId: string, kind: string): View {
       title.textContent = found.home.name;
       newSession.hidden = !found.canStart;
       document.title = `${found.home.name} · Muxview`;
+      sessions = found.sessions;
       clear(list);
-      if (found.sessions.length === 0) list.appendChild(h("div", { class: "empty" }, "No sessions yet."));
-      for (const session of found.sessions) list.appendChild(sessionRow(session));
+      if (sessions.length === 0) list.appendChild(h("div", { class: "empty" }, "No sessions yet."));
+      for (const session of sessions) list.appendChild(sessionRow(session));
+      searchField.hidden = sessions.length === 0 && !initialQuery;
+      if (initialQuery.trim()) {
+        searchField.value = initialQuery;
+        const kept = lastSearch;
+        if (kept && kept.key === searchKey && kept.query === initialQuery.trim()) {
+          // Back from a session it found: the same results, without searching again.
+          Object.assign(search, { query: kept.query, hits: new Map(kept.hits), searched: kept.searched, total: kept.total, state: "done" });
+          drawResults();
+        } else {
+          searchChanged();
+        }
+      }
     } catch (error) {
       clear(list);
       list.appendChild(problem(error));
@@ -198,6 +366,8 @@ export function sessionsView(hostId: string, kind: string): View {
     el,
     close() {
       closed = true;
+      search.controller?.abort();
+      window.clearTimeout(search.timer);
       observer.disconnect();
       if (timer !== undefined) clearTimeout(timer);
     },
@@ -273,7 +443,7 @@ function nonce(): string {
   return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function conversationView(hostId: string, kind: string, sessionId: string): View {
+export function conversationView(hostId: string, kind: string, sessionId: string, findOnOpen: string | null = null): View {
   const base = path("hosts", hostId, "agents", kind, "sessions", sessionId);
   let items: Item[] = [];
   let head: Head | null = null;
@@ -302,6 +472,10 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     changed() {
       drawSubtitle();
       drawContinueNotes();
+    },
+    find: {
+      can: () => head !== null && (items.length > 0 || Boolean(head.title)),
+      start: () => find.start(),
     },
   });
   const bar = topBar("Conversation", `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`, subtitle, h("span", { class: "bar-end" }, chip, switches.button));
@@ -344,6 +518,78 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   const composer = h("div", { class: "composer" }, livePanel, h("div", { class: "box" }, field, stop, send, resume));
   const main = h("main", { class: "page conversation" }, earlier, rows, outgoing, workingRow, status);
   const el = h("div", null, bar, main, jump, composer);
+
+  // ---- Find ----
+
+  // Its bar takes the message box's place; what the agent asks still shows above it.
+  const box = composer.querySelector<HTMLElement>(".box")!;
+  // The session was opened from a search: Find runs on its words once the conversation shows.
+  let pendingFind = findOnOpen?.trim() ? findOnOpen : null;
+  const find = finder({
+    items: () => items,
+    title: () => head?.title ?? null,
+    outgoing: () => [...(head?.queued ?? []), ...outbox.map((message) => message.text), ...local.map((message) => message.text)],
+    hasEarlier: () => Boolean(head?.earlier),
+    row: (index) => (rows.children[index] as HTMLElement | undefined) ?? null,
+    outgoingRow: (index) => (outgoing.children[index] as HTMLElement | undefined) ?? null,
+    titleElement: () => bar.querySelector<HTMLElement>(".title"),
+    reveal(index, step) {
+      // The reader is looking for something: the end lets go of them.
+      follow = false;
+      const item = items[index];
+      if (!item) return;
+      let opened = false;
+      if ((item.t === "tools" || item.t === "compacted") && !open.runs.has(index)) {
+        open.runs.add(index);
+        opened = true;
+      }
+      if (item.t === "tools" && step !== null) {
+        const shown = item.steps[step];
+        const key = `${index}:${step}`;
+        if (shown?.t === "result" && isLongOutput(shown.text) && !open.outputs.has(key)) {
+          open.outputs.add(key);
+          opened = true;
+        }
+      }
+      if (opened) redraw(index);
+    },
+    async readEarlier(query) {
+      if (!streamId) throw new ApiError("Still connecting", 0);
+      follow = false;
+      await api("POST", path("streams", streamId, "earlier"), { matching: query });
+    },
+    placeOnScreen() {
+      if (follow) return null;
+      // The first row whose foot is below the bar.
+      const top = bar.getBoundingClientRect().bottom;
+      let low = 0;
+      let high = rows.children.length - 1;
+      let found: number | null = null;
+      while (low <= high) {
+        const middle = (low + high) >> 1;
+        if (rows.children[middle].getBoundingClientRect().bottom > top) {
+          found = middle;
+          high = middle - 1;
+        } else {
+          low = middle + 1;
+        }
+      }
+      return found;
+    },
+    scrollToRect(rect) {
+      follow = false;
+      const top = bar.getBoundingClientRect().bottom + 8;
+      const bottom = composer.getBoundingClientRect().top - 8;
+      if (rect.top < top || rect.bottom > bottom) window.scrollTo(0, Math.max(0, window.scrollY + rect.top - (top + (bottom - top) * 0.35)));
+      showJump();
+    },
+    showing(on) {
+      // What Continue does goes with the message box it is in.
+      box.hidden = on;
+      continueNotes.hidden = on;
+    },
+  });
+  composer.appendChild(find.bar);
 
   // ---- Following the end ----
 
@@ -421,6 +667,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   function redraw(index: number): void {
     const old = rows.children[index];
     if (old) old.replaceWith(renderItem(items[index], index, open, redraw));
+    find.redrawn();
   }
 
   function applyTranscript(event: TranscriptEvent): void {
@@ -452,6 +699,11 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     drawOutgoing();
     if (event.reset) window.scrollTo(0, document.documentElement.scrollHeight - fromBottom);
     settle();
+    if (pendingFind !== null) {
+      const words = pendingFind;
+      pendingFind = null;
+      find.start(words, false);
+    }
   }
 
   // ---- Messages on their way ----
@@ -487,6 +739,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     if (outgoing.childElementCount > 0) status.replaceChildren();
     else if (head && items.length === 0) status.replaceChildren(h("div", { class: "empty" }, "Nothing in this session yet."));
     else if (head) status.replaceChildren();
+    find.changed();
   }
 
   function sendNow(): void {
@@ -684,6 +937,11 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     history.replaceState(null, "", `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`);
   });
   source.addEventListener("transcript", (event) => applyTranscript(JSON.parse((event as MessageEvent).data)));
+  // The answer to a read further back, after the rows it read.
+  source.addEventListener("earlier", (event) => {
+    const answer = JSON.parse((event as MessageEvent).data) as { found: boolean; error?: string | null };
+    find.earlierRead(answer.found, answer.error ?? null);
+  });
   source.addEventListener("live", (event) => applyLive(JSON.parse((event as MessageEvent).data)));
   source.addEventListener("missing", () => {
     noLog = true;
@@ -706,12 +964,28 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     drawSubtitle();
   };
 
+  // ⌘F (Ctrl+F elsewhere) opens Find, as in the apps with a keyboard; a
+  // second one in Find's own field is the browser's.
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const onKey = (event: KeyboardEvent): void => {
+    if ((mac ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+      if (!head || (find.active() && find.bar.contains(document.activeElement))) return;
+      event.preventDefault();
+      find.start();
+      return;
+    }
+    find.key(event);
+  };
+  window.addEventListener("keydown", onKey);
+
   return {
     el,
     close() {
       closed = true;
       source.close();
       switches.close();
+      find.end();
+      window.removeEventListener("keydown", onKey);
       fit.disconnect();
       grows.disconnect();
       clearInterval(ticker);

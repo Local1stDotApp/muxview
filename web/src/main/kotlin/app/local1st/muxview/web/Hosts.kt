@@ -20,6 +20,7 @@ import kotlinx.coroutines.channels.Channel
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** One configured host: its SSH connection, the agent core on it, and what was read there. */
 class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
@@ -60,6 +61,9 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
         val known = listed[home.kind].orEmpty().associateBy { it.id }
         return remote.sessions(home, known, firstPage = FIRST_PAGE).also { listed[home.kind] = it }
     }
+
+    /** The sessions as last listed, or listed now. Blocking. */
+    fun known(home: AgentHome): List<AgentSession> = listed[home.kind] ?: sessions(home)
 
     /** The sessions named, with their titles read. Blocking. */
     fun details(home: AgentHome, ids: Set<String>): List<AgentSession> {
@@ -220,6 +224,9 @@ class SessionStream(
     @Volatile var closedAt: Long? = null
         private set
 
+    /** For Find: the words the earlier text asked for holds; null for the stretch before. */
+    val earlierMatching = AtomicReference<String?>(null)
+
     /** Wakes the stream before its next look is due: something was sent, or earlier text asked for. */
     val wake = Channel<Unit>(Channel.CONFLATED)
     val earlierWanted = AtomicBoolean(false)
@@ -295,6 +302,8 @@ class SessionStream(
         looks++
         val current = session
         var fromStart = false
+        var earlierRead: Boolean? = null
+        var earlierFailed: String? = null
         if (current == null) {
             if (!sentMissing) {
                 sentMissing = true
@@ -312,7 +321,15 @@ class SessionStream(
                 AgentLogReader.Outcome.Unchanged -> readToEnd = true
             }
             if (earlierWanted.getAndSet(false)) {
-                val earlier = reader.readEarlier { remote.runPacked(it) }
+                val matching = earlierMatching.getAndSet(null)
+                val run = AgentLogReader.Runner { remote.runPacked(it) }
+                val earlier = runCatching { if (matching != null) reader.readEarlier(run, matching) else reader.readEarlier(run) }
+                    .getOrElse { error ->
+                        earlierFailed = error.message ?: error.javaClass.simpleName
+                        null
+                    }
+                // Find waits for this answer, even when nothing further back holds its words.
+                earlierRead = earlier != null
                 if (earlier != null) {
                     val before = users(synchronized(outgoing) { transcript })
                     read(earlier.transcript)
@@ -332,6 +349,10 @@ class SessionStream(
         }
         if (current != null || synchronized(outgoing) { !outbox.isEmpty }) transcriptEvent(fromStart)?.let(events::add)
         (if (host.config.herdr) liveEvent() else offEvent())?.let(events::add)
+        // After the rows it read, so the page counts its matches in them first.
+        earlierRead?.let { events += SseEvent("earlier", Json.stringify(mapOf("found" to it, "error" to earlierFailed))) }
+        // A failed read is the stream's problem too, as any failed look is.
+        earlierFailed?.let { events += SseEvent("problem", Json.stringify(mapOf("error" to it))) }
         events
     }
 

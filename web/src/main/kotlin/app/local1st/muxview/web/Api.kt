@@ -58,6 +58,7 @@ fun Application.muxview(state: WebState) {
         live(state)
         act(state)
         switching(state)
+        searching(state)
         if (javaClass.classLoader.getResource("static/index.html") != null) {
             staticResources("/", "static") { default("index.html") }
         } else {
@@ -252,6 +253,9 @@ private fun Route.live(state: WebState) {
         if (call.denied(state, mutating = true)) return@post
         val stream = state.streams[call.parameters["stream"].orEmpty()]
             ?: return@post call.fail(HttpStatusCode.NotFound, "That conversation is no longer open")
+        // Find asks for the stretch that holds its words; the "earlier" event answers.
+        val matching = call.body()?.get("matching")?.str()?.trim()?.takeIf { it.isNotEmpty() }?.take(SessionSearchLines.MAX_QUERY)
+        stream.earlierMatching.set(matching)
         stream.earlierWanted.set(true)
         stream.wake.trySend(Unit)
         call.json(mapOf("ok" to true))

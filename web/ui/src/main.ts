@@ -21,11 +21,14 @@ function show(view: View): void {
 }
 
 function route(): void {
-  const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  // After a "?", the words of a search (q) or of Find (find).
+  const [where, query = ""] = location.hash.replace(/^#\/?/, "").split("?");
+  const parts = where.split("/").filter(Boolean).map(decodeURIComponent);
+  const words = new URLSearchParams(query);
   document.title = "Muxview";
-  if (parts[0] === "h" && parts.length === 3) show(sessionsView(parts[1], parts[2]));
+  if (parts[0] === "h" && parts.length === 3) show(sessionsView(parts[1], parts[2], words.get("q") ?? ""));
   else if (parts[0] === "h" && parts.length === 4 && parts[3] === "new") show(newSessionView(parts[1], parts[2]));
-  else if (parts[0] === "h" && parts.length >= 4) show(conversationView(parts[1], parts[2], parts[3]));
+  else if (parts[0] === "h" && parts.length >= 4) show(conversationView(parts[1], parts[2], parts[3], words.get("find")));
   else show(hostsView());
 }
 

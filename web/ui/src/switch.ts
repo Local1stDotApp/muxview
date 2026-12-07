@@ -53,6 +53,8 @@ export interface SwitchPage {
   holding(on: boolean): void;
   /** The line under the title changed. */
   changed(): void;
+  /** Find in the conversation, offered first in the menu while the conversation shows. */
+  find: { can(): boolean; start(): void };
 }
 
 export interface Switcher {
@@ -62,7 +64,7 @@ export interface Switcher {
   subtitle(): string | null;
   /** A turn ended or the agent came up: what its screen shows now. */
   liveChanged(previous: Live | null, next: Live): void;
-  /** The log moved on: what a switch set gives way to what the log names. */
+  /** The log moved on: what a switch set gives way to what the log names (and Find can show). */
   headChanged(): void;
   close(): void;
 }
@@ -578,6 +580,17 @@ export function switcher(page: SwitchPage): Switcher {
     submenu = null;
     const live = page.live();
     const entries: (Entry | "divider")[] = [];
+    if (page.find.can()) {
+      entries.push({
+        title: t("agent_find"),
+        act: () => {
+          closeMenu();
+          page.find.start();
+        },
+      });
+    }
+    // The settings: the running session's, or those Continue starts it with.
+    const settingsStart = entries.length;
     if (runningAgent(live)) {
       const idle = idleStatus(live);
       const blocked = blockedStatus(live);
@@ -612,6 +625,7 @@ export function switcher(page: SwitchPage): Switcher {
       if (models.length > 0) entries.push({ title: t("agent_model"), value: modelTitle(kept.model, kind, models), more: true, act: () => showStartChoices("model") });
       entries.push({ title: t("agent_effort"), value: effortTitle(kept.effort), more: true, act: () => showStartChoices("effort") });
     }
+    if (settingsStart > 0 && entries.length > settingsStart) entries.splice(settingsStart, 0, "divider");
     if (entries.length === 0) {
       closeMenu();
       return;
@@ -707,12 +721,18 @@ export function switcher(page: SwitchPage): Switcher {
     openMenu();
   });
 
+  /** More shows while it has something: Find, the running session's settings, or Continue's. */
+  function showButton(): void {
+    const live = page.live();
+    button.hidden = !(page.find.can() || runningAgent(live) || live?.herdr === "running" || live?.herdr === "stopped");
+  }
+
   return {
     button,
     subtitle,
     liveChanged(previous, next) {
       const running = runningAgent(next);
-      button.hidden = !(running || next.herdr === "running" || next.herdr === "stopped");
+      showButton();
       if (!running) {
         readAgent = null;
         return;
@@ -728,6 +748,7 @@ export function switcher(page: SwitchPage): Switcher {
       if (menu && !switching) showMain(true);
     },
     headChanged() {
+      showButton();
       // An answer since the switch: the log names what it ran at.
       if (switchedRun !== null && switchedRun !== answerKey(page.head())) {
         switchedRun = null;
