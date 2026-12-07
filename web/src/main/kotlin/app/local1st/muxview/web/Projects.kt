@@ -34,12 +34,12 @@ internal fun Route.projects(state: WebState) {
         val (host, home) = call.target(state) ?: return@get
         val key = call.request.queryParameters["key"].orEmpty()
         handled {
-            val (project, live) = io {
+            val (project, live, running) = io {
                 val live = if (host.config.herdr) runCatching { host.remote.liveState() }.getOrNull() else null
-                host.projects(home).firstOrNull { it.key == key } to live
+                val running = (live as? AgentLiveState.Running)?.let { host.bySession(home.kind, it.agents) }.orEmpty()
+                Triple(host.projects(home).firstOrNull { it.key == key }, live, running)
             }
             if (project == null) throw Refused(HttpStatusCode.NotFound, "no_such_project", "${home.kind.displayName} has no sessions in that folder")
-            val running = (live as? AgentLiveState.Running)?.let { host.bySession(home.kind, it.agents) }.orEmpty()
             call.json(
                 mapOf(
                     "home" to Views.home(home),

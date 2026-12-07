@@ -48,6 +48,15 @@ use at your desk.
   starting message is sent once the agent is at its prompt. Because Codex
   is not given a session id when it starts, the page follows the new
   terminal until Codex's log file appears, then switches to that session.
+- Moves to the new conversation when you start one from the page in the
+  same Herdr tab, as the apps do: Claude Code's `/new`, `/clear` or
+  `/reset`, Grok Build's `/new`, the Antigravity CLI's `/new` or `/clear`,
+  and Codex's `/new`, `/clear` or `/fork`. Codex writes no log for the new
+  conversation until its first message, so the page follows the terminal
+  until then. The previous conversation stays in the list. When you type
+  `/new` or `/clear` in Claude Code at the desk and Herdr's integration hook
+  isn't set up, the server finds the new conversation in the logs and tells
+  Herdr, so the old one no longer shows as running.
 - Switches a running session's permissions, model and effort from the More
   menu (⋯) with the agent's own keys and pickers, as you would at the desk:
   Shift+Tab, `/model` and `/effort` in Claude Code, Grok Build and the

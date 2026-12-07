@@ -6,11 +6,14 @@ import app.local1st.muxview.agent.AgentLiveState
 import app.local1st.muxview.agent.AgentLogReader
 import app.local1st.muxview.agent.AgentOutbox
 import app.local1st.muxview.agent.AgentPath
+import app.local1st.muxview.agent.AgentProcessSession
 import app.local1st.muxview.agent.AgentProject
 import app.local1st.muxview.agent.AgentRemote
 import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.AgentSession
 import app.local1st.muxview.agent.AgentSessionScan
+import app.local1st.muxview.agent.ClaudeNewSession
+import app.local1st.muxview.agent.CodexNewSession
 import app.local1st.muxview.agent.HerdrAgent
 import app.local1st.muxview.agent.HerdrAgentStatus
 import app.local1st.muxview.agent.transcript.SessionTranscript
@@ -19,7 +22,11 @@ import app.local1st.muxview.ssh.HostKeys
 import app.local1st.muxview.ssh.KnownHostsFile
 import app.local1st.muxview.ssh.SshHost
 import app.local1st.muxview.ssh.SshLogin
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -115,12 +122,21 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
      * [agents] of [kind] by the session each one runs: the one Herdr names,
      * or, for a terminal this server opened that Herdr names no session for,
      * the session it was opened on. herdr-core hears no session id from Codex,
-     * so the terminal is the session's identity, as in XFiles' apps.
+     * so the terminal is the session's identity, as in XFiles' apps. A Claude
+     * Code pane that a `/new` or `/clear` typed at the desk moved on counts
+     * for the session it runs now, as in the apps: otherwise the one before
+     * would look as if it still ran there. Blocking.
      */
     fun bySession(kind: AgentKind, agents: List<HerdrAgent>): Map<String, HerdrAgent> {
         val listedIds = agents.map { it.id }.toSet()
         opened.values.removeIf { it !in listedIds }
-        val mine = agents.filter { it.kind == kind }
+        // Without the logs (a host that can't be reached), Herdr's word stands.
+        val followed = if (kind == AgentKind.CLAUDE) {
+            runCatching { homes().firstOrNull { it.kind == kind }?.let { home -> remote.followClears(home, agents) } }.getOrNull() ?: agents
+        } else {
+            agents
+        }
+        val mine = followed.filter { it.kind == kind }
         val found = LinkedHashMap<String, HerdrAgent>()
         for (agent in mine) agent.sessionId?.lowercase()?.let { found.putIfAbsent(it, agent) }
         for ((key, agentId) in opened) {
@@ -134,6 +150,32 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
     /** Remembers that [agent] was opened here to run [sessionId]. */
     fun opened(kind: AgentKind, sessionId: String, agent: HerdrAgent) {
         opened[kind.rawValue + "|" + sessionId.lowercase()] = agent.id
+    }
+
+    /** The terminal opened for [sessionId] runs another conversation now. */
+    fun forgetOpened(kind: AgentKind, sessionId: String) {
+        opened.remove(kind.rawValue + "|" + sessionId.lowercase())
+    }
+
+    /**
+     * A terminal whose agent began a new conversation from a page, by agent
+     * id: Codex writes its log with the first message, so until then the page
+     * follows the terminal. Its log is not the conversation [cleared], which
+     * Herdr may go on naming, and was begun since [sinceMs].
+     */
+    data class Awaiting(val cleared: String?, val sinceMs: Long)
+
+    private val awaiting = ConcurrentHashMap<String, Awaiting>()
+
+    fun awaitNew(agentId: String, cleared: String?, sinceMs: Long) {
+        awaiting[agentId] = Awaiting(cleared?.lowercase(), sinceMs)
+    }
+
+    fun awaiting(agentId: String): Awaiting? =
+        awaiting[agentId]?.takeIf { System.currentTimeMillis() - it.sinceMs < AWAITING_MS }
+
+    fun awaited(agentId: String) {
+        awaiting.remove(agentId)
     }
 
     /**
@@ -158,6 +200,9 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
 
     private companion object {
         const val FIRST_PAGE = 40
+
+        /** How long a terminal waits for the log of the conversation a page began in it. */
+        const val AWAITING_MS = 12 * 60 * 60 * 1000L
     }
 }
 
@@ -223,7 +268,7 @@ class SessionStream(
 
     /** One look at a time. */
     private val lock = Any()
-    private var session: AgentSession? = null
+    @Volatile private var session: AgentSession? = null
     private var looks = 0
     private var items: List<String> = emptyList()
     private var sentItems: List<String> = emptyList()
@@ -241,6 +286,16 @@ class SessionStream(
     private var outbox = AgentOutbox()
     private val nonces = HashMap<Int, String>()
     private var revision = 0
+
+    /**
+     * Where the page goes next: the conversation a `/new` (or the like) sent
+     * from it began, or `agent:<id>` while that one has no log yet.
+     */
+    @Volatile private var movedTo: String? = null
+    private var sentMoved = false
+
+    /** A `/new` sent from the page is being followed; the conversation before it is not looked at meanwhile. */
+    @Volatile private var following = false
 
     /** Whether the agent sat at its prompt (or was gone) on the last look. */
     @Volatile private var agentIdle = false
@@ -270,6 +325,7 @@ class SessionStream(
         sentHead = null
         sentLive = null
         sentMissing = false
+        sentMoved = false
         generation
     }
 
@@ -317,9 +373,68 @@ class SessionStream(
         }
     }
 
+    /**
+     * A message sent from the page that begins a new conversation in the same
+     * process: Claude Code's `/new`, `/clear` or `/reset`, Grok Build's
+     * `/new`, the Antigravity CLI's `/new` or `/clear`, Codex's `/new`,
+     * `/clear` or `/fork`. The page moves to that conversation once it is
+     * found, as the apps' screen gives way to it; the one before stays in the
+     * list. Codex writes the new log with the first message, so its page
+     * follows the terminal until then.
+     */
+    fun followIfNew(agent: HerdrAgent, text: String, sentAtMs: Long, scope: CoroutineScope) {
+        val before = sessionId
+        when {
+            kind == AgentKind.CODEX && CodexNewSession.starts(text) -> {
+                host.awaitNew(agent.id, cleared = before, sinceMs = sentAtMs)
+                before?.let { host.forgetOpened(kind, it) }
+                moveTo(AGENT_PREFIX + agent.id)
+            }
+            AgentProcessSession.movesOn(kind) && AgentProcessSession.startsNew(text, kind) -> {
+                val old = before ?: return
+                follow(scope, tries = 10) { remote.sessionAfterNew(agent, old) }
+            }
+            kind == AgentKind.CLAUDE && ClaudeNewSession.starts(text) -> {
+                val old = before ?: return
+                val log = session?.path ?: return
+                // Claude Code writes the new log at once; a slow link gets a few looks.
+                follow(scope, tries = 8) { remote.sessionAfterClear(agent, old, log, sentAtMs) }
+            }
+        }
+    }
+
+    private fun follow(scope: CoroutineScope, tries: Int, find: () -> String?) {
+        following = true
+        scope.launch(Dispatchers.IO) {
+            var found: String? = null
+            try {
+                for (attempt in 0 until tries) {
+                    if (attempt > 0) delay(750)
+                    found = runCatching(find).getOrNull()
+                    if (found != null) break
+                }
+            } finally {
+                following = false
+            }
+            // Not found: the page goes on with the conversation it has.
+            found?.let(::moveTo) ?: wake.trySend(Unit)
+        }
+    }
+
+    private fun moveTo(target: String) {
+        movedTo = target
+        wake.trySend(Unit)
+    }
+
     /** What changed since the last look; null once a newer connection took the stream. Blocking. */
     fun look(generation: Int): List<SseEvent>? = synchronized(lock) {
         if (generation != this.generation) return null
+        movedTo?.let { target ->
+            if (sentMoved) return emptyList()
+            sentMoved = true
+            return listOf(SseEvent("moved", Json.stringify(mapOf("id" to target))))
+        }
+        if (following) return emptyList()
         val events = ArrayList<SseEvent>()
         if (sessionId == null) runCatching { findSession() }.getOrNull()?.let { found ->
             events += SseEvent("session", Json.stringify(mapOf("id" to found)))
@@ -397,16 +512,22 @@ class SessionStream(
         val id = terminal ?: return null
         val state = remote.liveState() as? AgentLiveState.Running ?: return null
         val agent = state.agents.firstOrNull { it.id == id } ?: return null
-        val found = agent.sessionId?.lowercase() ?: run {
+        // After a /new sent from a page Herdr may go on naming the conversation before it.
+        val waiting = host.awaiting(id)
+        val found = agent.sessionId?.lowercase()?.takeIf { it != waiting?.cleared } ?: run {
             val cwd = agent.cwd
             if (kind != AgentKind.CODEX || cwd == null) return null
-            val since = (System.currentTimeMillis() - openedAt) / 1000.0
-            val claimed = state.agents.mapNotNull { it.sessionId?.lowercase() }.toSet()
-            val thread = remote.newCodexSession(home, cwd, (since / 60).toInt() + 2, claimed, bornWithinSeconds = since + 10)
+            // Only a thread begun since the /new, or for a Codex started here,
+            // since a little before this page opened (its start comes first).
+            val since = (System.currentTimeMillis() - (waiting?.sinceMs ?: openedAt)) / 1000.0
+            val claimed = state.agents.mapNotNull { it.sessionId?.lowercase() }.toSet() + listOfNotNull(waiting?.cleared)
+            val thread = remote.newCodexSession(home, cwd, (since / 60).toInt() + 2, claimed, bornWithinSeconds = if (waiting != null) since else since + 10)
                 ?.lowercase() ?: return null
-            runCatching { remote.report(agent, kind, thread) }
+            // A pane that has a session moves on only with "clear".
+            runCatching { remote.report(agent, kind, thread, startSource = if (agent.sessionId == null) null else "clear") }
             thread
         }
+        host.awaited(id)
         host.opened(kind, found, agent)
         sessionId = found
         return found

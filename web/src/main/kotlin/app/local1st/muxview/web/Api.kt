@@ -153,10 +153,11 @@ private fun Route.browse(state: WebState) {
         if (call.denied(state)) return@get
         val (host, home) = call.target(state) ?: return@get
         handled {
-            val (sessions, state) = io {
-                host.sessions(home) to if (host.config.herdr) runCatching { host.remote.liveState() }.getOrNull() else null
+            val (sessions, state, live) = io {
+                val sessions = host.sessions(home)
+                val state = if (host.config.herdr) runCatching { host.remote.liveState() }.getOrNull() else null
+                Triple(sessions, state, (state as? AgentLiveState.Running)?.let { host.bySession(home.kind, it.agents) }.orEmpty())
             }
-            val live = (state as? AgentLiveState.Running)?.let { host.bySession(home.kind, it.agents) }.orEmpty()
             call.json(
                 mapOf(
                     "home" to Views.home(home),
@@ -290,11 +291,13 @@ private fun Route.act(state: WebState) {
         val added = stream?.add(text, body["nonce"]?.str()?.take(64)?.ifEmpty { null })
         stream?.wake?.trySend(Unit)
         handled {
-            try {
+            val sentAt = System.currentTimeMillis()
+            val agent = try {
                 io {
                     val agent = host.agent(home.kind, id) ?: throw NotRunning()
                     // The words go to the agent as typed: Herdr types them and presses Enter.
                     host.remote.prompt(agent, text)
+                    agent
                 }
             } catch (error: Throwable) {
                 // Cut off on its way it may have reached the agent: the log tells then.
@@ -302,6 +305,8 @@ private fun Route.act(state: WebState) {
                 throw error
             }
             added?.let { (outboxId) -> stream.sent(outboxId) }
+            // A /new or /clear from here: the page moves to the conversation it begins.
+            stream?.followIfNew(agent, text, sentAt, call.application)
             state.streams.wake(host.config.id, home.kind, id)
             call.json(mapOf("ok" to true, "rev" to added?.second))
         }

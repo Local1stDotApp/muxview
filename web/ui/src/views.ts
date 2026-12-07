@@ -7,7 +7,7 @@ import { attachCompletion } from "./completion";
 import { attachFiles } from "./attach";
 import { busy, clear, h, relativeTime, toast } from "./dom";
 import { takeFirst } from "./handoff";
-import { cameFrom, listBack, replaceAddress } from "./nav";
+import { cameFrom, listBack, replaceAddress, replaceWith } from "./nav";
 import { t } from "./l10n";
 import { agentName, savedOptions, startSummary } from "./options";
 import { switcher } from "./switch";
@@ -1025,6 +1025,12 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     const id = JSON.parse((event as MessageEvent).data).id as string;
     // The terminal started here has its session now: the address names it.
     replaceAddress(`#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`);
+  });
+  source.addEventListener("moved", (event) => {
+    const id = JSON.parse((event as MessageEvent).data).id as string;
+    // A /new or /clear sent from here began another conversation: it takes
+    // this one's place, as in the apps, and this one stays in the list.
+    replaceWith(`#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`);
   });
   source.addEventListener("transcript", (event) => applyTranscript(JSON.parse((event as MessageEvent).data)));
   // The answer to a read further back, after the rows it read.
