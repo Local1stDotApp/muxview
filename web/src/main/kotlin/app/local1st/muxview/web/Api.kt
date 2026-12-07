@@ -38,9 +38,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Everything the server shares between calls. */
-class WebState(val hosts: Hosts, val auth: Auth, val streams: SessionStreams = SessionStreams())
+class WebState(val hosts: Hosts, val auth: Auth, val streams: SessionStreams = SessionStreams(), val switches: Switches = Switches())
 
-private const val SESSION_PATH = "/api/hosts/{host}/agents/{kind}/sessions/{id}"
+internal const val SESSION_PATH = "/api/hosts/{host}/agents/{kind}/sessions/{id}"
 private const val MAX_MESSAGE = 200_000
 private const val CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; " +
     "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
@@ -57,6 +57,7 @@ fun Application.muxview(state: WebState) {
         browse(state)
         live(state)
         act(state)
+        switching(state)
         if (javaClass.classLoader.getResource("static/index.html") != null) {
             staticResources("/", "static") { default("index.html") }
         } else {
@@ -372,13 +373,13 @@ private class CannotStart(kind: AgentKind) : Exception("${kind.displayName} cann
 
 private class UnknownFolder : Exception("That folder is not one the agent has worked in.")
 
-private class NotRunning : Exception("The agent is not running this session in Herdr. Continue it first.")
+internal class NotRunning : Exception("The agent is not running this session in Herdr. Continue it first.")
 
-private class NoDialog : Exception("The agent shows no dialog with that key.")
+internal class NoDialog : Exception("The agent shows no dialog with that key.")
 
-private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+internal suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
-private suspend fun RoutingContext.handled(block: suspend () -> Unit) {
+internal suspend fun RoutingContext.handled(block: suspend () -> Unit) {
     try {
         block()
     } catch (error: CancellationException) {
@@ -400,7 +401,7 @@ private suspend fun RoutingContext.handled(block: suspend () -> Unit) {
 }
 
 /** False when the call may go on; otherwise it has been answered. */
-private suspend fun ApplicationCall.denied(state: WebState, mutating: Boolean = false): Boolean {
+internal suspend fun ApplicationCall.denied(state: WebState, mutating: Boolean = false): Boolean {
     val bearer = request.headers[HttpHeaders.Authorization]?.takeIf { it.startsWith("Bearer ") }
     // A token tried as a bearer counts like one tried at sign-in, so scripts
     // can't guess it faster than the page can.
@@ -428,13 +429,13 @@ private suspend fun ApplicationCall.denied(state: WebState, mutating: Boolean = 
     return false
 }
 
-private suspend fun ApplicationCall.host(state: WebState): Host? {
+internal suspend fun ApplicationCall.host(state: WebState): Host? {
     val host = state.hosts[parameters["host"].orEmpty()]
     if (host == null) fail(HttpStatusCode.NotFound, "No host by that name")
     return host
 }
 
-private suspend fun ApplicationCall.target(state: WebState): Pair<Host, AgentHome>? {
+internal suspend fun ApplicationCall.target(state: WebState): Pair<Host, AgentHome>? {
     val host = host(state) ?: return null
     val kind: AgentKind = Views.kind(parameters["kind"].orEmpty())
         ?: return null.also { fail(HttpStatusCode.NotFound, "No agent by that name") }
@@ -453,12 +454,12 @@ private suspend fun ApplicationCall.target(state: WebState): Pair<Host, AgentHom
     return host to home
 }
 
-private suspend fun ApplicationCall.body(): JsonVal? = runCatching { Json.parse(receiveText()) }.getOrNull()
+internal suspend fun ApplicationCall.body(): JsonVal? = runCatching { Json.parse(receiveText()) }.getOrNull()
 
-private suspend fun ApplicationCall.json(value: Any?, status: HttpStatusCode = HttpStatusCode.OK) {
+internal suspend fun ApplicationCall.json(value: Any?, status: HttpStatusCode = HttpStatusCode.OK) {
     response.header(HttpHeaders.CacheControl, "no-store")
     respondText(Json.stringify(value), ContentType.Application.Json, status)
 }
 
-private suspend fun ApplicationCall.fail(status: HttpStatusCode, message: String, code: String? = null) =
+internal suspend fun ApplicationCall.fail(status: HttpStatusCode, message: String, code: String? = null) =
     json(mapOf("error" to message, "code" to code), status)

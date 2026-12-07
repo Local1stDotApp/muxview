@@ -75,7 +75,7 @@ export interface OutboxEntry { id: number; nonce: string | null; text: string; s
 
 export interface Head {
   title: string | null;
-  run: { model: string | null; effort: string | null; mode: string | null; label: string | null } | null;
+  run: { model: string | null; modelName?: string | null; effort: string | null; mode: string | null; label: string | null } | null;
   /** Messages the agent holds in its queue that were not typed on this page. */
   queued: string[];
   earlier: boolean;

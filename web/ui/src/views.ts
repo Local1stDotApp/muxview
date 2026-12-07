@@ -7,6 +7,7 @@ import { busy, clear, h, relativeTime, toast } from "./dom";
 import { takeFirst } from "./handoff";
 import { t } from "./l10n";
 import { agentName, savedOptions, startSummary } from "./options";
+import { switcher } from "./switch";
 import { renderItem } from "./render";
 import type { Openings } from "./render";
 
@@ -283,7 +284,46 @@ export function conversationView(hostId: string, kind: string, sessionId: string
 
   const subtitle = h("span", null, "Connecting…");
   const chip = h("span", { class: "chip" });
-  const bar = topBar("Conversation", `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`, subtitle, chip);
+  let lastLive: Live | null = null;
+  // While a switch runs or the agent's picker is open, messages wait: typed
+  // into the agent then, they would land in its menu.
+  let held = false;
+  const switches = switcher({
+    base,
+    hostId,
+    kind,
+    hostName: () => hostName,
+    live: () => lastLive,
+    head: () => head,
+    holding(on) {
+      held = on;
+      if (!on) void pump();
+    },
+    changed() {
+      drawSubtitle();
+      drawContinueNotes();
+    },
+  });
+  const bar = topBar("Conversation", `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`, subtitle, h("span", { class: "bar-end" }, chip, switches.button));
+  const continueNotes = h("div", { class: "continue-notes" });
+
+  // The session has no log yet (a terminal started before its first message).
+  let noLog = false;
+
+  /** The model, effort and mode: as the log says, or as a switch from here set them since. */
+  function drawSubtitle(): void {
+    if (head || noLog) subtitle.textContent = switches.subtitle() ?? head?.run?.label ?? "";
+  }
+
+  /** Where Continue reopens the session, and what it adds to the agent's command line. */
+  function drawContinueNotes(): void {
+    continueNotes.replaceChildren();
+    const live = lastLive;
+    if (!live || !(live.herdr === "running" || live.herdr === "stopped") || (live.herdr === "running" && live.agent)) return;
+    continueNotes.appendChild(h("div", { class: "live-note" }, t("agent_continue_note", hostName)));
+    const summary = startSummary(savedOptions(hostId, kind), kind);
+    if (summary) continueNotes.appendChild(h("div", { class: "live-note" }, summary));
+  }
   const earlier = h("button", { class: "earlier", hidden: true }, "Load earlier");
   const rows = h("div", { class: "rows" });
   // After the log's rows: what was typed and is not in the log yet, then
@@ -399,10 +439,11 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       event.items.forEach((item, i) => rows.appendChild(renderItem(item, event.from + i, open, redraw)));
     }
     head = event.head;
+    switches.headChanged();
     earlier.hidden = !head.earlier;
     document.title = `${head.title ?? "Conversation"} · Muxview`;
     bar.querySelector(".title")!.textContent = head.title ?? "Conversation";
-    subtitle.textContent = head.run?.label ?? "";
+    drawSubtitle();
     outbox = head.outbox ?? [];
     seenRev = Math.max(seenRev, head.rev ?? 0);
     // The stream holds them now, or they are in the log already.
@@ -466,10 +507,10 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   }
 
   async function pump(): Promise<void> {
-    if (sending) return;
+    if (sending || held) return;
     sending = true;
     try {
-      while (queue.length > 0 && !closed) {
+      while (queue.length > 0 && !closed && !held) {
         const message = queue[0];
         try {
           const reply = await api<{ rev?: number | null }>("POST", `${base}/send`, { text: message.text, stream: streamId, nonce: message.nonce });
@@ -538,6 +579,8 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   spin.textContent = spinner.frames[spinner.frames.length - 1];
 
   function applyLive(next: Live): void {
+    const previous = lastLive;
+    lastLive = next;
     livePanel.replaceChildren();
     const running = next.herdr === "running" && next.agent;
     chip.className = "chip " + (running ? (next.status ?? "") : "off");
@@ -573,12 +616,8 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     if (next.herdr === "off") livePanel.appendChild(h("div", { class: "working-note" }, "History only: Herdr is off for this host in the config."));
     const canResume = (next.herdr === "running" || next.herdr === "stopped") && !running;
     resume.hidden = !canResume;
-    if (canResume) {
-      livePanel.appendChild(h("div", { class: "live-note" }, t("agent_continue_note", hostName)));
-      // What Continue adds to the agent's command line, as last picked.
-      const summary = startSummary(savedOptions(hostId, kind), kind);
-      if (summary) livePanel.appendChild(h("div", { class: "live-note" }, summary));
-    }
+    livePanel.appendChild(continueNotes);
+    drawContinueNotes();
     if (first && running && (next.status === "idle" || next.status === "done") && !next.dialog) {
       firstSent = first;
       first = null;
@@ -590,6 +629,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     stop.hidden = !(running && next.status === "working");
     // While a dialog waits, words typed would land in it: its keys answer it.
     send.disabled = Boolean(next.dialog);
+    switches.liveChanged(previous, next);
     settle();
   }
 
@@ -646,6 +686,8 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   source.addEventListener("transcript", (event) => applyTranscript(JSON.parse((event as MessageEvent).data)));
   source.addEventListener("live", (event) => applyLive(JSON.parse((event as MessageEvent).data)));
   source.addEventListener("missing", () => {
+    noLog = true;
+    drawSubtitle();
     if (outgoing.childElementCount === 0) status.replaceChildren(h("div", { class: "empty" }, "This session has no log yet."));
   });
   source.addEventListener("problem", (event) => {
@@ -661,7 +703,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     }).catch(() => {});
   };
   source.onopen = () => {
-    if (head) subtitle.textContent = head.run?.label ?? "";
+    drawSubtitle();
   };
 
   return {
@@ -669,6 +711,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     close() {
       closed = true;
       source.close();
+      switches.close();
       fit.disconnect();
       grows.disconnect();
       clearInterval(ticker);

@@ -153,6 +153,8 @@ object Views {
         )
         return mapOf(
             "model" to run.model,
+            // As the apps name it: "Opus 5.5", "GPT-6-Luna".
+            "modelName" to run.model?.let(AgentModelName::display),
             "effort" to run.effort,
             "mode" to run.permissionMode,
             "label" to words.joinToString(" · ").ifEmpty { null },

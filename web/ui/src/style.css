@@ -89,6 +89,56 @@ button.busy::after {
 /* An action in the bar: Start, New session. */
 .bar-action { flex: none; font-size: 14px; padding: 4px 12px; border-radius: 99px; white-space: nowrap; }
 a.button-link { text-decoration: none; background: var(--card); border: 1px solid var(--line); color: var(--accent); }
+.bar-end { flex: none; display: flex; align-items: center; gap: 6px; }
+/* More, and the switch's spinner in its place. */
+button.more { flex: none; width: 30px; height: 30px; padding: 0; border-radius: 50%; font-size: 18px; line-height: 1; }
+button.more.busy { color: transparent; opacity: 1; }
+button.more.busy::after { color: var(--accent); }
+/* The menu under More: a panel over the page, closed by a tap outside it. */
+.menu-layer { position: fixed; inset: 0; z-index: 30; }
+.menu-panel {
+  position: fixed;
+  min-width: 240px;
+  max-width: min(340px, calc(100vw - 16px));
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+  padding: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; border-radius: 9px; padding: 9px 10px; background: none; }
+.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--code); }
+.menu-item.menu-back { color: var(--accent); }
+.menu-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.menu-detail, .menu-value { color: var(--muted); font-size: 12px; }
+.menu-value { max-width: 45%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.menu-check { color: var(--accent); }
+.menu-more { color: var(--muted); }
+.menu-divider { height: 1px; margin: 4px 6px; background: var(--line); }
+/* The agent's picker steps and questions. */
+dialog.sheet {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  padding: 18px 18px 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--fg);
+}
+dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.35); }
+dialog.sheet h2 { font-size: 17px; margin: 0 0 8px; }
+dialog.sheet p { margin: 0 0 12px; }
+dialog.sheet .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.sheet-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.sheet-actions button { padding: 6px 14px; border-radius: 99px; }
+.sheet-actions button.danger { color: var(--bad); }
+.step-title { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+.step-rows { display: flex; flex-direction: column; max-height: 55vh; overflow: auto; margin: 0 -6px; }
+.step-row { display: flex; flex-direction: column; align-items: flex-start; text-align: left; border: 0; border-radius: 10px; padding: 10px 8px; background: none; }
+.step-row:hover, .step-row:focus-visible { background: var(--code); }
+.step-detail { color: var(--muted); font-size: 12px; }
 .chip { flex: none; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--code); color: var(--muted); }
 .chip.working { color: var(--accent); }
 .chip.blocked { color: var(--wait); }

@@ -33,15 +33,30 @@ use at your desk.
   starting message is sent once the agent is at its prompt. Because Codex
   is not given a session id when it starts, the page follows the new
   terminal until Codex's log file appears, then switches to that session.
+- Switches a running session's permissions, model and effort from the More
+  menu (⋯) with the agent's own keys and pickers, as you would at the desk:
+  Shift+Tab, `/model` and `/effort` in Claude Code, Grok Build and the
+  Antigravity CLI; `/permissions`, `/model` and Shift+Tab for Plan mode in
+  Codex. The pickers of Codex, Grok Build and the Antigravity CLI show one
+  step at a time, in the agent's own words. In Claude Code and Codex, the
+  page keeps each switch to that session. Grok Build saves every switch to
+  `~/.grok/config.toml`, and the Antigravity CLI saves the model and effort
+  to `~/.gemini/antigravity-cli/settings.json`, so the page asks before the
+  first such switch in a conversation and names the file. A question the
+  agent asks during a switch, such as Claude Code's "Switch model?", shows
+  with the agent's own answers. When Shift+Tab can't reach Bypass
+  permissions in Claude Code, the page offers to restart Claude Code in that
+  mode, and shows the host and the exact command first. For a session that
+  is not running, the same menu sets the options "Continue this session"
+  uses.
 - Closes the tabs it opened once their agents have sat idle past the prompt
   cache, looking every few minutes, as XFiles does while it is open. They
   are named the way XFiles names its tabs (`xf-…`), so each tidies up after
   the other. A session open on a page is left alone, and a tab it did not
   open is never closed.
 
-Not here yet: switching mode, model or effort in a running session,
-following a Codex `/new` under herdr-core, images, search, and a terminal
-view.
+Not here yet: following a Codex `/new` under herdr-core, images, search,
+and a terminal view.
 
 ## Run it
 
@@ -142,3 +157,7 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
 | `POST /api/streams/{stream}/earlier` | Earlier entries of a long log. |
 | `POST …/sessions/{id}/send`, `/keys`, `/stop`, `/continue` | A message (it appears at once on the page whose `stream` id comes with it), a dialog's key, Esc, a new tab for the session. |
+| `GET …/agents/{kind}/choices` | The permissions, models and effort levels "Continue this session" can use. |
+| `GET …/sessions/{id}/settings` | The mode, model and effort the terminal shows now, which switches the agent saves and in which file, and the choices. |
+| `POST …/sessions/{id}/switch`, `/answer`, `/restart` | A switch of mode, model, effort or Codex's Plan mode; the answer to a question the agent asks during a switch; restarting Claude Code in Bypass permissions. |
+| `POST …/sessions/{id}/picker`, `/picker/pick`, `/picker/close` | Opening the agent's own picker, picking a row from the current step, closing the picker. |
