@@ -5,6 +5,7 @@ import { api, ApiError, path } from "./api";
 import type { Head, HostAgents, Host, Item, Live, OutboxEntry, Session, TranscriptEvent, Working } from "./api";
 import { busy, clear, h, relativeTime, toast } from "./dom";
 import { takeFirst } from "./handoff";
+import { cameFrom, replaceAddress } from "./nav";
 import { t } from "./l10n";
 import { agentName, savedOptions, startSummary } from "./options";
 import { switcher } from "./switch";
@@ -16,16 +17,43 @@ import type { Openings } from "./render";
 export interface View {
   el: HTMLElement;
   close(): void;
+  /** True while the page holds changes not saved yet: leaving asks first. */
+  unsaved?(): boolean;
 }
 
 export function topBar(title: string, back: string | null, subtitle?: HTMLElement | string | null, trailing?: HTMLElement | null): HTMLElement {
+  const backLink = back
+    ? h(
+        "a",
+        {
+          class: "back",
+          href: back,
+          "aria-label": "Back",
+          // Back to the page it came from is the browser's Back, so the history doesn't grow a copy of it.
+          onclick: (event: MouseEvent) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || !cameFrom(back)) return;
+            event.preventDefault();
+            history.back();
+          },
+        },
+        "‹",
+      )
+    : h("span", { class: "back-space" });
   return h(
     "header",
     { class: "bar" },
-    back ? h("a", { class: "back", href: back, "aria-label": "Back" }, "‹") : h("span", { class: "back-space" }),
+    backLink,
     h("div", { class: "titles" }, h("div", { class: "title" }, title), subtitle ? h("div", { class: "subtitle" }, subtitle) : null),
     trailing ?? h("span", { class: "back-space" }),
   );
+}
+
+/** An agent's home: its sessions, and Setup, as the apps' tabs. */
+export function homeTabs(hostId: string, kind: string, current: "sessions" | "setup"): HTMLElement {
+  const base = `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`;
+  const tab = (name: "sessions" | "setup", label: string, href: string): HTMLElement =>
+    h("a", { class: "tab" + (name === current ? " current" : ""), href, "aria-current": name === current ? "page" : null }, label);
+  return h("nav", { class: "tabs" }, tab("sessions", t("agent_sessions"), base), tab("setup", t("agent_setup"), `${base}/setup`));
 }
 
 export function spinnerRow(text: string): HTMLElement {
@@ -136,7 +164,7 @@ let lastSearch: { key: string; query: string; hits: Map<string, string>; searche
 
 export function sessionsView(hostId: string, kind: string, initialQuery = ""): View {
   const list = h("div", { class: "list" }, spinnerRow("Reading sessions…"));
-  const title = h("span", null, "Sessions");
+  const title = h("span", null, agentName(kind));
   const newSession = h("a", { class: "bar-action button-link", href: `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/new`, hidden: true }, t("agent_new_session"));
   const bar = topBar("Sessions", "#/", null, newSession);
   bar.querySelector(".title")?.replaceChildren(title);
@@ -152,7 +180,7 @@ export function sessionsView(hostId: string, kind: string, initialQuery = ""): V
     hidden: true,
   });
   const results = h("div", { class: "list results", hidden: true });
-  const el = h("div", null, bar, h("main", { class: "page" }, searchField, results, list));
+  const el = h("div", null, bar, h("main", { class: "page" }, homeTabs(hostId, kind, "sessions"), searchField, results, list));
   const home = `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`;
   const searchKey = `${hostId}/${kind}`;
   let sessions: Session[] = [];
@@ -265,7 +293,7 @@ export function sessionsView(hostId: string, kind: string, initialQuery = ""): V
     if (query === search.query) return;
     search.query = query;
     // The address keeps the words: coming back from a session lands on the same results.
-    history.replaceState(null, "", query ? `${home}?q=${encodeURIComponent(query)}` : home);
+    replaceAddress(query ? `${home}?q=${encodeURIComponent(query)}` : home);
     search.controller?.abort();
     search.controller = null;
     window.clearTimeout(search.timer);
@@ -934,7 +962,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   source.addEventListener("session", (event) => {
     const id = JSON.parse((event as MessageEvent).data).id as string;
     // The terminal started here has its session now: the address names it.
-    history.replaceState(null, "", `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`);
+    replaceAddress(`#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`);
   });
   source.addEventListener("transcript", (event) => applyTranscript(JSON.parse((event as MessageEvent).data)));
   // The answer to a read further back, after the rows it read.

@@ -65,6 +65,20 @@ use at your desk.
   it holds the current match. Since the page first reads only the end of a
   long log, Find reads further back to the newest earlier match when nothing
   read so far matches, or when you go up from the oldest match read.
+- Shows each agent's Setup, as the apps do: its global instructions file,
+  memory notes, rules, skills, subagents, commands and plugins, its model
+  and permissions (approvals and sandbox for Codex), and its settings file.
+  Picking a model, Codex's approvals or sandbox, or switching a Claude Code
+  plugin on or off writes the agent's settings file at once. A form (a
+  skill, subagent, command, note or rule, or Claude Code's permissions) and
+  a whole file are written when you save them. For settings and forms, the
+  server reads the file again before it writes and changes only what you
+  changed; a whole file is written back whole, and not at all if it changed
+  on the host after the page read it. Skills and subagents can be made and
+  renamed, and skills, subagents, commands and rules deleted; a delete asks
+  first, since there is no Recycle Bin here. Synced skills are read only.
+  Grok Build and the Antigravity CLI have no settings forms: their settings
+  file opens to edit as it is.
 - Closes the tabs it opened once their agents have sat idle past the prompt
   cache, looking every few minutes, as XFiles does while it is open. They
   are named the way XFiles names its tabs (`xf-…`), so each tidies up after
@@ -178,3 +192,9 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET …/sessions/{id}/settings` | The mode, model and effort the terminal shows now, which switches the agent saves and in which file, and the choices. |
 | `POST …/sessions/{id}/switch`, `/answer`, `/restart` | A switch of mode, model, effort or Codex's Plan mode; the answer to a question the agent asks during a switch; restarting Claude Code in Bypass permissions. |
 | `POST …/sessions/{id}/picker`, `/picker/pick`, `/picker/close` | Opening the agent's own picker, picking a row from the current step, closing the picker. |
+| `GET …/agents/{kind}/setup` | What Setup shows: document counts, the instructions and settings files; Claude Code's model, its models, permissions mode and plugins; Codex's model, approvals, sandbox, plugins and model list. |
+| `GET …/agents/{kind}/documents/{doc}`, `…/documents/{doc}/one?path=` | The skills, subagents, commands, memory notes or rules; one of them as a form (description and text). |
+| `POST`, `PUT`, `DELETE …/agents/{kind}/documents/{doc}` | Making a skill or subagent; saving a document (a skill's folder or a subagent's file follows a new name); deleting a skill, subagent, command or rule for good. |
+| `GET …/agents/{kind}/file?path=`, `PUT …/agents/{kind}/file` | One of the agent's text files, whole, with its modification time; writing it back, refused with `file_changed` when the file changed on the host since. Only files in the agent's folder, plus the Antigravity CLI's instructions file beside its folder. |
+| `PUT …/agents/{kind}/settings/{setting}` | Claude Code's `model` or a `plugin`'s switch; Codex's `model`, `approval_policy` or `sandbox_mode`. |
+| `GET`, `PUT …/agents/{kind}/permissions` | Claude Code's default mode and its allow and deny rules. |

@@ -8,7 +8,7 @@
 
 import { ApiError, api, path } from "./api";
 import type { Head, Live } from "./api";
-import { h, toast } from "./dom";
+import { h, modal, toast } from "./dom";
 import { t } from "./l10n";
 import { agentName, effortTitle, modeDetail, modeTitle, modelDetail, modelTitle, savedOptions, saveOptions } from "./options";
 import type { ModelChoice, StartChoices, StartOptions } from "./options";
@@ -350,48 +350,6 @@ export function switcher(page: SwitchPage): Switcher {
   }
 
   // ---- Dialogs ----
-
-  interface Action { label: string; primary?: boolean; danger?: boolean; act?: () => void }
-
-  /** A modal dialog; Esc and a tap on the backdrop act as its first action, if [dismissible]. */
-  function modal(title: string | null, body: HTMLElement | null, actions: Action[], dismissible = true, onDismiss?: () => void): HTMLDialogElement {
-    const dialog = h("dialog", { class: "sheet" }) as HTMLDialogElement;
-    const finish = (action?: Action): void => {
-      dialog.close();
-      dialog.remove();
-      action?.act?.();
-    };
-    dialog.append(
-      ...(title ? [h("h2", null, title)] : []),
-      ...(body ? [body] : []),
-      h(
-        "div",
-        { class: "sheet-actions" },
-        ...actions.map((action) => {
-          const b = h("button", { class: action.primary ? "primary" : action.danger ? "danger" : "" }, action.label);
-          b.addEventListener("click", () => finish(action));
-          return b;
-        }),
-      ),
-    );
-    dialog.addEventListener("cancel", (event) => {
-      event.preventDefault();
-      if (!dismissible) return;
-      finish();
-      onDismiss?.();
-    });
-    dialog.addEventListener("click", (event) => {
-      // A tap outside the sheet: the dialog element itself, around its box.
-      if (event.target !== dialog || !dismissible) return;
-      const box = dialog.getBoundingClientRect();
-      const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-      if (inside) return;
-      finish();
-      onDismiss?.();
-    });
-    document.body.appendChild(dialog);
-    return dialog;
-  }
 
   /**
    * Claude Code's own question before a switch ("Switch model?"), with its own

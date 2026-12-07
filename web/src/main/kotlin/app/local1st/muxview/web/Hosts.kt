@@ -5,6 +5,7 @@ import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentLiveState
 import app.local1st.muxview.agent.AgentLogReader
 import app.local1st.muxview.agent.AgentOutbox
+import app.local1st.muxview.agent.AgentPath
 import app.local1st.muxview.agent.AgentRemote
 import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.AgentSession
@@ -60,6 +61,21 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
     fun sessions(home: AgentHome): List<AgentSession> {
         val known = listed[home.kind].orEmpty().associateBy { it.id }
         return remote.sessions(home, known, firstPage = FIRST_PAGE).also { listed[home.kind] = it }
+    }
+
+    /** The host's files over SFTP, for Setup. Blocking. */
+    internal fun <T> files(block: (SetupFiles) -> T): T = ssh.withSftp { block(SetupFiles(it)) }
+
+    /** Reads the agent's `settings.json` again, changes it, and writes it back. Blocking. */
+    internal fun editSettings(home: AgentHome, change: (ByteArray) -> ByteArray) = files { files ->
+        val path = AgentPath.appending(home.path, "settings.json")
+        files.write(path, change(files.read(path) ?: ByteArray(0)))
+    }
+
+    /** Reads the agent's `config.toml` again, changes it, and writes it back. Blocking. */
+    internal fun editConfig(home: AgentHome, change: (String) -> String) = files { files ->
+        val path = AgentPath.appending(home.path, "config.toml")
+        files.write(path, change(files.read(path)?.toString(Charsets.UTF_8).orEmpty()).toByteArray(Charsets.UTF_8))
     }
 
     /** The sessions as last listed, or listed now. Blocking. */

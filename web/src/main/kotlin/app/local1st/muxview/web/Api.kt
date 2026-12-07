@@ -59,6 +59,7 @@ fun Application.muxview(state: WebState) {
         act(state)
         switching(state)
         searching(state)
+        setup(state)
         if (javaClass.classLoader.getResource("static/index.html") != null) {
             staticResources("/", "static") { default("index.html") }
         } else {
@@ -398,6 +399,8 @@ internal suspend fun RoutingContext.handled(block: suspend () -> Unit) {
         call.fail(HttpStatusCode.BadRequest, error.message.orEmpty(), "unknown_folder")
     } catch (error: HerdrError) {
         call.fail(HttpStatusCode.Conflict, error.message, error.code)
+    } catch (error: Refused) {
+        call.fail(error.status, error.message.orEmpty(), error.code)
     } catch (error: Exception) {
         call.application.log.warn("A call to ${call.request.local.uri} failed", error)
         call.fail(HttpStatusCode.BadGateway, error.message ?: error.javaClass.simpleName)
