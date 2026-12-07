@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "Zmienia tylko pliki w folderze projektu.";
 "agent_collapse" = "Zwiń";
 "agent_commands" = "Polecenia";
+"agent_completion_list" = "Sugestie";
+"agent_completion_looking" = "Szukanie plików…";
+"agent_completion_use_suggestion" = "Użyj tej sugestii";
 "agent_connection_not_found" = "Nie znaleziono połączenia";
 "agent_context_window" = "Okno kontekstu";
 "agent_continue" = "Kontynuuj tę sesję";

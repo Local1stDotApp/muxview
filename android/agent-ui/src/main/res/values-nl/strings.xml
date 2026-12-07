@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">Verandert alleen bestanden in de projectmap.</string>
     <string name="agent_collapse">Inklappen</string>
     <string name="agent_commands">Opdrachten</string>
+    <string name="agent_completion_list">Suggesties</string>
+    <string name="agent_completion_looking">Bestanden zoeken…</string>
+    <string name="agent_completion_use_suggestion">Deze suggestie gebruiken</string>
     <string name="agent_connection_not_found">Verbinding niet gevonden</string>
     <string name="agent_context_window">Contextvenster</string>
     <string name="agent_continue">Ga verder met deze sessie</string>

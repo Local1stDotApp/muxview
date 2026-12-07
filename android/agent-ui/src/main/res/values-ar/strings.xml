@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">يغيّر الملفات في مجلد المشروع فقط.</string>
     <string name="agent_collapse">طي</string>
     <string name="agent_commands">الأوامر</string>
+    <string name="agent_completion_list">اقتراحات</string>
+    <string name="agent_completion_looking">جارٍ البحث عن الملفات…</string>
+    <string name="agent_completion_use_suggestion">استخدام هذا الاقتراح</string>
     <string name="agent_connection_not_found">تعذر العثور على الاتصال</string>
     <string name="agent_context_window">نافذة السياق</string>
     <string name="agent_continue">متابعة هذه الجلسة</string>

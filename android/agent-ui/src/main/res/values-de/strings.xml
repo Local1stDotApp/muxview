@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">Ändert nur Dateien im Projektordner.</string>
     <string name="agent_collapse">Einklappen</string>
     <string name="agent_commands">Befehle</string>
+    <string name="agent_completion_list">Vorschläge</string>
+    <string name="agent_completion_looking">Dateien werden gesucht …</string>
+    <string name="agent_completion_use_suggestion">Diesen Vorschlag übernehmen</string>
     <string name="agent_connection_not_found">Verbindung nicht gefunden</string>
     <string name="agent_context_window">Kontextfenster</string>
     <string name="agent_continue">Diese Sitzung fortsetzen</string>

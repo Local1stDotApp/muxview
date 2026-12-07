@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "Altera arquivos só na pasta do projeto.";
 "agent_collapse" = "Recolher";
 "agent_commands" = "Comandos";
+"agent_completion_list" = "Sugestões";
+"agent_completion_looking" = "Procurando arquivos…";
+"agent_completion_use_suggestion" = "Usar esta sugestão";
 "agent_connection_not_found" = "Conexão não encontrada";
 "agent_context_window" = "Janela de contexto";
 "agent_continue" = "Continuar esta sessão";

@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">プロジェクトフォルダ内のファイルだけを変更します。</string>
     <string name="agent_collapse">折りたたむ</string>
     <string name="agent_commands">コマンド</string>
+    <string name="agent_completion_list">候補</string>
+    <string name="agent_completion_looking">ファイルを検索中…</string>
+    <string name="agent_completion_use_suggestion">この候補を使う</string>
     <string name="agent_connection_not_found">接続が見つかりません</string>
     <string name="agent_context_window">コンテキストウィンドウ</string>
     <string name="agent_continue">このセッションを続ける</string>

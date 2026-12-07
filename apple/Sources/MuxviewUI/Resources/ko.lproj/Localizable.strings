@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "프로젝트 폴더의 파일만 변경합니다.";
 "agent_collapse" = "접기";
 "agent_commands" = "명령";
+"agent_completion_list" = "제안";
+"agent_completion_looking" = "파일 찾는 중…";
+"agent_completion_use_suggestion" = "이 제안 사용";
 "agent_connection_not_found" = "연결을 찾을 수 없음";
 "agent_context_window" = "컨텍스트 창";
 "agent_continue" = "이 세션 계속하기";

@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">Меняет файлы только в папке проекта.</string>
     <string name="agent_collapse">Свернуть</string>
     <string name="agent_commands">Команды</string>
+    <string name="agent_completion_list">Подсказки</string>
+    <string name="agent_completion_looking">Поиск файлов…</string>
+    <string name="agent_completion_use_suggestion">Использовать эту подсказку</string>
     <string name="agent_connection_not_found">Подключение не найдено</string>
     <string name="agent_context_window">Контекстное окно</string>
     <string name="agent_continue">Продолжить эту сессию</string>

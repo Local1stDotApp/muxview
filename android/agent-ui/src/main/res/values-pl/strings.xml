@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">Zmienia tylko pliki w folderze projektu.</string>
     <string name="agent_collapse">Zwiń</string>
     <string name="agent_commands">Polecenia</string>
+    <string name="agent_completion_list">Sugestie</string>
+    <string name="agent_completion_looking">Szukanie plików…</string>
+    <string name="agent_completion_use_suggestion">Użyj tej sugestii</string>
     <string name="agent_connection_not_found">Nie znaleziono połączenia</string>
     <string name="agent_context_window">Okno kontekstu</string>
     <string name="agent_continue">Kontynuuj tę sesję</string>

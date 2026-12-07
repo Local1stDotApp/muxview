@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">Hanya mengubah file di folder proyek.</string>
     <string name="agent_collapse">Ciutkan</string>
     <string name="agent_commands">Perintah</string>
+    <string name="agent_completion_list">Saran</string>
+    <string name="agent_completion_looking">Mencari file…</string>
+    <string name="agent_completion_use_suggestion">Gunakan saran ini</string>
     <string name="agent_connection_not_found">Koneksi tidak ditemukan</string>
     <string name="agent_context_window">Jendela konteks</string>
     <string name="agent_continue">Lanjutkan sesi ini</string>

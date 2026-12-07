@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">Yalnızca proje klasöründeki dosyaları değiştirir.</string>
     <string name="agent_collapse">Daralt</string>
     <string name="agent_commands">Komutlar</string>
+    <string name="agent_completion_list">Öneriler</string>
+    <string name="agent_completion_looking">Dosyalar aranıyor…</string>
+    <string name="agent_completion_use_suggestion">Bu öneriyi kullan</string>
     <string name="agent_connection_not_found">Bağlantı bulunamadı</string>
     <string name="agent_context_window">Bağlam penceresi</string>
     <string name="agent_continue">Bu oturuma devam et</string>

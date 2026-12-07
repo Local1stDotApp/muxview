@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">只修改專案資料夾裡的檔案。</string>
     <string name="agent_collapse">收合</string>
     <string name="agent_commands">指令</string>
+    <string name="agent_completion_list">建議</string>
+    <string name="agent_completion_looking">正在尋找檔案…</string>
+    <string name="agent_completion_use_suggestion">使用此建議</string>
     <string name="agent_connection_not_found">找不到該連線</string>
     <string name="agent_context_window">上下文視窗</string>
     <string name="agent_continue">繼續這個工作階段</string>

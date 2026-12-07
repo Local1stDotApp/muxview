@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">Chỉ thay đổi tệp trong thư mục dự án.</string>
     <string name="agent_collapse">Thu gọn</string>
     <string name="agent_commands">Lệnh</string>
+    <string name="agent_completion_list">Gợi ý</string>
+    <string name="agent_completion_looking">Đang tìm tệp…</string>
+    <string name="agent_completion_use_suggestion">Dùng gợi ý này</string>
     <string name="agent_connection_not_found">Không tìm thấy kết nối</string>
     <string name="agent_context_window">Cửa sổ ngữ cảnh</string>
     <string name="agent_continue">Tiếp tục phiên này</string>

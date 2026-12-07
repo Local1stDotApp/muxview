@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">Altera arquivos só na pasta do projeto.</string>
     <string name="agent_collapse">Recolher</string>
     <string name="agent_commands">Comandos</string>
+    <string name="agent_completion_list">Sugestões</string>
+    <string name="agent_completion_looking">Procurando arquivos…</string>
+    <string name="agent_completion_use_suggestion">Usar esta sugestão</string>
     <string name="agent_connection_not_found">Conexão não encontrada</string>
     <string name="agent_context_window">Janela de contexto</string>
     <string name="agent_continue">Continuar esta sessão</string>

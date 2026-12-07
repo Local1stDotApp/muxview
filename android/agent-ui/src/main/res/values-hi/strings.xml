@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">केवल प्रोजेक्ट फ़ोल्डर की फ़ाइलें बदलता है।</string>
     <string name="agent_collapse">समेटें</string>
     <string name="agent_commands">कमांड</string>
+    <string name="agent_completion_list">सुझाव</string>
+    <string name="agent_completion_looking">फ़ाइलें खोजी जा रही हैं…</string>
+    <string name="agent_completion_use_suggestion">यह सुझाव इस्तेमाल करें</string>
     <string name="agent_connection_not_found">कनेक्शन नहीं मिला</string>
     <string name="agent_context_window">कॉन्टेक्स्ट विंडो</string>
     <string name="agent_continue">यह सत्र जारी रखें</string>

@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "Yalnızca proje klasöründeki dosyaları değiştirir.";
 "agent_collapse" = "Daralt";
 "agent_commands" = "Komutlar";
+"agent_completion_list" = "Öneriler";
+"agent_completion_looking" = "Dosyalar aranıyor…";
+"agent_completion_use_suggestion" = "Bu öneriyi kullan";
 "agent_connection_not_found" = "Bağlantı bulunamadı";
 "agent_context_window" = "Bağlam penceresi";
 "agent_continue" = "Bu oturuma devam et";

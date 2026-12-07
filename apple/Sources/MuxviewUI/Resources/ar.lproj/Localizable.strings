@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "يغيّر الملفات في مجلد المشروع فقط.";
 "agent_collapse" = "طي";
 "agent_commands" = "الأوامر";
+"agent_completion_list" = "اقتراحات";
+"agent_completion_looking" = "جارٍ البحث عن الملفات…";
+"agent_completion_use_suggestion" = "استخدام هذا الاقتراح";
 "agent_connection_not_found" = "تعذر العثور على الاتصال";
 "agent_context_window" = "نافذة السياق";
 "agent_continue" = "متابعة هذه الجلسة";

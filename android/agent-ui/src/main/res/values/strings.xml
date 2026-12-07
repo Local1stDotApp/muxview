@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">Changes files in the project folder only.</string>
     <string name="agent_collapse">Collapse</string>
     <string name="agent_commands">Commands</string>
+    <string name="agent_completion_list">Suggestions</string>
+    <string name="agent_completion_looking">Looking for files…</string>
+    <string name="agent_completion_use_suggestion">Use this suggestion</string>
     <string name="agent_connection_not_found">Connection not found</string>
     <string name="agent_context_window">Context Window</string>
     <string name="agent_continue">Continue this session</string>

@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "Hanya mengubah file di folder proyek.";
 "agent_collapse" = "Ciutkan";
 "agent_commands" = "Perintah";
+"agent_completion_list" = "Saran";
+"agent_completion_looking" = "Mencari file…";
+"agent_completion_use_suggestion" = "Gunakan saran ini";
 "agent_connection_not_found" = "Koneksi tidak ditemukan";
 "agent_context_window" = "Jendela konteks";
 "agent_continue" = "Lanjutkan sesi ini";

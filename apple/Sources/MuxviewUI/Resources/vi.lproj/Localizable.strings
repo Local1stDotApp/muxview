@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "Chỉ thay đổi tệp trong thư mục dự án.";
 "agent_collapse" = "Thu gọn";
 "agent_commands" = "Lệnh";
+"agent_completion_list" = "Gợi ý";
+"agent_completion_looking" = "Đang tìm tệp…";
+"agent_completion_use_suggestion" = "Dùng gợi ý này";
 "agent_connection_not_found" = "Không tìm thấy kết nối";
 "agent_context_window" = "Cửa sổ ngữ cảnh";
 "agent_continue" = "Tiếp tục phiên này";

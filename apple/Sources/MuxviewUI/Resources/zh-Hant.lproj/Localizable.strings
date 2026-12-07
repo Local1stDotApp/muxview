@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "只修改專案資料夾裡的檔案。";
 "agent_collapse" = "收合";
 "agent_commands" = "指令";
+"agent_completion_list" = "建議";
+"agent_completion_looking" = "正在尋找檔案…";
+"agent_completion_use_suggestion" = "使用此建議";
 "agent_connection_not_found" = "找不到該連線";
 "agent_context_window" = "上下文視窗";
 "agent_continue" = "繼續這個工作階段";

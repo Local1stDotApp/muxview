@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "केवल प्रोजेक्ट फ़ोल्डर की फ़ाइलें बदलता है।";
 "agent_collapse" = "समेटें";
 "agent_commands" = "कमांड";
+"agent_completion_list" = "सुझाव";
+"agent_completion_looking" = "फ़ाइलें खोजी जा रही हैं…";
+"agent_completion_use_suggestion" = "यह सुझाव इस्तेमाल करें";
 "agent_connection_not_found" = "कनेक्शन नहीं मिला";
 "agent_context_window" = "कॉन्टेक्स्ट विंडो";
 "agent_continue" = "यह सत्र जारी रखें";

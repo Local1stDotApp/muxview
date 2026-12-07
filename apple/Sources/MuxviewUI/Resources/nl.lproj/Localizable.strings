@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "Verandert alleen bestanden in de projectmap.";
 "agent_collapse" = "Inklappen";
 "agent_commands" = "Opdrachten";
+"agent_completion_list" = "Suggesties";
+"agent_completion_looking" = "Bestanden zoeken…";
+"agent_completion_use_suggestion" = "Deze suggestie gebruiken";
 "agent_connection_not_found" = "Verbinding niet gevonden";
 "agent_context_window" = "Contextvenster";
 "agent_continue" = "Ga verder met deze sessie";

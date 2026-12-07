@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">只修改项目文件夹里的文件。</string>
     <string name="agent_collapse">收起</string>
     <string name="agent_commands">命令</string>
+    <string name="agent_completion_list">建议</string>
+    <string name="agent_completion_looking">正在查找文件…</string>
+    <string name="agent_completion_use_suggestion">使用此建议</string>
     <string name="agent_connection_not_found">找不到该连接</string>
     <string name="agent_context_window">上下文窗口</string>
     <string name="agent_continue">继续这个会话</string>

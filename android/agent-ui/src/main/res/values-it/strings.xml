@@ -41,6 +41,9 @@
     <string name="agent_codex_workspace_write_detail">Modifica solo i file nella cartella del progetto.</string>
     <string name="agent_collapse">Comprimi</string>
     <string name="agent_commands">Comandi</string>
+    <string name="agent_completion_list">Suggerimenti</string>
+    <string name="agent_completion_looking">Ricerca dei file…</string>
+    <string name="agent_completion_use_suggestion">Usa questo suggerimento</string>
     <string name="agent_connection_not_found">Connessione non trovata</string>
     <string name="agent_context_window">Finestra di contesto</string>
     <string name="agent_continue">Continua questa sessione</string>

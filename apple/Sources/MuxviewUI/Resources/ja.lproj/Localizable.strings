@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "プロジェクトフォルダ内のファイルだけを変更します。";
 "agent_collapse" = "折りたたむ";
 "agent_commands" = "コマンド";
+"agent_completion_list" = "候補";
+"agent_completion_looking" = "ファイルを検索中…";
+"agent_completion_use_suggestion" = "この候補を使う";
 "agent_connection_not_found" = "接続が見つかりません";
 "agent_context_window" = "コンテキストウィンドウ";
 "agent_continue" = "このセッションを続ける";

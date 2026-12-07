@@ -40,6 +40,9 @@
 "agent_codex_workspace_write_detail" = "Меняет файлы только в папке проекта.";
 "agent_collapse" = "Свернуть";
 "agent_commands" = "Команды";
+"agent_completion_list" = "Подсказки";
+"agent_completion_looking" = "Поиск файлов…";
+"agent_completion_use_suggestion" = "Использовать эту подсказку";
 "agent_connection_not_found" = "Подключение не найдено";
 "agent_context_window" = "Контекстное окно";
 "agent_continue" = "Продолжить эту сессию";
