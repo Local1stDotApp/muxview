@@ -7,7 +7,7 @@ import { attachCompletion } from "./completion";
 import { attachFiles } from "./attach";
 import { busy, clear, h, relativeTime, toast } from "./dom";
 import { takeFirst } from "./handoff";
-import { cameFrom, replaceAddress } from "./nav";
+import { cameFrom, listBack, replaceAddress } from "./nav";
 import { t } from "./l10n";
 import { agentName, savedOptions, startSummary } from "./options";
 import { switcher } from "./switch";
@@ -50,12 +50,107 @@ export function topBar(title: string, back: string | null, subtitle?: HTMLElemen
   );
 }
 
-/** An agent's home: its sessions, and Setup, as the apps' tabs. */
-export function homeTabs(hostId: string, kind: string, current: "sessions" | "setup"): HTMLElement {
+/** An agent's home: its sessions, its projects and Setup, as the apps' tabs. */
+export function homeTabs(hostId: string, kind: string, current: "sessions" | "projects" | "setup"): HTMLElement {
   const base = `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`;
-  const tab = (name: "sessions" | "setup", label: string, href: string): HTMLElement =>
+  const tab = (name: "sessions" | "projects" | "setup", label: string, href: string): HTMLElement =>
     h("a", { class: "tab" + (name === current ? " current" : ""), href, "aria-current": name === current ? "page" : null }, label);
-  return h("nav", { class: "tabs" }, tab("sessions", t("agent_sessions"), base), tab("setup", t("agent_setup"), `${base}/setup`));
+  return h(
+    "nav",
+    { class: "tabs" },
+    tab("sessions", t("agent_sessions"), base),
+    tab("projects", t("agent_projects"), `${base}/projects`),
+    tab("setup", t("agent_setup"), `${base}/setup`),
+  );
+}
+
+export interface SessionRows {
+  /** A session's row; one a search found opens with Find on its words, and shows the words around the match. */
+  row(session: Session, found?: { query: string; snippet?: string }): HTMLElement;
+  /** A row that left the page asks for nothing more. */
+  forget(row: HTMLElement): void;
+  close(): void;
+}
+
+/**
+ * Session rows as the lists show them: the title, then the project's name
+ * (not on a project's own page, [withProject] false) and the time. A row
+ * whose title is not read yet asks for it once it scrolls into view, a
+ * batch at a time, and [filled] gets the sessions as they come.
+ */
+export function sessionRows(hostId: string, kind: string, filled: (sessions: Session[]) => void, withProject = true): SessionRows {
+  const home = `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`;
+  const wanted = new Set<string>();
+  let timer: number | undefined;
+  let closed = false;
+
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const id = (entry.target as HTMLElement).dataset.id;
+      if (id) wanted.add(id);
+      observer.unobserve(entry.target);
+    }
+    if (wanted.size > 0 && timer === undefined) timer = window.setTimeout(fetchDetails, 150);
+  });
+
+  async function fetchDetails(): Promise<void> {
+    timer = undefined;
+    const ids = [...wanted].slice(0, 40);
+    ids.forEach((id) => wanted.delete(id));
+    try {
+      const { sessions } = await api<{ sessions: Session[] }>("POST", path("hosts", hostId, "agents", kind, "sessions", "details"), { ids });
+      if (!closed) filled(sessions);
+    } catch {
+      // The rows keep their quiet mark until the list is drawn again.
+    }
+    if (wanted.size > 0 && !closed) timer = window.setTimeout(fetchDetails, 150);
+  }
+
+  function row(session: Session, found?: { query: string; snippet?: string }): HTMLElement {
+    const href = `${home}/${encodeURIComponent(session.id)}` + (found ? `?find=${encodeURIComponent(found.query)}` : "");
+    const item = h(
+      "a",
+      { class: "item", href, "data-id": session.id },
+      h(
+        "div",
+        { class: "item-main" },
+        // As in the apps: a title not read yet is a quiet mark, and a session without one is Untitled.
+        session.title
+          ? h("div", { class: "item-title" }, session.title)
+          : h("div", { class: "item-title " + (session.details ? "untitled" : "pending") }, session.details ? t("agent_untitled") : "…"),
+        h("div", { class: "item-sub" }, [withProject ? session.project : null, relativeTime(session.mtime)].filter(Boolean).join(" · ")),
+        found?.snippet ? snippetLine(found.snippet, found.query) : null,
+      ),
+      h("div", { class: "item-side" }, session.live ? h("span", { class: `badge live ${session.live}` }, statusWords[session.live] ?? session.live) : null),
+    );
+    if (!session.details) observer.observe(item);
+    return item;
+  }
+
+  return {
+    row,
+    forget: (item) => observer.unobserve(item),
+    close() {
+      closed = true;
+      observer.disconnect();
+      if (timer !== undefined) clearTimeout(timer);
+    },
+  };
+}
+
+/** "…the words…" with the match in bold, as the apps show it under a result. */
+function snippetLine(snippet: string, query: string): HTMLElement {
+  const words = `…${snippet}…`;
+  const line = h("div", { class: "item-snippet" });
+  let at = 0;
+  for (const [start, end] of ranges(query, words)) {
+    if (start > at) line.append(words.slice(at, start));
+    line.append(h("b", null, words.slice(start, end)));
+    at = end;
+  }
+  if (at < words.length) line.append(words.slice(at));
+  return line;
 }
 
 export function spinnerRow(text: string): HTMLElement {
@@ -188,72 +283,21 @@ export function sessionsView(hostId: string, kind: string, initialQuery = ""): V
   let sessions: Session[] = [];
   const rows = new Map<string, HTMLElement>();
   const resultRows = new Map<string, HTMLElement>();
-  const wanted = new Set<string>();
-  let timer: number | undefined;
-  let closed = false;
 
-  // Titles for rows that scroll into view, a batch at a time.
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      const id = (entry.target as HTMLElement).dataset.id;
-      if (id) wanted.add(id);
-      observer.unobserve(entry.target);
+  const maker = sessionRows(hostId, kind, (filled) => {
+    for (const session of filled) {
+      const at = sessions.findIndex((known) => known.id === session.id);
+      if (at >= 0) sessions[at] = session;
+      rows.get(session.id)?.replaceWith(sessionRow(session));
     }
-    if (wanted.size > 0 && timer === undefined) timer = window.setTimeout(fetchDetails, 150);
+    // A title read now may hold the words looked for.
+    if (filled.length > 0 && isSearchable(search.query)) drawResults();
   });
 
-  async function fetchDetails(): Promise<void> {
-    timer = undefined;
-    const ids = [...wanted].slice(0, 40);
-    ids.forEach((id) => wanted.delete(id));
-    try {
-      const { sessions: filled } = await api<{ sessions: Session[] }>("POST", path("hosts", hostId, "agents", kind, "sessions", "details"), { ids });
-      for (const session of filled) {
-        const at = sessions.findIndex((known) => known.id === session.id);
-        if (at >= 0) sessions[at] = session;
-        rows.get(session.id)?.replaceWith(sessionRow(session));
-      }
-      // A title read now may hold the words looked for.
-      if (filled.length > 0 && isSearchable(search.query)) drawResults();
-    } catch {
-      // The rows keep their file names; a later scroll asks again.
-    }
-    if (wanted.size > 0 && !closed) timer = window.setTimeout(fetchDetails, 150);
-  }
-
-  /** A session's row; one a search found opens with Find on its words, and shows the words around the match. */
   function sessionRow(session: Session, into: Map<string, HTMLElement> = rows, found?: { query: string; snippet?: string }): HTMLElement {
-    const href = `${home}/${encodeURIComponent(session.id)}` + (found ? `?find=${encodeURIComponent(found.query)}` : "");
-    const row = h(
-      "a",
-      { class: "item", href, "data-id": session.id },
-      h(
-        "div",
-        { class: "item-main" },
-        h("div", { class: "item-title" + (session.title ? "" : " muted") }, session.title ?? session.id),
-        h("div", { class: "item-sub" }, [session.cwd, relativeTime(session.mtime)].filter(Boolean).join(" · ")),
-        found?.snippet ? snippetLine(found.snippet, found.query) : null,
-      ),
-      h("div", { class: "item-side" }, session.live ? h("span", { class: `badge live ${session.live}` }, statusWords[session.live] ?? session.live) : null),
-    );
+    const row = maker.row(session, found);
     into.set(session.id, row);
-    if (!session.details) observer.observe(row);
     return row;
-  }
-
-  /** "…the words…" with the match in bold, as the apps show it under a result. */
-  function snippetLine(snippet: string, query: string): HTMLElement {
-    const words = `…${snippet}…`;
-    const line = h("div", { class: "item-snippet" });
-    let at = 0;
-    for (const [start, end] of ranges(query, words)) {
-      if (start > at) line.append(words.slice(at, start));
-      line.append(h("b", null, words.slice(start, end)));
-      at = end;
-    }
-    if (at < words.length) line.append(words.slice(at));
-    return line;
   }
 
   // ---- Search ----
@@ -280,7 +324,7 @@ export function sessionsView(hostId: string, kind: string, initialQuery = ""): V
     results.hidden = !searching;
     list.hidden = searching;
     if (!searching) return;
-    for (const row of resultRows.values()) observer.unobserve(row);
+    for (const row of resultRows.values()) maker.forget(row);
     resultRows.clear();
     const found = sessions.filter((session) => search.hits.has(session.id) || titleMatches(session, search.query));
     const children: HTMLElement[] = found.map((session) => sessionRow(session, resultRows, { query: search.query, snippet: search.hits.get(session.id) }));
@@ -395,11 +439,9 @@ export function sessionsView(hostId: string, kind: string, initialQuery = ""): V
   return {
     el,
     close() {
-      closed = true;
       search.controller?.abort();
       window.clearTimeout(search.timer);
-      observer.disconnect();
-      if (timer !== undefined) clearTimeout(timer);
+      maker.close();
     },
   };
 }
@@ -508,7 +550,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       start: () => find.start(),
     },
   });
-  const bar = topBar("Conversation", `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`, subtitle, h("span", { class: "bar-end" }, chip, switches.button));
+  const bar = topBar("Conversation", listBack(`#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`), subtitle, h("span", { class: "bar-end" }, chip, switches.button));
   const continueNotes = h("div", { class: "continue-notes" });
 
   // The session has no log yet (a terminal started before its first message).

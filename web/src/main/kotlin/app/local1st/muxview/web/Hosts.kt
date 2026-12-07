@@ -6,9 +6,11 @@ import app.local1st.muxview.agent.AgentLiveState
 import app.local1st.muxview.agent.AgentLogReader
 import app.local1st.muxview.agent.AgentOutbox
 import app.local1st.muxview.agent.AgentPath
+import app.local1st.muxview.agent.AgentProject
 import app.local1st.muxview.agent.AgentRemote
 import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.AgentSession
+import app.local1st.muxview.agent.AgentSessionScan
 import app.local1st.muxview.agent.HerdrAgent
 import app.local1st.muxview.agent.HerdrAgentStatus
 import app.local1st.muxview.agent.transcript.SessionTranscript
@@ -80,6 +82,19 @@ class Host(val config: HostConfig, knownHosts: KnownHostsFile) : AutoCloseable {
 
     /** The sessions as last listed, or listed now. Blocking. */
     fun known(home: AgentHome): List<AgentSession> = listed[home.kind] ?: sessions(home)
+
+    /**
+     * The folders the agent's sessions ran in, the newest first. As in the
+     * apps, a project's name and folder come from its newest log, read now
+     * where it was not read yet. Blocking.
+     */
+    fun projects(home: AgentHome): List<AgentProject> {
+        val projects = AgentSessionScan.projects(sessions(home))
+        val unread = projects.mapNotNull { project -> project.sessions.firstOrNull()?.takeIf { it.needsDetails }?.id }.toSet()
+        if (unread.isEmpty()) return projects
+        details(home, unread)
+        return AgentSessionScan.projects(known(home))
+    }
 
     /** The sessions named, with their titles read. Blocking. */
     fun details(home: AgentHome, ids: Set<String>): List<AgentSession> {

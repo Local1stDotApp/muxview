@@ -3,6 +3,8 @@ package app.local1st.muxview.web
 import app.local1st.muxview.agent.AgentHome
 import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentModelName
+import app.local1st.muxview.agent.AgentPath
+import app.local1st.muxview.agent.AgentProject
 import app.local1st.muxview.agent.AgentSession
 import app.local1st.muxview.agent.AgentSessionScan
 import app.local1st.muxview.agent.AgentStartOptions
@@ -40,10 +42,12 @@ object Views {
         "title" to agent.title,
     )
 
-    fun session(session: AgentSession, live: HerdrAgent?): Map<String, Any?> = mapOf(
+    /** A session's row; [projects] names the folder it ran in, as the apps' rows do. */
+    fun session(session: AgentSession, live: HerdrAgent?, projects: Map<String, String> = emptyMap()): Map<String, Any?> = mapOf(
         "id" to session.id,
         "title" to session.displayTitle,
         "cwd" to session.cwd,
+        "project" to if (session.hasProject) projects[session.projectKey] else null,
         "mtime" to session.mtime,
         "size" to session.size,
         "details" to !session.needsDetails,
@@ -73,11 +77,42 @@ object Views {
         )
     }
 
-    /** The folders a new session can start in, newest first: those the agent has worked in. */
-    fun projects(sessions: List<AgentSession>): List<Map<String, Any?>> =
-        AgentSessionScan.projects(sessions).mapNotNull { project ->
-            project.cwd?.let { mapOf("name" to project.name, "cwd" to it) }
-        }.take(30)
+    /**
+     * The folders a new session can start in, newest first: the newest 30 the
+     * agent has worked in, and [keep] wherever it comes, for a project New
+     * session was opened from.
+     */
+    fun projects(sessions: List<AgentSession>, keep: String? = null): List<Map<String, Any?>> {
+        val known = AgentSessionScan.projects(sessions).filter { it.cwd != null }
+        val shown = known.take(30) + known.drop(30).filter { it.cwd == keep }.take(1)
+        return shown.map { mapOf("name" to it.name, "cwd" to it.cwd) }
+    }
+
+    /**
+     * The login's home folder, where the agent's folder sits. The Antigravity
+     * CLI's is two folders down (`~/.gemini/antigravity-cli`), so the folder
+     * above it is not home.
+     */
+    fun homeFolder(home: AgentHome): String {
+        val suffix = "/" + home.kind.folderName
+        return if (home.path.endsWith(suffix)) home.path.removeSuffix(suffix).ifEmpty { "/" } else AgentPath.deletingLastComponent(home.path)
+    }
+
+    /**
+     * Each project's name by its key. A session whose log is not read yet
+     * takes the name its folder's newest read log gave.
+     */
+    fun projectNames(sessions: List<AgentSession>): Map<String, String> =
+        AgentSessionScan.projects(sessions).associate { it.key to it.name }
+
+    /** A project's row: its name, folder, how many sessions ran there and when the newest last changed. */
+    fun project(project: AgentProject): Map<String, Any?> = mapOf(
+        "key" to project.key,
+        "name" to project.name,
+        "cwd" to project.cwd,
+        "count" to project.sessions.size,
+        "mtime" to project.latest,
+    )
 
     /** The conversation as rows: each run of tool calls is one, folded the way Claude Code folds it. */
     fun items(entries: List<SessionTranscript.Entry>): List<Map<String, Any?>> {

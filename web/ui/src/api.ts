@@ -46,7 +46,7 @@ export interface Host { id: string; name: string; herdr: boolean }
 export interface Home { kind: string; name: string; path: string; installed: boolean }
 export interface LiveAgent { id: string; kind: string | null; status: string; sessionId: string | null; cwd: string | null; title: string | null }
 export interface HostAgents { host: Host; homes: Home[]; herdr: string; agents: LiveAgent[] }
-export interface Session { id: string; title: string | null; cwd: string | null; mtime: number; size: number; details: boolean; live: string | null }
+export interface Session { id: string; title: string | null; cwd: string | null; project: string | null; mtime: number; size: number; details: boolean; live: string | null }
 
 export type Run = { text: string; s?: boolean; e?: boolean; c?: boolean; x?: boolean; href?: string };
 export type Block =

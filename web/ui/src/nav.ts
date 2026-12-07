@@ -68,8 +68,26 @@ export function leave(href: string): void {
     history.back();
     return;
   }
+  replaceWith(href);
+}
+
+/** [href] in this page's place, as a started session takes New session's: Back then skips it. */
+export function replaceWith(href: string): void {
   history.replaceState({ muxview: index }, "", href);
   window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+/**
+ * Where a page of an agent goes back to: the list it was opened from (its
+ * sessions or a search of them, its projects or a project), or else
+ * [home], its sessions.
+ */
+export function listBack(home: string): string {
+  const before = previousRoute();
+  if (!before) return home;
+  const page = pageOf(before);
+  const base = pageOf(home);
+  return page === base || page === `${base}/projects` || page.startsWith(`${base}/projects/`) ? before : home;
 }
 
 /** The address of this page changes without a new entry, as a search's words do. */

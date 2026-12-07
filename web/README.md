@@ -13,6 +13,10 @@ use at your desk.
 
 - Lists your hosts, the agents found on each (Claude Code, Codex, Grok Build,
   the Antigravity CLI), and each agent's sessions, newest first.
+- Groups an agent's sessions by the folder they ran in, on the Projects tab
+  next to Sessions and Setup, as the apps do. The folder with the newest
+  session comes first, and each shows how many sessions ran there. Opening
+  one lists its sessions and offers New session in that folder.
 - Shows a session as a conversation. A run of tool calls is one line, worded
   as Claude Code folds it; a click opens it, with every call and its output
   whole (a long output opens to its full length). Thinking shows in full.
@@ -194,7 +198,8 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET /api/hosts` | The hosts. |
 | `GET /api/hosts/{host}/agents` | The agents' folders on a host, and whether Herdr runs there. |
 | `GET …/agents/{kind}/sessions`, `POST …/sessions/details` | Sessions and whether a new one can start; titles for more sessions. |
-| `GET …/agents/{kind}/new`, `POST …/agents/{kind}/start` | Options for a new session (folders, permissions, models, effort levels); starting one. In the paths below, a session the page has no id for yet is written as `agent:<agent id>`. |
+| `GET …/agents/{kind}/projects`, `GET …/agents/{kind}/project?key=` | The folders the sessions ran in, the one with the newest session first, each with its session count; one folder with its sessions. |
+| `GET …/agents/{kind}/new`, `POST …/agents/{kind}/start` | Options for a new session (folders, permissions, models, effort levels; `?project=` adds a folder that is not among the newest 30); starting one. In the paths below, a session the page has no id for yet is written as `agent:<agent id>`. |
 | `GET …/agents/{kind}/search?q=` | A search of the sessions' logs: one JSON line per batch (`hits`, each a session id and the words around the match, plus `searched` and `total`), then `done` or `error`. Closing the request stops it. |
 | `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state), `earlier` (whether a read further back found anything, or why it failed), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
 | `POST /api/streams/{stream}/earlier` | Earlier entries of a long log; with `{"matching": words}`, back to the newest earlier entry that holds them (for Find). |

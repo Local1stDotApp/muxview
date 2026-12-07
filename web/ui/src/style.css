@@ -201,9 +201,10 @@ dialog.sheet .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .card .item:first-child { border-top: none; }
 .item-main { flex: 1; min-width: 0; }
 .item-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.item-title.muted { color: var(--muted); font-family: var(--mono); font-size: 13px; }
+.item-title.untitled, .item-title.pending { color: var(--muted); }
 .item-sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item-side { flex: none; display: flex; gap: 6px; }
+.item-side.count { align-items: center; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 /* The search of the sessions, and the words around a match under a result. */
 .search-field {
   width: 100%;

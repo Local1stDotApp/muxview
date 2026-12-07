@@ -7,6 +7,7 @@ import app.local1st.muxview.agent.AgentLiveState
 import app.local1st.muxview.agent.AgentPath
 import app.local1st.muxview.agent.AgentStartOptions
 import app.local1st.muxview.agent.AgentScreens
+import app.local1st.muxview.agent.AgentSessionScan
 import app.local1st.muxview.agent.HerdrAgentStatus
 import app.local1st.muxview.agent.HerdrError
 import app.local1st.muxview.json.Json
@@ -69,6 +70,7 @@ fun Application.muxview(state: WebState) {
         searching(state)
         setup(state)
         attachments(state)
+        projects(state)
         complete(state)
         if (javaClass.classLoader.getResource("static/index.html") != null) {
             staticResources("/", "static") { default("index.html") }
@@ -159,7 +161,7 @@ private fun Route.browse(state: WebState) {
                 mapOf(
                     "home" to Views.home(home),
                     "canStart" to host.canStart(home, state),
-                    "sessions" to sessions.map { Views.session(it, live[it.id.lowercase()]) },
+                    "sessions" to Views.projectNames(sessions).let { names -> sessions.map { Views.session(it, live[it.id.lowercase()], names) } },
                 ),
             )
             // Tabs opened from here close once their agent has sat idle past its
@@ -182,8 +184,8 @@ private fun Route.browse(state: WebState) {
                     "host" to host.config.name,
                     "speaker" to home.kind.speakerName,
                     "canStart" to host.canStart(home, live),
-                    "homeFolder" to AgentPath.deletingLastComponent(home.path),
-                    "projects" to Views.projects(host.sessions(home)),
+                    "homeFolder" to Views.homeFolder(home),
+                    "projects" to Views.projects(host.sessions(home), keep = call.request.queryParameters["project"]),
                     "herdrSession" to host.remote.herdr?.session,
                     "choices" to Views.startChoices(home.kind, codex),
                 )
@@ -199,13 +201,13 @@ private fun Route.browse(state: WebState) {
             val started = io {
                 val live = runCatching { host.remote.liveState() }.getOrNull()
                 if (!host.canStart(home, live)) throw CannotStart(home.kind)
-                val homeFolder = AgentPath.deletingLastComponent(home.path)
+                val homeFolder = Views.homeFolder(home)
                 val asked = body?.get("cwd")?.str()?.takeIf { it.isNotEmpty() }
                 // A folder the agent has worked in, or the home folder: no path typed on the page.
-                val project = asked?.let { cwd -> Views.projects(host.sessions(home)).firstOrNull { it["cwd"] == cwd } }
+                val project = asked?.let { cwd -> AgentSessionScan.projects(host.sessions(home)).firstOrNull { it.cwd == cwd } }
                 if (asked != null && asked != homeFolder && project == null) throw UnknownFolder()
                 val cwd = asked ?: homeFolder
-                val label = ((project?.get("name") as? String) ?: home.kind.displayName).take(24)
+                val label = (project?.name ?: home.kind.displayName).take(24)
                 host.remote.start(home.kind, cwd, label, options = startOptions(host, home, body))
             }
             started.sessionId?.let { host.opened(home.kind, it, started) }
@@ -222,7 +224,8 @@ private fun Route.browse(state: WebState) {
         val ids = call.body()?.get("ids")?.arr().orEmpty().map { it.str() }.toSet()
         handled {
             val (found, live) = io { host.details(home, ids) to host.liveAgents(home.kind) }
-            call.json(mapOf("sessions" to found.map { Views.session(it, live[it.id.lowercase()]) }))
+            val names = Views.projectNames(io { host.known(home) })
+            call.json(mapOf("sessions" to found.map { Views.session(it, live[it.id.lowercase()], names) }))
         }
     }
 }

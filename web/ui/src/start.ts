@@ -8,6 +8,7 @@ import { attachFiles } from "./attach";
 import type { Attacher } from "./attach";
 import { busy, h } from "./dom";
 import { handOver } from "./handoff";
+import { listBack, replaceWith } from "./nav";
 import { t } from "./l10n";
 import { agentName, effortTitle, modeDetail, modeTitle, modelDetail, modelTitle, savedOptions, saveOptions } from "./options";
 import type { StartChoices, StartOptions } from "./options";
@@ -28,15 +29,16 @@ interface NewForm {
 interface Started { agent: { id: string }; session: string | null }
 
 /** A path under the home folder as "~/…". */
-function shown(path: string, homeFolder: string): string {
+export function shown(path: string, homeFolder: string): string {
   if (path === homeFolder) return "~";
   return path.startsWith(homeFolder + "/") ? "~" + path.slice(homeFolder.length) : path;
 }
 
-export function newSessionView(hostId: string, kind: string): View {
+/** New session; [inFolder] is picked when the page was opened from that folder's project. */
+export function newSessionView(hostId: string, kind: string, inFolder: string | null = null): View {
   const listHref = `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`;
   const start = h("button", { class: "primary bar-action", disabled: true }, t("agent_start"));
-  const bar = topBar(t("agent_new_session"), listHref, null, start);
+  const bar = topBar(t("agent_new_session"), listBack(listHref), null, start);
   bar.querySelector(".back")?.setAttribute("aria-label", t("agent_cancel"));
   const body = h("div", { class: "form" }, spinnerRow("Loading…"));
   const el = h("div", null, bar, h("main", { class: "page" }, body));
@@ -69,6 +71,7 @@ export function newSessionView(hostId: string, kind: string): View {
     const folder = h("select", { "aria-label": t("agent_project") });
     for (const project of form.projects) folder.appendChild(h("option", { value: project.cwd }, `${project.name} — ${shown(project.cwd, form.homeFolder)}`));
     folder.appendChild(h("option", { value: "" }, `${t("agent_home_folder")} — ${shown(form.homeFolder, form.homeFolder)}`));
+    if (inFolder && form.projects.some((known) => known.cwd === inFolder)) folder.value = inFolder;
 
     function choiceRow(label: string, select: HTMLSelectElement, detail: HTMLElement): HTMLElement {
       return h("div", { class: "field" }, h("label", { class: "field-row" }, h("span", null, label), select), detail);
@@ -152,7 +155,8 @@ export function newSessionView(hostId: string, kind: string): View {
           if (closed) return;
           const target = started.session ?? `agent:${started.agent.id}`;
           handOver(`${hostId}/${kind}/${target}`, prompt.value);
-          location.hash = `${listHref}/${encodeURIComponent(target)}`;
+          // The session takes the form's place, as in the apps: Back goes where New session was opened.
+          replaceWith(`${listHref}/${encodeURIComponent(target)}`);
         } catch (failure) {
           controls.forEach((control) => (control.disabled = false));
           error.textContent = failure instanceof Error ? failure.message : String(failure);
@@ -164,7 +168,7 @@ export function newSessionView(hostId: string, kind: string): View {
 
   void (async () => {
     try {
-      const form = await api<NewForm>("GET", path("hosts", hostId, "agents", kind, "new"));
+      const form = await api<NewForm>("GET", path("hosts", hostId, "agents", kind, "new") + (inFolder ? `?project=${encodeURIComponent(inFolder)}` : ""));
       if (closed) return;
       document.title = `${t("agent_new_session")} · ${form.home.name} · Muxview`;
       render(form);
