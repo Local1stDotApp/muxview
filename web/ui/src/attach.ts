@@ -30,7 +30,11 @@ export interface Attacher {
   dispose(): void;
 }
 
-/** [reference] put between `start` and `end` of [text], set apart from the words around it; and the caret after it. */
+/**
+ * [reference] put between `start` and `end` of [text], set apart from the
+ * words around it; and the caret past the space after it, as a completion
+ * leaves it, so the next word typed is not taken for part of the path.
+ */
 export function inserting(reference: string, text: string, start = text.length, end = start): [string, number] {
   const from = Math.max(0, Math.min(start, text.length));
   const to = Math.max(from, Math.min(end, text.length));
@@ -39,7 +43,8 @@ export function inserting(reference: string, text: string, start = text.length, 
   const lead = before === "" || /\s$/.test(before) ? "" : " ";
   const trail = /^\s/.test(after) ? "" : " ";
   const inserted = lead + reference + trail;
-  return [before + inserted + after, before.length + inserted.length];
+  // A space (or line break) already after it: the caret steps over that one.
+  return [before + inserted + after, before.length + inserted.length + (trail === "" ? 1 : 0)];
 }
 
 /** A name for an image that came without one, as iOS names them: IMG_20261208-142233.png. */

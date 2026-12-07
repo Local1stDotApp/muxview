@@ -22,3 +22,18 @@ for (const sample of cases.apply) {
 deepStrictEqual(token("😀 @sr", 6), { kind: "file", start: 3, end: 6, query: "sr" });
 deepStrictEqual(apply("😀 @sr", { kind: "file", start: 3, end: 6, query: "sr" }, "@src/"), { text: "😀 @src/", cursor: 8 });
 console.log(`completion: ${count + 2} samples pass`);
+
+// An attachment's reference goes in with a space on each side, and the caret
+// past the space after it, never touching the path.
+const attach = await build({ entryPoints: ["src/attach.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
+const { inserting } = await import("data:text/javascript," + encodeURIComponent(attach.outputFiles[0].text));
+const insertions = [
+  [["@/tmp/a.png", "look", 4], ["look @/tmp/a.png ", 17]],
+  [["@/tmp/a.png", "", 0], ["@/tmp/a.png ", 12]],
+  [["@/tmp/a.png", "see and tell", 3], ["see @/tmp/a.png and tell", 16]],
+  [["@/tmp/a.png", "see  and", 4], ["see @/tmp/a.png and", 16]],
+  [["@/tmp/a.png", "a\nb", 1], ["a @/tmp/a.png\nb", 14]],
+  [["@/tmp/a.png", "seeXand", 3, 4], ["see @/tmp/a.png and", 16]],
+];
+for (const [args, expected] of insertions) deepStrictEqual(inserting(...args), expected, JSON.stringify(args));
+console.log(`attachments: ${insertions.length} samples pass`);
