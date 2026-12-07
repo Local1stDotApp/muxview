@@ -149,7 +149,13 @@ button.busy::after {
 .row.user { display: flex; flex-direction: column; align-items: flex-end; }
 .row.user .bubble { background: var(--bubble); border-radius: 16px; padding: 7px 12px; max-width: 85%; white-space: pre-wrap; }
 .row .meta { color: var(--muted); font-size: 11px; margin-top: 2px; }
-.queued-row .bubble { opacity: 0.7; }
+/* Typed here and not in the log yet, then the agent at work: the end of the conversation. */
+.rows.outgoing:not(:empty) { margin-top: 10px; }
+.outgoing .bubble { opacity: 0.75; }
+.working-row { margin-top: 12px; }
+.working-head { display: flex; gap: 8px; align-items: baseline; color: var(--accent); font-size: 13px; }
+.working-row .spin { flex: none; width: 1.1em; text-align: center; font-family: var(--mono); }
+.working-notes { padding-left: calc(1.1em + 8px); }
 .row.assistant > :first-child { margin-top: 0; }
 .row.assistant > :last-child { margin-bottom: 0; }
 .row.assistant p { margin: 0 0 8px; }
@@ -194,7 +200,8 @@ pre.code code { background: none; padding: 0; }
   right: 0;
   bottom: 0;
   z-index: 10;
-  padding: 8px 12px calc(env(safe-area-inset-bottom) + 10px);
+  /* One safe area from the screen's edge; an edge without one, or the keyboard's, gets a gap. */
+  padding: 8px 12px max(env(safe-area-inset-bottom), 10px);
   background: var(--glass);
   -webkit-backdrop-filter: blur(18px) saturate(1.6);
   backdrop-filter: blur(18px) saturate(1.6);
@@ -204,9 +211,26 @@ pre.code code { background: none; padding: 0; }
 .composer textarea { flex: 1; resize: none; min-height: 38px; max-height: 40vh; }
 .composer .send, .composer .stop, .composer .resume { height: 38px; }
 .composer .resume { flex: 1; }
+.composer.over-keyboard { padding-bottom: 8px; }
 .live:empty { display: none; }
 .live { margin-bottom: 8px; }
-.working-line { color: var(--accent); font-size: 13px; }
+/* Floats over the conversation, above the composer, while the reader is away from the end. */
+.jump {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 18px;
+  line-height: 1;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
 .working-note { color: var(--muted); font-size: 12px; white-space: pre-wrap; font-family: var(--mono); }
 .dialog { background: var(--card); border: 1px solid var(--wait); border-radius: 12px; padding: 4px 10px 8px; }
 .dialog pre { max-height: 40vh; overflow: auto; }

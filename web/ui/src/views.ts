@@ -2,8 +2,8 @@
 // sessions, and one conversation followed live.
 
 import { api, ApiError, path } from "./api";
-import type { Head, HostAgents, Host, Item, Live, Session, TranscriptEvent } from "./api";
-import { busy, clear, h, relativeTime } from "./dom";
+import type { Head, HostAgents, Host, Item, Live, OutboxEntry, Session, TranscriptEvent, Working } from "./api";
+import { busy, clear, h, relativeTime, toast } from "./dom";
 import { renderItem } from "./render";
 import type { Openings } from "./render";
 
@@ -200,6 +200,73 @@ export function sessionsView(hostId: string, kind: string): View {
 
 // ---- One conversation ----
 
+const outgoingWords: Record<string, string> = {
+  waiting: "Sending…",
+  sending: "Sending…",
+  sent: "Sent",
+  queued: "Queued",
+};
+
+/** The agent's own spinner, as its terminal draws it, and the time between frames. */
+const claudeFrames = ["·", "✢", "✳︎", "✶", "✻", "✽"];
+const spinners: Record<string, { frames: string[]; ms: number }> = {
+  claude: { frames: [...claudeFrames, ...[...claudeFrames].reverse()], ms: 120 },
+  codex: { frames: ["•", "◦"], ms: 600 },
+  grok: { frames: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], ms: 80 },
+  agy: { frames: ["⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷"], ms: 80 },
+};
+
+/** The marks a working line read off the screen starts with; the page draws its own, moving. */
+function withoutMark(verb: string): string {
+  return verb.replace(/^[·✢*✳✶✻✽•◦∗⠀-⣿︎️\s]+/u, "");
+}
+
+/** Claude Code's way of writing a time: "42s", "3m 5s", "1h 2m 3s". */
+function claudeDuration(seconds: number): string {
+  const ms = seconds * 1000;
+  if (ms < 60_000) return ms <= 0 ? "0s" : `${Math.floor(ms / 1000)}s`;
+  let days = Math.floor(ms / 86_400_000);
+  let hours = Math.floor((ms % 86_400_000) / 3_600_000);
+  let minutes = Math.floor((ms % 3_600_000) / 60_000);
+  let secs = Math.round((ms % 60_000) / 1000);
+  if (secs === 60) { secs = 0; minutes++; }
+  if (minutes === 60) { minutes = 0; hours++; }
+  if (hours === 24) { hours = 0; days++; }
+  if (days > 0) return `${days}d ${hours}h ${minutes}m`;
+  if (hours > 0) return `${hours}h ${minutes}m ${secs}s`;
+  return `${minutes}m ${secs}s`;
+}
+
+/** Codex's: "42s", "1m 05s", "1h 02m 03s". */
+function codexDuration(seconds: number): string {
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${pad(seconds % 60)}s`;
+  return `${Math.floor(seconds / 3600)}h ${pad(Math.floor((seconds % 3600) / 60))}m ${pad(seconds % 60)}s`;
+}
+
+/** The working line as the terminal shows it, [later] seconds after it was read. */
+export function workingText(working: Working, later: number): string {
+  const verb = withoutMark(working.verb ?? working.line);
+  if (working.verb === undefined) return verb;
+  const parts: string[] = [];
+  if (working.elapsed != null) {
+    const shown = working.elapsed + Math.max(0, later);
+    parts.push(working.codex ? codexDuration(shown) : claudeDuration(shown));
+  }
+  parts.push(...(working.details ?? []));
+  const tail = parts.length === 0
+    ? working.trailing ?? null
+    : `(${parts.join(working.codex ? " • " : " · ")})` + (working.trailing ? ` · ${working.trailing}` : "");
+  return tail ? `${verb} ${tail}` : verb;
+}
+
+function nonce(): string {
+  // Not crypto.randomUUID: a page served over plain http on a LAN has none.
+  const bytes = crypto.getRandomValues(new Uint8Array(9));
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export function conversationView(hostId: string, kind: string, sessionId: string): View {
   const base = path("hosts", hostId, "agents", kind, "sessions", sessionId);
   let items: Item[] = [];
@@ -213,7 +280,13 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   const bar = topBar("Conversation", `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`, subtitle, chip);
   const earlier = h("button", { class: "earlier", hidden: true }, "Load earlier");
   const rows = h("div", { class: "rows" });
-  const queued = h("div", { class: "queued" });
+  // After the log's rows: what was typed and is not in the log yet, then
+  // the agent at work, as the apps end a conversation.
+  const outgoing = h("div", { class: "rows outgoing" });
+  const spin = h("span", { class: "spin", "aria-hidden": "true" });
+  const workingLine = h("span", { class: "working-line" });
+  const workingNotes = h("div", { class: "working-notes" });
+  const workingRow = h("div", { class: "row working-row", role: "status", hidden: true }, h("div", { class: "working-head" }, spin, workingLine), workingNotes);
   const status = h("div", { class: "status" }, spinnerRow("Reading the session…"));
   const livePanel = h("div", { class: "live" });
   // No control shows until Herdr has said whether the agent runs.
@@ -221,12 +294,83 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   const send = h("button", { class: "primary send", "aria-label": "Send", hidden: true }, "Send");
   const stop = h("button", { class: "stop", hidden: true }, "Stop");
   const resume = h("button", { class: "primary resume", hidden: true }, "Continue in Herdr");
+  const jump = h("button", { class: "jump", "aria-label": "Jump to latest", title: "Jump to latest", hidden: true }, "↓");
   const composer = h("div", { class: "composer" }, livePanel, h("div", { class: "box" }, field, stop, send, resume));
-  const main = h("main", { class: "page conversation" }, earlier, rows, queued, status);
-  const el = h("div", null, bar, main, composer);
+  const main = h("main", { class: "page conversation" }, earlier, rows, outgoing, workingRow, status);
+  const el = h("div", null, bar, main, jump, composer);
 
-  const nearBottom = (): boolean => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 80;
-  const toBottom = (): void => window.scrollTo(0, document.documentElement.scrollHeight);
+  // ---- Following the end ----
+
+  // The reader follows the end, as in Messages, until they scroll up
+  // themselves; sending a message or the jump button brings them back.
+  let follow = true;
+  // Where this page last scrolled to follow the end: a scroll there is not the reader's.
+  let autoTop = -1;
+  const maxTop = (): number => Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const atEnd = (): boolean => window.scrollY >= maxTop() - 4;
+
+  function showJump(): void {
+    jump.hidden = follow || maxTop() - window.scrollY < 120;
+  }
+
+  function toEnd(): void {
+    autoTop = maxTop();
+    window.scrollTo(0, autoTop);
+    showJump();
+  }
+
+  function settle(): void {
+    if (follow) toEnd();
+    else showJump();
+  }
+
+  const onScroll = (): void => {
+    if (follow && Math.abs(window.scrollY - autoTop) < 2) return;
+    follow = atEnd();
+    showJump();
+  };
+  const onWheel = (event: WheelEvent): void => {
+    if (event.deltaY < 0 && follow) {
+      follow = false;
+      showJump();
+    }
+  };
+
+  // On a phone the keyboard covers the page's foot without making the page
+  // shorter (Safari): the composer moves up over it, and the end with it.
+  const viewport = window.visualViewport;
+  function keyboard(): number {
+    if (!viewport || viewport.scale > 1.01) return 0;
+    return Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
+  }
+
+  // The page ends above the composer, however tall a dialog or a long
+  // message makes it, so the end of the conversation always shows over it.
+  function place(): void {
+    const covered = keyboard();
+    composer.classList.toggle("over-keyboard", covered > 0);
+    composer.style.bottom = covered > 0 ? `${covered}px` : "";
+    const room = composer.offsetHeight + covered;
+    main.style.paddingBottom = `${room + 16}px`;
+    jump.style.bottom = `${room + 12}px`;
+    settle();
+  }
+
+  const fit = new ResizeObserver(place);
+  fit.observe(composer);
+  // The conversation grows as rows arrive, as a row opens or as the working line changes.
+  const grows = new ResizeObserver(() => settle());
+  grows.observe(main);
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("wheel", onWheel, { passive: true });
+  viewport?.addEventListener("resize", place);
+  viewport?.addEventListener("scroll", place);
+  jump.addEventListener("click", () => {
+    follow = true;
+    toEnd();
+  });
+
+  // ---- The conversation ----
 
   function redraw(index: number): void {
     const old = rows.children[index];
@@ -234,7 +378,6 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   }
 
   function applyTranscript(event: TranscriptEvent): void {
-    const following = nearBottom();
     const fromBottom = document.documentElement.scrollHeight - window.scrollY;
     if (event.reset || event.from === 0) {
       // A new reading from the start, or earlier text: rows were added in front.
@@ -254,32 +397,133 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     document.title = `${head.title ?? "Conversation"} · Muxview`;
     bar.querySelector(".title")!.textContent = head.title ?? "Conversation";
     subtitle.textContent = head.run?.label ?? "";
-    queued.replaceChildren(...head.queued.map((text) => h("div", { class: "row user queued-row" }, h("div", { class: "bubble" }, text), h("div", { class: "meta" }, "Queued"))));
-    status.replaceChildren();
-    if (items.length === 0) status.appendChild(h("div", { class: "empty" }, "Nothing in this session yet."));
+    outbox = head.outbox ?? [];
+    seenRev = Math.max(seenRev, head.rev ?? 0);
+    // The stream holds them now, or they are in the log already.
+    const held = new Set(outbox.map((message) => message.nonce));
+    local = local.filter((message) => !held.has(message.nonce) && !(message.rev !== undefined && message.rev <= seenRev));
+    drawOutgoing();
     if (event.reset) window.scrollTo(0, document.documentElement.scrollHeight - fromBottom);
-    else if (following) toBottom();
+    settle();
   }
 
+  // ---- Messages on their way ----
+
+  interface Typed { nonce: string; text: string; rev?: number }
+  /** Typed here, and not yet in the stream's outbox. */
+  let local: Typed[] = [];
+  /** The stream's messages on their way, as its last reading had them. */
+  let outbox: OutboxEntry[] = [];
+  let seenRev = 0;
+  /** Messages waiting to go to the agent, one at a time and in order. */
+  const queue: Typed[] = [];
+  let sending = false;
+
+  function outgoingRow(text: string, state: string): HTMLElement {
+    return h("div", { class: `row user ${state}` }, h("div", { class: "bubble" }, text), h("div", { class: "meta" }, outgoingWords[state] ?? state));
+  }
+
+  function drawOutgoing(): void {
+    outgoing.replaceChildren(
+      ...(head?.queued ?? []).map((text) => outgoingRow(text, "queued")),
+      ...outbox.map((message) => outgoingRow(message.text, message.state)),
+      ...local.map((message) => outgoingRow(message.text, "sending")),
+    );
+    status.replaceChildren();
+    if (head && items.length === 0 && outgoing.childElementCount === 0) status.appendChild(h("div", { class: "empty" }, "Nothing in this session yet."));
+  }
+
+  function sendNow(): void {
+    const text = field.value;
+    if (!text.trim() || send.disabled) return;
+    // The message leaves the box at once and shows at the end of the
+    // conversation, marked as on its way, until the agent's log has it.
+    // The box is free for the next one.
+    const message: Typed = { nonce: nonce(), text };
+    local.push(message);
+    queue.push(message);
+    field.value = "";
+    grow();
+    follow = true;
+    drawOutgoing();
+    settle();
+    void pump();
+  }
+
+  async function pump(): Promise<void> {
+    if (sending) return;
+    sending = true;
+    try {
+      while (queue.length > 0 && !closed) {
+        const message = queue[0];
+        try {
+          const reply = await api<{ rev?: number | null }>("POST", `${base}/send`, { text: message.text, stream: streamId, nonce: message.nonce });
+          queue.shift();
+          if (reply.rev == null || reply.rev <= seenRev) local = local.filter((m) => m !== message);
+          else message.rev = reply.rev;
+        } catch (error) {
+          // What did not go out goes back in the box, ahead of anything typed since.
+          const unsent = queue.splice(0);
+          local = local.filter((m) => !unsent.includes(m));
+          const back = unsent.map((m) => m.text).join("\n");
+          field.value = field.value.trim() ? `${back}\n${field.value}` : back;
+          grow();
+          toast(error instanceof Error ? error.message : String(error));
+        }
+        drawOutgoing();
+      }
+    } finally {
+      sending = false;
+    }
+  }
+
+  // ---- The agent, live ----
+
+  let working: Working | null = null;
+  let workingAt = 0;
+  let isWorking = false;
+  const spinner = spinners[kind] ?? spinners.claude;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let frame = 0;
+  let shownSeconds = -1;
+
+  function drawWorking(): void {
+    workingRow.hidden = !isWorking;
+    if (!isWorking) return;
+    const later = Math.floor((performance.now() - workingAt) / 1000);
+    if (later === shownSeconds && workingLine.textContent) return;
+    shownSeconds = later;
+    // Without a line read off the screen, the apps' own word.
+    workingLine.textContent = working ? workingText(working, later) : "Working";
+  }
+
+  function drawWorkingNotes(): void {
+    workingNotes.replaceChildren(...(working ? [...working.progress, ...working.notes] : []).map((line) => h("div", { class: "working-note" }, line)));
+  }
+
+  const ticker = window.setInterval(() => {
+    if (!isWorking) return;
+    if (!still.matches) {
+      frame = (frame + 1) % spinner.frames.length;
+      spin.textContent = spinner.frames[frame];
+    }
+    drawWorking();
+  }, spinner.ms);
+  spin.textContent = spinner.frames[spinner.frames.length - 1];
+
   function applyLive(next: Live): void {
-    const following = nearBottom();
     livePanel.replaceChildren();
     const running = next.herdr === "running" && next.agent;
     chip.className = "chip " + (running ? (next.status ?? "") : "off");
     chip.textContent = running
       ? (statusWords[next.status ?? "unknown"] ?? next.status ?? "")
       : ({ running: "Not running", stopped: "Not running", missing: "History only", off: "History only" } as Record<string, string>)[next.herdr] ?? "Herdr unreachable";
-    if (next.working) {
-      livePanel.appendChild(
-        h(
-          "div",
-          { class: "working" },
-          // The line carries the agent's own spinner mark ("✻ Cooking… (3s · ↓ 120 tokens)").
-          h("div", { class: "working-line" }, next.working.line),
-          [...next.working.progress, ...next.working.notes].map((line) => h("div", { class: "working-note" }, line)),
-        ),
-      );
-    }
+    isWorking = Boolean(running && next.status === "working");
+    working = isWorking ? next.working ?? null : null;
+    workingAt = performance.now();
+    shownSeconds = -1;
+    drawWorking();
+    drawWorkingNotes();
     if (next.dialog) {
       const dialog = next.dialog;
       livePanel.appendChild(
@@ -308,33 +552,13 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     stop.hidden = !(running && next.status === "working");
     // While a dialog waits, words typed would land in it: its keys answer it.
     send.disabled = Boolean(next.dialog);
-    if (following) toBottom();
-  }
-
-  function sendNow(): void {
-    const text = field.value;
-    if (!text.trim() || send.disabled) return;
-    void busy(send, async () => {
-      await api("POST", `${base}/send`, { text });
-      // Cleared once the words are on their way; on a failure they stay.
-      if (field.value === text) field.value = "";
-      grow();
-    });
+    settle();
   }
 
   function grow(): void {
     field.style.height = "auto";
     field.style.height = Math.min(field.scrollHeight, window.innerHeight * 0.4) + "px";
   }
-
-  // The page ends above the composer, however tall a dialog makes it, so
-  // the end of the conversation can always be scrolled into view.
-  const fit = new ResizeObserver(() => {
-    const following = nearBottom();
-    main.style.paddingBottom = `${composer.offsetHeight + 16}px`;
-    if (following) toBottom();
-  });
-  fit.observe(composer);
 
   // Enter sends where there is a keyboard to hold Shift on; on a phone it
   // starts a new line, and the Send button sends.
@@ -352,10 +576,14 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   earlier.addEventListener("click", () =>
     void busy(earlier, async () => {
       if (!streamId) throw new ApiError("Still connecting", 0);
+      // The reader wants what came before: the end lets go of them.
+      follow = false;
       await api("POST", path("streams", streamId, "earlier"));
     }),
   );
 
+  // The browser connects again by itself after a drop, naming the stream it
+  // had: the server goes on with it and sends the conversation whole again.
   const source = new EventSource(`${base}/events`);
   source.addEventListener("hello", (event) => {
     streamId = JSON.parse((event as MessageEvent).data).stream;
@@ -371,8 +599,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   });
   source.onerror = () => {
     if (closed) return;
-    // The browser connects again by itself; the server sends the session
-    // whole again then. A signed-out page goes to sign-in.
+    // A signed-out page goes to sign-in.
     subtitle.textContent = "Reconnecting…";
     void api("GET", "/api/me").then((me: unknown) => {
       if (!(me as { signedIn: boolean }).signedIn) location.hash = "#/";
@@ -388,6 +615,12 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       closed = true;
       source.close();
       fit.disconnect();
+      grows.disconnect();
+      clearInterval(ticker);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", onWheel);
+      viewport?.removeEventListener("resize", place);
+      viewport?.removeEventListener("scroll", place);
     },
   };
 }

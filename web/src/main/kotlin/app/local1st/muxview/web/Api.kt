@@ -165,30 +165,33 @@ private fun Route.live(state: WebState) {
     get("$SESSION_PATH/events") {
         if (call.denied(state)) return@get
         val (host, home) = call.target(state) ?: return@get
-        val stream = state.streams.open(host, home, call.parameters["id"].orEmpty())
+        // A browser that connects again names the stream it had: the same
+        // conversation goes on, with its earlier text and its messages on their way.
+        val resume = call.request.headers["Last-Event-ID"]
+        val (stream, generation) = state.streams.open(host, home, call.parameters["id"].orEmpty(), resume)
         call.response.header(HttpHeaders.CacheControl, "no-store")
         call.response.header("X-Accel-Buffering", "no")
         try {
             call.respondTextWriter(ContentType.Text.EventStream) {
-                write(SseEvent("hello", Json.stringify(mapOf("stream" to stream.id))).text)
+                write(SseEvent("hello", Json.stringify(mapOf("stream" to stream.id)), id = stream.id).text)
                 flush()
                 var quiet = 0
                 while (true) {
                     val events = withContext(Dispatchers.IO) {
-                        runCatching { stream.look() }.getOrElse { error ->
+                        runCatching { stream.look(generation) }.getOrElse { error ->
                             if (error is CancellationException) throw error
                             listOf(SseEvent("problem", Json.stringify(mapOf("error" to (error.message ?: error.javaClass.simpleName)))))
                         }
-                    }
+                    } ?: break // A newer connection took the stream.
                     events.forEach { write(it.text) }
                     // A comment now and then keeps proxies from closing a quiet stream.
                     if (events.isEmpty() && ++quiet % 10 == 0) write(": still here\n\n")
                     flush()
-                    withTimeoutOrNull(LOOK_MILLIS) { stream.wake.receive() }
+                    withTimeoutOrNull(stream.pause) { stream.wake.receive() }
                 }
             }
         } finally {
-            state.streams.close(stream.id)
+            state.streams.close(stream, generation)
         }
     }
     post("/api/streams/{stream}/earlier") {
@@ -206,17 +209,29 @@ private fun Route.act(state: WebState) {
         if (call.denied(state, mutating = true)) return@post
         val (host, home) = call.target(state) ?: return@post
         val id = call.parameters["id"].orEmpty()
-        val text = call.body()?.get("text")?.str().orEmpty()
+        val body = call.body()
+        val text = body?.get("text")?.str().orEmpty()
         if (text.isBlank()) return@post call.fail(HttpStatusCode.BadRequest, "There is nothing to send")
         if (text.length > MAX_MESSAGE) return@post call.fail(HttpStatusCode.BadRequest, "The message is too long")
+        // The page's stream shows the message at once, as on its way, until the log has it.
+        val stream = body?.get("stream")?.str()?.let { state.streams[it] }?.takeIf { it.shows(host.config.id, home.kind, id) }
+        val added = stream?.add(text, body["nonce"]?.str()?.take(64)?.ifEmpty { null })
+        stream?.wake?.trySend(Unit)
         handled {
-            io {
-                val agent = host.agent(home.kind, id) ?: throw NotRunning()
-                // The words go to the agent as typed: Herdr types them and presses Enter.
-                host.remote.prompt(agent, text)
+            try {
+                io {
+                    val agent = host.agent(home.kind, id) ?: throw NotRunning()
+                    // The words go to the agent as typed: Herdr types them and presses Enter.
+                    host.remote.prompt(agent, text)
+                }
+            } catch (error: Throwable) {
+                // Cut off on its way it may have reached the agent: the log tells then.
+                added?.let { (outboxId) -> if (error is CancellationException) stream.sent(outboxId) else stream.unsent(outboxId) }
+                throw error
             }
+            added?.let { (outboxId) -> stream.sent(outboxId) }
             state.streams.wake(host.config.id, home.kind, id)
-            call.json(mapOf("ok" to true))
+            call.json(mapOf("ok" to true, "rev" to added?.second))
         }
     }
     post("$SESSION_PATH/keys") {
@@ -271,8 +286,6 @@ private fun Route.act(state: WebState) {
         }
     }
 }
-
-private const val LOOK_MILLIS = 2_000L
 
 /**
  * Whether the page was opened over https: straight, or through a proxy that

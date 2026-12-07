@@ -22,7 +22,10 @@ use at your desk.
   queued, and the model, effort and mode.
 - Sends your words to the agent unchanged, answers a dialog with that
   dialog's own keys, stops a turn (Esc), and continues a session in a new
-  Herdr tab.
+  Herdr tab. A message appears at the end of the conversation as soon as
+  you send it, marked "Sending…", "Sent" or "Queued" until the agent writes
+  it into its log. The page stays at the end as new entries arrive, unless
+  you scroll up to read; a button then takes you back.
 - Closes the tabs it opened once their agents have sat idle past the prompt
   cache, looking every few minutes, as XFiles does while it is open. They
   are named the way XFiles names its tabs (`xf-…`), so each tidies up after
@@ -128,6 +131,6 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET /api/hosts` | The hosts. |
 | `GET /api/hosts/{host}/agents` | The agents' folders on a host, and whether Herdr runs there. |
 | `GET …/agents/{kind}/sessions`, `POST …/sessions/details` | Sessions; titles for more of them. |
-| `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a position on), `live` (the terminal's state), `missing`, `problem`. |
+| `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
 | `POST /api/streams/{stream}/earlier` | Earlier entries of a long log. |
-| `POST …/sessions/{id}/send`, `/keys`, `/stop`, `/continue` | A message, a dialog's key, Esc, a new tab for the session. |
+| `POST …/sessions/{id}/send`, `/keys`, `/stop`, `/continue` | A message (it appears at once on the page whose `stream` id comes with it), a dialog's key, Esc, a new tab for the session. |

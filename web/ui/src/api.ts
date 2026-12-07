@@ -70,11 +70,18 @@ export type Item =
   | { t: "compacted"; text: string; automatic: boolean }
   | { t: "tools"; summary: string; failed: number; steps: Step[] };
 
+/** A message typed on the page that the agent's log does not show yet. */
+export interface OutboxEntry { id: number; nonce: string | null; text: string; state: "waiting" | "sending" | "sent" | "queued" }
+
 export interface Head {
   title: string | null;
   run: { model: string | null; effort: string | null; mode: string | null; label: string | null } | null;
+  /** Messages the agent holds in its queue that were not typed on this page. */
   queued: string[];
   earlier: boolean;
+  outbox?: OutboxEntry[];
+  /** Counts the changes to the outbox; a send's reply names the first that holds its message. */
+  rev?: number;
 }
 
 export interface TranscriptEvent { from: number; total: number; reset: boolean; head: Head; items: Item[] }
@@ -85,5 +92,18 @@ export interface Live {
   agent?: string;
   status?: string;
   dialog?: { text: string; keys: { label: string; key: string }[] } | null;
-  working?: { line: string; notes: string[]; progress: string[] } | null;
+  working?: Working | null;
+}
+
+/** The line the agent draws over its box while it works, in parts so its time can count on. */
+export interface Working {
+  line: string;
+  verb?: string;
+  /** The time it showed when read, in seconds. */
+  elapsed?: number | null;
+  details?: string[];
+  codex?: boolean;
+  trailing?: string | null;
+  notes: string[];
+  progress: string[];
 }

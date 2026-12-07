@@ -4,6 +4,7 @@ import app.local1st.muxview.agent.AgentHome
 import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentLiveState
 import app.local1st.muxview.agent.AgentLogReader
+import app.local1st.muxview.agent.AgentOutbox
 import app.local1st.muxview.agent.AgentRemote
 import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.AgentSession
@@ -132,15 +133,17 @@ object ItemDiff {
     }
 }
 
-/** One server-sent event, as written on the wire. */
-data class SseEvent(val name: String, val data: String) {
-    val text: String get() = "event: $name\ndata: $data\n\n"
+/** One server-sent event, as written on the wire; [id] names the stream a reconnecting browser asks for again. */
+data class SseEvent(val name: String, val data: String, val id: String? = null) {
+    val text: String get() = (id?.let { "id: $it\n" } ?: "") + "event: $name\ndata: $data\n\n"
 }
 
 /**
  * One open conversation on the page: its log read from the end as the agent
- * writes it, and what Herdr shows of the agent running it. Each look sends
- * only what changed.
+ * writes it, what Herdr shows of the agent running it, and the messages typed
+ * on the page that the log does not show yet. Each look sends only what
+ * changed. A page whose connection drops takes the same stream up again when
+ * its browser reconnects, with its earlier text and its messages on their way.
  */
 class SessionStream(
     val id: String,
@@ -151,19 +154,102 @@ class SessionStream(
     private val kind = home.kind
     private val remote = host.remote
     private val reader = AgentLogReader()
+
+    /** One look at a time. */
     private val lock = Any()
     private var session: AgentSession? = null
     private var looks = 0
+    private var items: List<String> = emptyList()
     private var sentItems: List<String> = emptyList()
     private var sentHead: String? = null
     private var sentLive: String? = null
+    private var sentMissing = false
+
+    /**
+     * What a message sent from the page needs, held only briefly so a send
+     * never waits for a look's reads: the conversation as last read, the
+     * messages on their way, and a revision that counts their changes.
+     */
+    private val outgoing = Any()
+    private var transcript: SessionTranscript? = null
+    private var outbox = AgentOutbox()
+    private val nonces = HashMap<Int, String>()
+    private var revision = 0
+
+    /** Whether the agent sat at its prompt (or was gone) on the last look. */
+    @Volatile private var agentIdle = false
+
+    @Volatile private var agentWorking = false
+
+    /** Counts the connections that took the stream; only the latest one looks. */
+    @Volatile var generation = 0
+        private set
+
+    /** When its last connection closed; null while one is open. */
+    @Volatile var closedAt: Long? = null
+        private set
 
     /** Wakes the stream before its next look is due: something was sent, or earlier text asked for. */
     val wake = Channel<Unit>(Channel.CONFLATED)
     val earlierWanted = AtomicBoolean(false)
 
-    /** What changed since the last look. Blocking. */
-    fun look(): List<SseEvent> = synchronized(lock) {
+    /** Takes the stream for a new connection, which is sent everything again. */
+    fun attach(): Int = synchronized(lock) {
+        generation++
+        closedAt = null
+        sentItems = emptyList()
+        sentHead = null
+        sentLive = null
+        sentMissing = false
+        generation
+    }
+
+    /** Connection [generation] closed; a newer one may have taken the stream already. */
+    fun detach(generation: Int) {
+        synchronized(lock) { if (generation == this.generation) closedAt = System.currentTimeMillis() }
+    }
+
+    fun shows(hostId: String, kind: AgentKind, sessionId: String): Boolean =
+        host.config.id == hostId && home.kind == kind && this.sessionId.equals(sessionId, ignoreCase = true)
+
+    /** How long until the next look: sooner while the agent works or a message is on its way. */
+    val pause: Long
+        get() = if (agentWorking || synchronized(outgoing) { !outbox.isEmpty }) FAST_LOOK else SLOW_LOOK
+
+    /**
+     * A message typed on the page, shown at once as on its way until the log
+     * has it. [nonce] is the page's own name for it. Gives its id in the
+     * outbox and the first revision that holds it.
+     */
+    fun add(text: String, nonce: String?): Pair<Int, Int> = synchronized(outgoing) {
+        val (next, id) = outbox.add(text, AgentOutbox.State.SENDING, transcript)
+        outbox = next
+        nonce?.let { nonces[id] = it }
+        id to ++revision
+    }
+
+    /** Message [id] reached the agent. */
+    fun sent(id: Int) {
+        synchronized(outgoing) {
+            if (outbox.state(id) == AgentOutbox.State.SENDING) {
+                outbox = outbox.withState(AgentOutbox.State.SENT, id)
+                revision++
+            }
+        }
+    }
+
+    /** Message [id] did not reach the agent; the page puts it back in its box. */
+    fun unsent(id: Int) {
+        synchronized(outgoing) {
+            outbox = outbox.removing(id)
+            nonces.remove(id)
+            revision++
+        }
+    }
+
+    /** What changed since the last look; null once a newer connection took the stream. Blocking. */
+    fun look(generation: Int): List<SseEvent>? = synchronized(lock) {
+        if (generation != this.generation) return null
         val events = ArrayList<SseEvent>()
         // Codex begins a new file when a thread is opened again, so its files
         // are listed again now and then.
@@ -172,35 +258,71 @@ class SessionStream(
         }
         looks++
         val current = session
+        var fromStart = false
         if (current == null) {
-            if (sentHead != MISSING) {
-                sentHead = MISSING
+            if (!sentMissing) {
+                sentMissing = true
                 events += SseEvent("missing", "{}")
             }
         } else {
+            sentMissing = false
+            var readToEnd = false
             when (val outcome = reader.readMore(current.parts) { remote.runPacked(it) }) {
-                is AgentLogReader.Outcome.Read -> transcriptEvent(outcome.transcript, fromStart = false)?.let(events::add)
+                is AgentLogReader.Outcome.Read -> {
+                    read(outcome.transcript)
+                    readToEnd = true
+                }
                 AgentLogReader.Outcome.Missing -> session = null
-                AgentLogReader.Outcome.Unchanged -> Unit
+                AgentLogReader.Outcome.Unchanged -> readToEnd = true
             }
             if (earlierWanted.getAndSet(false)) {
                 val earlier = reader.readEarlier { remote.runPacked(it) }
-                if (earlier != null) transcriptEvent(earlier.transcript, fromStart = true)?.let(events::add)
+                if (earlier != null) {
+                    val before = users(synchronized(outgoing) { transcript })
+                    read(earlier.transcript)
+                    // What was sent from here still waits after the same messages.
+                    synchronized(outgoing) { outbox = outbox.shifted(users(transcript) - before) }
+                    fromStart = true
+                }
+            }
+            if (readToEnd) {
+                synchronized(outgoing) {
+                    val (next, landed) = outbox.reconciling(transcript, agentIdle)
+                    if (next != outbox) revision++
+                    outbox = next
+                    landed.forEach(nonces::remove)
+                }
             }
         }
-        (if (host.config.herdr) liveEvent() else changed(mapOf("herdr" to "off")))?.let(events::add)
+        if (current != null || synchronized(outgoing) { !outbox.isEmpty }) transcriptEvent(fromStart)?.let(events::add)
+        (if (host.config.herdr) liveEvent() else offEvent())?.let(events::add)
         events
     }
 
-    private fun transcriptEvent(transcript: SessionTranscript?, fromStart: Boolean): SseEvent? {
-        val items = transcript?.let { Views.items(it.entries).map(Json::stringify) }.orEmpty()
+    private fun read(next: SessionTranscript?) {
+        items = next?.let { Views.items(it.entries).map(Json::stringify) }.orEmpty()
+        synchronized(outgoing) { transcript = next }
+    }
+
+    private fun transcriptEvent(fromStart: Boolean): SseEvent? {
+        val (shown, outboxRows, rev) = synchronized(outgoing) {
+            Triple(
+                transcript,
+                outbox.messages.map {
+                    mapOf("id" to it.id, "nonce" to nonces[it.id], "text" to it.text, "state" to it.state.name.lowercase())
+                },
+                revision,
+            )
+        }
         val head = Json.stringify(
             mapOf(
                 // Codex keeps a thread's name in its index, not in the log.
-                "title" to (transcript?.title ?: session?.displayTitle),
-                "run" to transcript?.let(Views::run),
-                "queued" to transcript?.queued.orEmpty(),
+                "title" to (shown?.title ?: session?.displayTitle),
+                "run" to shown?.let(Views::run),
+                "queued" to deskQueued(shown, outboxRows),
                 "earlier" to reader.hasEarlier,
+                "outbox" to outboxRows,
+                "rev" to rev,
             ),
         )
         val from = if (fromStart) 0 else ItemDiff.firstChange(sentItems, items)
@@ -221,16 +343,26 @@ class SessionStream(
 
     private fun liveEvent(): SseEvent? {
         val state = runCatching { remote.liveState() }.getOrElse { error ->
+            // Unknown, so a message on its way is not given up on.
+            agentIdle = false
+            agentWorking = false
             return changed(mapOf("herdr" to "unreachable", "error" to error.message))
         }
+        val agent = (state as? AgentLiveState.Running)?.let { host.bySession(kind, it.agents)[sessionId.lowercase()] }
+        agentIdle = agent == null || agent.status.acceptsPrompt
+        agentWorking = agent?.status == HerdrAgentStatus.WORKING
         val payload = when (state) {
             AgentLiveState.NotInstalled -> mapOf("herdr" to "missing")
             AgentLiveState.NotRunning -> mapOf("herdr" to "stopped")
-            is AgentLiveState.Running -> {
-                host.bySession(kind, state.agents)[sessionId.lowercase()]?.let(::agentLive) ?: mapOf("herdr" to "running")
-            }
+            is AgentLiveState.Running -> agent?.let(::agentLive) ?: mapOf("herdr" to "running")
         }
         return changed(payload)
+    }
+
+    private fun offEvent(): SseEvent? {
+        agentIdle = true
+        agentWorking = false
+        return changed(mapOf("herdr" to "off"))
     }
 
     private fun changed(payload: Map<String, Any?>): SseEvent? {
@@ -242,7 +374,8 @@ class SessionStream(
 
     /**
      * The agent as its terminal shows it: the dialog it waits at, with the
-     * keys that answer it, or the working line its log never holds.
+     * keys that answer it, or the working line its log never holds, in parts
+     * so the page can count its time on between looks.
      */
     private fun agentLive(agent: HerdrAgent): Map<String, Any?> {
         var status = agent.status
@@ -261,7 +394,16 @@ class SessionStream(
             status == HerdrAgentStatus.WORKING -> {
                 val shown = runCatching { remote.screen(agent) }.getOrNull()
                 shown?.let { AgentScreens.activity(kind, it) }?.let { activity ->
-                    working = mapOf("line" to activity.line(), "notes" to activity.notes, "progress" to activity.progress)
+                    working = mapOf(
+                        "line" to activity.line(),
+                        "verb" to activity.verb,
+                        "elapsed" to activity.elapsed,
+                        "details" to activity.details,
+                        "codex" to activity.codex,
+                        "trailing" to activity.trailing,
+                        "notes" to activity.notes,
+                        "progress" to activity.progress,
+                    )
                 }
             }
         }
@@ -279,32 +421,80 @@ class SessionStream(
         )
     }
 
-    private companion object {
-        const val MISSING = "missing"
+    companion object {
+        /** Between looks while the agent works or a message is on its way, and otherwise. */
+        const val FAST_LOOK = 700L
+        const val SLOW_LOOK = 2_000L
+
+        private fun users(transcript: SessionTranscript?): Int =
+            transcript?.entries?.count { it.kind == SessionTranscript.Entry.Kind.User } ?: 0
+
+        private val pasteTag = Regex("""</?pasted_content(\s[^>]*)?>""")
+        private val spaces = Regex("""\s+""")
+
+        private fun squashed(text: String): String = pasteTag.replace(text, " ").trim().replace(spaces, " ")
+
+        /**
+         * The messages the agent holds in its queue that were not sent from
+         * this page: typed at the desk, or on another device. The page's own
+         * show as its messages on their way.
+         */
+        internal fun deskQueued(transcript: SessionTranscript?, outbox: List<Map<String, Any?>>): List<String> {
+            val queue = transcript?.queued.orEmpty().toMutableList()
+            for (message in outbox) {
+                if (message["state"] != "queued") continue
+                val typed = squashed(message["text"] as String)
+                val index = queue.indexOfFirst { logged ->
+                    val held = squashed(logged)
+                    held == typed || (held.endsWith("…") && held.length > 1 && typed.startsWith(held.dropLast(1).trim()))
+                }
+                if (index >= 0) queue.removeAt(index)
+            }
+            return queue
+        }
     }
 }
 
-/** The conversations open on pages right now. */
+/** The conversations open on pages right now, and for a while those whose page lost its connection. */
 class SessionStreams {
     private val open = ConcurrentHashMap<String, SessionStream>()
 
-    fun open(host: Host, home: AgentHome, sessionId: String): SessionStream =
-        SessionStream(UUID.randomUUID().toString(), host, home, sessionId).also { open[it.id] = it }
+    /**
+     * The stream for a page's connection and the connection's generation: the
+     * stream the page had before ([resume], the last event id its browser sends
+     * when it connects again) when it shows the same session, or a new one.
+     */
+    fun open(host: Host, home: AgentHome, sessionId: String, resume: String? = null): Pair<SessionStream, Int> {
+        tidy()
+        val stream = resume?.let { open[it] }?.takeIf { it.shows(host.config.id, home.kind, sessionId) }
+            ?: SessionStream(UUID.randomUUID().toString(), host, home, sessionId).also { open[it.id] = it }
+        return stream to stream.attach()
+    }
 
     operator fun get(id: String): SessionStream? = open[id]
 
-    fun close(id: String) {
-        open.remove(id)
+    fun close(stream: SessionStream, generation: Int) {
+        stream.detach(generation)
+        tidy()
+    }
+
+    /** A page gone longer than this does not come back to its stream; it opens a new one. */
+    private fun tidy() {
+        val now = System.currentTimeMillis()
+        open.values.removeIf { stream -> stream.closedAt?.let { now - it > KEEP_MILLIS } == true }
     }
 
     /** The sessions of [kind] on host [hostId] that a page shows now. */
     fun shown(hostId: String, kind: AgentKind): Set<String> =
-        open.values.filter { it.host.config.id == hostId && it.home.kind == kind }.map { it.sessionId.lowercase() }.toSet()
+        open.values.filter { it.closedAt == null && it.host.config.id == hostId && it.home.kind == kind }
+            .map { it.sessionId.lowercase() }.toSet()
 
     /** Looks again at once on every page that shows the session. */
     fun wake(hostId: String, kind: AgentKind, sessionId: String) {
-        open.values
-            .filter { it.host.config.id == hostId && it.home.kind == kind && it.sessionId.equals(sessionId, ignoreCase = true) }
-            .forEach { it.wake.trySend(Unit) }
+        open.values.filter { it.shows(hostId, kind, sessionId) }.forEach { it.wake.trySend(Unit) }
+    }
+
+    private companion object {
+        const val KEEP_MILLIS = 5 * 60_000L
     }
 }
