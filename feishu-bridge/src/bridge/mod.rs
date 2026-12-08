@@ -55,8 +55,8 @@ use crate::state::{
 use crate::transcript::{Entry, EntryKind, READER, Scanner, Transcript};
 use feishu::{Feishu, Threads, mark, post_card, post_markdown, uuid};
 use muxview_core::{
-    AgentHost, AgentScreenText, ClaudeInputBox, ClaudeScreens, ClaudeScreensSideQuestion,
-    ClaudeScreensStep, HerdrAgent, HerdrAgentStatus, HerdrCLI,
+    AgentHost, AgentIdleTabs, AgentScreenText, ClaudeInputBox, ClaudeScreens,
+    ClaudeScreensSideQuestion, ClaudeScreensStep, HerdrAgent, HerdrAgentStatus, HerdrCLI,
 };
 use outbox::State as Sending;
 
@@ -64,11 +64,12 @@ use outbox::State as Sending;
 pub const SWEEP_EVERY: Duration = Duration::from_secs(2);
 /// Claude Code's prompt cache on a subscription: a session idle this long
 /// holds nothing its log does not, and its tab can go (`AgentIdleTabs`).
-pub const IDLE_AFTER: Duration = Duration::from_secs(60 * 60);
+pub const IDLE_AFTER: Duration = Duration::from_secs(AgentIdleTabs::IDLE_AFTER_SECONDS as u64);
 /// A conversation big enough for idle compaction may keep that summary in
 /// memory only, so it keeps its tab longer.
-pub const BIG_IDLE_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
-pub const COMPACTABLE_TOKENS: u64 = 100_000;
+pub const BIG_IDLE_AFTER: Duration =
+    Duration::from_secs(AgentIdleTabs::BIG_IDLE_AFTER_SECONDS as u64);
+pub const COMPACTABLE_TOKENS: u64 = AgentIdleTabs::COMPACTABLE_TOKENS as u64;
 /// Changes to a live card refused in a row before it is left as it is
 /// until its turn ends.
 pub const LIVE_REFUSALS: u32 = 3;
