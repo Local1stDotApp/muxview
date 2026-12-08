@@ -4,18 +4,22 @@
 //! can take the other's place behind the same data folder.
 
 pub mod api;
+pub mod attachments;
 pub mod auth;
 pub mod completions;
 pub mod config;
+pub mod header_values;
 pub mod host_keys;
 pub mod hosts;
 pub mod http;
 pub mod java;
 pub mod known_hosts;
+pub mod multipart;
 pub mod searching;
 pub mod setup;
 pub mod ssh;
 pub mod statics;
 pub mod streams;
 pub mod switching;
+pub mod utf8;
 pub mod views;

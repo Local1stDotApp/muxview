@@ -93,6 +93,7 @@ enum Endpoint {
     Picker,
     Pick,
     ClosePicker,
+    Attachments,
 }
 
 /// The routes, as Ktor's routing table holds them. No two routes take the
@@ -293,6 +294,11 @@ static ROUTES: &[(Method, &str, Endpoint)] = &[
         "/api/hosts/{host}/agents/{kind}/sessions/{id}/picker/close",
         Endpoint::ClosePicker,
     ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/attachments",
+        Endpoint::Attachments,
+    ),
 ];
 
 /// The path parameters a route matched, by name.
@@ -473,6 +479,7 @@ async fn handle(state: &Arc<WebState>, request: Request) -> Reply {
         Some(Endpoint::Picker) => switching::picker(state, call).await,
         Some(Endpoint::Pick) => switching::pick(state, call).await,
         Some(Endpoint::ClosePicker) => switching::close_picker(state, &call).await,
+        Some(Endpoint::Attachments) => crate::attachments::attachments(state, call).await,
         None if statics::built() => page(&call),
         None => Reply::text(
             StatusCode::OK,

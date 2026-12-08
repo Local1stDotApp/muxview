@@ -101,7 +101,7 @@ pub async fn search(state: &WebState, call: &Call) -> Reply {
                 io(move || {
                     let script = AgentSessionSearch::script(&query, &batch);
                     let output = host.remote.run_packed(&script, 180)?;
-                    let output = String::from_utf8_lossy(&output);
+                    let output = crate::utf8::java(&output);
                     // Only where the conversation shows the words, as Find
                     // will.
                     Ok(AgentSessionSearch::parse(&output)

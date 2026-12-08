@@ -12,8 +12,10 @@ use std::convert::Infallible;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 use bytes::Bytes;
 use http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, SET_COOKIE, TRANSFER_ENCODING};
@@ -26,8 +28,11 @@ use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
 use muxview_core::json::{Json, ToJson};
 use regex::Regex;
-use tokio::net::TcpListener;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
+
+use crate::utf8;
 
 /// The headers every answer carries first, in the order the Kotlin server
 /// sets them.
@@ -51,7 +56,7 @@ pub struct DecodeError(pub String);
 
 /// Ktor's `decodeURLPart` (`plus_is_space` false) and
 /// `decodeURLQueryComponent`: `%XX` runs become their UTF-8 text, malformed
-/// bytes U+FFFD. Works in UTF-16 units, as Kotlin does, so the positions in
+/// bytes U+FFFD as Java's decoder replaces them. Works in UTF-16 units, as Kotlin does, so the positions in
 /// its error messages match.
 pub fn decode(text: &str, plus_is_space: bool) -> Result<String, DecodeError> {
     if !text.contains('%') && !(plus_is_space && text.contains('+')) {
@@ -85,7 +90,7 @@ pub fn decode(text: &str, plus_is_space: bool) -> Result<String, DecodeError> {
                 bytes.push(high * 16 + low);
                 index += 3;
             }
-            out.extend(String::from_utf8_lossy(&bytes).encode_utf16());
+            out.extend(utf8::java(&bytes).encode_utf16());
         } else {
             out.push(unit);
             index += 1;
@@ -200,13 +205,10 @@ static COOKIE_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
     .expect("the cookie pattern compiles")
 });
 
-/// A header's value as Ktor reads it: one character a byte.
+/// A header's value as Ktor's CIO engine reads it: its line decoded as
+/// UTF-8 by kotlinx-io, each malformed sequence one U+FFFD.
 pub fn header_text(value: &HeaderValue) -> String {
-    value
-        .as_bytes()
-        .iter()
-        .map(|&byte| char::from(byte))
-        .collect()
+    utf8::kotlinx(value.as_bytes())
 }
 
 /// The first value of the header `name`, as Ktor reads it.
@@ -251,14 +253,15 @@ pub struct Request {
 }
 
 impl Request {
-    /// The whole body as UTF-8 text. Ktor would honour a charset the
-    /// request names; the page always sends UTF-8.
+    /// The whole body as UTF-8 text, decoded as Java decodes it. Ktor
+    /// would honour a charset the request names; the page always sends
+    /// UTF-8.
     pub async fn text(&mut self) -> String {
         let Some(body) = self.body.take() else {
             return String::new();
         };
         match body.collect().await {
-            Ok(collected) => String::from_utf8_lossy(&collected.to_bytes()).into_owned(),
+            Ok(collected) => utf8::java(&collected.to_bytes()),
             Err(_) => String::new(),
         }
     }
@@ -276,6 +279,9 @@ pub enum Body {
     Full(Option<Bytes>),
     /// Written as it comes, chunked: an event stream or NDJSON.
     Stream(mpsc::Receiver<Bytes>),
+    /// No answer at all: the connection closes, as Ktor's does when a
+    /// failure cancelled the call before it could answer.
+    Cut,
 }
 
 impl http_body::Body for Body {
@@ -287,7 +293,7 @@ impl http_body::Body for Body {
         cx: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
         match self.get_mut() {
-            Body::Empty => Poll::Ready(None),
+            Body::Empty | Body::Cut => Poll::Ready(None),
             Body::Full(data) => Poll::Ready(data.take().map(|data| Ok(Frame::data(data)))),
             Body::Stream(receiver) => receiver
                 .poll_recv(cx)
@@ -296,12 +302,12 @@ impl http_body::Body for Body {
     }
 
     fn is_end_stream(&self) -> bool {
-        matches!(self, Body::Empty | Body::Full(None))
+        matches!(self, Body::Empty | Body::Full(None) | Body::Cut)
     }
 
     fn size_hint(&self) -> SizeHint {
         match self {
-            Body::Empty | Body::Full(None) => SizeHint::with_exact(0),
+            Body::Empty | Body::Full(None) | Body::Cut => SizeHint::with_exact(0),
             Body::Full(Some(data)) => SizeHint::with_exact(data.len() as u64),
             Body::Stream(_) => SizeHint::default(),
         }
@@ -323,6 +329,15 @@ impl Reply {
             status,
             headers: Vec::new(),
             body: Body::Empty,
+        }
+    }
+
+    /// No answer: the connection closes without one.
+    pub fn cut() -> Reply {
+        Reply {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            headers: Vec::new(),
+            body: Body::Cut,
         }
     }
 
@@ -436,6 +451,18 @@ impl Reply {
     }
 }
 
+/// Why a connection closed without an answer.
+#[derive(Debug)]
+struct Unanswered;
+
+impl std::fmt::Display for Unanswered {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the call ended without an answer")
+    }
+}
+
+impl std::error::Error for Unanswered {}
+
 /// What answers each request.
 pub type Handler =
     Arc<dyn Fn(Request) -> Pin<Box<dyn Future<Output = Reply> + Send>> + Send + Sync>;
@@ -453,8 +480,13 @@ pub async fn serve(listener: TcpListener, handler: Handler) {
         };
         let handler = handler.clone();
         tokio::spawn(async move {
+            let cut = Arc::new(AtomicBool::new(false));
+            let socket = Socket {
+                stream: Some(stream),
+                cut: cut.clone(),
+            };
             let service = service_fn(move |request: hyper::Request<Incoming>| {
-                let handler = handler.clone();
+                let (handler, cut) = (handler.clone(), cut.clone());
                 async move {
                     let (parts, body) = request.into_parts();
                     let head = parts.method == Method::HEAD;
@@ -471,14 +503,130 @@ pub async fn serve(listener: TcpListener, handler: Handler) {
                         remote,
                         body: Some(body),
                     };
-                    Ok::<_, Infallible>(handler(request).await.into_response(head))
+                    let reply = handler(request).await;
+                    if matches!(reply.body, Body::Cut) {
+                        // hyper writes nothing when the service fails, and
+                        // drops the socket.
+                        cut.store(true, Ordering::Release);
+                        return Err(Unanswered);
+                    }
+                    Ok(reply.into_response(head))
                 }
             });
             let _ = http1::Builder::new()
                 .title_case_headers(true)
                 .auto_date_header(false)
-                .serve_connection(TokioIo::new(stream), service)
+                .serve_connection(TokioIo::new(socket), service)
                 .await;
         });
     }
+}
+
+/// How long a cut connection goes on taking what the client still sends:
+/// Ktor CIO's idle limit.
+const LINGER: Duration = Duration::from_secs(45);
+
+/// A connection's socket, which ends as Ktor's does once a call was cut.
+/// Ktor closes the answer side, so the client reads the end at once and no
+/// reset, and then leaves the rest of the body unread for as long as the
+/// client holds on. Dropping a socket with unread bytes would send a reset
+/// instead; reading the rest and dropping it, for no longer than Ktor's idle
+/// limit, lets a client still sending finish without holding the socket
+/// forever.
+struct Socket {
+    /// Taken only when the socket is dropped.
+    stream: Option<TcpStream>,
+    cut: Arc<AtomicBool>,
+}
+
+impl Socket {
+    fn stream(self: Pin<&mut Self>) -> std::io::Result<Pin<&mut TcpStream>> {
+        match self.get_mut().stream.as_mut() {
+            Some(stream) => Ok(Pin::new(stream)),
+            None => Err(std::io::ErrorKind::NotConnected.into()),
+        }
+    }
+}
+
+impl AsyncRead for Socket {
+    fn poll_read(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        match self.stream() {
+            Ok(stream) => stream.poll_read(cx, buf),
+            Err(error) => Poll::Ready(Err(error)),
+        }
+    }
+}
+
+impl AsyncWrite for Socket {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        match self.stream() {
+            Ok(stream) => stream.poll_write(cx, buf),
+            Err(error) => Poll::Ready(Err(error)),
+        }
+    }
+
+    fn poll_write_vectored(
+        self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bufs: &[std::io::IoSlice<'_>],
+    ) -> Poll<std::io::Result<usize>> {
+        match self.stream() {
+            Ok(stream) => stream.poll_write_vectored(cx, bufs),
+            Err(error) => Poll::Ready(Err(error)),
+        }
+    }
+
+    fn is_write_vectored(&self) -> bool {
+        self.stream
+            .as_ref()
+            .is_some_and(AsyncWrite::is_write_vectored)
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        match self.stream() {
+            Ok(stream) => stream.poll_flush(cx),
+            Err(error) => Poll::Ready(Err(error)),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        match self.stream() {
+            Ok(stream) => stream.poll_shutdown(cx),
+            Err(error) => Poll::Ready(Err(error)),
+        }
+    }
+}
+
+impl Drop for Socket {
+    fn drop(&mut self) {
+        if !self.cut.load(Ordering::Acquire) {
+            return;
+        }
+        if let (Some(stream), Ok(runtime)) =
+            (self.stream.take(), tokio::runtime::Handle::try_current())
+        {
+            runtime.spawn(linger(stream));
+        }
+    }
+}
+
+/// Ends a cut connection: the answer side closes, and what the client still
+/// sends is read and dropped until it stops or [LINGER] runs out.
+async fn linger(mut stream: TcpStream) {
+    if stream.shutdown().await.is_err() {
+        return;
+    }
+    let mut sink = vec![0; 64 * 1024];
+    let _ = tokio::time::timeout(LINGER, async {
+        while matches!(stream.read(&mut sink).await, Ok(read) if read > 0) {}
+    })
+    .await;
 }

@@ -99,7 +99,7 @@ impl KnownHosts {
     /// Reads `path`; a file that is missing or can't be read holds no lines.
     pub fn read(path: &Path) -> KnownHosts {
         match std::fs::read(path) {
-            Ok(bytes) => KnownHosts::parse(&String::from_utf8_lossy(&bytes)),
+            Ok(bytes) => KnownHosts::parse(&crate::utf8::java(&bytes)),
             Err(_) => KnownHosts::default(),
         }
     }

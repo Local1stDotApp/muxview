@@ -138,7 +138,7 @@ impl Host {
 /// A file's bytes as text, as Kotlin decodes UTF-8: a sequence that is not
 /// UTF-8 becomes U+FFFD.
 fn text(data: &[u8]) -> String {
-    String::from_utf8_lossy(data).into_owned()
+    crate::utf8::java(data)
 }
 
 /// Which of the host's files Setup may read and change: the agent's own.

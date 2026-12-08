@@ -8,7 +8,7 @@ use muxview_web::api::{self, WebState};
 use muxview_web::auth::Auth;
 use muxview_web::config::HostConfig;
 use muxview_web::hosts::Hosts;
-use muxview_web::http::{Query, cookie, decode, segments, serve};
+use muxview_web::http::{Handler, Query, Reply, cookie, decode, segments, serve};
 use muxview_web::known_hosts::KnownHostsFile;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -186,4 +186,30 @@ async fn answers_carry_ktors_headers_in_its_order() {
              Content-Type: text/plain; charset=UTF-8\r\nConnection: close\r\n\r\nUrl decode failed for query parameters of /api/me?x=%zz"
         )
     );
+}
+
+/// A call cut before it could answer ends as Ktor's does: no bytes, and the
+/// client reads the end rather than a reset, even with body still to come.
+#[tokio::test]
+async fn a_cut_call_answers_nothing_and_ends_without_a_reset() {
+    let handler: Handler = Arc::new(|_| Box::pin(async { Reply::cut() }));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(serve(listener, handler));
+    let body = vec![b'x'; 8 << 20];
+    let stream = TcpStream::connect(address).await.unwrap();
+    let (mut reader, mut writer) = stream.into_split();
+    let sending = tokio::spawn(async move {
+        let head = format!(
+            "POST /cut HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        writer.write_all(head.as_bytes()).await?;
+        writer.write_all(&body).await?;
+        writer.shutdown().await
+    });
+    let mut answer = Vec::new();
+    reader.read_to_end(&mut answer).await.unwrap();
+    assert!(answer.is_empty());
+    sending.await.unwrap().unwrap();
 }

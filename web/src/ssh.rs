@@ -580,7 +580,7 @@ async fn sign_in(
         } => {
             let bytes = std::fs::read(path)
                 .map_err(|error| java_io_message(std::path::Path::new(&java_path(path)), &error))?;
-            let key = private_key(&String::from_utf8_lossy(&bytes), passphrase.as_deref())?;
+            let key = private_key(&crate::utf8::java(&bytes), passphrase.as_deref())?;
             sign_in_with_key(handle, user, key).await
         }
     }
