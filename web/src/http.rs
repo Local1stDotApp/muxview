@@ -16,7 +16,7 @@ use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll};
 
 use bytes::Bytes;
-use http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, SET_COOKIE};
+use http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, SET_COOKIE, TRANSFER_ENCODING};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Response, StatusCode};
 use http_body::{Frame, SizeHint};
 use http_body_util::BodyExt;
@@ -383,17 +383,29 @@ impl Reply {
         self
     }
 
-    /// A streamed body with this content type: no length, so it goes chunked.
+    /// A streamed body with this content type: no length, so it goes
+    /// chunked. `headers` come first, then `Transfer-Encoding` and the type,
+    /// in the order Ktor writes them.
     pub fn stream(
         status: StatusCode,
+        headers: &[(&'static str, &'static str)],
         content_type: &'static str,
         body: mpsc::Receiver<Bytes>,
     ) -> Reply {
-        Reply {
+        let mut reply = Reply {
             status,
-            headers: vec![(CONTENT_TYPE, HeaderValue::from_static(content_type))],
+            headers: Vec::new(),
             body: Body::Stream(body),
+        };
+        for (name, value) in headers {
+            reply = reply.with_header(
+                HeaderName::from_static(name),
+                HeaderValue::from_static(value),
+            );
         }
+        reply
+            .with_header(TRANSFER_ENCODING, HeaderValue::from_static("chunked"))
+            .with_header(CONTENT_TYPE, HeaderValue::from_static(content_type))
     }
 
     /// The response hyper writes. An empty answer to anything but HEAD says

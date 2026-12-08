@@ -7,19 +7,23 @@ use http::{Method, StatusCode};
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::json::{Json, JsonVal};
 use muxview_core::{
-    AgentError, AgentHome, AgentKind, AgentLiveState, AgentSessionScan, AgentStartOptions,
+    AgentError, AgentHome, AgentKind, AgentLiveState, AgentScreens, AgentSession, AgentSessionScan,
+    AgentStartOptions, ClaudeScreens, ClaudeScreensSideQuestion, CodexCommandOutput,
+    CodexNewSession, HerdrAgentStatus,
 };
 
 use crate::auth::Auth;
 use crate::completions::Completions;
 use crate::hosts::{Host, Hosts, ListLive};
 use crate::http::{self as web, Query, Reply, Request};
+use crate::streams::{SessionStream, SessionStreams, SseEvent};
 use crate::{obj, statics, views};
 
 /// Everything the server shares between calls.
 pub struct WebState {
     pub hosts: Hosts,
     pub auth: Auth,
+    pub streams: SessionStreams,
     pub completions: Completions,
 }
 
@@ -28,10 +32,14 @@ impl WebState {
         WebState {
             hosts,
             auth,
+            streams: SessionStreams::default(),
             completions: Completions::default(),
         }
     }
 }
+
+/// The longest message the page sends, in UTF-16 units as Kotlin counts.
+const MAX_MESSAGE: usize = 200_000;
 
 /// The longest word the page completes or searches for.
 const MAX_QUERY: usize = 200;
@@ -53,6 +61,16 @@ enum Endpoint {
     Project,
     Complete,
     Suggestion,
+    Events,
+    Earlier,
+    Send,
+    Keys,
+    Integration,
+    Stop,
+    TookBack,
+    StatusLines,
+    Continue,
+    Search,
 }
 
 /// The routes, as Ktor's routing table holds them. No two routes take the
@@ -107,6 +125,56 @@ static ROUTES: &[(Method, &str, Endpoint)] = &[
         Method::GET,
         "/api/hosts/{host}/agents/{kind}/sessions/{id}/suggestion",
         Endpoint::Suggestion,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/events",
+        Endpoint::Events,
+    ),
+    (
+        Method::POST,
+        "/api/streams/{stream}/earlier",
+        Endpoint::Earlier,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/send",
+        Endpoint::Send,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/keys",
+        Endpoint::Keys,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/integration",
+        Endpoint::Integration,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/stop",
+        Endpoint::Stop,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/took-back",
+        Endpoint::TookBack,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/status-lines",
+        Endpoint::StatusLines,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/continue",
+        Endpoint::Continue,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/search",
+        Endpoint::Search,
     ),
 ];
 
@@ -195,7 +263,7 @@ impl Call {
             .unwrap_or_default()
     }
 
-    fn header(&self, name: &str) -> Option<String> {
+    pub fn header(&self, name: &str) -> Option<String> {
         web::header(&self.request.headers, name)
     }
 
@@ -259,6 +327,16 @@ async fn handle(state: &Arc<WebState>, request: Request) -> Reply {
         Some(Endpoint::Project) => project(state, &call).await,
         Some(Endpoint::Complete) => complete(state, &call).await,
         Some(Endpoint::Suggestion) => suggestion(state, &call).await,
+        Some(Endpoint::Events) => events(state, &call).await,
+        Some(Endpoint::Earlier) => earlier(state, call).await,
+        Some(Endpoint::Send) => send(state, call).await,
+        Some(Endpoint::Keys) => keys(state, call).await,
+        Some(Endpoint::Integration) => integration(state, &call).await,
+        Some(Endpoint::Stop) => stop(state, call).await,
+        Some(Endpoint::TookBack) => took_back(state, call).await,
+        Some(Endpoint::StatusLines) => status_lines(state, &call).await,
+        Some(Endpoint::Continue) => continue_session(state, call).await,
+        Some(Endpoint::Search) => crate::searching::search(state, &call).await,
         None if statics::built() => page(&call),
         None => Reply::text(
             StatusCode::OK,
@@ -364,7 +442,7 @@ fn missing_header() -> Reply {
 }
 
 /// None when the call may go on; otherwise the answer that turns it away.
-fn denied(state: &WebState, call: &Call, mutating: bool) -> Option<Reply> {
+pub(crate) fn denied(state: &WebState, call: &Call, mutating: bool) -> Option<Reply> {
     let bearer = call
         .header("authorization")
         .filter(|header| header.starts_with("Bearer "));
@@ -407,7 +485,7 @@ fn denied(state: &WebState, call: &Call, mutating: bool) -> Option<Reply> {
 }
 
 /// The host the path names, or the answer for a name no host has.
-fn host(state: &WebState, call: &Call) -> Result<Arc<Host>, Reply> {
+pub(crate) fn host(state: &WebState, call: &Call) -> Result<Arc<Host>, Reply> {
     state
         .hosts
         .get(&call.param("host"))
@@ -417,7 +495,7 @@ fn host(state: &WebState, call: &Call) -> Result<Arc<Host>, Reply> {
 
 /// The host and the agent's folder the path names, or the answer that
 /// says why there is none.
-async fn target(state: &WebState, call: &Call) -> Result<(Arc<Host>, AgentHome), Reply> {
+pub(crate) async fn target(state: &WebState, call: &Call) -> Result<(Arc<Host>, AgentHome), Reply> {
     let host = host(state, call)?;
     let Some(kind) = views::kind(&call.param("kind")) else {
         return Err(Reply::fail(
@@ -445,7 +523,7 @@ async fn target(state: &WebState, call: &Call) -> Result<(Arc<Host>, AgentHome),
 }
 
 /// The request's body as JSON; None when it is not JSON.
-async fn body(call: &mut Call) -> Option<JsonVal> {
+pub(crate) async fn body(call: &mut Call) -> Option<JsonVal> {
     Json::parse(&call.request.text().await).ok()
 }
 
@@ -525,7 +603,7 @@ pub fn failed(call: &Call, error: WebError) -> Reply {
 }
 
 /// The Kotlin server's `handled { … }`.
-fn handled(call: &Call, result: WebResult<Reply>) -> Reply {
+pub(crate) fn handled(call: &Call, result: WebResult<Reply>) -> Reply {
     result.unwrap_or_else(|error| failed(call, error))
 }
 
@@ -592,7 +670,7 @@ fn plus(base: JsonVal, more: JsonVal) -> JsonVal {
 
 /// Herdr's live state, when the host keeps sessions running there; None
 /// when Herdr is off or did not answer.
-fn live_state(host: &Host) -> Option<AgentLiveState> {
+pub(crate) fn live_state(host: &Host) -> Option<AgentLiveState> {
     if host.config.herdr {
         host.remote.live_state().ok()
     } else {
@@ -615,7 +693,11 @@ fn close_idle_tabs(host: &Arc<Host>, home: &AgentHome) {
 /// The permissions, model and effort the page picked for a new process, as
 /// the agent takes them; one it does not know is left out. Codex's and Grok
 /// Build's are checked against the list each keeps. Blocking.
-fn start_options(host: &Host, home: &AgentHome, body: Option<&JsonVal>) -> AgentStartOptions {
+pub(crate) fn start_options(
+    host: &Host,
+    home: &AgentHome,
+    body: Option<&JsonVal>,
+) -> AgentStartOptions {
     let pick = |key: &str| {
         body.and_then(|body| body.get(key))
             .map(|value| value.str())
@@ -912,6 +994,495 @@ async fn details(state: &WebState, mut call: Call) -> Reply {
         &call,
         found.map(|rows| Reply::json(StatusCode::OK, &obj! { "sessions" => rows })),
     )
+}
+
+/// `take(n)` counted in UTF-16 units, as Kotlin counts: a character cut in
+/// half becomes `?`, as Java's UTF-8 encoder writes the half left over.
+pub(crate) fn take_utf16(text: &str, n: usize) -> String {
+    let mut taken = String::new();
+    let mut units = 0;
+    for c in text.chars() {
+        let width = c.len_utf16();
+        if units + width > n {
+            if units < n {
+                taken.push('?');
+            }
+            break;
+        }
+        units += width;
+        taken.push(c);
+    }
+    taken
+}
+
+/// The stream the body names, if it shows this session.
+pub(crate) fn shown_stream(
+    state: &WebState,
+    body: Option<&JsonVal>,
+    host: &Host,
+    kind: AgentKind,
+    id: &str,
+) -> Option<Arc<SessionStream>> {
+    let named = body?.get("stream")?.str();
+    state
+        .streams
+        .get(&named)
+        .filter(|stream| stream.shows(&host.config.id, kind, id))
+}
+
+// A browser that connects again names the stream it had: the same
+// conversation goes on, with its earlier text and its messages on their way.
+async fn events(state: &Arc<WebState>, call: &Call) -> Reply {
+    if let Some(answer) = denied(state, call, false) {
+        return answer;
+    }
+    let (host, home) = match target(state, call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let resume = call.header("Last-Event-ID");
+    let id = call.param("id");
+    let opened = {
+        let (state, host) = (state.clone(), host.clone());
+        tokio::task::spawn_blocking(move || {
+            state.streams.open(&host, &home, &id, resume.as_deref())
+        })
+        .await
+    };
+    let (stream, generation) = match opened {
+        Ok(opened) => opened,
+        Err(error) => return Reply::plain(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+    };
+    let (sender, receiver) = tokio::sync::mpsc::channel::<bytes::Bytes>(16);
+    let state = state.clone();
+    tokio::spawn(async move {
+        let hello = Json::obj(&[("stream", &stream.id), ("host", &host.config.name)]);
+        let hello = SseEvent::with_id("hello", hello, &stream.id);
+        let mut quiet = 0u32;
+        let mut text = hello.text();
+        loop {
+            if !text.is_empty() && sender.send(bytes::Bytes::from(text)).await.is_err() {
+                break;
+            }
+            let pause = stream.pause();
+            tokio::select! {
+                _ = tokio::time::timeout(pause, stream.wake.notified()) => {}
+                // The page went away while the stream waited.
+                _ = sender.closed() => break,
+            }
+            let looked = {
+                let stream = stream.clone();
+                io(move || Ok(stream.look(generation)?)).await
+            };
+            let events = match looked {
+                Ok(Some(events)) => events,
+                // A newer connection took the stream.
+                Ok(None) => break,
+                Err(error) => vec![SseEvent::new(
+                    "problem",
+                    Json::obj(&[("error", &error.message())]),
+                )],
+            };
+            text = events.iter().map(SseEvent::text).collect();
+            // A comment now and then keeps proxies from closing a quiet stream.
+            if events.is_empty() {
+                quiet += 1;
+                if quiet.is_multiple_of(10) {
+                    text.push_str(": still here\n\n");
+                }
+            }
+        }
+        state.streams.close(&stream, generation);
+    });
+    Reply::stream(
+        StatusCode::OK,
+        &[("cache-control", "no-store"), ("x-accel-buffering", "no")],
+        "text/event-stream; charset=UTF-8",
+        receiver,
+    )
+}
+
+async fn earlier(state: &WebState, mut call: Call) -> Reply {
+    if let Some(answer) = denied(state, &call, true) {
+        return answer;
+    }
+    let Some(stream) = state.streams.get(&call.param("stream")) else {
+        return Reply::fail(
+            StatusCode::NOT_FOUND,
+            "That conversation is no longer open",
+            None,
+        );
+    };
+    // Find asks for the stretch that holds its words; the "earlier" event
+    // answers.
+    let matching = body(&mut call)
+        .await
+        .and_then(|body| body.get("matching").map(JsonVal::str))
+        .map(|matching| muxview_core::kt::trim(&matching).to_string())
+        .filter(|matching| !matching.is_empty())
+        .map(|matching| take_utf16(&matching, crate::searching::MAX_QUERY));
+    *stream
+        .earlier_matching
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = matching;
+    stream
+        .earlier_wanted
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    stream.wake.notify_one();
+    Reply::json(StatusCode::OK, &obj! { "ok" => true })
+}
+
+/// Marks a message sent from the page as on its way if the call ends before
+/// it is known whether it reached the agent: the log tells then.
+struct SentIfCut(Option<(Arc<SessionStream>, i32)>);
+
+impl SentIfCut {
+    fn settle(&mut self) -> Option<(Arc<SessionStream>, i32)> {
+        self.0.take()
+    }
+}
+
+impl Drop for SentIfCut {
+    fn drop(&mut self) {
+        if let Some((stream, id)) = self.0.take() {
+            stream.sent(id);
+        }
+    }
+}
+
+async fn send(state: &Arc<WebState>, mut call: Call) -> Reply {
+    if let Some(answer) = denied(state, &call, true) {
+        return answer;
+    }
+    let (host, home) = match target(state, &call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let id = call.param("id");
+    let body = body(&mut call).await;
+    let text = body
+        .as_ref()
+        .and_then(|body| body.get("text"))
+        .map(JsonVal::str)
+        .unwrap_or_default();
+    if muxview_core::kt::is_blank(&text) {
+        return Reply::fail(StatusCode::BAD_REQUEST, "There is nothing to send", None);
+    }
+    if muxview_core::kt::utf16_len(&text) > MAX_MESSAGE {
+        return Reply::fail(StatusCode::BAD_REQUEST, "The message is too long", None);
+    }
+    let kind = home.kind;
+    // The page's stream shows the message at once, as on its way, until the
+    // log has it.
+    let stream = shown_stream(state, body.as_ref(), &host, kind, &id);
+    // Codex prints what its own commands (/status, /ps) show on its screen
+    // only: the conversation there is read before and after.
+    let command =
+        stream.is_some() && kind == AgentKind::Codex && CodexCommandOutput::is_command(&text);
+    let at = stream.as_ref().map_or(0, |stream| stream.entries());
+    let added = stream.as_ref().map(|stream| {
+        let nonce = body
+            .as_ref()
+            .and_then(|body| body.get("nonce"))
+            .map(|nonce| take_utf16(&nonce.str(), 64))
+            .filter(|nonce| !nonce.is_empty());
+        stream.add(&text, nonce.as_deref())
+    });
+    if let Some(stream) = &stream {
+        stream.wake.notify_one();
+    }
+    let sent_at = muxview_core::kt::now_millis();
+    let mut cut = SentIfCut(stream.clone().zip(added.map(|(outbox_id, _)| outbox_id)));
+    let prompted = {
+        let (host, text, id) = (host.clone(), text.clone(), id.clone());
+        io(move || {
+            let agent = host.agent(kind, &id).ok_or(WebError::NotRunning)?;
+            let before = if command {
+                host.remote.codex_conversation(&agent).ok().flatten()
+            } else {
+                None
+            };
+            // The words go to the agent as typed: Herdr types them and
+            // presses Enter.
+            host.remote.prompt(&agent, &text)?;
+            Ok((agent, before))
+        })
+        .await
+    };
+    let (agent, before) = match prompted {
+        Ok(prompted) => {
+            if let Some((stream, outbox_id)) = cut.settle() {
+                stream.sent(outbox_id);
+            }
+            prompted
+        }
+        Err(error) => {
+            if let Some((stream, outbox_id)) = cut.settle() {
+                stream.unsent(outbox_id);
+            }
+            return failed(&call, error);
+        }
+    };
+    if let Some(stream) = &stream {
+        stream.note_sent(&text);
+        // A /new or /clear from here: the page moves to the conversation it
+        // begins.
+        stream.follow_if_new(&agent, &text, sent_at);
+        if command {
+            let command = muxview_core::kt::trim(&text).to_string();
+            let outbox_id = added.map(|(outbox_id, _)| outbox_id);
+            stream.read_command_output(agent.clone(), command, before, outbox_id, at);
+        }
+        // Claude Code answers a side question in a panel on its screen, never
+        // in its log.
+        if kind == AgentKind::Claude && ClaudeScreens::is_side_question(&text) {
+            stream.side_asked();
+        }
+    }
+    state.streams.wake(&host.config.id, kind, &id);
+    Reply::json(
+        StatusCode::OK,
+        &obj! { "ok" => true, "rev" => added.map(|(_, revision)| revision) },
+    )
+}
+
+async fn keys(state: &Arc<WebState>, mut call: Call) -> Reply {
+    if let Some(answer) = denied(state, &call, true) {
+        return answer;
+    }
+    let (host, home) = match target(state, &call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let id = call.param("id");
+    let body = body(&mut call).await;
+    let key = body
+        .as_ref()
+        .and_then(|body| body.get("key"))
+        .map(JsonVal::str)
+        .unwrap_or_default();
+    let kind = home.kind;
+    let stream = shown_stream(state, body.as_ref(), &host, kind, &id);
+    let sent_at = muxview_core::kt::now_millis();
+    let pressed = {
+        let (host, id) = (host.clone(), id.clone());
+        io(move || {
+            let agent = host.agent(kind, &id).ok_or(WebError::NotRunning)?;
+            let screen = if agent.status == HerdrAgentStatus::Blocked {
+                None
+            } else {
+                Some(host.remote.screen(&agent)?)
+            };
+            // Claude Code's side-question panel (`/btw`), which Herdr calls
+            // working: the keys its footer offers.
+            let side = screen
+                .as_deref()
+                .filter(|_| kind == AgentKind::Claude)
+                .and_then(ClaudeScreens::side_question);
+            if let Some(side) = side {
+                // Copy is done on the page.
+                if key == ClaudeScreensSideQuestion::COPY_KEY
+                    || !side.keys.iter().any(|offered| offered.key == key)
+                {
+                    return Err(WebError::NoDialog);
+                }
+                host.remote.send_keys(&agent, std::slice::from_ref(&key))?;
+            } else {
+                let dialog = match &screen {
+                    Some(screen) => {
+                        AgentScreens::idle_dialog(kind, screen).ok_or(WebError::NoDialog)?
+                    }
+                    None => host.remote.dialog(&agent)?,
+                };
+                // Only the keys the dialog's own buttons send.
+                if !AgentScreens::dialog_keys(kind, &dialog)
+                    .iter()
+                    .any(|(_, offered)| *offered == key)
+                {
+                    return Err(WebError::NoDialog);
+                }
+                host.remote
+                    .send_keys(&agent, &AgentScreens::keys_pressed(&key, kind, &dialog))?;
+                // Under Codex's plan, "Yes, clear context and implement" begins
+                // a new conversation, as `/new` does.
+                if kind == AgentKind::Codex
+                    && CodexNewSession::starts_fresh(&dialog, &key)
+                    && let Some(stream) = &stream
+                {
+                    stream.follow_fresh_thread(&agent, sent_at);
+                }
+            }
+            Ok(())
+        })
+        .await
+    };
+    if let Err(error) = pressed {
+        return failed(&call, error);
+    }
+    state.streams.wake(&host.config.id, kind, &id);
+    Reply::json(StatusCode::OK, &obj! { "ok" => true })
+}
+
+// Herdr's integration hook changes the agent's settings on the host: the
+// page installs it only after the person has read what changes and said
+// yes.
+async fn integration(state: &WebState, call: &Call) -> Reply {
+    if let Some(answer) = denied(state, call, true) {
+        return answer;
+    }
+    let (host, home) = match target(state, call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let kind = home.kind;
+    if kind != AgentKind::Claude && kind != AgentKind::Codex {
+        let message = format!("Herdr has no hook for {}", kind.display_name());
+        return Reply::fail(StatusCode::BAD_REQUEST, &message, None);
+    }
+    let installed = {
+        let host = host.clone();
+        io(move || Ok(host.install_integration(kind)?)).await
+    };
+    if let Err(error) = installed {
+        return failed(call, error);
+    }
+    state.streams.wake(&host.config.id, kind, &call.param("id"));
+    Reply::json(StatusCode::OK, &obj! { "ok" => true })
+}
+
+async fn stop(state: &WebState, mut call: Call) -> Reply {
+    if let Some(answer) = denied(state, &call, true) {
+        return answer;
+    }
+    let (host, home) = match target(state, &call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let id = call.param("id");
+    let kind = home.kind;
+    let body = body(&mut call).await;
+    let stream = shown_stream(state, body.as_ref(), &host, kind, &id);
+    let stopped = {
+        let (host, id) = (host.clone(), id.clone());
+        io(move || {
+            let agent = host.agent(kind, &id).ok_or(WebError::NotRunning)?;
+            Ok(host.remote.send_keys(&agent, &["esc".to_string()])?)
+        })
+        .await
+    };
+    if let Err(error) = stopped {
+        return failed(&call, error);
+    }
+    // Claude Code puts a message stopped before its answer back in its own
+    // box; the page's box gets it.
+    if let Some(stream) = &stream {
+        stream.stopped();
+    }
+    state.streams.wake(&host.config.id, kind, &id);
+    Reply::json(StatusCode::OK, &obj! { "ok" => true })
+}
+
+// The page put the message the agent took back in its box: it is no longer
+// on its way, nor in the conversation.
+async fn took_back(state: &WebState, mut call: Call) -> Reply {
+    if let Some(answer) = denied(state, &call, true) {
+        return answer;
+    }
+    let (host, home) = match target(state, &call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let id = call.param("id");
+    let body = body(&mut call).await;
+    let stream = shown_stream(state, body.as_ref(), &host, home.kind, &id);
+    let text = body
+        .as_ref()
+        .and_then(|body| body.get("text"))
+        .map(JsonVal::str)
+        .unwrap_or_default();
+    let Some(stream) = stream.filter(|_| !muxview_core::kt::is_blank(&text)) else {
+        return Reply::fail(StatusCode::BAD_REQUEST, "Nothing was taken back", None);
+    };
+    stream.took_back(&text);
+    Reply::json(StatusCode::OK, &obj! { "ok" => true })
+}
+
+// What the terminal shows around the agent's box (Claude Code's status line
+// and mode, Codex's footer), for the title's menu.
+async fn status_lines(state: &WebState, call: &Call) -> Reply {
+    if let Some(answer) = denied(state, call, false) {
+        return answer;
+    }
+    let (host, home) = match target(state, call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let id = call.param("id");
+    let lines = io(move || {
+        let agent = host.agent(home.kind, &id).ok_or(WebError::NotRunning)?;
+        Ok(AgentScreens::status_lines(
+            home.kind,
+            &host.remote.screen(&agent)?,
+        ))
+    })
+    .await;
+    handled(
+        call,
+        lines.map(|lines| Reply::json(StatusCode::OK, &obj! { "lines" => lines })),
+    )
+}
+
+async fn continue_session(state: &WebState, mut call: Call) -> Reply {
+    if let Some(answer) = denied(state, &call, true) {
+        return answer;
+    }
+    let (host, home) = match target(state, &call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let id = call.param("id");
+    let body = body(&mut call).await;
+    let started = {
+        let (host, home, id) = (host.clone(), home.clone(), id.clone());
+        io(move || {
+            let session = host.remote.session(&home, &id)?;
+            let cwd = match session.as_ref().and_then(|session| session.cwd.clone()) {
+                Some(cwd) => cwd,
+                None => {
+                    let found = host.remote.run("printf %s \"$HOME\"", 10)?;
+                    if muxview_core::kt::is_blank(&found) {
+                        "/".to_string()
+                    } else {
+                        found
+                    }
+                }
+            };
+            let title = session
+                .as_ref()
+                .and_then(AgentSession::display_title)
+                .unwrap_or_else(|| home.kind.display_name().to_string());
+            let label = take_utf16(&title, 24);
+            let options = start_options(&host, &home, body.as_ref());
+            let started = host
+                .remote
+                .start(home.kind, &cwd, &label, Some(&id), None, &options)?;
+            host.opened(home.kind, &id, &started);
+            host.forget_closed_idle(home.kind, &id);
+            Ok(started)
+        })
+        .await
+    };
+    let started = match started {
+        Ok(started) => started,
+        Err(error) => return failed(&call, error),
+    };
+    state.streams.wake(&host.config.id, home.kind, &id);
+    let reply = Reply::json(StatusCode::OK, &obj! { "agent" => views::agent(&started) });
+    tokio::task::spawn_blocking(move || {
+        let keep: IndexSet<String> = [started.id(), id].into_iter().collect();
+        let _ = host.close_idle_tabs(&home, &keep, true);
+    });
+    reply
 }
 
 /// Whether the page came over HTTPS, as a proxy in front says.

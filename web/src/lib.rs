@@ -12,6 +12,8 @@ pub mod hosts;
 pub mod http;
 pub mod java;
 pub mod known_hosts;
+pub mod searching;
 pub mod ssh;
 pub mod statics;
+pub mod streams;
 pub mod views;
