@@ -5,9 +5,9 @@ hosts over SSH and serves one page that follows a session as it happens,
 the way XFiles' phone apps do: the agent's log as a conversation, and what
 its terminal shows live.
 
-It runs in a Docker container (or on any JVM 17+) and installs nothing on the
-hosts. The agents keep running in Herdr or herdr-core, as the same CLIs you
-use at your desk.
+It runs in a Docker container (or as one Rust program) and installs nothing
+on the hosts. The agents keep running in Herdr or herdr-core, as the same
+CLIs you use at your desk.
 
 ## What it does
 
@@ -203,8 +203,8 @@ Without Docker:
 
 ```bash
 (cd ui && npm ci && npm run build)            # Node 22+
-./gradlew installDist                         # JDK 17+
-MUXVIEW_BIND=127.0.0.1 MUXVIEW_CONFIG=config/muxview.json MUXVIEW_DATA=data build/install/muxview-web/bin/muxview-web
+cargo build --release -p muxview-web          # Rust 1.100 (rust-toolchain.toml)
+MUXVIEW_BIND=127.0.0.1 MUXVIEW_CONFIG=config/muxview.json MUXVIEW_DATA=data ../target/release/muxview-web
 ```
 
 | Variable | Default | |
@@ -243,12 +243,12 @@ changes nothing there beyond what you do on the page.
 
 ```bash
 (cd ui && npm ci && npm run build)            # the page: TypeScript, no framework
-./gradlew test installDist                    # the server: Kotlin, Ktor, sshj
+cargo test --workspace                        # the server and the agent core: Rust, hyper, russh
 docker build -f Dockerfile -t muxview-web ..      # the image; its build context is the repository's root
 ```
 
-The server is built with the agent core in [`../android/agent-core`](../android/agent-core),
-the same code as the Android client. To try it without an account, start
+The server is built with the agent core in [`../core`](../core), the Rust
+port of the Android client's. To try it without an account, start
 the [fixture host](../fixtures/agent-host) and point a hosts file at it:
 
 ```json
