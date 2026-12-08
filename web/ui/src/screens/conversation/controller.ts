@@ -48,6 +48,18 @@ export interface ConversationElements {
   title: HTMLElement | null;
 }
 
+/**
+ * iOS (Safari and every other browser there): Safari pans the page under
+ * the keyboard and doesn't keep fixed boxes on the part you see, so the
+ * conversation's screen follows the visual viewport and scrolls inside
+ * itself, keeping the composer above the keyboard. Elsewhere the page
+ * scrolls as before.
+ */
+export function followsViewport(): boolean {
+  const ios = /iPhone|iPad|iPod/.test(navigator.platform) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return ios && Boolean(window.visualViewport);
+}
+
 export class ConversationController {
   readonly base: string;
   readonly hostId: string;
@@ -124,6 +136,9 @@ export class ConversationController {
   private readonly cleanups: (() => void)[] = [];
   private earlierInView = false;
   private earlierTimer = 0;
+  /** On iOS: the conversation's screen, which follows the visual viewport, and the box it scrolls in (see followsViewport). Elsewhere the page scrolls. */
+  private root: HTMLElement | null = null;
+  private box: HTMLElement | null = null;
 
   constructor(hostId: string, kind: string, sessionId: string, findOnOpen: string | null) {
     this.hostId = hostId;
@@ -340,7 +355,7 @@ export class ConversationController {
       }
       this.items = event.items;
       // The reader stays where they were, measured from the foot, as rows come in front.
-      if (!this.follow) this.keepFromBottom = document.documentElement.scrollHeight - window.scrollY;
+      if (!this.follow) this.keepFromBottom = this.scrollHeight() - this.top();
     } else {
       const keys = this.keys.slice(0, event.from);
       event.items.forEach((_, index) => keys.push(this.keys[event.from + index] ?? this.nextKey++));
@@ -365,7 +380,7 @@ export class ConversationController {
     if (this.keepFromBottom !== null) {
       const fromBottom = this.keepFromBottom;
       this.keepFromBottom = null;
-      window.scrollTo(0, Math.max(0, document.documentElement.scrollHeight - fromBottom));
+      this.scrollTop(Math.max(0, this.scrollHeight() - fromBottom));
     }
     this.settle();
     this.finder.changed();
@@ -597,21 +612,34 @@ export class ConversationController {
 
   // ---- The reader's place ----
 
+  private top(): number {
+    return this.box ? this.box.scrollTop : window.scrollY;
+  }
+
+  private scrollTop(top: number): void {
+    if (this.box) this.box.scrollTop = top;
+    else window.scrollTo(0, top);
+  }
+
+  private scrollHeight(): number {
+    return this.box ? this.box.scrollHeight : document.documentElement.scrollHeight;
+  }
+
   private maxTop(): number {
-    return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    return Math.max(0, this.scrollHeight() - (this.box ? this.box.clientHeight : window.innerHeight));
   }
 
   private atEnd(): boolean {
-    return window.scrollY >= this.maxTop() - 4;
+    return this.top() >= this.maxTop() - 4;
   }
 
   showJump(): void {
-    this.el.jump?.classList.toggle("shown", !this.follow && this.maxTop() - window.scrollY >= 120);
+    this.el.jump?.classList.toggle("shown", !this.follow && this.maxTop() - this.top() >= 120);
   }
 
   toEnd(): void {
     this.autoTop = this.maxTop();
-    window.scrollTo(0, this.autoTop);
+    this.scrollTop(this.autoTop);
     this.showJump();
   }
 
@@ -626,7 +654,7 @@ export class ConversationController {
   }
 
   private onScroll = (): void => {
-    if (this.follow && Math.abs(window.scrollY - this.autoTop) < 2) return;
+    if (this.follow && Math.abs(this.top() - this.autoTop) < 2) return;
     this.follow = this.atEnd();
     this.showJump();
   };
@@ -642,6 +670,8 @@ export class ConversationController {
   private keyboard(): number {
     const viewport = window.visualViewport;
     if (!viewport || viewport.scale > 1.01) return 0;
+    // On iOS the screen itself ends at the keyboard (fit).
+    if (this.root) return 0;
     return Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
   }
 
@@ -650,17 +680,38 @@ export class ConversationController {
     const composer = this.el.composer;
     if (!composer) return;
     const covered = this.keyboard();
-    composer.classList.toggle("over-keyboard", covered > 0);
+    composer.classList.toggle("over-keyboard", covered > 0 || this.keyboardUp());
     composer.style.bottom = covered > 0 ? `${covered}px` : "";
     const room = composer.offsetHeight + covered;
     if (this.el.main) this.el.main.style.paddingBottom = `${room + 20}px`;
     if (this.el.jump) this.el.jump.style.bottom = `${room + 12}px`;
     // What the browser scrolls into view (a focused link, a key, Find in page) stops clear of the bar and the composer floating over the page.
-    const root = document.documentElement.style;
-    root.setProperty("scroll-padding-bottom", `${room + 8}px`);
-    root.setProperty("scroll-padding-top", `${(this.el.bar?.offsetHeight ?? 0) + 8}px`);
+    const padded = (this.box ?? document.documentElement).style;
+    padded.setProperty("scroll-padding-bottom", `${room + 8}px`);
+    padded.setProperty("scroll-padding-top", `${(this.el.bar?.offsetHeight ?? 0) + 8}px`);
     this.settle();
   };
+
+  /**
+   * iOS: the screen covers what you see of the page and ends at the
+   * keyboard, however Safari pans or shrinks the view, so the bar stays at
+   * its top and the composer on its foot. Set in the same frame as the
+   * viewport's event.
+   */
+  private fit = (): void => {
+    const root = this.root;
+    const viewport = window.visualViewport;
+    if (!root || !viewport) return;
+    const zoomed = viewport.scale > 1.01;
+    root.style.height = zoomed ? "" : `${viewport.height}px`;
+    root.style.transform = zoomed ? "" : `translateY(${viewport.offsetTop}px)`;
+  };
+
+  /** iOS: the keyboard is up when the part you see is much shorter than the page's window. */
+  private keyboardUp(): boolean {
+    const viewport = window.visualViewport;
+    return Boolean(this.root && viewport && viewport.scale <= 1.01 && window.innerHeight - viewport.height > 80);
+  }
 
   private placeOnScreen(): number | null {
     if (this.follow) return null;
@@ -687,7 +738,7 @@ export class ConversationController {
     this.follow = false;
     const top = (this.el.bar?.getBoundingClientRect().bottom ?? 0) + 8;
     const bottom = (this.el.composer?.getBoundingClientRect().top ?? window.innerHeight) - 8;
-    if (rect.top < top || rect.bottom > bottom) window.scrollTo(0, Math.max(0, window.scrollY + rect.top - (top + (bottom - top) * 0.35)));
+    if (rect.top < top || rect.bottom > bottom) this.scrollTop(Math.max(0, this.top() + rect.top - (top + (bottom - top) * 0.35)));
     this.showJump();
   }
 
@@ -700,16 +751,34 @@ export class ConversationController {
       this.changed();
     }
     this.connect();
-    window.addEventListener("scroll", this.onScroll, { passive: true });
-    window.addEventListener("wheel", this.onWheel, { passive: true });
     const viewport = window.visualViewport;
-    viewport?.addEventListener("resize", this.place);
-    viewport?.addEventListener("scroll", this.place);
+    const root = followsViewport() ? this.el.main?.closest<HTMLElement>(".screen.vv") ?? null : null;
+    const box = root?.querySelector<HTMLElement>(":scope > .screen-body") ?? null;
+    if (root && box && viewport) {
+      this.root = root;
+      this.box = box;
+      this.fit();
+    }
+    const scroller: HTMLElement | Window = this.box ?? window;
+    const onViewport = (): void => {
+      this.fit();
+      this.place();
+    };
+    scroller.addEventListener("scroll", this.onScroll, { passive: true });
+    scroller.addEventListener("wheel", this.onWheel as EventListener, { passive: true });
+    viewport?.addEventListener("resize", onViewport);
+    viewport?.addEventListener("scroll", onViewport);
     this.cleanups.push(() => {
-      window.removeEventListener("scroll", this.onScroll);
-      window.removeEventListener("wheel", this.onWheel);
-      viewport?.removeEventListener("resize", this.place);
-      viewport?.removeEventListener("scroll", this.place);
+      scroller.removeEventListener("scroll", this.onScroll);
+      scroller.removeEventListener("wheel", this.onWheel as EventListener);
+      viewport?.removeEventListener("resize", onViewport);
+      viewport?.removeEventListener("scroll", onViewport);
+      if (this.root) {
+        this.root.style.height = "";
+        this.root.style.transform = "";
+      }
+      this.root = null;
+      this.box = null;
     });
     // ⌘F (Ctrl+F elsewhere) opens Find, as in the apps with a keyboard; a second one in Find's own field is the browser's.
     const mac = /Mac|iPhone|iPad/.test(navigator.platform);

@@ -15,8 +15,8 @@ import { BackButton, Bar, Empty, Loading, Problem, Screen, Spinner, statusWord, 
 import { MenuButton, Sheet } from "../../ui/overlays";
 import type { MenuRow } from "../../ui/overlays";
 import { ArrowDownIcon, ChevronDownIcon, MoreIcon } from "../../ui/icons";
-import { Composer, WorkingRow } from "./composer";
-import { ConversationController } from "./controller";
+import { Composer, WorkingRow, keepFocus } from "./composer";
+import { ConversationController, followsViewport } from "./controller";
 import { Row } from "./rows";
 
 const outgoingWords: Record<string, string> = {
@@ -41,11 +41,21 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
   const jumpRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
   const earlierRef = useRef<HTMLButtonElement>(null);
+  const follows = useMemo(followsViewport, []);
 
   useEffect(() => {
     c.start();
     return () => c.close();
   }, [c]);
+
+  // iOS: the page holds still while the conversation scrolls inside its screen. Let go before the next page restores its place.
+  useLayoutEffect(() => {
+    if (!follows) return;
+    const html = document.documentElement;
+    html.classList.add("vv-lock");
+    window.scrollTo(0, 0);
+    return () => html.classList.remove("vv-lock");
+  }, [follows]);
 
   useLayoutEffect(() => {
     barRef.current = mainRef.current?.closest(".screen")?.querySelector<HTMLElement>(".bar") ?? null;
@@ -135,7 +145,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
 
   return (
     <Screen
-      className="conversation-screen"
+      className={follows ? "conversation-screen vv" : "conversation-screen"}
       bar={
         <Bar
           start={<BackButton href={back} />}
@@ -158,7 +168,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
       }
       after={
         <>
-          <button type="button" ref={jumpRef} className="jump" aria-label={t("agent_web_jump_to_latest")} title={t("agent_web_jump_to_latest")} onClick={() => c.jumpToEnd()}>
+          <button type="button" ref={jumpRef} className="jump" aria-label={t("agent_web_jump_to_latest")} title={t("agent_web_jump_to_latest")} {...keepFocus} onClick={() => c.jumpToEnd()}>
             <ArrowDownIcon />
           </button>
           <Composer c={c} composerRef={composerRef} />

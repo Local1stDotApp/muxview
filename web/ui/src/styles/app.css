@@ -33,6 +33,47 @@
   padding-bottom: calc(var(--safe-bottom) + var(--space-6));
 }
 
+/*
+ * iOS: Safari pans the page under the keyboard and doesn't keep fixed boxes
+ * on the part you see, so there the conversation's screen follows the
+ * visual viewport (the controller sets its height and offset) and the
+ * conversation scrolls inside it. The bar, the composer and the jump button
+ * are placed in the screen, which their fixed position now refers to, and
+ * the page itself doesn't scroll.
+ */
+html.vv-lock,
+html.vv-lock body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.screen.vv {
+  position: fixed;
+  top: 0;
+  inset-inline: var(--main-start) 0;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  transform: translateY(0);
+}
+
+.screen.vv > .screen-body {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.screen.vv .bar-layer,
+.screen.vv .composer {
+  inset-inline-start: 0;
+}
+
+.screen.vv .jump {
+  inset-inline-start: calc(50% - 22px);
+}
+
 .page-column {
   flex: 1;
   display: flex;

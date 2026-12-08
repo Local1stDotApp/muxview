@@ -15,6 +15,17 @@ import { ArrowUpIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, SearchIcon, Sto
 import { DropOverlay, useAttachments } from "../attach";
 import type { ConversationController } from "./controller";
 
+/**
+ * Composer buttons leave the focus in the box: on a phone the keyboard
+ * stays up, so nothing moves under the finger and the tap lands (Safari
+ * lost Send's click when the keyboard closed first). A touch's pointerdown
+ * holds back the mousedown that would move the focus; the click still comes.
+ */
+export const keepFocus = {
+  onPointerDown: (event: { preventDefault(): void }) => event.preventDefault(),
+  onMouseDown: (event: { preventDefault(): void }) => event.preventDefault(),
+};
+
 export function Composer({ c, composerRef }: { c: ConversationController; composerRef: RefObject<HTMLDivElement | null> }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [initial] = useState(() => c.initialDraft());
@@ -149,6 +160,7 @@ export function Composer({ c, composerRef }: { c: ConversationController; compos
             title={stopping ? t("agent_stop") : t("agent_send")}
             disabled={sendDisabled}
             aria-busy={c.stopping || c.resuming || undefined}
+            {...keepFocus}
             onClick={() => c.sendOrStop()}
           >
             {c.stopping || c.resuming ? <Spinner size={16} className="on-accent" /> : stopping ? <StopIcon /> : <ArrowUpIcon />}
@@ -262,6 +274,7 @@ function KeyButton({ c, label, keyName, answer }: { c: ConversationController; l
       type="button"
       className={busy ? "ask-key is-busy" : "ask-key"}
       aria-busy={busy || undefined}
+      {...keepFocus}
       onClick={() => {
         // Claude Code's `c` copies to the clipboard of the computer it runs on; from here it goes to this one's, with ✓ on the key for a moment, as the apps do.
         if (keyName === "copy") {
@@ -302,8 +315,8 @@ function CompletionList({
     active.current?.scrollIntoView({ block: "nearest" });
   });
   return (
-    // A click on a row keeps the focus in the box.
-    <div className="completion" role="listbox" id={id} aria-label={t("agent_completion_list")} onMouseDown={(event) => event.preventDefault()}>
+    // A tap or click on a row keeps the focus in the box.
+    <div className="completion" role="listbox" id={id} aria-label={t("agent_completion_list")} {...keepFocus}>
       {list.kind === "note" ? (
         <div className="completion-row note" role="option" aria-disabled="true" aria-selected="false">
           {list.text}
@@ -391,10 +404,10 @@ function FindBar({ c }: { c: ConversationController }) {
             </span>
           ) : null}
         </div>
-        <button type="button" className="icon-btn icon-btn-plain" aria-label={t("agent_find_previous")} title={t("agent_find_previous")} disabled={!state.canPrevious} onClick={() => finder.previous()}>
+        <button type="button" className="icon-btn icon-btn-plain" aria-label={t("agent_find_previous")} title={t("agent_find_previous")} disabled={!state.canPrevious} {...keepFocus} onClick={() => finder.previous()}>
           <ChevronUpIcon size={20} />
         </button>
-        <button type="button" className="icon-btn icon-btn-plain" aria-label={t("agent_find_next")} title={t("agent_find_next")} disabled={!state.canNext} onClick={() => finder.next()}>
+        <button type="button" className="icon-btn icon-btn-plain" aria-label={t("agent_find_next")} title={t("agent_find_next")} disabled={!state.canNext} {...keepFocus} onClick={() => finder.next()}>
           <ChevronDownIcon size={20} />
         </button>
         <button type="button" className="icon-btn icon-btn-plain" aria-label={t("agent_close")} title={t("agent_close")} onClick={() => finder.end()}>
