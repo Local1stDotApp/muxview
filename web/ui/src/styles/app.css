@@ -118,7 +118,8 @@
   align-items: center;
   gap: var(--space-1);
   min-height: 52px;
-  padding-block: var(--space-1);
+  /* The glass stays near-opaque a little past the status line before it fades; the page starts under the bar, so rows at rest keep clear of the fade. */
+  padding-block: var(--space-1) calc(var(--space-1) + 4px);
   padding-left: max(var(--space-1), var(--safe-left));
   padding-right: max(var(--space-1), var(--safe-right));
 }
@@ -1717,7 +1718,7 @@ textarea.field {
 
 .side-top::before,
 .sidebar .search.sticky::before {
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--sidebar) 78%, transparent) 0, color-mix(in srgb, var(--sidebar) 78%, transparent) calc(100% - 18px), transparent);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--sidebar) 88%, transparent) 0, color-mix(in srgb, var(--sidebar) 88%, transparent) calc(100% - 18px), transparent);
 }
 
 .side-head {

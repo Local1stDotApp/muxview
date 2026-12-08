@@ -79,7 +79,7 @@
   --wait: #b45d00;
   --bad: #d3302a;
   --claude: #d77757;
-  --glass: rgba(246, 246, 248, 0.72);
+  --glass: rgba(246, 246, 248, 0.88);
   --glass-strong: rgba(255, 255, 255, 0.84);
   --code-bg: #f2f2f5;
   --code-border: rgba(0, 0, 0, 0.06);
@@ -117,7 +117,7 @@
     --good: #43c066;
     --wait: #f0a43a;
     --bad: #ff6b5e;
-    --glass: rgba(14, 15, 17, 0.7);
+    --glass: rgba(14, 15, 17, 0.86);
     --glass-strong: rgba(30, 31, 35, 0.84);
     --code-bg: #15161a;
     --code-border: rgba(255, 255, 255, 0.07);
