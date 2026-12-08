@@ -37,7 +37,6 @@ fn a_host_without_herdr_is_left_alone() {
 }
 
 #[test]
-#[ignore = "needs agent_remote"]
 fn a_look_at_a_herdr_host_runs_through() {
     let Some((address, port)) = std::env::var("MUXVIEW_TEST_SSH").ok().and_then(|value| {
         let (address, port) = value.rsplit_once(':')?;

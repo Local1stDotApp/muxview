@@ -52,7 +52,6 @@ fn look(mode: &str, model: &str, effort: &str) -> AgentLiveLook {
 }
 
 #[test]
-#[ignore = "needs agent_live_switch"]
 fn grok_says_which_switches_it_saves() {
     let read = look("bypassPermissions", "Grok 4.7", "high");
     let shown = Switches::look(AgentKind::Grok, Some(&read));
@@ -65,7 +64,6 @@ fn grok_says_which_switches_it_saves() {
 }
 
 #[test]
-#[ignore = "needs agent_live_switch"]
 fn the_antigravity_cli_saves_its_model_but_never_its_mode() {
     let read = look("auto", "Gemini 4 Hydrogen", "high");
     let shown = Switches::look(AgentKind::Agy, Some(&read));
@@ -139,7 +137,6 @@ fn a_grok_step_marks_the_current_row_with_its_own_word() {
 }
 
 #[test]
-#[ignore = "needs herdr_cli"]
 fn bypass_restarts_the_session_with_the_effort_and_model_shown() {
     let body = Json::parse(r#"{"effort":"low","model":"opus","mode":"default"}"#).unwrap();
     let restart = Switches::bypass_restart("7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c01", Some(&body));

@@ -84,7 +84,6 @@ fn an_older_connection_stops_looking_once_a_newer_one_took_the_stream() {
 }
 
 #[test]
-#[ignore = "needs agent_outbox"]
 fn each_change_to_the_outbox_counts() {
     let (host, home) = (host(), home());
     let (stream, _) = SessionStreams::default().open(&host, &home, SESSION, None);

@@ -1,0 +1,275 @@
+//! Port of ViewsTest.kt: list rows, the conversation's rows, the run's line,
+//! which rows go again, and where Codex's command outputs show.
+
+use muxview_core::json::{Json, JsonVal};
+use muxview_core::{
+    AgentRestingScreen, HerdrAgent, HerdrAgentStatus, SessionTranscript, SessionTranscriptAgent,
+    SessionTranscriptEntry, SessionTranscriptEntryKind as Kind, SessionTranscriptEntryReply,
+    SessionTranscriptRun,
+};
+use muxview_web::streams::first_change;
+use muxview_web::views::{
+    CommandOutput, items, live_row, other_agent, run, runs, with_command_outputs,
+};
+
+fn json(value: &JsonVal) -> String {
+    Json::stringify(value)
+}
+
+fn agent(pane: &str, label: &str, status: HerdrAgentStatus) -> HerdrAgent {
+    let mut agent = HerdrAgent::new(pane);
+    agent.agent = Some(label.into());
+    agent.status = status;
+    agent
+}
+
+fn resting(background: i32, asking: bool) -> AgentRestingScreen {
+    AgentRestingScreen { background, asking }
+}
+
+#[test]
+fn list_rows_say_what_the_screen_says() {
+    let codex = agent("w1:p2", "codex", HerdrAgentStatus::Idle);
+    // A Codex at its plan picker, which Herdr reads as idle, waits for you.
+    assert_eq!(
+        r#"{"live":"blocked","background":null}"#,
+        json(&live_row(Some(&codex), Some(&resting(1, true))))
+    );
+    let claude = agent("w1:p3", "claude", HerdrAgentStatus::Done);
+    assert_eq!(
+        r#"{"live":"done","background":2}"#,
+        json(&live_row(Some(&claude), Some(&resting(2, false))))
+    );
+    assert_eq!(
+        r#"{"live":"done","background":null}"#,
+        json(&live_row(Some(&claude), Some(&resting(0, false))))
+    );
+    // A screen read while it rested says nothing of it at work.
+    let mut working = claude.clone();
+    working.status = HerdrAgentStatus::Working;
+    assert_eq!(
+        r#"{"live":"working","background":null}"#,
+        json(&live_row(Some(&working), Some(&resting(2, true))))
+    );
+    assert_eq!(r#"{"live":null}"#, json(&live_row(None, None)));
+    let mut other = agent("w1:p4", "codex", HerdrAgentStatus::Idle);
+    other.cwd = Some("/home/dev/harbor-api".into());
+    other.title = Some("codex".into());
+    assert_eq!(
+        r#"{"id":"agent:default/w1:p4","title":null,"folder":"harbor-api","live":"idle","background":null}"#,
+        json(&other_agent("agent:default/w1:p4", &other, None))
+    );
+}
+
+fn entries() -> Vec<SessionTranscriptEntry> {
+    let mut answer = SessionTranscriptEntry::new(
+        Kind::Assistant,
+        "**Found it.** See [the docs](https://example.com) and `loadTiles`.",
+    );
+    answer.reply = Some(SessionTranscriptEntryReply {
+        at_millis: Some(1_000),
+        model: Some("claude-opus-5-5".into()),
+    });
+    vec![
+        SessionTranscriptEntry::new(Kind::User, "Why does the map stutter?"),
+        SessionTranscriptEntry::new(Kind::Thinking, "The tiles load on the main thread."),
+        SessionTranscriptEntry::new(
+            Kind::Tool {
+                name: "Bash".into(),
+            },
+            "git status",
+        ),
+        SessionTranscriptEntry::new(Kind::ToolResult { failed: false }, "nothing to commit"),
+        SessionTranscriptEntry::new(
+            Kind::Tool {
+                name: "Read".into(),
+            },
+            "MapView.kt",
+        ),
+        SessionTranscriptEntry::new(Kind::ToolResult { failed: true }, "File does not exist."),
+        answer,
+        SessionTranscriptEntry::new(
+            Kind::Turn {
+                at_millis: Some(2_000),
+            },
+            "Cogitated for 12s",
+        ),
+    ]
+}
+
+fn field(value: &JsonVal, key: &str) -> JsonVal {
+    value.get(key).cloned().unwrap_or(JsonVal::Null)
+}
+
+fn kinds(rows: &[JsonVal]) -> Vec<String> {
+    rows.iter().map(|row| field(row, "t").str()).collect()
+}
+
+#[test]
+fn a_run_of_tool_calls_is_one_row_with_claude_codes_summary() {
+    let items = items(&entries());
+    assert_eq!(
+        ["user", "thinking", "tools", "assistant", "turn"],
+        kinds(&items).as_slice()
+    );
+    let tools = &items[2];
+    assert_eq!("Bash · Read", field(tools, "summary").str());
+    assert_eq!(1, field(tools, "failed").long());
+    let steps = field(tools, "steps");
+    let steps = steps.arr();
+    assert_eq!(
+        ["call", "result", "call", "result"],
+        kinds(steps).as_slice()
+    );
+    // Every step keeps its whole text: nothing is cut on the way.
+    assert_eq!("File does not exist.", field(&steps[3], "text").str());
+    assert_eq!(JsonVal::Bool(true), field(&steps[3], "failed"));
+    assert!(field(&steps[1], "failed").is_null());
+}
+
+#[test]
+fn one_call_is_summed_up_with_what_it_ran() {
+    let items = items(&[
+        SessionTranscriptEntry::new(
+            Kind::Tool {
+                name: "Bash".into(),
+            },
+            "git status",
+        ),
+        SessionTranscriptEntry::new(Kind::ToolResult { failed: false }, "clean"),
+    ]);
+    assert_eq!(1, items.len());
+    assert_eq!("Bash  git status", field(&items[0], "summary").str());
+}
+
+#[test]
+fn an_answer_is_sent_as_markdown_blocks_with_its_time_and_model() {
+    let answer = items(&entries()).swap_remove(3);
+    assert_eq!(1_000, field(&answer, "at").long());
+    // Named as the header names it.
+    assert_eq!("Opus 5.5", field(&answer, "model").str());
+    let blocks = field(&answer, "blocks");
+    assert_eq!(1, blocks.arr().len());
+    let runs = field(&blocks.arr()[0], "runs");
+    let runs = runs.arr();
+    assert_eq!(r#"{"text":"Found it.","s":true}"#, json(&runs[0]));
+    assert_eq!(
+        r#"{"text":"the docs","href":"https://example.com"}"#,
+        json(&runs[2])
+    );
+    assert_eq!(r#"{"text":"loadTiles","c":true}"#, json(&runs[4]));
+}
+
+#[test]
+fn only_web_and_mail_links_can_be_opened() {
+    let runs = runs("[run me](javascript:alert(1)) and [mail](mailto:sam@example.com)");
+    assert!(
+        !runs
+            .iter()
+            .any(|run| field(run, "href").as_str() == Some("javascript:alert(1)"))
+    );
+    assert_eq!(
+        "mailto:sam@example.com",
+        field(runs.last().unwrap(), "href").str()
+    );
+}
+
+#[test]
+fn the_turn_line_keeps_when_the_turn_ended() {
+    assert_eq!(
+        r#"{"t":"turn","at":2000,"text":"Cogitated for 12s"}"#,
+        json(items(&entries()).last().unwrap())
+    );
+}
+
+#[test]
+fn the_run_is_named_the_way_xfiles_apps_name_it() {
+    let label = |model: Option<&str>, effort: Option<&str>, mode: Option<&str>| {
+        let mut transcript =
+            SessionTranscript::new(SessionTranscriptAgent::ClaudeCode, None, Vec::new());
+        transcript.run = SessionTranscriptRun {
+            model: model.map(str::to_string),
+            effort: effort.map(str::to_string),
+            permission_mode: mode.map(str::to_string),
+            ..SessionTranscriptRun::default()
+        };
+        field(&run(&transcript), "label")
+    };
+    assert_eq!(
+        "Opus 5.5 · Effort: High · Manual",
+        label(Some("claude-opus-5-5"), Some("high"), Some("default")).str()
+    );
+    assert_eq!(
+        "gpt-5-codex · Plan",
+        label(Some("gpt-5-codex"), None, Some("plan")).str()
+    );
+    assert!(label(None, None, None).is_null());
+}
+
+#[test]
+fn rows_after_the_first_change_are_sent_again() {
+    let rows = |rows: &[&str]| rows.iter().map(|row| row.to_string()).collect::<Vec<_>>();
+    assert_eq!(
+        2,
+        first_change(&rows(&["a", "b", "c"]), &rows(&["a", "b", "c2", "d"]))
+    );
+    assert_eq!(
+        3,
+        first_change(&rows(&["a", "b", "c"]), &rows(&["a", "b", "c", "d"]))
+    );
+    assert_eq!(0, first_change(&rows(&[]), &rows(&["a"])));
+    assert_eq!(1, first_change(&rows(&["a", "b"]), &rows(&["a"])));
+}
+
+/// Codex's commands show where they were sent, in order, even two in a row.
+#[test]
+fn command_outputs_go_where_they_were_sent() {
+    let log = vec![
+        SessionTranscriptEntry::new(Kind::User, "Plant the beans"),
+        SessionTranscriptEntry::new(Kind::Assistant, "Planted."),
+        SessionTranscriptEntry::new(Kind::User, "Water them"),
+    ];
+    let output = |after: i32, command: &str, text: &str| CommandOutput {
+        after,
+        command: command.into(),
+        text: text.into(),
+    };
+    let outputs = [
+        output(2, "/status", "Model: lantern-2"),
+        output(2, "/ps", "Background terminals"),
+        output(9, "/pwd", "~/garden"),
+    ];
+    let shown = with_command_outputs(&log, &outputs);
+    let texts: Vec<&str> = shown.iter().map(|entry| entry.text.as_str()).collect();
+    assert_eq!(
+        [
+            "Plant the beans",
+            "Planted.",
+            "/status",
+            "Model: lantern-2",
+            "/ps",
+            "Background terminals",
+            "Water them",
+            "/pwd",
+            "~/garden"
+        ],
+        texts.as_slice()
+    );
+    assert_eq!(Kind::User, shown[2].kind);
+    assert_eq!(Kind::Note, shown[3].kind);
+    assert_eq!(
+        [
+            "user",
+            "assistant",
+            "user",
+            "note",
+            "user",
+            "note",
+            "user",
+            "user",
+            "note"
+        ],
+        kinds(&items(&shown)).as_slice()
+    );
+    assert_eq!(log, with_command_outputs(&log, &[]));
+}

@@ -79,7 +79,6 @@ fn only_the_agents_own_files_can_be_opened() {
 }
 
 #[test]
-#[ignore = "needs agent_session_index"]
 fn a_document_is_below_its_kinds_folder() {
     let (claude, codex) = (claude(), codex());
     assert!(SetupPaths::document(
@@ -159,7 +158,6 @@ fn the_instructions_are_the_file_the_agent_reads() {
 }
 
 #[test]
-#[ignore = "needs agent_session_index"]
 fn codex_reads_its_override_when_it_has_text() {
     assert_eq!(
         pair("/home/dev/.codex/AGENTS.md", "AGENTS.md"),
@@ -176,7 +174,6 @@ fn codex_reads_its_override_when_it_has_text() {
 }
 
 #[test]
-#[ignore = "needs agent_settings"]
 fn claude_codes_setup_shows_what_its_files_say() {
     let settings = r#"{"model": "sonnet", "permissions": {"defaultMode": "plan"}, "enabledPlugins": {"tools@acme": true}}"#;
     let installed = r#"{"version": 2, "plugins": {"tools@acme": [{"scope": "user"}], "search@acme": [{"scope": "user"}]}}"#;
@@ -213,7 +210,6 @@ fn claude_codes_setup_shows_what_its_files_say() {
 }
 
 #[test]
-#[ignore = "needs agent_settings"]
 fn a_settings_file_that_cant_be_read_shows_as_one_that_sets_nothing() {
     let summary = AgentSetupSummary {
         settings: Some(b"{ not json".to_vec()),
@@ -231,7 +227,6 @@ fn a_settings_file_that_cant_be_read_shows_as_one_that_sets_nothing() {
 }
 
 #[test]
-#[ignore = "needs agent_setup_summary"]
 fn codexs_values_come_with_the_ones_it_knows() {
     let config = "model = \"gpt-5.2-codex\"\napproval_policy = \"never\"\n";
     let summary = AgentSetupSummary {
@@ -257,7 +252,6 @@ fn codexs_values_come_with_the_ones_it_knows() {
 /// A memory group is named as its project is; a folder no known session
 /// ran in, after its folder.
 #[test]
-#[ignore = "needs agent_session_index"]
 fn memory_groups_are_named_as_their_projects() {
     let note = |group: &str| AgentDocumentSummary {
         kind: AgentDocumentKind::Memory,

@@ -65,7 +65,6 @@ impl Fixture {
 }
 
 #[test]
-#[ignore = "needs agent_completion"]
 fn a_word_typed_on_is_looked_up_in_the_listing_before() {
     let fixture = Fixture::new();
     assert_eq!(
@@ -84,7 +83,6 @@ fn a_word_typed_on_is_looked_up_in_the_listing_before() {
 }
 
 #[test]
-#[ignore = "needs agent_completion"]
 fn the_folder_itself_is_never_reused_for_a_search() {
     let fixture = Fixture::new();
     fixture.files("");
@@ -93,7 +91,6 @@ fn the_folder_itself_is_never_reused_for_a_search() {
 }
 
 #[test]
-#[ignore = "needs agent_completion"]
 fn a_listing_cut_short_is_not_filtered_further() {
     let fixture = Fixture::new();
     let many: Vec<String> = (0..3000).map(|k| format!("f{k}.txt")).collect();
