@@ -22,7 +22,7 @@ blocks Codex sends in the person's name that the `codex` lists in
 | File | What it is |
 | --- | --- |
 | `rules.json` | The lists, and the upstream parser files they were last checked against. |
-| `generate.py` | Writes the Swift (`ClaudeTranscriptRules.swift`), Kotlin (`ClaudeTranscriptRules.kt`) and Rust (`feishu-bridge/src/transcript/rules.rs`, the Feishu bridge's Claude Code reader) forms of `rules.json`. `--check` only reports. |
+| `generate.py` | Writes the Swift (`ClaudeTranscriptRules.swift`), Kotlin (`ClaudeTranscriptRules.kt`) and Rust (`core/src/transcript/claude_transcript_rules.rs`) forms of `rules.json`. `--check` only reports. |
 | `cases.json` | Log samples and what the screen shows for them. Both apps' unit tests run every case (`SessionTranscriptTests.testSharedSamples`, `SessionTranscriptTest.sharedSamples`); the Feishu bridge runs the Claude Code ones (`cargo test transcript` in `feishu-bridge`). Each entry is `[kind, text]`; a note adds a third element, the mark the terminal sets before it (`⎿` under the line before, `●`, `◯`/`✔`/`✘`, `›`, `※`, Codex's `■`, `•`, `⚠`), so every reader sets it off the same way. |
 | `drift-check.py` | Reads real logs and the upstream parsers and lists what the rules don't know. Read-only; prints counts and tag names, never message text (`--refs` adds file:line). |
 

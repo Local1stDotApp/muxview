@@ -291,6 +291,7 @@ mod tests {
             queued: queued.iter().map(|q| q.to_string()).collect(),
             taken_back_messages: taken_back,
             background: Vec::new(),
+            call: Default::default(),
         }
     }
 

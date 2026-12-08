@@ -3,12 +3,30 @@
 //! Claude Code cases only; then spec/transcripts, shared with both.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{Duration, UNIX_EPOCH};
 
+use muxview_core::{
+    ClaudeTranscriptRules, Json, JsonVal, SessionTranscriptBackgroundTaskKind,
+    SessionTranscriptScanner, TranscriptFold, kt,
+};
 use serde_json::{Value, json};
 
-use super::text::{input_summary, note_text, parse_time, result_text};
+use super::scanner::model_name;
 use super::*;
+
+const MESSAGE_LIMIT: usize = SessionTranscriptScanner::MESSAGE_LIMIT as usize;
+const TOOL_INPUT_LIMIT: usize = SessionTranscriptScanner::TOOL_INPUT_LIMIT as usize;
+const TOOL_RESULT_LIMIT: usize = SessionTranscriptScanner::TOOL_RESULT_LIMIT as usize;
+const UNFILTERED_LINE_LIMIT: usize = SessionTranscriptScanner::UNFILTERED_LINE_LIMIT as usize;
+const LINE_LIMIT: usize = SessionTranscriptScanner::LINE_LIMIT as usize;
+
+fn clipped(text: &str, limit: usize) -> String {
+    SessionTranscriptScanner::clipped(text, limit as i32)
+}
+
+/// A JSON value as the core reads it.
+fn val(value: &Value) -> JsonVal {
+    Json::parse(&value.to_string()).expect("JSON")
+}
 
 fn entry(kind: EntryKind, text: &str) -> Entry {
     Entry::new(kind, text.to_owned())
@@ -22,14 +40,34 @@ fn assistant(text: &str) -> Entry {
     entry(EntryKind::Assistant, text)
 }
 
+/// A note with the mark the terminal sets before it.
+fn marked(mark: &str, text: &str) -> Entry {
+    Entry {
+        mark: Some(mark.to_owned()),
+        ..entry(EntryKind::Note, text)
+    }
+}
+
 /// A notice or task note ("●").
 fn note(text: &str) -> Entry {
-    entry(EntryKind::Note { mark: Some("●") }, text)
+    marked("●", text)
 }
 
 /// What a command printed, under it ("⎿").
 fn output(text: &str) -> Entry {
-    entry(EntryKind::Note { mark: Some("⎿") }, text)
+    marked("⎿", text)
+}
+
+/// Entries compared with the mark before each note, which the core's
+/// equality leaves out.
+fn assert_shown(got: &[Entry], expected: &[Entry]) {
+    let shown = |entries: &[Entry]| -> Vec<(EntryKind, String, Option<String>)> {
+        entries
+            .iter()
+            .map(|e| (e.kind.clone(), e.text.clone(), e.mark.clone()))
+            .collect()
+    };
+    assert_eq!(shown(got), shown(expected));
 }
 
 fn tool(name: &str, text: &str) -> Entry {
@@ -141,9 +179,9 @@ const COMPACTED_LOG: [&str; 18] = [
 #[test]
 fn a_compaction_shows_where_it_happened_with_its_summary() {
     let transcript = read(&COMPACTED_LOG).expect("a conversation");
-    assert_eq!(
-        transcript.entries,
-        [
+    assert_shown(
+        &transcript.entries,
+        &[
             user("Ship it"),
             assistant("Shipped."),
             user("/restart"),
@@ -153,16 +191,16 @@ fn a_compaction_shows_where_it_happened_with_its_summary() {
             user("/compact"),
             compacted(
                 false,
-                "1. Primary Request and Intent:\n   Ship the release."
+                "1. Primary Request and Intent:\n   Ship the release.",
             ),
             user("/fast"),
             output("Fast mode OFF"),
-            entry(EntryKind::Turn { at: None }, "Baked for 7m 54s"),
+            entry(EntryKind::Turn { at_millis: None }, "Baked for 7m 54s"),
             user("Next question"),
             compacted(true, "Auto summary"),
             note("Compacted while idle, before the prompt cache expired"),
             assistant("Continuing."),
-        ]
+        ],
     );
 }
 
@@ -276,10 +314,7 @@ fn claude_code_run_says_model_effort_mode_and_turn_start() {
     assert_eq!(run.model.as_deref(), Some("claude-opus-5-5"));
     assert_eq!(run.effort.as_deref(), Some("xhigh"));
     assert_eq!(run.permission_mode.as_deref(), Some("bypassPermissions"));
-    assert_eq!(
-        run.prompt_at,
-        Some(UNIX_EPOCH + Duration::from_millis(1_794_585_010_250))
-    );
+    assert_eq!(run.prompt_at_millis, Some(1_794_585_010_250));
 
     // Read in two pieces, the run is the same.
     let bytes = log.join("\n").into_bytes();
@@ -291,36 +326,26 @@ fn claude_code_run_says_model_effort_mode_and_turn_start() {
 
 #[test]
 fn log_times_read_as_iso_8601() {
-    let at = |seconds: u64, millis: u64| {
-        Some(UNIX_EPOCH + Duration::from_millis(seconds * 1000 + millis))
-    };
-    assert_eq!(
-        parse_time("2026-11-13T15:50:10.250Z"),
-        at(1_794_585_010, 250)
-    );
-    assert_eq!(parse_time("2026-11-13T15:50:11Z"), at(1_794_585_011, 0));
-    assert_eq!(
-        parse_time("2026-11-13T23:50:11+08:00"),
-        at(1_794_585_011, 0)
-    );
-    assert_eq!(
-        parse_time("2026-11-13T15:20:11.5-0030"),
-        at(1_794_585_011, 500)
-    );
-    assert_eq!(parse_time("2024-02-29T00:00:00Z"), at(1_709_164_800, 0));
-    assert_eq!(
-        parse_time("1970-01-01T00:00:00.000000001Z"),
-        Some(UNIX_EPOCH + Duration::from_nanos(1))
-    );
-    for bad in [
-        "t",
-        "",
-        "2026-02-30T00:00:00Z",
-        "2026-11-13 15:50:11Z",
-        "2026-11-13T15:50:11",
-        "2026-11-13T15:50:11.Z",
+    let at = |seconds: i64, millis: i64| Some(seconds * 1000 + millis);
+    // The core's reading, RFC 3339 to the millisecond: an offset keeps its
+    // colon, and a space may stand for the "T". Claude Code writes its
+    // times with `toISOString()`, in UTC.
+    for (text, expected) in [
+        ("2026-11-13T15:50:10.250Z", at(1_794_585_010, 250)),
+        ("2026-11-13T15:50:11Z", at(1_794_585_011, 0)),
+        ("2026-11-13T23:50:11+08:00", at(1_794_585_011, 0)),
+        ("2026-11-13T15:20:11.5-00:30", at(1_794_585_011, 500)),
+        ("2026-11-13 15:50:11Z", at(1_794_585_011, 0)),
+        ("2024-02-29T00:00:00Z", at(1_709_164_800, 0)),
+        ("1970-01-01T00:00:00.000000001Z", Some(0)),
+        ("t", None),
+        ("", None),
+        ("2026-02-30T00:00:00Z", None),
+        ("2026-11-13T15:20:11.5-0030", None),
+        ("2026-11-13T15:50:11", None),
+        ("2026-11-13T15:50:11.Z", None),
     ] {
-        assert_eq!(parse_time(bad), None, "{bad:?}");
+        assert_eq!(kt::instant_parse_millis(text), expected, "{text:?}");
     }
 
     // A time that doesn't read leaves the turn's start where it was.
@@ -329,7 +354,7 @@ fn log_times_read_as_iso_8601() {
         r#"{"type":"user","timestamp":"t","message":{"role":"user","content":"Two"}}"#,
     ];
     assert_eq!(
-        read(&log).expect("a conversation").run.prompt_at,
+        read(&log).expect("a conversation").run.prompt_at_millis,
         at(1_794_585_011, 0)
     );
 }
@@ -337,8 +362,8 @@ fn log_times_read_as_iso_8601() {
 #[test]
 fn a_folded_run_of_tools_reads_like_claude_code() {
     let one = [tool("Bash", "git status"), result(false, "clean")];
-    assert_eq!(Transcript::tools_summary(&one), "Bash  git status");
-    assert_eq!(Transcript::tools_summary(&[tool("Bash", "")]), "Bash");
+    assert_eq!(TranscriptFold::summary(&one), "Bash  git status");
+    assert_eq!(TranscriptFold::summary(&[tool("Bash", "")]), "Bash");
     let many = [
         tool("Read", "a.swift"),
         result(false, "…"),
@@ -348,9 +373,9 @@ fn a_folded_run_of_tools_reads_like_claude_code() {
         tool("Bash", "make again"),
         tool("Edit", "a.swift"),
     ];
-    assert_eq!(Transcript::tools_summary(&many), "Read ×2 · Bash ×2 · Edit");
-    assert_eq!(Transcript::failed_count(&many), 1);
-    assert_eq!(Transcript::tools_summary(&[result(false, "x")]), "…");
+    assert_eq!(TranscriptFold::summary(&many), "Read ×2 · Bash ×2 · Edit");
+    assert_eq!(TranscriptFold::failed_count(&many), 1);
+    assert_eq!(TranscriptFold::summary(&[result(false, "x")]), "…");
 }
 
 #[test]
@@ -403,12 +428,14 @@ fn long_output_is_kept_whole_for_its_row_to_open() {
     // Only an odd log is cut, so a bad line cannot fill the memory.
     let huge = Value::String("x".repeat(TOOL_RESULT_LIMIT + 10));
     assert_eq!(
-        result_text(Some(&huge)).chars().count(),
+        SessionTranscriptScanner::result_text(Some(&val(&huge)))
+            .chars()
+            .count(),
         TOOL_RESULT_LIMIT + 1
     );
 
     // A command's output between the turns is kept whole too.
-    assert_eq!(note_text(&long), long);
+    assert_eq!(SessionTranscriptScanner::note_text(&long), long);
 
     let essay = "word ".repeat(MESSAGE_LIMIT / 5 + 10);
     assert_eq!(
@@ -430,23 +457,28 @@ fn a_tool_call_keeps_its_whole_input_and_folds_to_one_line() {
     // Whole, in its own lines, without the blank lines around it.
     assert_eq!(call, &tool("Bash", &script));
     // Folded, the row shows it on one line, cut once it is past a few lines.
-    let folded = Transcript::one_line(&call.text);
+    let folded = SessionTranscriptScanner::one_line(&call.text);
     assert!(
         folded.starts_with("echo step 1 ⏎ echo step 2 ⏎ "),
         "{folded}"
     );
     assert!(!folded.contains("step 120"));
-    assert_eq!(Transcript::one_line("  a\n\n  b  "), "a ⏎ b");
-    assert_eq!(Transcript::one_line("a\r\nb\u{2028}c"), "a ⏎ b ⏎ c");
+    assert_eq!(SessionTranscriptScanner::one_line("  a\n\n  b  "), "a ⏎ b");
     assert_eq!(
-        Transcript::tools_summary(std::slice::from_ref(call)),
+        SessionTranscriptScanner::one_line("a\r\nb\u{2028}c"),
+        "a ⏎ b ⏎ c"
+    );
+    assert_eq!(
+        TranscriptFold::summary(std::slice::from_ref(call)),
         format!("Bash  {folded}")
     );
 
     // Only an odd log is cut.
     let huge = json!({"command": "x".repeat(TOOL_INPUT_LIMIT + 10)});
     assert_eq!(
-        input_summary(Some(&huge)).chars().count(),
+        SessionTranscriptScanner::input_summary(Some(&val(&huge)))
+            .chars()
+            .count(),
         TOOL_INPUT_LIMIT + 1
     );
 }
@@ -455,7 +487,7 @@ fn a_tool_call_keeps_its_whole_input_and_folds_to_one_line() {
 /// the whole input as the apps write it (`JSONSerialization`, sorted keys).
 #[test]
 fn a_tool_call_without_a_known_argument_shows_its_input_as_json() {
-    let summary = |input: Value| input_summary(Some(&input));
+    let summary = |input: Value| SessionTranscriptScanner::input_summary(Some(&val(&input)));
     assert_eq!(
         summary(json!({"command": ["bash", "-lc", "ls -la"]})),
         "ls -la"
@@ -601,7 +633,7 @@ fn a_message_stopped_before_its_answer_leaves_for_the_one_sent_again() {
         [
             user("Ship it"),
             assistant("Shipped."),
-            entry(EntryKind::Turn { at: None }, "Sautéed for 4s"),
+            entry(EntryKind::Turn { at_millis: None }, "Sautéed for 4s"),
             user("Is the input box fixed? Why was it so fragile"),
             assistant("Fixed."),
         ]
@@ -729,8 +761,12 @@ fn started() -> Vec<String> {
     .collect()
 }
 
-fn task(id: &str, kind: BackgroundKind, title: &str) -> BackgroundTask {
-    BackgroundTask {
+fn task(
+    id: &str,
+    kind: SessionTranscriptBackgroundTaskKind,
+    title: &str,
+) -> SessionTranscriptBackgroundTask {
+    SessionTranscriptBackgroundTask {
         id: id.to_owned(),
         kind,
         title: title.to_owned(),
@@ -743,8 +779,16 @@ fn background_work_opens_and_reports_back() {
     assert_eq!(
         opened.background,
         [
-            task("bk1", BackgroundKind::Shell, "Run the tests"),
-            task("ag1", BackgroundKind::Agent, "Check the docs")
+            task(
+                "bk1",
+                SessionTranscriptBackgroundTaskKind::Shell,
+                "Run the tests"
+            ),
+            task(
+                "ag1",
+                SessionTranscriptBackgroundTaskKind::Agent,
+                "Check the docs"
+            )
         ]
     );
 
@@ -756,12 +800,12 @@ fn background_work_opens_and_reports_back() {
     let done = read(&lines).expect("a conversation");
     assert!(done.background.is_empty());
     // Claude Code's own words, between the turns; not the person's message.
-    assert_eq!(
-        done.entries[done.entries.len() - 2..],
-        [
+    assert_shown(
+        &done.entries[done.entries.len() - 2..],
+        &[
             note("Background command \"Run the tests\" completed (exit code 0)"),
-            note("Agent \"Check the docs\" finished")
-        ]
+            note("Agent \"Check the docs\" finished"),
+        ],
     );
     assert_eq!(users(&done), ["Run the tests and check the docs"]);
 }
@@ -774,23 +818,33 @@ fn a_notice_starts_a_turn_but_is_not_taken_back() {
     lines.push(json!({"type": "user", "uuid": "n1", "parentUuid": "r2", "timestamp": "2026-11-14T12:00:00Z", "message": {"role": "user", "content": notice}}).to_string());
     // The notice starts a turn: the working line is timed from it.
     let noticed = read(&lines).expect("a conversation");
-    assert_eq!(noticed.run.prompt_at, parse_time("2026-11-14T12:00:00Z"));
+    assert_eq!(
+        noticed.run.prompt_at_millis,
+        kt::instant_parse_millis("2026-11-14T12:00:00Z")
+    );
 
     // A typed message after the same line the notice followed does not drop the notice's line.
     lines.push(json!({"type": "user", "uuid": "u2", "parentUuid": "r2", "timestamp": "2026-11-14T12:00:05Z", "message": {"role": "user", "content": "Thanks"}}).to_string());
     let thanked = read(&lines).expect("a conversation");
-    assert_eq!(thanked.run.prompt_at, parse_time("2026-11-14T12:00:05Z"));
+    assert_eq!(
+        thanked.run.prompt_at_millis,
+        kt::instant_parse_millis("2026-11-14T12:00:05Z")
+    );
     assert_eq!(thanked.taken_back_messages, 0);
     // Without a summary nothing is shown (spec/transcripts/cases.json).
     assert!(
         !thanked
             .entries
             .iter()
-            .any(|e| matches!(e.kind, EntryKind::Note { .. }))
+            .any(|e| matches!(e.kind, EntryKind::Note))
     );
     assert_eq!(
         thanked.background,
-        [task("ag1", BackgroundKind::Agent, "Check the docs")]
+        [task(
+            "ag1",
+            SessionTranscriptBackgroundTaskKind::Agent,
+            "Check the docs"
+        )]
     );
 }
 
@@ -961,7 +1015,7 @@ fn kind_name(kind: &EntryKind) -> String {
     match kind {
         EntryKind::User => "user".to_owned(),
         EntryKind::Assistant => "assistant".to_owned(),
-        EntryKind::Note { .. } => "note".to_owned(),
+        EntryKind::Note => "note".to_owned(),
         EntryKind::Thinking => "thinking".to_owned(),
         EntryKind::Tool { name } => format!("tool:{name}"),
         EntryKind::ToolResult { failed: true } => "failed result".to_owned(),
@@ -1012,7 +1066,7 @@ fn shared_samples() {
             .iter()
             .map(|e| {
                 let mark = match e.kind {
-                    EntryKind::Note { mark } => mark.map(str::to_owned),
+                    EntryKind::Note => e.mark.clone(),
                     _ => None,
                 };
                 (kind_name(&e.kind), e.text.clone(), mark)
@@ -1066,31 +1120,43 @@ fn compiled_rules_match_the_json() {
     let without = &claude["withoutOrigin"];
     assert_eq!(
         set(&claude["personOrigins"]),
-        compiled_set(rules::PERSON_ORIGINS)
+        compiled_set(ClaudeTranscriptRules::PERSON_ORIGINS)
     );
     assert_eq!(
         map(&claude["noteOrigins"]),
-        compiled_map(rules::NOTE_ORIGINS)
+        compiled_map(ClaudeTranscriptRules::NOTE_ORIGINS)
     );
     assert_eq!(
         set(&claude["otherOrigins"]),
-        compiled_set(rules::OTHER_ORIGINS)
+        compiled_set(ClaudeTranscriptRules::OTHER_ORIGINS)
     );
-    assert_eq!(list(&claude["removedTags"]), rules::REMOVED_TAGS);
-    assert_eq!(list(&claude["unwrappedTags"]), rules::UNWRAPPED_TAGS);
-    assert_eq!(map(&claude["inputTags"]), compiled_map(rules::INPUT_TAGS));
-    assert_eq!(list(&claude["outputTags"]), rules::OUTPUT_TAGS);
+    assert_eq!(
+        list(&claude["removedTags"]),
+        ClaudeTranscriptRules::REMOVED_TAGS
+    );
+    assert_eq!(
+        list(&claude["unwrappedTags"]),
+        ClaudeTranscriptRules::UNWRAPPED_TAGS
+    );
+    assert_eq!(
+        map(&claude["inputTags"]),
+        compiled_map(ClaudeTranscriptRules::INPUT_TAGS)
+    );
+    assert_eq!(
+        list(&claude["outputTags"]),
+        ClaudeTranscriptRules::OUTPUT_TAGS
+    );
     assert_eq!(
         map(&without["noteTags"]),
-        compiled_map(rules::NOTE_TAGS_WITHOUT_ORIGIN)
+        compiled_map(ClaudeTranscriptRules::NOTE_TAGS_WITHOUT_ORIGIN)
     );
     assert_eq!(
         set(&without["noteTexts"]),
-        compiled_set(rules::NOTE_TEXTS_WITHOUT_ORIGIN)
+        compiled_set(ClaudeTranscriptRules::NOTE_TEXTS_WITHOUT_ORIGIN)
     );
     assert_eq!(
         list(&without["hiddenPrefixes"]),
-        rules::HIDDEN_PREFIXES_WITHOUT_ORIGIN
+        ClaudeTranscriptRules::HIDDEN_PREFIXES_WITHOUT_ORIGIN
     );
 }
 
@@ -1215,11 +1281,11 @@ fn the_latest_call_keeps_when_it_started_and_what_it_is_doing() {
     ])
     .unwrap();
     assert_eq!(
-        t.run.call_doing.as_deref(),
+        t.call.doing.as_deref(),
         Some("Waiting for emulator boot and checking installed app")
     );
     assert_eq!(
-        t.run.call_at,
+        t.call.at,
         Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_424_991))
     );
     let t = read_json(&[
@@ -1227,7 +1293,7 @@ fn the_latest_call_keeps_when_it_started_and_what_it_is_doing() {
         call("toolu_2", json!({"command": "ls"}), "2026-11-23T09:10:00.000Z"),
     ])
     .unwrap();
-    assert_eq!(t.run.call_doing, None);
+    assert_eq!(t.call.doing, None);
 }
 
 /// Calls made together end in any order; each call and its result keep
@@ -1275,6 +1341,62 @@ fn calls_and_their_results_keep_the_call_id() {
     );
 }
 
+/// A result with nothing to show is left out, and the others keep their
+/// calls; a message taken back takes its results' ids with it.
+#[test]
+fn results_keep_their_calls_past_empty_results_and_taken_back_messages() {
+    let call = |uuid: &str, parent: &str, id: &str, command: &str| {
+        json!({"type": "assistant", "uuid": uuid, "parentUuid": parent, "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": id, "name": "Bash", "input": {"command": command}}
+        ]}})
+    };
+    let t = read_json(&[
+        json!({"type": "user", "uuid": "u1", "parentUuid": null, "message": {"role": "user", "content": "Look"}}),
+        call("a1", "u1", "toolu_1", "true"),
+        call("a2", "a1", "toolu_2", "ls"),
+        json!({"type": "user", "uuid": "r1", "parentUuid": "a2", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "toolu_1", "content": ""},
+            {"type": "tool_result", "tool_use_id": "toolu_2", "content": "a.txt"}
+        ]}}),
+    ])
+    .unwrap();
+    assert_eq!(
+        t.entries,
+        [
+            user("Look"),
+            tool("Bash", "true"),
+            tool("Bash", "ls"),
+            result(false, "a.txt")
+        ]
+    );
+    let ids: Vec<Option<&str>> = t.entries.iter().map(|e| e.call.as_deref()).collect();
+    assert_eq!(
+        ids,
+        [None, Some("toolu_1"), Some("toolu_2"), Some("toolu_2")]
+    );
+
+    let t = read_json(&[
+        json!({"type": "user", "uuid": "u1", "parentUuid": null, "message": {"role": "user", "content": "First"}}),
+        call("a1", "u1", "toolu_1", "ls"),
+        json!({"type": "user", "uuid": "r1", "parentUuid": "a1", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "toolu_1", "content": "a.txt"}
+        ]}}),
+        json!({"type": "user", "uuid": "u2", "parentUuid": null, "message": {"role": "user", "content": "Second"}}),
+        call("a2", "u2", "toolu_2", "pwd"),
+        json!({"type": "user", "uuid": "r2", "parentUuid": "a2", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "toolu_2", "content": "/w"}
+        ]}}),
+    ])
+    .unwrap();
+    assert_eq!(t.taken_back_messages, 1);
+    assert_eq!(
+        t.entries,
+        [user("Second"), tool("Bash", "pwd"), result(false, "/w")]
+    );
+    let ids: Vec<Option<&str>> = t.entries.iter().map(|e| e.call.as_deref()).collect();
+    assert_eq!(ids, [None, Some("toolu_2"), Some("toolu_2")]);
+}
+
 /// A fetch runs on a line of its own, named by its address: the call under
 /// way stays the last other one, as the screen draws that one as its step.
 #[test]
@@ -1289,12 +1411,9 @@ fn a_fetch_leaves_the_call_under_way_as_it_was() {
         ]}}),
     ])
     .unwrap();
+    assert_eq!(t.call.doing.as_deref(), Some("Listing the guide's pages"));
     assert_eq!(
-        t.run.call_doing.as_deref(),
-        Some("Listing the guide's pages")
-    );
-    assert_eq!(
-        t.run.call_at,
+        t.call.at,
         Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_795_424_991))
     );
     assert_eq!(
@@ -1333,8 +1452,7 @@ fn a_fetch_sent_to_the_background_says_so() {
 /// opened in it.
 #[test]
 fn a_fetch_is_named_by_the_first_address_claude_code_finds() {
-    use super::screen::first_url;
-    let url = |text: &str| first_url(text);
+    let url = |text: &str| SessionTranscriptScanner::first_url(text);
     assert_eq!(
         url("See https://example.com/a."),
         Some("https://example.com/a".into())
@@ -1373,7 +1491,6 @@ fn a_fetch_is_named_by_the_first_address_claude_code_finds() {
 
 #[test]
 fn models_are_named_as_the_screen_names_them() {
-    use super::screen::model_name;
     assert_eq!(model_name("claude-fable-5-2"), "Fable 5.2");
     assert_eq!(model_name("claude-opus-5-5[1m]"), "Opus 5.5");
     assert_eq!(model_name("claude-sonnet-4-5-20250929"), "Sonnet 4.5");
@@ -1392,16 +1509,13 @@ fn claude_codes_notices_and_recaps_are_notes_on_the_main_chain_only() {
         json!({"type": "system", "subtype": "informational", "content": "   "}),
     ])
     .unwrap();
-    assert_eq!(
-        t.entries,
-        [
+    assert_shown(
+        &t.entries,
+        &[
             user("Go"),
             note("Goal still active · retrying in 1 min"),
-            entry(
-                EntryKind::Note { mark: Some("※") },
-                "recap: While you were away: tests pass."
-            )
-        ]
+            marked("※", "recap: While you were away: tests pass."),
+        ],
     );
 }
 

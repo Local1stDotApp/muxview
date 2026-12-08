@@ -2808,7 +2808,7 @@ async fn a_topic_counted_mid_turn_by_an_older_reader_posts_that_turn() {
 #[test]
 fn pieces_wait_for_a_running_turn() {
     use crate::transcript::{Entry, Transcript};
-    let entry = |kind, text: &str| Entry::new(kind, text.into());
+    let entry = |kind, text: &str| Entry::new(kind, text);
     let transcript = Transcript {
         title: None,
         entries: vec![
@@ -2821,6 +2821,7 @@ fn pieces_wait_for_a_running_turn() {
         queued: vec![],
         taken_back_messages: 0,
         background: vec![],
+        call: Default::default(),
     };
     let from_topic: BTreeSet<usize> = [0].into();
     let (pieces, shown) = super::pieces(&transcript, 0, &from_topic, false);

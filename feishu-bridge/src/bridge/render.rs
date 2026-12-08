@@ -18,8 +18,11 @@ use serde_json::Value;
 
 use crate::lark::content;
 use crate::state::{HistoryPage, TurnView};
-use crate::transcript::{ADVISOR_DECLINED, Entry, EntryKind, Transcript, WEB_FETCH_NAME};
-use muxview_core::ClaudeScreensStep;
+use crate::transcript::{ADVISOR_DECLINED, Entry, EntryKind, time};
+use muxview_core::{ClaudeScreensStep, SessionTranscriptScanner, TranscriptFold};
+
+/// What the core names a call to Claude Code's web-fetch agent.
+const WEB_FETCH_NAME: &str = SessionTranscriptScanner::WEB_FETCH_NAME;
 
 /// How much Markdown goes into one element. A card holds a few of them
 /// within Feishu's 30 KB, counted after JSON escaping.
@@ -471,7 +474,7 @@ fn row_markdown(call: &Entry, result: Option<&Entry>, running: bool) -> (String,
         // then "Fetching…" while it runs, "Received 5.5KB" once back. The
         // agent's report opens from the line, as ctrl+o shows it.
         name if name == WEB_FETCH_NAME => {
-            let input = Transcript::one_line(title_input(name, &call.text));
+            let input = SessionTranscriptScanner::one_line(title_input(name, &call.text));
             text.push_str(&format!(" **{}**", escape(name)));
             if !input.is_empty() {
                 text.push_str(&format!("({})", escape(&input)));
@@ -484,8 +487,10 @@ fn row_markdown(call: &Entry, result: Option<&Entry>, running: bool) -> (String,
                 }
                 Some(said) if !failed => {
                     let mut lines = said.lines();
-                    let first =
-                        crate::transcript::clipped(lines.next().unwrap_or(""), PREVIEW_LINE);
+                    let first = SessionTranscriptScanner::clipped(
+                        lines.next().unwrap_or(""),
+                        PREVIEW_LINE as i32,
+                    );
                     text.push('\n');
                     text.push_str(&grey(&format!("⎿ {}", escape(&first))));
                     let whole = (lines.next().is_some()).then(|| said.to_owned());
@@ -507,7 +512,7 @@ fn row_markdown(call: &Entry, result: Option<&Entry>, running: bool) -> (String,
             }
         }
         _ => {
-            let input = Transcript::one_line(title_input(name, &call.text));
+            let input = SessionTranscriptScanner::one_line(title_input(name, &call.text));
             text.push_str(&format!(" **{}**", escape(name)));
             if !input.is_empty() {
                 text.push_str(&format!("({})", escape(&input)));
@@ -524,7 +529,7 @@ fn row_markdown(call: &Entry, result: Option<&Entry>, running: bool) -> (String,
         return (text, None);
     };
     let mut lines = said.lines();
-    let first = crate::transcript::clipped(lines.next().unwrap_or(""), PREVIEW_LINE);
+    let first = SessionTranscriptScanner::clipped(lines.next().unwrap_or(""), PREVIEW_LINE as i32);
     let more = lines.count();
     text.push('\n');
     text.push_str(&if failed {
@@ -589,10 +594,10 @@ fn words(entry: &Entry, part: usize) -> Vec<Value> {
     match &entry.kind {
         EntryKind::Assistant => split(&entry.text),
         EntryKind::Thinking => thinking(&entry.text, part),
-        EntryKind::Note { mark } => split(&marked(*mark, &entry.text)),
-        EntryKind::Turn { at } => vec![content::markdown(&format!(
+        EntryKind::Note => split(&marked(entry.mark.as_deref(), &entry.text)),
+        EntryKind::Turn { at_millis } => vec![content::markdown(&format!(
             "<font color='grey'>{}</font>",
-            escape(&turn_line(&entry.text, *at))
+            escape(&turn_line(&entry.text, at_millis.and_then(time)))
         ))],
         // The person's messages are posted on their own (see `desk_message`).
         EntryKind::User
@@ -723,7 +728,7 @@ fn tool_run_end(run: &[Entry], pairs: &Pairs, start: usize) -> usize {
 /// A folded run's title, as the CLI words it, and how many calls failed.
 fn tools_title(run: &[Entry]) -> String {
     let mut title = group_summary(run, false);
-    let failed = Transcript::failed_count(run);
+    let failed = TranscriptFold::failed_count(run);
     if failed > 0 {
         title.push_str(&format!(" · {failed} failed"));
     }
@@ -915,7 +920,7 @@ fn tools_text(run: &[Entry]) -> String {
     for entry in run {
         match &entry.kind {
             EntryKind::Tool { name } => {
-                let input = Transcript::one_line(title_input(name, &entry.text));
+                let input = SessionTranscriptScanner::one_line(title_input(name, &entry.text));
                 let call = if input.is_empty() {
                     name.clone()
                 } else {
@@ -924,7 +929,8 @@ fn tools_text(run: &[Entry]) -> String {
                 parts.push(format!("**{}**", escape(&call)));
                 // A long input (a script, a file written) shows whole below.
                 if entry.text.contains('\n')
-                    || entry.text.chars().count() > crate::transcript::ONE_LINE_LIMIT
+                    || entry.text.chars().count()
+                        > SessionTranscriptScanner::ONE_LINE_LIMIT as usize
                 {
                     parts.push(fenced(&entry.text));
                 }
@@ -968,8 +974,11 @@ pub fn turn_markdown(run: &[Entry]) -> String {
                 index = end;
                 continue;
             }
-            EntryKind::Note { mark } => parts.push(marked(*mark, &run[index].text)),
-            EntryKind::Turn { at } => parts.push(escape(&turn_line(&run[index].text, *at))),
+            EntryKind::Note => parts.push(marked(run[index].mark.as_deref(), &run[index].text)),
+            EntryKind::Turn { at_millis } => parts.push(escape(&turn_line(
+                &run[index].text,
+                at_millis.and_then(time),
+            ))),
             EntryKind::Compacted { .. } => parts.push(format!(
                 "*Conversation compacted*\n\n{}",
                 quoted(&run[index].text)
@@ -1411,11 +1420,12 @@ fn main_elements(
                 let doing_shown = doing.is_some();
                 let mut title = match doing {
                     Some((doing, elapsed)) => {
-                        let mut title = crate::transcript::clipped(doing, PREVIEW_LINE);
+                        let mut title =
+                            SessionTranscriptScanner::clipped(doing, PREVIEW_LINE as i32);
                         if let Some(elapsed) = elapsed.filter(|e| e.as_secs() >= 2) {
                             title.push_str(&format!(
                                 " · {}",
-                                crate::transcript::duration(elapsed.as_millis() as f64)
+                                SessionTranscriptScanner::duration(elapsed.as_millis() as f64)
                             ));
                         }
                         title
@@ -1427,7 +1437,7 @@ fn main_elements(
                 };
                 // The screen's own line says nothing of failures; the run's
                 // line counts them once the terminal folds the step into it.
-                let failed = Transcript::failed_count(&tools);
+                let failed = TranscriptFold::failed_count(&tools);
                 let screens_line =
                     matches!(progress, Progress::Running { call } if call.shown) && doing_shown;
                 if failed > 0 && !screens_line {
@@ -1440,7 +1450,7 @@ fn main_elements(
                 // The call stays with its line, so what a tap opens comes
                 // under both.
                 if let Some((name, input)) = under_way {
-                    let input = Transcript::one_line(title_input(&name, &input));
+                    let input = SessionTranscriptScanner::one_line(title_input(&name, &input));
                     let call = if name == "Bash" {
                         format!("$ {input}")
                     } else {
@@ -1448,7 +1458,7 @@ fn main_elements(
                     };
                     line.push_str(&format!(
                         "\n<font color='grey'>⎿ {}</font>",
-                        escape(&crate::transcript::clipped(&call, HINT_LINE))
+                        escape(&SessionTranscriptScanner::clipped(&call, HINT_LINE as i32))
                     ));
                 }
                 elements.push(fold(&line, open(index)));
@@ -3196,7 +3206,7 @@ mod tests {
         assert_eq!(done_time(at, later(23, 9)), "Monday, Nov 16, 6:05 PM");
         let card = turn_cards(&[
             entry(EntryKind::Assistant, "Done."),
-            entry(EntryKind::Turn { at: None }, "Brewed for 45m 15s"),
+            entry(EntryKind::Turn { at_millis: None }, "Brewed for 45m 15s"),
         ]);
         assert!(card[0].to_string().contains("✻ Brewed for 45m 15s"));
     }

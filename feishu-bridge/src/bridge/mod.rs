@@ -2235,7 +2235,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                                     if Some(index) == last
                                         && render::is_last_call(
                                             &run,
-                                            transcript.run.call_doing.as_deref(),
+                                            transcript.call.doing.as_deref(),
                                             &step,
                                         )
                                     {
@@ -2274,10 +2274,10 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                     // A screen that shows steps, none of them the log's last
                     // call, says that call has ended.
                     None if working => render::Underway {
-                        doing: transcript.run.call_doing.clone(),
+                        doing: transcript.call.doing.clone(),
                         elapsed: transcript
-                            .run
-                            .call_at
+                            .call
+                            .at
                             .and_then(|at| SystemTime::now().duration_since(at).ok()),
                         ended: another_step,
                         shown: false,
