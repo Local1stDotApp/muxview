@@ -17,9 +17,9 @@ use chrono::{DateTime, Local, TimeZone};
 use serde_json::Value;
 
 use crate::lark::content;
-use crate::screens::claude_screens::Step;
 use crate::state::{HistoryPage, TurnView};
 use crate::transcript::{ADVISOR_DECLINED, Entry, EntryKind, Transcript, WEB_FETCH_NAME};
+use muxview_core::ClaudeScreensStep;
 
 /// How much Markdown goes into one element. A card holds a few of them
 /// within Feishu's 30 KB, counted after JSON escaping.
@@ -74,7 +74,7 @@ pub fn working_tail(working: &[String]) -> Vec<Value> {
 /// turn's card, over the working line: its line behind the grey dot of a
 /// step that runs (drawn always; the terminal blinks it), and the lines
 /// under it as the terminal words them ("⎿ $ cargo test (7s)").
-pub fn step_tail(step: &Step) -> Vec<Value> {
+pub fn step_tail(step: &ClaudeScreensStep) -> Vec<Value> {
     let mut lines = vec![format!("{} {}", dot("grey"), escape(&step.title))];
     lines.extend(
         step.under
@@ -96,7 +96,7 @@ pub fn step_tail(step: &Step) -> Vec<Value> {
 /// does for some calls), or a new call after it. The step is the logged call when
 /// it says what that call was doing (`doing`), or shows what it was given;
 /// unsure, it counts as another and is shown, a repeat sooner than a loss.
-pub fn is_last_call(run: &[Entry], doing: Option<&str>, step: &Step) -> bool {
+pub fn is_last_call(run: &[Entry], doing: Option<&str>, step: &ClaudeScreensStep) -> bool {
     // A thought or a note after the call is printed after it on the screen
     // too, so a step the screen shows under those is a later one.
     let ends_in_a_call = run.last().is_some_and(|last| {
@@ -179,7 +179,7 @@ fn shows_given(seen: &[char], given: &[char]) -> bool {
 }
 
 /// Whether a step the screen shows is a fetch ("Fetch(https://…)").
-pub fn is_fetch_step(step: &Step) -> bool {
+pub fn is_fetch_step(step: &ClaudeScreensStep) -> bool {
     step.title
         .strip_prefix(WEB_FETCH_NAME)
         .is_some_and(|rest| rest.starts_with('('))
@@ -188,7 +188,7 @@ pub fn is_fetch_step(step: &Step) -> bool {
 /// Whether a step the screen shows is a fetch the turn's log holds
 /// ("Fetch(https://…)"), which the card draws from the log, as it runs and
 /// once it has come back.
-pub fn is_logged_fetch(run: &[Entry], step: &Step) -> bool {
+pub fn is_logged_fetch(run: &[Entry], step: &ClaudeScreensStep) -> bool {
     let squeezed = |text: &str| -> String { text.chars().filter(|c| !c.is_whitespace()).collect() };
     let shown = squeezed(&step.title);
     let Some(address) = shown
@@ -2388,8 +2388,8 @@ mod tests {
         }
     }
 
-    fn step(title: &str, under: &[&str]) -> Step {
-        Step {
+    fn step(title: &str, under: &[&str]) -> ClaudeScreensStep {
+        ClaudeScreensStep {
             title: title.into(),
             under: under.iter().map(|line| line.to_string()).collect(),
         }

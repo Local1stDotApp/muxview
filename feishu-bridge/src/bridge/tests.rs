@@ -1543,10 +1543,7 @@ async fn a_dialog_button_presses_only_the_dialog_it_was_made_for() {
     w.herdr.add_agent("flow", "xf-s1", "blocked", "s-1");
     let screen = "──────────\n Bash command\n\n   rm build\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n";
     w.herdr.set_screen("xf-s1", screen);
-    let dialog = crate::screens::agent_screen_text::dialog(
-        screen,
-        crate::screens::agent_screen_text::DIALOG_MAX_LINES,
-    );
+    let dialog = AgentScreenText::dialog(screen, DIALOG_MAX_LINES);
     let fingerprint = dialog_fingerprint(&dialog);
 
     let stale = Job::Answer {

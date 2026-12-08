@@ -660,6 +660,7 @@ dependencies = [
  "chrono",
  "flate2",
  "futures-util",
+ "muxview-core",
  "prost",
  "qrcode",
  "reqwest",

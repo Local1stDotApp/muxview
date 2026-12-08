@@ -47,15 +47,15 @@ use crate::lark::content;
 use crate::lark::event::{self, Event, MessageEvent, Text};
 use crate::lark::ws::Handler;
 use crate::router::{self, Command, Route};
-use crate::screens::agent_screen_text;
-use crate::screens::claude_input_box::ClaudeInputBox;
-use crate::screens::claude_screens;
 use crate::state::{
     DialogCard, Group, HistoryCard, Live, LiveCard, Mark, SideCard, State, Store, TURN_CARDS_KEPT,
     Topic, TurnCard, TurnView, Waiting,
 };
 use crate::transcript::{Entry, EntryKind, READER, Scanner, Transcript};
 use feishu::{Feishu, Threads, mark, post_card, post_markdown, uuid};
+use muxview_core::{
+    AgentScreenText, ClaudeInputBox, ClaudeScreens, ClaudeScreensSideQuestion, ClaudeScreensStep,
+};
 use outbox::State as Sending;
 
 /// How often the logs and tabs are looked over.
@@ -80,6 +80,13 @@ pub const QUIT_LOOKS: usize = 5;
 /// Returns pressed after Herdr's own, while a typed message stays in
 /// Claude Code's box.
 pub const EXTRA_RETURNS: usize = 2;
+/// How many lines of a dialog its card shows: the end of a longer one.
+pub const DIALOG_MAX_LINES: i32 = 40;
+/// How many steps under way a card shows, from the working line up.
+pub const MOST_STEPS: usize = 8;
+/// How many lines under a step a card shows; an agent under way lists its
+/// own steps under its line, and they change as it goes.
+pub const STEP_LINES: usize = 12;
 
 /// Work for one topic, done in order.
 #[derive(Debug)]
@@ -1457,7 +1464,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         };
         let herdr = self.herdr(&session);
         let screen = herdr.screen(agent.target(), false).await?;
-        let side = claude_screens::side_question(&screen);
+        let side = ClaudeScreens::side_question(&screen);
         if side
             .as_ref()
             .is_none_or(|s| dialog_fingerprint(&s.question) != fingerprint)
@@ -1476,7 +1483,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                 .screen(agent.target(), false)
                 .await
                 .ok()
-                .is_some_and(|s| claude_screens::side_question(&s).is_some())
+                .is_some_and(|s| ClaudeScreens::side_question(&s).is_some())
         };
         if agent.status == Status::Blocked || !shows().await {
             return;
@@ -1551,10 +1558,10 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         let screen = self.herdr(session).screen(agent.target(), false).await?;
         // The `/btw` panel has no input box either, and the prompts over it
         // start with `❯`: it has a card of its own (`show_side`).
-        if claude_screens::side_question(&screen).is_some() {
+        if ClaudeScreens::side_question(&screen).is_some() {
             return Ok(None);
         }
-        let dialog = agent_screen_text::dialog(&screen, agent_screen_text::DIALOG_MAX_LINES);
+        let dialog = AgentScreenText::dialog(&screen, DIALOG_MAX_LINES);
         if dialog.trim().is_empty() {
             return Ok(None);
         }
@@ -1802,7 +1809,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         }
         for _ in 0..3 {
             herdr
-                .send_keys(agent.target(), &input.clearing_keys())
+                .send_keys(agent.target(), &as_strs(&input.clearing_keys()))
                 .await?;
             let mut after = None;
             for _ in 0..5 {
@@ -2013,7 +2020,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                 .outbox
                 .messages
                 .iter()
-                .any(|m| claude_screens::is_side_question(&m.text));
+                .any(|m| ClaudeScreens::is_side_question(&m.text));
         let screen = match agent {
             Some((session, a))
                 if a.status == Status::Working || (watch && a.status.accepts_prompt()) =>
@@ -2022,14 +2029,14 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
             }
             _ => None,
         };
-        let side = screen.as_deref().and_then(claude_screens::side_question);
+        let side = screen.as_deref().and_then(ClaudeScreens::side_question);
         self.show_side(root, side.as_ref()).await;
         let resting;
         let agent = match (agent, &side, screen.as_deref()) {
             // Only the panel is up: the turn before it ended, and Claude Code
             // waits there as it does at its prompt.
             (Some((session, a)), Some(_), Some(screen))
-                if a.status == Status::Working && claude_screens::activity(screen).is_none() =>
+                if a.status == Status::Working && ClaudeScreens::activity(screen).is_none() =>
             {
                 resting = (
                     session.clone(),
@@ -2329,13 +2336,10 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         &self,
         session: &str,
         agent: &Agent,
-    ) -> (Vec<claude_screens::Step>, Vec<String>) {
+    ) -> (Vec<ClaudeScreensStep>, Vec<String>) {
         // With its colours: they tell a step under way from a finished one.
         match self.herdr(session).screen(agent.target(), true).await {
-            Ok(screen) => (
-                claude_screens::steps(&screen),
-                claude_screens::activity(&ClaudeInputBox::plain_text(&screen)).unwrap_or_default(),
-            ),
+            Ok(screen) => (shown_steps(&screen), working_line(&screen)),
             Err(error) => {
                 warn!("reading the screen of {}: {error:#}", agent.pane_id);
                 (Vec::new(), Vec::new())
@@ -2906,7 +2910,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
     /// its words and without buttons once the panel closes. A side question
     /// sent from the topic has landed once its panel shows: the log never
     /// will have it.
-    async fn show_side(&self, root: &str, side: Option<&claude_screens::SideQuestion>) {
+    async fn show_side(&self, root: &str, side: Option<&ClaudeScreensSideQuestion>) {
         let shown = self.topic(root).and_then(|t| t.side_card);
         match (side, shown) {
             (None, None) => {}
@@ -2937,7 +2941,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                         .outbox
                         .messages
                         .iter()
-                        .filter(|m| claude_screens::is_side_question(&m.text))
+                        .filter(|m| ClaudeScreens::is_side_question(&m.text))
                         .map(|m| m.message_id.clone())
                         .collect();
                     ids.iter().filter_map(|id| t.outbox.remove(id)).collect()
@@ -3161,6 +3165,35 @@ async fn claude_in<R: Runner + Clone>(herdr: &Herdr<R>, pane: &str) -> Option<Ag
         .find(|agent| agent.pane_id == pane && agent.is_claude())
 }
 
+/// The steps under way a screen read with its colours shows, as many as a
+/// card has room for: the [`MOST_STEPS`] nearest the working line, each
+/// with its first [`STEP_LINES`] lines.
+fn shown_steps(screen: &str) -> Vec<ClaudeScreensStep> {
+    let mut steps = ClaudeScreens::steps(screen);
+    steps.drain(..steps.len().saturating_sub(MOST_STEPS));
+    for step in &mut steps {
+        step.under.truncate(STEP_LINES);
+    }
+    steps
+}
+
+/// The lines Claude Code draws over its input box while it works, read
+/// off a screen with its colours: the working line, then those under it
+/// down to the box. Empty when the screen shows none.
+fn working_line(screen: &str) -> Vec<String> {
+    ClaudeScreens::activity(&ClaudeInputBox::plain_text(screen))
+        .map(|activity| {
+            std::iter::once(activity.line(0))
+                .chain(activity.notes)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn as_strs(words: &[String]) -> Vec<&str> {
+    words.iter().map(String::as_str).collect()
+}
+
 /// FNV-1a: the same for the same bytes on every build, as stored hashes need.
 fn fnv(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -3256,7 +3289,7 @@ fn dialog_card(root: &str, dialog: &str, fingerprint: &str) -> Value {
 
 /// A dialog's words and a button per choice, plus Esc.
 fn dialog_elements(root: &str, dialog: &str, fingerprint: &str) -> Vec<Value> {
-    let keys = agent_screen_text::choice_keys(dialog);
+    let keys = AgentScreenText::choice_keys(dialog);
     let mut presses: Vec<(String, String)> = keys.iter().map(|k| (k.clone(), k.clone())).collect();
     if presses.is_empty() {
         presses = unnumbered_choices(dialog)
@@ -3290,13 +3323,13 @@ fn closed_dialog_card(dialog: &str) -> Value {
 /// Claude Code's `/btw` panel: its words and a button per key its footer
 /// offers. Its `c` copies on the computer Claude Code runs on; the card's
 /// words can be copied in Feishu, so it has no button.
-fn side_card(root: &str, side: &claude_screens::SideQuestion) -> Value {
+fn side_card(root: &str, side: &ClaudeScreensSideQuestion) -> Value {
     let fingerprint = dialog_fingerprint(&side.question);
     let mut elements = vec![content::markdown(&render::fenced(&side.text))];
     elements.extend(
         side.keys
             .iter()
-            .filter(|k| k.key != claude_screens::SIDE_COPY_KEY)
+            .filter(|k| k.key != ClaudeScreensSideQuestion::COPY_KEY)
             .map(|k| {
                 let label = if k.key == "esc" {
                     "Esc"
