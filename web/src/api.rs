@@ -497,7 +497,7 @@ fn page(call: &Call) -> Reply {
         None => call.segments.join("/"),
     };
     match statics::resolve(&relative) {
-        Ok(Some(file)) => Reply::file(file.bytes, file.content_type),
+        Ok(Some(file)) => Reply::file(file.bytes, file.content_type, file.cache_control),
         Ok(None) => Reply::empty(StatusCode::NOT_FOUND),
         Err(message) => Reply::plain(StatusCode::BAD_REQUEST, &message),
     }

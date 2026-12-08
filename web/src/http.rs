@@ -352,13 +352,22 @@ impl Reply {
         Reply::text(status, text, "text/plain; charset=UTF-8")
     }
 
-    /// A file of the page, as Ktor's static route answers with it.
-    pub fn file(bytes: std::borrow::Cow<'static, [u8]>, content_type: &'static str) -> Reply {
+    /// A file of the page, as Ktor's static route answers with it, and how
+    /// long a browser may keep it.
+    pub fn file(
+        bytes: std::borrow::Cow<'static, [u8]>,
+        content_type: &'static str,
+        cache_control: Option<&'static str>,
+    ) -> Reply {
         let data = match bytes {
             std::borrow::Cow::Borrowed(bytes) => Bytes::from_static(bytes),
             std::borrow::Cow::Owned(bytes) => Bytes::from(bytes),
         };
-        Reply::empty(StatusCode::OK).with_body(data, content_type)
+        let mut reply = Reply::empty(StatusCode::OK);
+        if let Some(cache_control) = cache_control {
+            reply = reply.with_header(CACHE_CONTROL, HeaderValue::from_static(cache_control));
+        }
+        reply.with_body(data, content_type)
     }
 
     /// The Kotlin server's `call.json`: never cached.

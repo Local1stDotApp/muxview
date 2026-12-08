@@ -23,10 +23,20 @@ const PACKAGE: &str = "static";
 /// The page's default file.
 const INDEX: &str = "index.html";
 
+/// How long a browser may keep a built file under `assets/`: its name holds
+/// a hash of its content, so a new build gives it a new name and the old
+/// one never changes.
+pub const IMMUTABLE: &str = "public, max-age=31536000, immutable";
+
+/// `index.html` names the current build's files, so the browser asks again
+/// each time whether it changed.
+pub const REVALIDATE: &str = "no-cache";
+
 /// A file of the page, with the content type Ktor gives it.
 pub struct File {
     pub bytes: Cow<'static, [u8]>,
     pub content_type: &'static str,
+    pub cache_control: Option<&'static str>,
 }
 
 /// Whether the page was built into this binary.
@@ -60,7 +70,20 @@ fn file(resource: &str) -> Option<File> {
     Some(File {
         bytes: embedded.data,
         content_type: content_type(resource),
+        cache_control: cache_control(key),
     })
+}
+
+/// The `Cache-Control` the page's file at `path` (below the page's folder)
+/// goes with; other files go without one, as from the Kotlin server.
+pub fn cache_control(path: &str) -> Option<&'static str> {
+    if path == INDEX || path.ends_with("/index.html") {
+        Some(REVALIDATE)
+    } else if path.starts_with("assets/") {
+        Some(IMMUTABLE)
+    } else {
+        None
+    }
 }
 
 /// Ktor's `normalisedPath("static", path)`: None for a path that ends in a
@@ -242,5 +265,55 @@ mod tests {
         assert_eq!(content_type("static/a.b/c"), "application/octet-stream");
         assert_eq!(content_type("static/l10n/en.json"), "application/json");
         assert_eq!(content_type("static/README"), "application/octet-stream");
+    }
+
+    /// The names a bundler gives the page's built files, one folder down.
+    #[test]
+    fn built_files_one_folder_down_keep_their_types() {
+        let types = [
+            (
+                "static/assets/index-DiwrgTda.js",
+                "text/javascript; charset=UTF-8",
+            ),
+            (
+                "static/assets/index-B7mGk1Qz.css",
+                "text/css; charset=UTF-8",
+            ),
+            (
+                "static/assets/react-dom.production-x1Y2.js",
+                "text/javascript; charset=UTF-8",
+            ),
+            (
+                "static/assets/logo-Cw3s9.svg",
+                "image/svg+xml; charset=UTF-8",
+            ),
+            (
+                "static/assets/inter-latin-400-normal-Bq7c.woff2",
+                "font/woff2",
+            ),
+            ("static/assets/icon-512-Ab12.png", "image/png"),
+            (
+                "static/assets/manifest-9f.webmanifest",
+                "application/manifest+json",
+            ),
+            ("static/l10n/en.json", "application/json"),
+        ];
+        for (path, expected) in types {
+            assert_eq!(content_type(path), expected, "{path}");
+        }
+    }
+
+    #[test]
+    fn only_hashed_files_are_kept_and_the_index_is_asked_for_again() {
+        assert_eq!(cache_control("assets/index-DiwrgTda.js"), Some(IMMUTABLE));
+        assert_eq!(
+            cache_control("assets/fonts/inter-Bq7c.woff2"),
+            Some(IMMUTABLE)
+        );
+        assert_eq!(cache_control("index.html"), Some(REVALIDATE));
+        assert_eq!(cache_control("help/index.html"), Some(REVALIDATE));
+        assert_eq!(cache_control("app.js"), None);
+        assert_eq!(cache_control("l10n/en.json"), None);
+        assert_eq!(cache_control("assets"), None);
     }
 }
