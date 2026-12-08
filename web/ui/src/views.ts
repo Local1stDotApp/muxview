@@ -9,8 +9,8 @@ import { busy, clear, clock, copyText, h, modal, relativeTime, toast } from "./d
 import { draft, moveDraft, setDraft } from "./drafts";
 import { takeFirst } from "./handoff";
 import { cameFrom, listBack, replaceAddress, replaceWith } from "./nav";
-import { t } from "./l10n";
-import { agentName, savedOptions, startSummary } from "./options";
+import { dateLocale, ltr, t, tn } from "./l10n";
+import { agentName, savedOptions, speakerName, startSummary } from "./options";
 import { statusLines as titleStatus } from "./status";
 import { switcher } from "./switch";
 import { finder } from "./find";
@@ -32,7 +32,7 @@ export function topBar(title: string, back: string | null, subtitle?: HTMLElemen
         {
           class: "back",
           href: back,
-          "aria-label": "Back",
+          "aria-label": t("agent_back"),
           // Back to the page it came from is the browser's Back, so the history doesn't grow a copy of it.
           onclick: (event: MouseEvent) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || !cameFrom(back)) return;
@@ -144,7 +144,7 @@ export function sessionRows(hostId: string, kind: string, filled: (sessions: Ses
         "div",
         { class: "item-main" },
         h("div", { class: "item-title" + (agent.title ? "" : " untitled") }, agent.title ?? t("agent_untitled")),
-        h("div", { class: "item-sub" }, liveWord(agent.live, agent.background), agent.folder ?? ""),
+        h("div", { class: "item-sub" }, liveWord(agent.live, agent.background), agent.folder ? ltr(agent.folder) : ""),
       ),
     );
   }
@@ -186,8 +186,8 @@ export function problem(error: unknown): HTMLElement {
 // ---- Sign-in ----
 
 export function signInView(done: () => void): View {
-  const input = h("input", { type: "password", autocomplete: "current-password", placeholder: "Token", "aria-label": "Token" });
-  const button = h("button", { class: "primary", type: "submit" }, "Sign In");
+  const input = h("input", { type: "password", autocomplete: "current-password", placeholder: t("agent_web_token"), "aria-label": t("agent_web_token") });
+  const button = h("button", { class: "primary", type: "submit" }, t("agent_web_sign_in"));
   const form = h(
     "form",
     {
@@ -201,7 +201,7 @@ export function signInView(done: () => void): View {
       },
     },
     h("h1", null, "Muxview"),
-    h("p", null, "Enter the token the server was started with (MUXVIEW_TOKEN), or the one it printed when it started."),
+    h("p", null, t("agent_web_token_hint")),
     input,
     button,
   );
@@ -212,21 +212,21 @@ export function signInView(done: () => void): View {
 // ---- Hosts ----
 
 const herdrWords: Record<string, string> = {
-  running: "Herdr is running",
-  stopped: "Herdr is installed but not running",
-  missing: "Herdr is not installed: history only",
-  unreachable: "Couldn't ask Herdr",
-  off: "History only",
+  running: "agent_web_herdr_running",
+  stopped: "agent_web_herdr_stopped",
+  missing: "agent_web_herdr_missing",
+  unreachable: "agent_web_herdr_unknown",
+  off: "agent_web_history_only",
 };
 
 export function hostsView(): View {
-  const list = h("div", { class: "list" }, spinnerRow("Loading hosts…"));
+  const list = h("div", { class: "list" }, spinnerRow(t("agent_web_loading_hosts")));
   const el = h("div", null, topBar("Muxview", null), h("main", { class: "page" }, list));
   void (async () => {
     try {
       const { hosts } = await api<{ hosts: Host[] }>("GET", "/api/hosts");
       clear(list);
-      if (hosts.length === 0) list.appendChild(h("div", { class: "empty" }, "No hosts in the config file."));
+      if (hosts.length === 0) list.appendChild(h("div", { class: "empty" }, t("agent_web_no_hosts")));
       for (const host of hosts) list.appendChild(hostCard(host));
     } catch (error) {
       clear(list);
@@ -237,23 +237,23 @@ export function hostsView(): View {
 }
 
 function hostCard(host: Host): HTMLElement {
-  const body = h("div", { class: "card-body" }, spinnerRow(`Looking for agents on ${host.name}…`));
+  const body = h("div", { class: "card-body" }, spinnerRow(t("agent_web_agents_looking", host.name)));
   const status = h("span", { class: "card-status" });
   const card = h("section", { class: "card" }, h("h2", null, host.name, status), body);
   void (async () => {
     try {
       const found = await api<HostAgents>("GET", path("hosts", host.id, "agents"));
-      status.textContent = herdrWords[found.herdr] ?? found.herdr;
+      status.textContent = herdrWords[found.herdr] ? t(herdrWords[found.herdr]) : found.herdr;
       clear(body);
-      if (found.homes.length === 0) body.appendChild(h("div", { class: "empty" }, "No agent folders found on this host."));
+      if (found.homes.length === 0) body.appendChild(h("div", { class: "empty" }, t("agent_web_no_agent_folders")));
       for (const home of found.homes) {
         const running = found.agents.filter((agent) => agent.kind === home.kind).length;
         body.appendChild(
           h(
             "a",
             { class: "item", href: `#/h/${encodeURIComponent(host.id)}/${encodeURIComponent(home.kind)}` },
-            h("div", { class: "item-main" }, h("div", { class: "item-title" }, home.name), h("div", { class: "item-sub" }, home.path)),
-            h("div", { class: "item-side" }, running > 0 ? h("span", { class: "badge live" }, `${running} running`) : null, home.installed ? null : h("span", { class: "badge" }, "Not on PATH")),
+            h("div", { class: "item-main" }, h("div", { class: "item-title" }, home.name), h("div", { class: "item-sub" }, ltr(home.path))),
+            h("div", { class: "item-side" }, running > 0 ? h("span", { class: "badge live" }, tn("agent_web_running_count", running)) : null, home.installed ? null : h("span", { class: "badge" }, t("agent_web_not_on_path"))),
           ),
         );
       }
@@ -295,10 +295,10 @@ export function dayTitle(seconds: number): string {
   const start = (day: Date): number => new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
   const days = Math.round((start(new Date()) - start(date)) / 86_400_000);
   if (days === 0 || days === 1) {
-    const words = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(-days, "day");
-    return words.charAt(0).toLocaleUpperCase() + words.slice(1);
+    const words = new Intl.RelativeTimeFormat(dateLocale(), { numeric: "auto" }).format(-days, "day");
+    return words.charAt(0).toLocaleUpperCase(dateLocale()) + words.slice(1);
   }
-  return date.toLocaleDateString(undefined, { dateStyle: "medium" });
+  return date.toLocaleDateString(dateLocale(), { dateStyle: "medium" });
 }
 
 /** Puts [nodes] in [parent] in order, leaving those already in place where they are, so the scroll position holds. */
@@ -317,10 +317,10 @@ function patch(parent: HTMLElement, nodes: Node[]): void {
 let lastSearch: { key: string; query: string; hits: Map<string, string>; searched: number; total: number } | null = null;
 
 export function sessionsView(hostId: string, kind: string, initialQuery = ""): View {
-  const list = h("div", { class: "list" }, spinnerRow("Reading sessions…"));
+  const list = h("div", { class: "list" }, spinnerRow(t("agent_web_reading_sessions")));
   const title = h("span", null, agentName(kind));
   const newSession = h("a", { class: "bar-action button-link", href: `#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}/new`, hidden: true }, t("agent_new_session"));
-  const bar = topBar("Sessions", "#/", null, newSession);
+  const bar = topBar(t("agent_sessions"), "#/", null, newSession);
   bar.querySelector(".title")?.replaceChildren(title);
   const searchField = h("input", {
     type: "search",
@@ -532,7 +532,7 @@ export function sessionsView(hostId: string, kind: string, initialQuery = ""): V
       });
       if (!response.ok || !response.body) {
         const data = await response.json().catch(() => null);
-        throw new Error(data?.error ?? `The server answered ${response.status}`);
+        throw new Error(data?.error ?? t("agent_web_server_answered", response.status));
       }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -560,7 +560,7 @@ export function sessionsView(hostId: string, kind: string, initialQuery = ""): V
           drawResults();
         }
       }
-      if (search.query === query && search.state === "running") throw new Error("The connection to the server closed");
+      if (search.query === query && search.state === "running") throw new Error(t("agent_web_connection_closed"));
     } catch (error) {
       if (controller.signal.aborted || search.query !== query) return;
       search.state = "failed";
@@ -706,7 +706,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   let closed = false;
   const open: Openings = { runs: new Set(), outputs: new Set() };
 
-  const subtitle = h("span", null, "Connecting…");
+  const subtitle = h("span", null, t("agent_web_connecting"));
   const chip = h("span", { class: "chip" });
   let lastLive: Live | null = null;
   // While a switch runs or the agent's picker is open, messages wait: typed
@@ -732,7 +732,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       start: () => find.start(),
     },
   });
-  const bar = topBar("Conversation", listBack(`#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`), subtitle, h("span", { class: "bar-end" }, chip, switches.button));
+  const bar = topBar(t("agent_web_conversation"), listBack(`#/h/${encodeURIComponent(hostId)}/${encodeURIComponent(kind)}`), subtitle, h("span", { class: "bar-end" }, chip, switches.button));
   // A click on a running session's title shows its terminal's status, as in the apps.
   const statusLines = titleStatus(bar, base);
   const continueNotes = h("div", { class: "continue-notes" });
@@ -758,7 +758,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     const summary = startSummary(savedOptions(hostId, kind), kind);
     if (summary) continueNotes.appendChild(h("div", { class: "live-note" }, summary));
   }
-  const earlier = h("button", { class: "earlier", hidden: true }, "Load earlier");
+  const earlier = h("button", { class: "earlier", hidden: true }, t("agent_web_load_earlier"));
   const rows = h("div", { class: "rows" });
   // After the log's rows: what was typed and is not in the log yet, then
   // the agent at work, as the apps end a conversation.
@@ -768,7 +768,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   const workingNotes = h("div", { class: "working-notes" });
   // Claude Code's steps under way stand over its working line, as in the terminal.
   const workingSteps = h("div", { class: "working-steps" });
-  const workingRow = h("div", { class: "row working-row", role: "status", hidden: true }, workingSteps, h("div", { class: "working-head" }, spin, workingLine), workingNotes);
+  const workingRow = h("div", { class: "row working-row", role: "status", dir: "auto", hidden: true }, workingSteps, h("div", { class: "working-head" }, spin, workingLine), workingNotes);
   // Under it, what the agent still runs in the background.
   const backgroundRow = h("div", { class: "row background-work", hidden: true });
   // A terminal with no log shows its screen, as in the apps, with Herdr's
@@ -776,13 +776,14 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   const mirrorText = h("pre", { class: "screen-text" });
   const hookButton = h("button", { class: "hook-offer", hidden: true }, t("agent_whole_conversation"));
   const mirror = h("div", { class: "screen-mirror", hidden: true }, h("div", { class: "screen-head" }, h("span", null, t("agent_screen_label")), hookButton), mirrorText);
-  const status = h("div", { class: "status" }, spinnerRow("Reading the session…"));
+  const status = h("div", { class: "status" }, spinnerRow(t("agent_loading_log")));
   const livePanel = h("div", { class: "live" });
   // No control shows until Herdr has said whether the agent runs.
-  const field = h("textarea", { rows: 1, placeholder: "Message", "aria-label": "Message", hidden: true });
-  const send = h("button", { class: "primary send", "aria-label": "Send", hidden: true }, "Send");
+  const field = h("textarea", { rows: 1, placeholder: t("agent_message", speakerName(kind)), "aria-label": t("agent_message", speakerName(kind)), hidden: true });
+  // Its words are its name: Send, or Stop while the agent works and the box is empty.
+  const send = h("button", { class: "primary send", hidden: true }, t("agent_send"));
   const resume = h("button", { class: "primary resume", hidden: true }, t("agent_continue"));
-  const jump = h("button", { class: "jump", "aria-label": "Jump to latest", title: "Jump to latest", hidden: true }, "↓");
+  const jump = h("button", { class: "jump", "aria-label": t("agent_web_jump_to_latest"), title: t("agent_web_jump_to_latest"), hidden: true }, "↓");
   // Files go up and their paths into the box (attach.ts); Send waits for them.
   const attacher = attachFiles({
     hostId,
@@ -832,7 +833,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       if (opened) redraw(index);
     },
     async readEarlier(query) {
-      if (!streamId) throw new ApiError("Still connecting", 0);
+      if (!streamId) throw new ApiError(t("agent_web_still_connecting"), 0);
       follow = false;
       await api("POST", path("streams", streamId, "earlier"), { matching: query });
     },
@@ -968,8 +969,8 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     earlier.hidden = !head.earlier;
     // Still in view after the earlier text came: the next stretch follows.
     if (event.reset || event.from === 0) armEarlier();
-    document.title = `${head.title ?? "Conversation"} · Muxview`;
-    statusLines.title(head.title ?? "Conversation");
+    document.title = `${head.title ?? t("agent_web_conversation")} · Muxview`;
+    statusLines.title(head.title ?? t("agent_web_conversation"));
     drawSubtitle();
     // The log is here: the screen shown in its place goes.
     drawNoLog();
@@ -1009,7 +1010,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   }
 
   function outgoingRow(text: string, state: string): HTMLElement {
-    return h("div", { class: `row user ${state}` }, h("div", { class: "bubble" }, text), h("div", { class: "meta" }, outgoingWords[state] ? t(outgoingWords[state]) : state));
+    return h("div", { class: `row user ${state}` }, h("div", { class: "bubble", dir: "auto" }, text), h("div", { class: "meta" }, outgoingWords[state] ? t(outgoingWords[state]) : state));
   }
 
   function drawOutgoing(): void {
@@ -1019,7 +1020,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       ...local.map((message) => outgoingRow(message.text, "sending")),
     );
     if (outgoing.childElementCount > 0) status.replaceChildren();
-    else if (head && items.length === 0) status.replaceChildren(h("div", { class: "empty" }, "Nothing in this session yet."));
+    else if (head && items.length === 0) status.replaceChildren(h("div", { class: "empty" }, t("agent_web_nothing_yet")));
     else if (head) status.replaceChildren();
     find.changed();
   }
@@ -1184,7 +1185,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     chip.className = "chip " + (running ? (next.status ?? "") : "off");
     chip.textContent = running
       ? statusWord(next.status)
-      : ({ running: "Not running", stopped: "Not running", missing: "History only", off: "History only" } as Record<string, string>)[next.herdr] ?? "Herdr unreachable";
+      : t(({ running: "agent_web_not_running", stopped: "agent_web_not_running", missing: "agent_web_history_only", off: "agent_web_history_only" } as Record<string, string>)[next.herdr] ?? "agent_web_herdr_unreachable");
     isWorking = Boolean(running && next.status === "working");
     working = isWorking ? next.working ?? null : null;
     workingAt = performance.now();
@@ -1221,9 +1222,9 @@ export function conversationView(hostId: string, kind: string, sessionId: string
         ),
       );
     }
-    if (next.herdr === "unreachable" && next.error) livePanel.appendChild(h("div", { class: "working-note" }, next.error));
-    if (next.herdr === "missing") livePanel.appendChild(h("div", { class: "working-note" }, "Herdr is not installed on this host, so only the history shows."));
-    if (next.herdr === "off") livePanel.appendChild(h("div", { class: "working-note" }, "History only: Herdr is off for this host in the config."));
+    if (next.herdr === "unreachable" && next.error) livePanel.appendChild(h("div", { class: "working-note", dir: "auto" }, next.error));
+    if (next.herdr === "missing") livePanel.appendChild(h("div", { class: "working-note" }, t("agent_web_herdr_missing_note")));
+    if (next.herdr === "off") livePanel.appendChild(h("div", { class: "working-note" }, t("agent_web_herdr_off_note")));
     const canResume = (next.herdr === "running" || next.herdr === "stopped") && !running;
     // A session whose idle tab this server closed keeps its box: a message resumes it.
     const resumes = canResume && Boolean(next.resumes);
@@ -1269,7 +1270,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
     }
     // The word that there is no log gives way to the screen, and comes back without it.
     if ((missing || shows !== mirrored) && noLog && items.length === 0 && outgoing.childElementCount === 0) {
-      status.replaceChildren(...(shows ? [] : [h("div", { class: "empty" }, "This session has no log yet.")]));
+      status.replaceChildren(...(shows ? [] : [h("div", { class: "empty" }, t("agent_web_no_log_yet"))]));
     }
     mirrored = shows;
   }
@@ -1361,7 +1362,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
       // A log written this recently may still be open in another terminal.
       const mtime = head?.mtime;
       if (mtime && Date.now() / 1000 - mtime < 30 * 60) {
-        const body = t("agent_continue_recent_body", relativeTime(mtime).toLowerCase(), agentName(kind));
+        const body = t("agent_continue_recent_body", relativeTime(mtime, true), agentName(kind));
         if (!window.confirm(`${t("agent_continue_recent_title")}\n\n${body}`)) return;
       }
       await api("POST", `${base}/continue`, savedOptions(hostId, kind));
@@ -1369,7 +1370,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   );
   function loadEarlier(asked: boolean): void {
     void busy(earlier, async () => {
-      if (!streamId) throw new ApiError("Still connecting", 0);
+      if (!streamId) throw new ApiError(t("agent_web_still_connecting"), 0);
       // The reader wants what came before: the end lets go of them.
       if (asked) follow = false;
       await api("POST", path("streams", streamId, "earlier"));
@@ -1449,7 +1450,7 @@ export function conversationView(hostId: string, kind: string, sessionId: string
   source.onerror = () => {
     if (closed) return;
     // A signed-out page goes to sign-in.
-    subtitle.textContent = "Reconnecting…";
+    subtitle.textContent = t("agent_web_reconnecting");
     void api("GET", "/api/me").then((me: unknown) => {
       if (!(me as { signedIn: boolean }).signedIn) location.hash = "#/";
     }).catch(() => {});

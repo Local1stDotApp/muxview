@@ -92,12 +92,13 @@ private fun Route.account(state: WebState) {
     post("/api/login") {
         if (call.request.headers[Auth.HEADER] != "1") return@post call.fail(HttpStatusCode.Forbidden, "Missing the ${Auth.HEADER} header")
         val client = call.request.origin.remoteHost
-        if (state.auth.lockedOut(client)) return@post call.fail(HttpStatusCode.TooManyRequests, "Too many wrong tokens. Wait ten minutes.")
+        // The page words these by their codes, in its language.
+        if (state.auth.lockedOut(client)) return@post call.fail(HttpStatusCode.TooManyRequests, "Too many wrong tokens. Wait ten minutes.", "locked_out")
         val token = runCatching { Json.parse(call.receiveText())["token"]?.str() }.getOrNull().orEmpty()
         if (!state.auth.matches(token)) {
             state.auth.failed(client)
             delay(1_000)
-            return@post call.fail(HttpStatusCode.Unauthorized, "That token is not right")
+            return@post call.fail(HttpStatusCode.Unauthorized, "That token is not right", "wrong_token")
         }
         state.auth.succeeded(client)
         call.response.cookies.append(

@@ -137,8 +137,8 @@
     <string name="agent_new_session">جلسة جديدة</string>
     <string name="agent_new_skill">مهارة جديدة</string>
     <string name="agent_new_subagent">وكيل فرعي جديد</string>
-    <string name="agent_new_tip_clear">تلميح: اكتب /new في جلسة قيد التشغيل لتبدأ من جديد في علامة التبويب نفسها. تُغلق علامة التبويب التي فتحها {app} بعد ساعة من الخمول؛ وتبقى الجلسة هنا، وإرسال رسالة يعيد فتحها.</string>
-    <string name="agent_new_tip_clear_rex">تلميح: اكتب /new في جلسة قيد التشغيل لتبدأ من جديد في النافذة نفسها. تُغلق النافذة التي فتحها {app} بعد ساعة من الخمول؛ وتبقى الجلسة هنا، وإرسال رسالة يعيد فتحها.</string>
+    <string name="agent_new_tip_clear">تلميح: اكتب ‎/new في جلسة قيد التشغيل لتبدأ من جديد في علامة التبويب نفسها. تُغلق علامة التبويب التي فتحها {app} بعد ساعة من الخمول؛ وتبقى الجلسة هنا، وإرسال رسالة يعيد فتحها.</string>
+    <string name="agent_new_tip_clear_rex">تلميح: اكتب ‎/new في جلسة قيد التشغيل لتبدأ من جديد في النافذة نفسها. تُغلق النافذة التي فتحها {app} بعد ساعة من الخمول؛ وتبقى الجلسة هنا، وإرسال رسالة يعيد فتحها.</string>
     <string name="agent_no_log">لم يُسجَّل شيء بعد. ستظهر المحادثة هنا بعد أول رسالة.</string>
     <string name="agent_no_sessions">لا توجد جلسات بعد</string>
     <string name="agent_none_yet">لا شيء بعد</string>

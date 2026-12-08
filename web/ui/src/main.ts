@@ -2,7 +2,7 @@
 
 import { api, onSignedOut } from "./api";
 import { clear } from "./dom";
-import { loadStrings } from "./l10n";
+import { loadStrings, t } from "./l10n";
 import { routed, shownAddress, stay } from "./nav";
 import { setupRoute } from "./setup";
 import { projectsRoute } from "./projects";
@@ -47,7 +47,7 @@ function signIn(): void {
 function moved(): void {
   // Back on the page shown, as after leaving was called off: it stays as it is.
   if (location.hash === shownAddress()) return;
-  if (current?.unsaved?.() && !window.confirm("Discard your changes?")) {
+  if (current?.unsaved?.() && !window.confirm(t("agent_web_discard_changes"))) {
     stay();
     return;
   }

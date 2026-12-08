@@ -97,8 +97,8 @@ button.busy::after {
   background: var(--card); border-radius: 12px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
 }
 .status-lines pre { margin: 0; font-size: 12px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
-.working-step { position: relative; padding-left: calc(1.1em + 8px); margin-bottom: 6px; font-family: var(--mono); font-size: 12.5px; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
-.working-step .step-title::before { content: "●"; position: absolute; left: 0.2em; color: var(--muted); }
+.working-step { position: relative; padding-inline-start: calc(1.1em + 8px); margin-bottom: 6px; font-family: var(--mono); font-size: 12.5px; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+.working-step .step-title::before { content: "●"; position: absolute; inset-inline-start: 0.2em; color: var(--muted); }
 .working-step .step-under { color: var(--muted); }
 .bar .subtitle { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* An action in the bar: Start, New session. */
@@ -123,7 +123,7 @@ button.more.busy::after { color: var(--accent); }
   border-radius: 14px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
 }
-.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; border-radius: 9px; padding: 9px 10px; background: none; }
+.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: start; border: 0; border-radius: 9px; padding: 9px 10px; background: none; }
 .menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--code); }
 .menu-item.menu-back { color: var(--accent); }
 .menu-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -151,7 +151,7 @@ dialog.sheet .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .sheet-actions button.danger { color: var(--bad); }
 .step-title { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
 .step-rows { display: flex; flex-direction: column; max-height: 55vh; overflow: auto; margin: 0 -6px; }
-.step-row { display: flex; flex-direction: column; align-items: flex-start; text-align: left; border: 0; border-radius: 10px; padding: 10px 8px; background: none; }
+.step-row { display: flex; flex-direction: column; align-items: flex-start; text-align: start; border: 0; border-radius: 10px; padding: 10px 8px; background: none; }
 .step-row:hover, .step-row:focus-visible { background: var(--code); }
 .step-detail { color: var(--muted); font-size: 12px; }
 .chip { flex: none; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--code); color: var(--muted); }
@@ -241,7 +241,7 @@ dialog.sheet .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   overflow-wrap: anywhere;
 }
 .item-snippet b { color: var(--fg); font-weight: 600; }
-.live-word { font-weight: 600; margin-right: 6px; }
+.live-word { font-weight: 600; margin-inline-end: 6px; }
 .live-word.working { color: var(--accent); }
 .live-word.blocked { color: var(--wait); }
 .list > .section-title:first-child { margin-top: 4px; }
@@ -263,7 +263,7 @@ dialog.sheet .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .working-row { margin-top: 12px; }
 .working-head { display: flex; gap: 8px; align-items: baseline; color: var(--accent); font-size: 13px; }
 .working-row .spin { flex: none; width: 1.1em; text-align: center; font-family: var(--mono); }
-.working-notes { padding-left: calc(1.1em + 8px); }
+.working-notes { padding-inline-start: calc(1.1em + 8px); }
 .background-work { margin-top: 10px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
 .background-work .background-title { font-weight: 600; }
 .offscreen { position: fixed; left: -9999px; top: 0; opacity: 0; }
@@ -278,9 +278,9 @@ dialog.sheet .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .row.assistant h1 { font-size: 20px; }
 .row.assistant h2 { font-size: 18px; }
 .row.assistant h3, .row.assistant h4, .row.assistant h5, .row.assistant h6 { font-size: 16px; }
-.row.assistant .li { display: flex; gap: 6px; padding-left: calc(var(--depth, 0) * 18px); margin: 2px 0; }
+.row.assistant .li { display: flex; gap: 6px; padding-inline-start: calc(var(--depth, 0) * 18px); margin: 2px 0; }
 .row.assistant .li .marker { flex: none; color: var(--muted); min-width: 1em; }
-.row.assistant blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); white-space: pre-wrap; }
+.row.assistant blockquote { margin: 6px 0; padding-inline-start: 10px; border-inline-start: 3px solid var(--line); color: var(--muted); white-space: pre-wrap; }
 .row.assistant hr { border: none; border-top: 1px solid var(--line); margin: 12px 0; }
 .row.assistant code, .call code { font-family: var(--mono); font-size: 0.9em; background: var(--code); border-radius: 4px; padding: 0 3px; }
 pre { font-family: var(--mono); font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
@@ -288,19 +288,19 @@ pre.code { background: var(--code); border-radius: 8px; padding: 8px 10px; }
 pre.code code { background: none; padding: 0; }
 .table { overflow-x: auto; margin: 6px 0; }
 .table table { border-collapse: collapse; font-size: 13px; }
-.table th, .table td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+.table th, .table td { border: 1px solid var(--line); padding: 4px 8px; text-align: start; vertical-align: top; }
 .row.thinking { color: var(--muted); font-style: italic; white-space: pre-wrap; }
 .row.thinking .label { font-style: normal; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
 .row.note { color: var(--muted); font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; }
 .row.turn { color: var(--muted); font-size: 12px; text-align: center; }
-.fold { border: none; background: none; padding: 2px 0; color: var(--muted); display: flex; gap: 6px; align-items: baseline; text-align: left; }
+.fold { border: none; background: none; padding: 2px 0; color: var(--muted); display: flex; gap: 6px; align-items: baseline; text-align: start; }
 .fold:hover { color: var(--fg); }
 .fold .summary-text { font-family: var(--mono); font-size: 12.5px; }
 .fold .bad { color: var(--bad); font-size: 12px; }
 .chevron { width: 0.8em; display: inline-block; }
-.steps { border-left: 2px solid var(--line); margin: 4px 0 0 4px; padding-left: 10px; }
+.steps { border-inline-start: 2px solid var(--line); margin: 4px 0 0; margin-inline-start: 4px; padding-inline-start: 10px; }
 .call { margin-top: 6px; font-size: 13px; }
-.call .name { font-weight: 600; margin-right: 6px; }
+.call .name { font-weight: 600; margin-inline-end: 6px; }
 .result { color: var(--muted); background: var(--code); border-radius: 6px; padding: 6px 8px; }
 .result.failed { color: var(--bad); }
 .result.clamped { max-height: calc(1.45em * 14 + 12px); overflow: hidden; }
@@ -419,7 +419,7 @@ pre.code code { background: none; padding: 0; }
   background: none;
   color: inherit;
   text-decoration: none;
-  text-align: left;
+  text-align: start;
   font: inherit;
 }
 .row-group > :first-child { border-top: 0; }
@@ -451,7 +451,7 @@ label.plugin-row { cursor: pointer; }
 textarea.body-text { min-height: 220px; }
 textarea.file-text { min-height: calc(100vh - 220px); tab-size: 4; white-space: pre; overflow: auto; }
 dialog.sheet .field-input { margin: 4px 0 8px; }
-.rule-row { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 4px 6px 4px 14px; border-top: 1px solid var(--line); }
+.rule-row { display: flex; align-items: center; gap: 8px; min-height: 46px; padding-block: 4px; padding-inline: 14px 6px; border-top: 1px solid var(--line); }
 .rule-text { flex: 1; min-width: 0; font: 13px/1.4 var(--mono); overflow-wrap: anywhere; }
 .rule-delete { flex: none; border: 0; background: none; color: var(--muted); font-size: 20px; line-height: 1; padding: 4px 10px; border-radius: 8px; }
 .rule-delete:hover:not(:disabled) { background: var(--code); color: var(--bad); }
@@ -469,7 +469,7 @@ dialog.sheet .field-input { margin: 4px 0 8px; }
   cursor: pointer;
   transition: background 0.15s;
 }
-.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s; }
+.switch::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.15s; }
 .switch:checked { background: var(--accent); }
 .switch:checked::after { transform: translateX(16px); }
 .switch:disabled { opacity: 0.6; cursor: default; }
@@ -543,3 +543,17 @@ button.attach.busy .attach-icon { visibility: hidden; }
 .drop-card { border: 2px dashed var(--accent); border-radius: 18px; padding: 28px 40px; background: var(--card); text-align: center; max-width: calc(100vw - 48px); }
 .drop-title { font-size: 17px; font-weight: 600; }
 .drop-hint { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+/* Right to left (Arabic): the page mirrors through logical properties and its
+   arrows turn with it. What the CLI prints (commands, code, outputs, its
+   screen) reads left to right in any language, as in a terminal; what people
+   and agents wrote (titles, folders, matches, values) runs in its own
+   direction, lined up with the page. */
+pre, code, .fold .summary-text, .rule-text, .key, .keycap, .completion-row:not(.suggestion) .label, .completion-row .hint, .working-step { direction: ltr; unicode-bidi: isolate; }
+.item-title, .item-sub, .item-snippet, .nav-value, .menu-value { unicode-bidi: plaintext; text-align: left; }
+:root[dir="rtl"] :is(.item-title, .item-sub, .item-snippet, .nav-value, .menu-value) { text-align: right; }
+.bar .title, .bar .title-text { unicode-bidi: plaintext; }
+/* An empty field reads in the page's direction; what is typed in it then sets it (dir="auto", dom.ts). */
+input:placeholder-shown, textarea:placeholder-shown { direction: inherit; }
+:root[dir="rtl"] .bar .back, :root[dir="rtl"] .chevron, :root[dir="rtl"] .nav-more, :root[dir="rtl"] .menu-more { transform: scaleX(-1); }
+:root[dir="rtl"] .switch:checked::after { transform: translateX(-16px); }

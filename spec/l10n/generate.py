@@ -3,8 +3,10 @@
 
 strings.json holds every string the agent screens show, in each language,
 with iOS format specifiers (%@, %1$@, %d). Copy that names the app around
-the screens says {app}; the screens put the app's name there. Edit
-strings.json, then run this:
+the screens says {app}; the screens put the app's name there. Keys that
+start with agent_web_ are the web page's own words: the page reads them
+from strings.json (web/ui/build.mjs) and the apps' files leave them out.
+Edit strings.json, then run this:
 
     python3 spec/l10n/generate.py          # write
     python3 spec/l10n/generate.py --check  # fail if a written file is stale,
@@ -23,6 +25,8 @@ SOURCE = ROOT / "spec/l10n/strings.json"
 ANDROID_RES = ROOT / "android/agent-ui/src/main/res"
 IOS_RES = ROOT / "apple/Sources/MuxviewUI/Resources"
 IOS_SOURCES = ROOT / "apple/Sources/MuxviewUI"
+WEB_SOURCES = ROOT / "web/ui/src"
+WEB_ONLY = "agent_web_"
 ANDROID_DIR = {
     "en": "values", "ar": "values-ar", "de": "values-de", "es": "values-es", "fr": "values-fr",
     "hi": "values-hi", "id": "values-in", "it": "values-it", "ja": "values-ja", "ko": "values-ko",
@@ -41,6 +45,15 @@ def android_text(text: str) -> str:
     if text[:1] in "@?":
         text = "\\" + text
     return text
+
+
+def for_apps(doc: dict) -> dict:
+    """strings.json without the web page's own words."""
+    return {
+        **doc,
+        "strings": {k: v for k, v in doc["strings"].items() if not k.startswith(WEB_ONLY)},
+        "plurals": {k: v for k, v in doc["plurals"].items() if not k.startswith(WEB_ONLY)},
+    }
 
 
 def android_files(doc: dict) -> dict[Path, str]:
@@ -116,21 +129,29 @@ def ios_files(doc: dict) -> dict[Path, str]:
 
 
 def check_keys_used(doc: dict) -> None:
-    """Every agent_ key the iOS screens name, written out or built, is in strings.json.
+    """Every agent_ key the iOS screens and the web page name, written out or built, is there for them.
 
-    Android's compiler checks its R.string references; Swift looks keys up
-    at run time, where a missing one would show as the bare key.
+    Android's compiler checks its R.string references; Swift and the page
+    look keys up at run time, where a missing one would show as the bare key.
+    The apps' files leave the page's own words (agent_web_) out.
     """
     known = set(doc["strings"]) | set(doc["plurals"])
+    apps = {k for k in known if not k.startswith(WEB_ONLY)}
     missing: set[str] = set()
-    for source in sorted(IOS_SOURCES.rglob("*.swift")):
-        text = source.read_text(encoding="utf-8")
-        for key in re.findall(r'"(agent_[a-z0-9_]+)"', text):
-            # A key that a screen completes, as `key + "_detail"`.
-            if key not in known and not any(k.startswith(key + "_") for k in known):
-                missing.add(f"{key} ({source.relative_to(ROOT)})")
+
+    def look(sources: list[Path], pattern: str, keys: set[str]) -> None:
+        for source in sources:
+            text = source.read_text(encoding="utf-8")
+            for key in re.findall(pattern, text):
+                # A key that a screen completes, as `key + "_detail"`.
+                if key not in keys and not any(k.startswith(key + "_") for k in keys):
+                    missing.add(f"{key} ({source.relative_to(ROOT)})")
+
+    look(sorted(IOS_SOURCES.rglob("*.swift")), r'"(agent_[A-Za-z0-9_]+)"', apps)
+    # Herdr's error codes (agent_blocked, …) are compared, not shown.
+    look(sorted(WEB_SOURCES.glob("*.ts")), r'(?<!case )(?<!=== )(?<!!== )["\'`](agent_[A-Za-z0-9_]+)["\'`]', known)
     if missing:
-        raise SystemExit("not in strings.json: " + ", ".join(sorted(missing)))
+        raise SystemExit("not in strings.json (or a web-only key in an app): " + ", ".join(sorted(missing)))
 
 
 def check_source(doc: dict) -> None:
@@ -151,7 +172,7 @@ def main() -> None:
     doc = json.loads(SOURCE.read_text(encoding="utf-8"))
     check_source(doc)
     check_keys_used(doc)
-    files = android_files(doc) | ios_files(doc)
+    files = android_files(for_apps(doc)) | ios_files(for_apps(doc))
     stale = [path for path, text in files.items() if not path.exists() or path.read_text(encoding="utf-8") != text]
     if check:
         if stale:

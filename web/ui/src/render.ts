@@ -3,6 +3,7 @@
 
 import type { Block, Item, Run, Step } from "./api";
 import { clock, h } from "./dom";
+import { t, tn } from "./l10n";
 
 /** Rows the person opened, by index, so a redraw keeps them open. */
 export interface Openings {
@@ -20,11 +21,11 @@ export function isLongOutput(text: string): boolean {
 export function renderItem(item: Item, index: number, open: Openings, redraw: (index: number) => void): HTMLElement {
   switch (item.t) {
     case "user":
-      return h("div", { class: "row user" }, h("div", { class: "bubble" }, item.text));
+      return h("div", { class: "row user" }, h("div", { class: "bubble", dir: "auto" }, item.text));
     case "assistant":
       return h(
         "div",
-        { class: "row assistant" },
+        { class: "row assistant", dir: "auto" },
         renderBlocks(item.blocks),
         item.at || item.model
           ? h("div", { class: "meta" }, [item.at ? clock(item.at) : null, item.model ?? null].filter(Boolean).join(" · "))
@@ -32,9 +33,9 @@ export function renderItem(item: Item, index: number, open: Openings, redraw: (i
       );
     case "thinking":
       // The terminal prints a thought whole, so it is not folded here either.
-      return h("div", { class: "row thinking" }, h("div", { class: "label" }, "Thinking"), h("div", { class: "text" }, item.text));
+      return h("div", { class: "row thinking" }, h("div", { class: "label" }, t("agent_web_thinking")), h("div", { class: "text", dir: "auto" }, item.text));
     case "note":
-      return h("div", { class: "row note" }, item.mark ? h("span", { class: "mark" }, item.mark + " ") : null, item.text);
+      return h("div", { class: "row note", dir: "auto" }, item.mark ? h("span", { class: "mark" }, item.mark + " ") : null, item.text);
     case "turn":
       return h("div", { class: "row turn" }, `✻ ${item.text}` + (item.at ? ` · ${clock(item.at)}` : ""));
     case "compacted": {
@@ -51,9 +52,9 @@ export function renderItem(item: Item, index: number, open: Openings, redraw: (i
           },
         },
         h("span", { class: "chevron" }, isOpen ? "▾" : "▸"),
-        item.automatic ? "Conversation compacted automatically" : "Conversation compacted",
+        t(item.automatic ? "agent_transcript_compacted_auto" : "agent_transcript_compacted"),
       );
-      return h("div", { class: "row compacted" }, toggle, isOpen && item.text ? h("div", { class: "summary" }, item.text) : null);
+      return h("div", { class: "row compacted" }, toggle, isOpen && item.text ? h("div", { class: "summary", dir: "auto" }, item.text) : null);
     }
     case "tools":
       return renderRun(item, index, open, redraw);
@@ -75,7 +76,7 @@ function renderRun(item: Extract<Item, { t: "tools" }>, index: number, open: Ope
     },
     h("span", { class: "chevron" }, isOpen ? "▾" : "▸"),
     h("span", { class: "summary-text" }, item.summary),
-    item.failed > 0 ? h("span", { class: "bad" }, item.failed === 1 ? "1 failed" : `${item.failed} failed`) : null,
+    item.failed > 0 ? h("span", { class: "bad" }, tn("agent_web_failed_count", item.failed)) : null,
   );
   const row = h("div", { class: "row tools" + (item.failed > 0 ? " has-failure" : "") }, toggle);
   if (isOpen) row.appendChild(h("div", { class: "steps" }, item.steps.map((step, i) => renderStep(step, `${index}:${i}`, open, () => redraw(index)))));
@@ -89,7 +90,7 @@ function renderStep(step: Step, key: string, open: Openings, redraw: () => void)
   const lines = step.text.split("\n").length;
   const long = lines > OUTPUT_LINES;
   const isOpen = open.outputs.has(key);
-  const output = h("pre", { class: "result" + (step.failed ? " failed" : "") + (long && !isOpen ? " clamped" : "") }, step.text || "(no output)");
+  const output = h("pre", { class: "result" + (step.failed ? " failed" : "") + (long && !isOpen ? " clamped" : "") }, step.text || t("agent_web_no_output"));
   if (!long) return output;
   const toggle = h(
     "button",
@@ -101,7 +102,7 @@ function renderStep(step: Step, key: string, open: Openings, redraw: () => void)
         redraw();
       },
     },
-    isOpen ? "Show less" : `Show all ${lines} lines`,
+    isOpen ? t("agent_web_show_less") : tn("agent_web_show_all_lines", lines),
   );
   return h("div", { class: "output" }, output, toggle);
 }

@@ -36,6 +36,13 @@ export function agentName(kind: string): string {
   return agentNames[kind] ?? kind;
 }
 
+const speakerNames: Record<string, string> = { claude: "Claude", codex: "Codex", grok: "Grok", agy: "Antigravity" };
+
+/** Who speaks in the agent's conversations, as the apps name it in the message box; not translated. */
+export function speakerName(kind: string): string {
+  return speakerNames[kind] ?? agentName(kind);
+}
+
 const modeTitles: Record<string, string> = {
   "on-request": "agent_codex_preset_ask",
   "approve-for-me": "agent_codex_preset_approve_for_me",

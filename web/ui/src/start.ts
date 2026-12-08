@@ -9,7 +9,7 @@ import type { Attacher } from "./attach";
 import { busy, h } from "./dom";
 import { handOver } from "./handoff";
 import { listBack, replaceWith } from "./nav";
-import { t } from "./l10n";
+import { ltr, t } from "./l10n";
 import { agentName, effortTitle, modeDetail, modeTitle, modelDetail, modelTitle, savedOptions, saveOptions } from "./options";
 import type { StartChoices, StartOptions } from "./options";
 import { problem, spinnerRow, topBar } from "./views";
@@ -28,10 +28,10 @@ interface NewForm {
 
 interface Started { agent: { id: string }; session: string | null }
 
-/** A path under the home folder as "~/…". */
+/** A path under the home folder as "~/…", to show. */
 export function shown(path: string, homeFolder: string): string {
-  if (path === homeFolder) return "~";
-  return path.startsWith(homeFolder + "/") ? "~" + path.slice(homeFolder.length) : path;
+  if (path === homeFolder) return ltr("~");
+  return ltr(path.startsWith(homeFolder + "/") ? "~" + path.slice(homeFolder.length) : path);
 }
 
 /** New session; [inFolder] is picked when the page was opened from that folder's project. */
@@ -40,7 +40,7 @@ export function newSessionView(hostId: string, kind: string, inFolder: string | 
   const start = h("button", { class: "primary bar-action", disabled: true }, t("agent_start"));
   const bar = topBar(t("agent_new_session"), listBack(listHref), null, start);
   bar.querySelector(".back")?.setAttribute("aria-label", t("agent_cancel"));
-  const body = h("div", { class: "form" }, spinnerRow("Loading…"));
+  const body = h("div", { class: "form" }, spinnerRow(t("agent_loading")));
   const el = h("div", null, bar, h("main", { class: "page" }, body));
   let closed = false;
   let attacher: Attacher | null = null;
@@ -120,7 +120,7 @@ export function newSessionView(hostId: string, kind: string, inFolder: string | 
       : [];
     const blocked = form.canStart
       ? null
-      : h("div", { class: "problem" }, `${agentName(kind)} cannot start here: Herdr must be installed on the host and the ${agentName(kind)} command must be on the SSH login's PATH.`);
+      : h("div", { class: "problem" }, t("agent_web_cannot_start", agentName(kind)));
 
     body.replaceChildren(
       h("div", { class: "prompt-box" }, prompt, h("div", { class: "prompt-tools" }, ...files.controls)),

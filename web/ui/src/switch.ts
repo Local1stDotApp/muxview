@@ -9,7 +9,7 @@
 import { ApiError, api, path } from "./api";
 import type { Head, Live } from "./api";
 import { h, modal, toast } from "./dom";
-import { t } from "./l10n";
+import { ltr, rtl, t } from "./l10n";
 import { agentName, effortTitle, modeDetail, modeTitle, modelDetail, modelTitle, savedOptions, saveOptions } from "./options";
 import type { ModelChoice, StartChoices, StartOptions } from "./options";
 
@@ -323,7 +323,7 @@ export function switcher(page: SwitchPage): Switcher {
     closeMenu();
     const dialog = modal(
       t("agent_switch_saves_title", name),
-      h("p", null, t("agent_switch_saves_message", name, file, page.hostName(), keys)),
+      h("p", null, t("agent_switch_saves_message", name, ltr(file), page.hostName(), keys)),
       [
         { label: t("agent_cancel") },
         {
@@ -513,7 +513,9 @@ export function switcher(page: SwitchPage): Switcher {
     button.setAttribute("aria-expanded", "true");
     const bar = button.getBoundingClientRect();
     panel.style.top = `${Math.round(bar.bottom + 6)}px`;
-    panel.style.right = `${Math.max(8, Math.round(window.innerWidth - bar.right))}px`;
+    // Under More, at the end of the bar: its outer edge lines up with the button's.
+    if (rtl()) panel.style.left = `${Math.max(8, Math.round(bar.left))}px`;
+    else panel.style.right = `${Math.max(8, Math.round(window.innerWidth - bar.right))}px`;
     showMain();
     const live = page.live();
     // What the agent's screen shows now: the mode is there, not in the log.

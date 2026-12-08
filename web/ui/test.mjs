@@ -63,3 +63,64 @@ setDraft("lab", "grok", "agent:w1:p3", "before its id");
 moveDraft("lab", "grok", "agent:w1:p3", "0c11-aa");
 same([draft("lab", "grok", "agent:w1:p3"), draft("lab", "grok", "0c11-aa")], ["", "before its id"], "moves to the session's id");
 console.log(`drafts: ${draftChecks} checks pass`);
+
+// The page's language: the browser's first one that Muxview has, with that
+// language's plural forms, the browser's own tag for dates, and the page's
+// direction; a language that can't be read falls back to English. dom.ts
+// comes in the same bundle, so it sees the language l10n.ts loaded.
+const l10nBundle = await build({
+  stdin: { contents: 'export * from "./src/l10n"; export { h, relativeTime } from "./src/dom";', resolveDir: ".", loader: "ts" },
+  bundle: true, format: "esm", write: false, target: "es2022",
+});
+const shared = JSON.parse(readFileSync(new URL("../../spec/l10n/strings.json", import.meta.url), "utf8"));
+const inLanguage = (texts, locale) => texts[locale] ?? texts.en;
+const tableFor = (locale) => ({
+  strings: Object.fromEntries(Object.entries(shared.strings).map(([key, texts]) => [key, inLanguage(texts, locale)])),
+  plurals: Object.fromEntries(Object.entries(shared.plurals).map(([key, forms]) => [key, Object.fromEntries(Object.entries(forms).map(([form, texts]) => [form, inLanguage(texts, locale)]))])),
+});
+const unreadable = new Set();
+globalThis.fetch = async (url) => {
+  const locale = String(url).match(/^l10n\/(.+)\.json$/)[1];
+  return unreadable.has(locale) ? { ok: false, status: 404 } : { ok: true, json: async () => tableFor(locale) };
+};
+// Just enough of an element for h(): its attributes, and the type an input reads from them.
+const element = (tag) => {
+  const attributes = new Map();
+  return {
+    tagName: tag.toUpperCase(), get type() { return attributes.get("type") ?? "text"; },
+    setAttribute: (key, value) => attributes.set(key, value), getAttribute: (key) => attributes.get(key) ?? null,
+    hasAttribute: (key) => attributes.has(key), addEventListener() {}, appendChild() {},
+  };
+};
+globalThis.document = { documentElement: {}, createElement: element, createTextNode: (text) => ({ text }) };
+const l10n = await import("data:text/javascript," + encodeURIComponent(l10nBundle.outputFiles[0].text));
+const page = document.documentElement;
+let l10nChecks = 0;
+const holds = (actual, expected, what) => { deepStrictEqual(actual, expected, what); l10nChecks++; };
+for (const [wanted, locale] of [
+  [["de-AT", "en"], "de"], [["sv", "nb", "fr-CA"], "fr"], [["sv"], "en"], [[], "en"], [["ar-EG"], "ar"],
+  [["zh-TW"], "zh-Hant"], [["zh-HK"], "zh-Hant"], [["zh-Hant-CN"], "zh-Hant"], [["zh"], "zh-Hans"], [["zh-CN"], "zh-Hans"],
+  [["pt-PT"], "pt-BR"], [["in-ID"], "id"],
+]) holds(l10n.pickLocale(wanted), locale, JSON.stringify(wanted));
+await l10n.loadStrings(["pl-PL"]);
+holds([1, 2, 5, 12, 22].map((n) => l10n.tn("agent_web_files_at_a_time", n)),
+  ["Najwyżej 1 plik naraz", "Najwyżej 2 pliki naraz", "Najwyżej 5 plików naraz", "Najwyżej 12 plików naraz", "Najwyżej 22 pliki naraz"], "Polish forms");
+holds([page.lang, page.dir, l10n.dateLocale(), l10n.ltr("~/.claude")], ["pl", "ltr", "pl-PL", "~/.claude"], "a Polish page, dates as pl-PL");
+await l10n.loadStrings(["ar"]);
+holds([2, 15].map((n) => l10n.tn("agent_web_show_all_lines", n)), ["عرض السطرين", "عرض كل الأسطر (15)"], "Arabic forms");
+holds([page.dir, l10n.rtl(), l10n.ltr("~/.claude")], ["rtl", true, "⁦~/.claude⁩"], "Arabic reads right to left, a path left to right");
+await l10n.loadStrings(["de-CH"]);
+holds(l10n.t("agent_web_cannot_start", "Codex"), "Codex kann hier nicht starten: Herdr muss auf dem Host installiert sein und der Befehl für Codex im PATH der SSH-Anmeldung liegen.", "one name in two places");
+holds([l10n.t("agent_web_server_unreachable"), l10n.t("agent_web_server_answered", 502), l10n.t("agent_web_unknown_key")],
+  ["Der Muxview-Server ist nicht erreichbar", "Der Server hat mit 502 geantwortet", "agent_web_unknown_key"], "{app}, %d, and a key without a string");
+const minutesAgo = (minutes) => Date.now() / 1000 - minutes * 60;
+holds([l10n.relativeTime(minutesAgo(5)), l10n.relativeTime(minutesAgo(5), true), l10n.relativeTime(minutesAgo(0))],
+  ["Vor 5 Minuten", "vor 5 Minuten", "Jetzt"], "a time ago starts as a label does, and keeps its noun's capital inside a sentence");
+holds(["textarea", ["input", { type: "search" }], ["input", { type: "checkbox", class: "switch" }], ["input", { dir: "ltr" }]]
+  .map((made) => (Array.isArray(made) ? l10n.h(...made) : l10n.h(made)).getAttribute("dir")),
+  ["auto", "auto", null, "ltr"], "a text field reads in the direction typed into it; a switch keeps the page's");
+unreadable.add("fr");
+await l10n.loadStrings(["fr"]);
+holds([page.lang, l10n.t("agent_web_try_again"), l10n.tn("agent_web_show_all_lines", 30)], ["en", "Try Again", "Show all 30 lines"], "French unreadable: English");
+holds([l10n.relativeTime(minutesAgo(5)), l10n.relativeTime(minutesAgo(0))], ["5 minutes ago", "Now"], "English times ago");
+console.log(`l10n: ${l10nChecks} checks pass`);

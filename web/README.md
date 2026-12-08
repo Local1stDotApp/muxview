@@ -159,6 +159,11 @@ use at your desk.
   first, since there is no Recycle Bin here. Synced skills are read only.
   Grok Build and the Antigravity CLI have no settings forms: their settings
   file opens to edit as it is.
+- Comes in the apps' 18 languages: it shows its words in the first of the
+  browser's languages it has, and in English if none matches. Dates and
+  times follow the browser's region for the page's language. Arabic reads
+  right to left, while commands, code, terminal output and paths stay left
+  to right.
 - Closes the tabs it opened once their agents have sat idle past the prompt
   cache, looking every few minutes, as XFiles does while it is open. They
   are named the way XFiles names its tabs (`xf-…`), so each tidies up after

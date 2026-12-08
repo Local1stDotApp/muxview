@@ -1,6 +1,10 @@
 // Builds elements from data. Text always goes in as text, never as markup.
 
+import { dateLocale, t } from "./l10n";
+
 export type Child = Node | string | null | undefined | false;
+
+const TEXT_FIELDS = new Set(["text", "search", "url", "email", "tel", "password", "number"]);
 
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -16,6 +20,9 @@ export function h<K extends keyof HTMLElementTagNameMap>(
       else el.setAttribute(key, value === true ? "" : String(value));
     }
   }
+  // A text field takes the direction of what is typed in it: Arabic and English both read right in any page language.
+  // A switch or a checkbox has no text to take it from and keeps the page's.
+  if (!el.hasAttribute("dir") && (tag === "textarea" || (tag === "input" && TEXT_FIELDS.has((el as HTMLInputElement).type)))) el.setAttribute("dir", "auto");
   append(el, children);
   return el;
 }
@@ -64,7 +71,7 @@ export async function copyText(text: string): Promise<boolean> {
     done = false;
   }
   field.remove();
-  if (!done) toast("Couldn't copy to the clipboard");
+  if (!done) toast(t("agent_web_copy_failed"));
   return done;
 }
 
@@ -83,22 +90,32 @@ export async function busy(button: HTMLButtonElement, work: () => Promise<unknow
   }
 }
 
-export function relativeTime(seconds: number): string {
-  const ms = seconds * 1000;
+/**
+ * When something last happened, in the page's language: now, minutes ago, the time today, yesterday's time, or the date.
+ * On its own it starts as a label does ("Yesterday 10:05", "Vor 5 Minuten"); [inSentence] keeps the words as the
+ * language writes them mid-sentence, as Android's DateUtils gives them: lowercasing them would also lower a German noun.
+ */
+export function relativeTime(seconds: number, inSentence = false): string {
+  const text = when(seconds * 1000);
+  return inSentence ? text : text.charAt(0).toLocaleUpperCase(dateLocale()) + text.slice(1);
+}
+
+function when(ms: number): string {
   const diff = Date.now() - ms;
   const minute = 60_000;
-  if (diff < minute) return "Just now";
-  if (diff < 60 * minute) return `${Math.floor(diff / minute)} min ago`;
+  const words = new Intl.RelativeTimeFormat(dateLocale(), { numeric: "auto" });
+  if (diff < minute) return words.format(0, "second");
+  if (diff < 60 * minute) return words.format(-Math.floor(diff / minute), "minute");
   const date = new Date(ms);
   const today = new Date();
   if (date.toDateString() === today.toDateString()) return clock(ms);
   const yesterday = new Date(today.getTime() - 86_400_000);
-  if (date.toDateString() === yesterday.toDateString()) return `Yesterday ${clock(ms)}`;
-  return date.toLocaleDateString([], { month: "short", day: "numeric", year: date.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  if (date.toDateString() === yesterday.toDateString()) return `${words.format(-1, "day")} ${clock(ms)}`;
+  return date.toLocaleDateString(dateLocale(), { month: "short", day: "numeric", year: date.getFullYear() === today.getFullYear() ? undefined : "numeric" });
 }
 
 export function clock(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return new Date(ms).toLocaleTimeString(dateLocale(), { hour: "numeric", minute: "2-digit" });
 }
 
 export interface Action { label: string; primary?: boolean; danger?: boolean; act?: () => void }

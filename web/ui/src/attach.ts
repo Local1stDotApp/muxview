@@ -6,7 +6,7 @@
 
 import { api, path } from "./api";
 import { h, toast } from "./dom";
-import { t } from "./l10n";
+import { rtl, t, tn } from "./l10n";
 
 /** As in the apps: each file is read into memory before it goes up. */
 const MAX_BYTES = 32 * 1024 * 1024;
@@ -86,9 +86,9 @@ export function attachFiles(o: AttachOptions): Attacher {
   async function upload(files: File[]): Promise<void> {
     if (files.length === 0 || disposed) return;
     if (uploading) return toast(t("agent_terminal_paste_busy"));
-    if (files.length > MAX_FILES) return toast(`${t("agent_terminal_paste_failed")}\nUp to ${MAX_FILES} files at a time`);
+    if (files.length > MAX_FILES) return toast(`${t("agent_terminal_paste_failed")}\n${tn("agent_web_files_at_a_time", MAX_FILES)}`);
     const large = files.find((file) => file.size > MAX_BYTES);
-    if (large) return toast(t("agent_terminal_paste_too_large", large.name || "File", MAX_BYTES / (1024 * 1024)));
+    if (large) return toast(t("agent_terminal_paste_too_large", large.name || t("agent_web_file"), MAX_BYTES / (1024 * 1024)));
     const form = new FormData();
     files.forEach((file, index) => form.append("file", file, file.name || imageName(file.type, index + 1)));
     setUploading(true);
@@ -156,7 +156,8 @@ export function attachFiles(o: AttachOptions): Attacher {
     const at = button.getBoundingClientRect();
     if (at.top > window.innerHeight / 2) panel.style.bottom = `${Math.round(window.innerHeight - at.top + 6)}px`;
     else panel.style.top = `${Math.round(at.bottom + 6)}px`;
-    panel.style.left = `${Math.max(8, Math.round(at.left))}px`;
+    if (rtl()) panel.style.right = `${Math.max(8, Math.round(window.innerWidth - at.right))}px`;
+    else panel.style.left = `${Math.max(8, Math.round(at.left))}px`;
     panel.querySelector<HTMLButtonElement>(".menu-item")?.focus();
   }
 

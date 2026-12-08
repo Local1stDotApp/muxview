@@ -6,7 +6,7 @@
 
 import { api, ApiError, path } from "./api";
 import { busy, h, modal } from "./dom";
-import { t, tn } from "./l10n";
+import { ltr, t, tn } from "./l10n";
 import { leave, previousRoute } from "./nav";
 import { agentName, modeDetail, modeTitle, modelDetail, modelTitle, unsetDetail } from "./options";
 import type { ModelChoice } from "./options";
@@ -156,7 +156,7 @@ function navRow(title: string, value: string | null | undefined, href: string, d
 
 /** What went wrong, with a way to ask again: the apps pull the list down. */
 function failed(error: unknown, retry: () => void): HTMLElement {
-  const again = h("button", { type: "button" }, "Try Again");
+  const again = h("button", { type: "button" }, t("agent_web_try_again"));
   again.addEventListener("click", retry);
   return h("div", { class: "failed" }, problem(error), again);
 }
@@ -260,7 +260,7 @@ function setupRows(at: Place, setup: Setup): HTMLElement[] {
   const notes = (): HTMLElement => documents("memory", t("agent_memory"), tn("agent_notes_count", count("memory")));
   const out: HTMLElement[] = [];
 
-  const instructions: HTMLElement[] = [navRow(t("agent_global_instructions"), setup.instructions.shown, at.file(setup.instructions.path))];
+  const instructions: HTMLElement[] = [navRow(t("agent_global_instructions"), ltr(setup.instructions.shown), at.file(setup.instructions.path))];
   if (kind === "claude") instructions.push(notes());
   // Codex writes memories only where the feature is on; the row shows once there are some.
   if (kind === "codex" && count("memory") > 0) instructions.push(notes());
@@ -291,7 +291,7 @@ function setupRows(at: Place, setup: Setup): HTMLElement[] {
     }
   }
   settings.push(navRow(setup.settingsFile.name, null, at.file(setup.settingsFile.path)));
-  out.push(section(t("agent_settings")), rows(...settings), footnote(t("agent_saved_to", setup.folderShown, setup.host)));
+  out.push(section(t("agent_settings")), rows(...settings), footnote(t("agent_saved_to", ltr(setup.folderShown), setup.host)));
   return out;
 }
 
@@ -553,7 +553,7 @@ function documentView(at: Place, doc: string, docPath: string | null): View {
           documents = await readDocuments(at, doc);
           summary = documents.items.find((item) => item.path === docPath) ?? null;
         }
-        if (!summary) throw new Error(`${docPath?.split("/").pop() ?? docPath} is no longer there`);
+        if (!summary) throw new Error(t("agent_web_no_longer_there", docPath?.split("/").pop() ?? docPath ?? ""));
         setTitle(bar, summary.name);
         const one = await api<{ description: string; body: string }>("GET", `${at.api("documents", doc, "one")}?path=${encodeURIComponent(summary.path)}`);
         saved.name = summary.name;
@@ -661,7 +661,7 @@ function fileView(at: Place, filePath: string): View {
       saved = field.value;
       readAt = file.readAt;
       host = file.host;
-      pathNote.textContent = t("agent_saved_to", file.shown, file.host);
+      pathNote.textContent = t("agent_saved_to", ltr(file.shown), file.host);
       body.replaceChildren(field, errorNote, pathNote);
       save.hidden = false;
       ready = true;
@@ -930,7 +930,7 @@ function permissionsView(at: Place): View {
   function ruleRows(which: "allow" | "deny"): HTMLElement {
     return rows(
       ...draft[which].map((rule) => {
-        const remove = h("button", { class: "rule-delete", type: "button", "aria-label": `${t("agent_delete")} ${rule}`, title: t("agent_delete") }, "×");
+        const remove = h("button", { class: "rule-delete", type: "button", "aria-label": t("agent_web_delete_named", rule), title: t("agent_delete") }, "×");
         remove.addEventListener("click", () => {
           draft = { ...draft, [which]: draft[which].filter((other) => other !== rule) };
           draw();
@@ -1060,7 +1060,7 @@ function pluginsView(at: Place): View {
             return h("div", { class: "plugin-row" }, h("span", { class: "nav-text" }, h("span", { class: "nav-title" }, plugin.title), detail ? h("span", { class: "nav-detail" }, detail) : null));
           }),
         ),
-        footnote("Codex installs plugins and turns them on or off with /plugins."),
+        footnote(t("agent_codex_plugins_footer")),
       );
       return;
     }

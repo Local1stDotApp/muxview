@@ -21,7 +21,7 @@ the clients may and may not do.
 | `android/agent-ui/` | The agent app's Compose screens, package `app.local1st.muxview.ui`, entry point `AgentApp`. Reaches the app around it only through `AgentAppHost` (memory, files, and the optional file browser, terminal, Herdr guide and rating moments). `Chrome*.kt` are copies of XFiles' floating bars; keep them in step. |
 | `android/agent-ssh/` | Plain JVM: `SshHost`, an `AgentHost` over one sshj connection, with host keys pinned, asked about (`UnknownHostKey`) or kept in a `known_hosts` file. The web server and the example use it. |
 | `android/example/` | A minimal Android app around `agent-ui`: add a host, trust its key, open an agent. |
-| `spec/l10n/` | The screens' strings in 18 languages (`strings.json`, iOS format specifiers) and the generator that writes them for each platform. |
+| `spec/l10n/` | The screens' strings in 18 languages (`strings.json`, iOS format specifiers), the web page's included, and the generator that writes the Android and iOS files from it (the web page's build reads `strings.json` itself). |
 | `apple/Sources/MuxviewCore/` | Swift, the `MuxviewCore` library of `Package.swift` (at the repository's root, so the package can be added by the repository's URL): the same work as `agent-core`, for iOS. Reaches a server only through `AgentHost`. Words its failures in English with a code; a client puts them in its own language. |
 | `apple/Sources/MuxviewUI/` | Swift, the `MuxviewUI` library: the agent app's UIKit screens, entry point `AgentApp.viewController(home:host:)`. Reaches the app around it only through `AgentAppHost` (memory, files, and the optional file browser, file opener, terminal, keep-sessions setting and rating moments). `Support/VisualTokens.swift`, `Support/FloatingGlassChrome.swift` and `Attachments/AgentPasteboard.swift` are copies of XFiles' code; keep them in step. Its files are empty outside iOS. |
 | `apple/Example/` | A minimal iOS app around `MuxviewUI`: add a host, trust its key, open an agent. SSH over Apple's SwiftNIO SSH; its own XcodeGen project, with a UI test that walks it against the fixture. |
@@ -84,8 +84,11 @@ PORT=2251 NAME=agent-host-rex fixtures/agent-host/start.sh --mux rex   # the sam
   A new string comes in all 18 languages. Copy that names the app says
   `{app}`, filled in from `AgentAppHost.appName`. Every name starts with
   `agent_`, so it never collides with one of the host app's own
-  (`nonTransitiveRClass` would let the app's win). `generate.py --check` also fails on an `agent_`
-  key the Swift screens use that `strings.json` lacks.
+  (`nonTransitiveRClass` would let the app's win). The web page uses the
+  same keys, and its build reads `strings.json` itself; a key only the page
+  uses starts with `agent_web_`, and `generate.py` leaves it out of the
+  apps' files. `generate.py --check` also fails on an `agent_` key the
+  Swift screens or the web page use that `strings.json` lacks.
 - Android test tags keep their `xfiles_agent_` names and the iOS
   accessibility identifiers theirs: XFiles' UI tests and smoke find the
   screens by them.

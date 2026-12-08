@@ -1,11 +1,21 @@
 // Calls to the Muxview server. Every call sends the header a page on another
 // site cannot send; a call that finds the person signed out shows sign-in.
 
+import { t } from "./l10n";
+
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly code?: string) {
     super(message);
   }
 }
+
+/** Failures the page words itself, by the code the server gives them. */
+const codeWords: Record<string, string> = {
+  wrong_token: "agent_web_token_wrong",
+  locked_out: "agent_web_token_locked",
+  not_running: "agent_web_not_running_error",
+  no_dialog: "agent_web_no_dialog",
+};
 
 let signedOut: () => void = () => {};
 
@@ -24,7 +34,7 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: st
       body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError("Couldn't reach the Muxview server", 0);
+    throw new ApiError(t("agent_web_server_unreachable"), 0);
   }
   const text = await response.text();
   let data: any = null;
@@ -35,7 +45,10 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: st
   }
   if (!response.ok) {
     if (response.status === 401 && data?.code === "signed_out") signedOut();
-    throw new ApiError(data?.error ?? `The server answered ${response.status}`, response.status, data?.code ?? undefined);
+    const code: string | undefined = data?.code ?? undefined;
+    // What the page can word itself, in its language; the rest as the server put it.
+    const words = code && codeWords[code] ? t(codeWords[code]) : data?.error ?? t("agent_web_server_answered", response.status);
+    throw new ApiError(words, response.status, code);
   }
   return data as T;
 }

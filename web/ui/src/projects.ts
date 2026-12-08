@@ -22,7 +22,7 @@ const homeOf = (hostId: string, kind: string): string => `#/h/${encodeURICompone
 
 function projectsView(hostId: string, kind: string): View {
   const home = homeOf(hostId, kind);
-  const list = h("div", { class: "list" }, spinnerRow("Reading sessions…"));
+  const list = h("div", { class: "list" }, spinnerRow(t("agent_web_reading_sessions")));
   const title = h("span", null, "");
   const newSession = h("a", { class: "bar-action button-link", href: `${home}/new`, hidden: true }, t("agent_new_session"));
   const bar = topBar(t("agent_projects"), "#/", null, newSession);
@@ -63,7 +63,7 @@ function projectsView(hostId: string, kind: string): View {
 
 function projectView(hostId: string, kind: string, key: string): View {
   const home = homeOf(hostId, kind);
-  const body = h("div", null, spinnerRow("Reading sessions…"));
+  const body = h("div", null, spinnerRow(t("agent_web_reading_sessions")));
   const bar = topBar(t("agent_projects"), `${home}/projects`, null, null);
   const el = h("div", null, bar, h("main", { class: "page" }, body));
   const rows = new Map<string, HTMLElement>();
