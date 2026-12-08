@@ -1,0 +1,8 @@
+# made-up hosts
+
+desk.example.test,192.0.2.10	ssh-ed25519	AAAAC3NzaC1lZDI1NTE5AAAAIOEjcFtNa3jMc120Xo6HdSraNVyzAu+KvDGp9uJsBcMs  a comment here
+*.lab.example.test ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC8CGfFV7eiBmqwGwxKCKHvje603ITKJ5eMB1vAnx5zJl6n1P8ixZI/7j0NpZqABqirIE6W3sGO10pZTAWfX7A5i+sv0OU90VYCPx9s++XsvTyvEhN4usqupORStlP2ldoWxXqF3Thr1wGMs1flbXjWN3VPa0KhPpl/8FF9VR4gC4CJpG55SOfhYa8aIrBSzGS3howPIWMx74a85cETV6vyobJUQBetSUyWeKknp/JwU/qdSikTgFThPjlP3HkhBLQ8QHjn+wA0DRhi/y1j0dbEFaVL0bPtMxmnxc/UXefyQgedxTu1eTDPowmh3d4I7OQBSJZQeC+lsxCAsdeHoo9/
+!skip.example.test,*.example.test ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOEjcFtNa3jMc120Xo6HdSraNVyzAu+KvDGp9uJsBcMs
+this line is bad
+@revoked revoked.example.test ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOEjcFtNa3jMc120Xo6HdSraNVyzAu+KvDGp9uJsBcMs
+|1|c2FsdHNhbHRzYWx0c2FsdHNhbHQ=|ab+cd= ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOEjcFtNa3jMc120Xo6HdSraNVyzAu+KvDGp9uJsBcMs

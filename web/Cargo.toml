@@ -1,0 +1,23 @@
+[package]
+name = "muxview-web"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Muxview's web server: the page, its API, and an SSH host for the agent core."
+publish = false
+
+[[bin]]
+name = "muxview-web"
+path = "src/main.rs"
+
+[dependencies]
+muxview-core = { path = "../core" }
+base64 = "0.22.1"
+getrandom = "0.4.4"
+hmac = "0.13.0"
+indexmap = "2.14.2"
+md5 = "0.8.1"
+regex = "1.13.2"
+russh = { version = "0.66.1", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
+sha1 = "0.11.0"
+sha2 = "0.11.3"
