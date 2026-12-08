@@ -3,7 +3,7 @@
 # with the agent core beside it:
 #   docker build -f web/Dockerfile -t muxview-web .
 
-# The page, built by its own npm scripts into web/ui/dist.
+# The page: React and TypeScript, built by Vite into web/ui/dist.
 FROM node:24-bookworm-slim AS page
 WORKDIR /src/web/ui
 COPY web/ui/package.json web/ui/package-lock.json ./

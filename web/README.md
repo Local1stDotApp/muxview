@@ -242,7 +242,7 @@ changes nothing there beyond what you do on the page.
 ## Develop
 
 ```bash
-(cd ui && npm ci && npm run build)            # the page: TypeScript, no framework
+(cd ui && npm ci && npm run build)            # the page: React, TypeScript, Vite
 cargo test --workspace                        # the server and the agent core: Rust, hyper, russh
 docker build -f Dockerfile -t muxview-web ..      # the image; its build context is the repository's root
 ```
