@@ -411,7 +411,7 @@ fn files_go_over_sftp() {
         sftp.rmdir(&nested)?;
         sftp.rmdir(&format!("{base}-tree/a"))?;
         sftp.rmdir(&format!("{base}-tree"))?;
-        Ok(())
+        Ok::<(), muxview_core::AgentError>(())
     })
     .unwrap();
 }

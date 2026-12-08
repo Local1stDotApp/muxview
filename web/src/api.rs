@@ -17,7 +17,7 @@ use crate::completions::Completions;
 use crate::hosts::{Host, Hosts, ListLive};
 use crate::http::{self as web, Query, Reply, Request};
 use crate::streams::{SessionStream, SessionStreams, SseEvent};
-use crate::{obj, statics, views};
+use crate::{obj, setup, statics, views};
 
 /// Everything the server shares between calls.
 pub struct WebState {
@@ -71,6 +71,17 @@ enum Endpoint {
     StatusLines,
     Continue,
     Search,
+    Setup,
+    Documents,
+    Document,
+    CreateDocument,
+    SaveDocument,
+    DeleteDocument,
+    File,
+    SaveFile,
+    SaveSetting,
+    Permissions,
+    SavePermissions,
 }
 
 /// The routes, as Ktor's routing table holds them. No two routes take the
@@ -175,6 +186,61 @@ static ROUTES: &[(Method, &str, Endpoint)] = &[
         Method::GET,
         "/api/hosts/{host}/agents/{kind}/search",
         Endpoint::Search,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/setup",
+        Endpoint::Setup,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/documents/{doc}",
+        Endpoint::Documents,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/documents/{doc}/one",
+        Endpoint::Document,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/documents/{doc}",
+        Endpoint::CreateDocument,
+    ),
+    (
+        Method::PUT,
+        "/api/hosts/{host}/agents/{kind}/documents/{doc}",
+        Endpoint::SaveDocument,
+    ),
+    (
+        Method::DELETE,
+        "/api/hosts/{host}/agents/{kind}/documents/{doc}",
+        Endpoint::DeleteDocument,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/file",
+        Endpoint::File,
+    ),
+    (
+        Method::PUT,
+        "/api/hosts/{host}/agents/{kind}/file",
+        Endpoint::SaveFile,
+    ),
+    (
+        Method::PUT,
+        "/api/hosts/{host}/agents/{kind}/settings/{setting}",
+        Endpoint::SaveSetting,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/permissions",
+        Endpoint::Permissions,
+    ),
+    (
+        Method::PUT,
+        "/api/hosts/{host}/agents/{kind}/permissions",
+        Endpoint::SavePermissions,
     ),
 ];
 
@@ -337,6 +403,17 @@ async fn handle(state: &Arc<WebState>, request: Request) -> Reply {
         Some(Endpoint::StatusLines) => status_lines(state, &call).await,
         Some(Endpoint::Continue) => continue_session(state, call).await,
         Some(Endpoint::Search) => crate::searching::search(state, &call).await,
+        Some(Endpoint::Setup) => setup::setup(state, &call).await,
+        Some(Endpoint::Documents) => setup::documents(state, &call).await,
+        Some(Endpoint::Document) => setup::document(state, &call).await,
+        Some(Endpoint::CreateDocument) => setup::create_document(state, call).await,
+        Some(Endpoint::SaveDocument) => setup::save_document(state, call).await,
+        Some(Endpoint::DeleteDocument) => setup::delete_document(state, &call).await,
+        Some(Endpoint::File) => setup::file(state, &call).await,
+        Some(Endpoint::SaveFile) => setup::save_file(state, call).await,
+        Some(Endpoint::SaveSetting) => setup::save_setting(state, call).await,
+        Some(Endpoint::Permissions) => setup::permissions(state, &call).await,
+        Some(Endpoint::SavePermissions) => setup::save_permissions(state, call).await,
         None if statics::built() => page(&call),
         None => Reply::text(
             StatusCode::OK,

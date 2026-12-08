@@ -174,8 +174,12 @@ impl SshHost {
     }
 
     /// Runs `block` with SFTP on the connection, once more on a new one if
-    /// the old one had died.
-    pub fn with_sftp<T>(&self, mut block: impl FnMut(&Sftp) -> Result<T>) -> Result<T> {
+    /// the old one had died. The block may fail in the caller's own terms,
+    /// as Setup's refusals do.
+    pub fn with_sftp<T, E: From<AgentError>>(
+        &self,
+        mut block: impl FnMut(&Sftp) -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, E> {
         self.retrying_once(|connection| {
             let sftp = Sftp::open(connection)?;
             let result = block(&sftp);
@@ -191,8 +195,11 @@ impl SshHost {
     }
 
     /// `work` on the open connection; once more on a new one if the old one had died.
-    fn retrying_once<T>(&self, mut work: impl FnMut(&Arc<Connection>) -> Result<T>) -> Result<T> {
-        let first = self.connected()?;
+    fn retrying_once<T, E: From<AgentError>>(
+        &self,
+        mut work: impl FnMut(&Arc<Connection>) -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, E> {
+        let first = self.connected().map_err(AgentError::from)?;
         match work(&first) {
             Ok(value) => Ok(value),
             Err(error) => {
@@ -200,7 +207,7 @@ impl SshHost {
                     return Err(error);
                 }
                 self.drop_connection(&first);
-                work(&self.connected()?)
+                work(&self.connected().map_err(AgentError::from)?)
             }
         }
     }
