@@ -202,8 +202,8 @@ view.
 Without Docker:
 
 ```bash
-(cd ui && npm ci && npm run build)            # Node 22+
-cargo build --release -p muxview-web          # Rust 1.100 (rust-toolchain.toml)
+(cd ui && npm ci && npm run build)            # Node 20.19+ or 22.12+
+cargo build --release -p muxview-web          # Rust 1.100 (../rust-toolchain.toml)
 MUXVIEW_BIND=127.0.0.1 MUXVIEW_CONFIG=config/muxview.json MUXVIEW_DATA=data ../target/release/muxview-web
 ```
 
@@ -247,8 +247,8 @@ cargo test --workspace                        # the server and the agent core: R
 docker build -f Dockerfile -t muxview-web ..      # the image; its build context is the repository's root
 ```
 
-The server is built with the agent core in [`../core`](../core), the Rust
-port of the Android client's. To try it without an account, start
+The server is built with the agent core in [`../core`](../core), a Rust
+port of the Android client's core. To try it without an account, start
 the [fixture host](../fixtures/agent-host) and point a hosts file at it:
 
 ```json

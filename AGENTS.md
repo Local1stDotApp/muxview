@@ -50,7 +50,7 @@ xcodebuild -scheme MuxviewUI -destination 'generic/platform=iOS Simulator' build
 cd apple/Example && xcodegen && xcodebuild -scheme MuxviewExample -destination 'generic/platform=iOS Simulator' build
                                                # the iOS example (XcodeGen)
 
-cd web/ui && npm ci && npm run build           # the web page (Node 22+)
+cd web/ui && npm ci && npm run build           # the web page (Node 20.19+ or 22.12+)
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
                                                # the Rust core and the web server
 docker build -f web/Dockerfile -t muxview-web .   # the image, from this folder
