@@ -31,7 +31,7 @@ The interfaces for other apps may still change.
 | iOS (UIKit) | `apple/` | one Swift package: the core ([`MuxviewCore`](apple/Sources/MuxviewCore)) and the screens ([`MuxviewUI`](apple/Sources/MuxviewUI)), and an [example app](apple/Example/README.md) |
 | Android (Jetpack Compose) | `android/` | the core ([`agent-core`](android/agent-core)), the screens ([`agent-ui`](android/agent-ui)), SSH ([`agent-ssh`](android/agent-ssh)) and an [example app](android/example/README.md) |
 | Feishu / Lark bridge | [`feishu-bridge/`](feishu-bridge/README.md) | a Rust service that runs on the Herdr host |
-| Web, in a Docker container | [`web/`](web/README.md) | a Kotlin server that reaches your hosts over SSH, and a TypeScript page: follow, answer and continue sessions |
+| Web, in a Docker container | [`web/`](web/README.md) | a Rust server that reaches your hosts over SSH, and a TypeScript page: follow, answer and continue sessions |
 
 ## Built with Muxview
 
