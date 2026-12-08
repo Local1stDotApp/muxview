@@ -13,13 +13,20 @@ path = "src/main.rs"
 [dependencies]
 muxview-core = { path = "../core" }
 base64 = "0.22.1"
+bytes = "1.12.2"
 getrandom = "0.4.4"
 hmac = "0.13.0"
+http = "1.6.0"
+http-body = "1.1.0"
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", features = ["server", "http1"] }
+hyper-util = { version = "0.1.21", features = ["tokio"] }
 indexmap = "2.14.2"
 md5 = "0.8.1"
 regex = "1.13.2"
 russh = { version = "0.66.1", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "key-ecdsa", "key-rsa", "key-encryption", "hash-sha1"] }
 russh-sftp = "4.0.0"
+rust-embed = { version = "8.14.0", features = ["debug-embed"] }
 sha1 = "0.11.0"
 sha2 = "0.11.3"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "io-util"] }

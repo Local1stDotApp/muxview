@@ -3,9 +3,14 @@
 //! sshj) with the same routes, answers, headers and files, so either server
 //! can take the other's place behind the same data folder.
 
+pub mod api;
 pub mod auth;
 pub mod config;
 pub mod host_keys;
+pub mod hosts;
+pub mod http;
 pub mod java;
 pub mod known_hosts;
 pub mod ssh;
+pub mod statics;
+pub mod views;
