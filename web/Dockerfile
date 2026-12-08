@@ -3,7 +3,7 @@
 # with the agent core beside it:
 #   docker build -f web/Dockerfile -t muxview-web .
 
-# The page: TypeScript bundled into one script, no framework.
+# The page, built by its own npm scripts into web/ui/dist.
 FROM node:24-bookworm-slim AS page
 WORKDIR /src/web/ui
 COPY web/ui/package.json web/ui/package-lock.json ./
@@ -13,23 +13,36 @@ COPY web/ui/ ./
 COPY spec/l10n/strings.json /src/spec/l10n/strings.json
 RUN npm run build
 
-# The server, with the page inside its jar.
-FROM eclipse-temurin:21-jdk AS server
+# The server, with the page built into it.
+FROM rust:1.100-bookworm AS server
 WORKDIR /src
-COPY android/gradle/libs.versions.toml android/gradle/libs.versions.toml
-COPY android/agent-core android/agent-core
-COPY android/agent-ssh android/agent-ssh
-COPY web/gradlew web/gradle.properties web/settings.gradle.kts web/build.gradle.kts web/
-COPY web/gradle web/gradle
+COPY Cargo.toml Cargo.lock ./
+COPY core core
+COPY web/Cargo.toml web/Cargo.toml
 COPY web/src web/src
 COPY --from=page /src/web/ui/dist web/ui/dist
-WORKDIR /src/web
-RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon --quiet installDist
+# The page's files are read in when the server compiles, and the cached
+# build would not notice a file that is new: touching the module that reads
+# them builds the server's crate again with the page as it is now.
+RUN --mount=type=cache,id=muxview-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=muxview-cargo-target,target=/src/target,sharing=locked \
+    touch web/src/statics.rs \
+    && CARGO_PROFILE_RELEASE_STRIP=symbols cargo build --release --locked -p muxview-web \
+    && cp target/release/muxview-web /usr/local/bin/muxview-web
+# The image below has no shell, so its user and folders are made here.
+COPY --from=gcr.io/distroless/cc-debian12 /etc/passwd /etc/group /accounts/
+RUN echo 'muxview:x:10001:10001:Muxview:/data:/sbin/nologin' >>/accounts/passwd \
+    && echo 'muxview:x:10001:' >>/accounts/group \
+    && mkdir -p /accounts/owned/data /accounts/plain/config
 
-FROM eclipse-temurin:21-jre
-RUN useradd --uid 10001 --user-group --home-dir /data --no-create-home muxview \
-    && mkdir -p /data /config && chown muxview:muxview /data
-COPY --from=server /src/web/build/install/muxview-web /opt/muxview-web
+# glibc and libgcc, which the server links to, with no shell or package
+# manager.
+FROM gcr.io/distroless/cc-debian12
+COPY --from=server /accounts/passwd /accounts/group /etc/
+# Copied as entries of a folder, so /data itself takes the owner.
+COPY --from=server --chown=10001:10001 /accounts/owned/ /
+COPY --from=server /accounts/plain/ /
+COPY --from=server /usr/local/bin/muxview-web /usr/local/bin/muxview-web
 USER muxview
 ENV MUXVIEW_CONFIG=/config/muxview.json \
     MUXVIEW_DATA=/data \
@@ -37,4 +50,4 @@ ENV MUXVIEW_CONFIG=/config/muxview.json \
     MUXVIEW_PORT=8080
 EXPOSE 8080
 VOLUME /data
-ENTRYPOINT ["/opt/muxview-web/bin/muxview-web"]
+ENTRYPOINT ["/usr/local/bin/muxview-web"]

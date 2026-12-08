@@ -1,13 +1,17 @@
-# Only what the image is built from: the agent core, the web folder and the
-# apps' strings, which the page shares.
+# Only what the image is built from: the Rust workspace and the apps'
+# strings, which the page shares. Build outputs and installed packages stay
+# out.
 *
-!android/gradle/libs.versions.toml
-!android/agent-core/
-!android/agent-ssh/
-!spec/l10n/strings.json
+!Cargo.toml
+!Cargo.lock
+!core/
 !web/
+!spec/l10n/strings.json
+**/target/
+**/node_modules/
 **/build/
 **/.gradle/
 **/.kotlin/
-web/ui/node_modules/
+core/tests/
+web/tests/
 web/ui/dist/
