@@ -931,11 +931,11 @@ async fn start(state: &WebState, mut call: Call) -> Reply {
             }
             let cwd = asked.unwrap_or(home_folder);
             let name = project.map_or_else(|| home.kind.display_name().to_string(), |p| p.name);
-            let label = muxview_core::kt::take(&name, 24);
+            let label = take_utf16(&name, 24);
             let options = start_options(&host, &home, body.as_ref());
             Ok(host
                 .remote
-                .start(home.kind, &cwd, label, None, None, &options)?)
+                .start(home.kind, &cwd, &label, None, None, &options)?)
         })
         .await
     };
@@ -1059,17 +1059,9 @@ async fn events(state: &Arc<WebState>, call: &Call) -> Reply {
         let hello = Json::obj(&[("stream", &stream.id), ("host", &host.config.name)]);
         let hello = SseEvent::with_id("hello", hello, &stream.id);
         let mut quiet = 0u32;
-        let mut text = hello.text();
-        loop {
-            if !text.is_empty() && sender.send(bytes::Bytes::from(text)).await.is_err() {
-                break;
-            }
-            let pause = stream.pause();
-            tokio::select! {
-                _ = tokio::time::timeout(pause, stream.wake.notified()) => {}
-                // The page went away while the stream waited.
-                _ = sender.closed() => break,
-            }
+        // The first look follows the hello at once; only then does the stream wait.
+        let mut gone = sender.send(bytes::Bytes::from(hello.text())).await.is_err();
+        while !gone {
             let looked = {
                 let stream = stream.clone();
                 io(move || Ok(stream.look(generation)?)).await
@@ -1083,13 +1075,22 @@ async fn events(state: &Arc<WebState>, call: &Call) -> Reply {
                     Json::obj(&[("error", &error.message())]),
                 )],
             };
-            text = events.iter().map(SseEvent::text).collect();
+            let mut text: String = events.iter().map(SseEvent::text).collect();
             // A comment now and then keeps proxies from closing a quiet stream.
             if events.is_empty() {
                 quiet += 1;
                 if quiet.is_multiple_of(10) {
                     text.push_str(": still here\n\n");
                 }
+            }
+            if !text.is_empty() && sender.send(bytes::Bytes::from(text)).await.is_err() {
+                break;
+            }
+            let pause = stream.pause();
+            tokio::select! {
+                _ = tokio::time::timeout(pause, stream.wake.notified()) => {}
+                // The page went away while the stream waited.
+                _ = sender.closed() => gone = true,
             }
         }
         state.streams.close(&stream, generation);
@@ -1601,7 +1602,7 @@ async fn complete(state: &Arc<WebState>, call: &Call) -> Reply {
             );
         }
     };
-    let query = muxview_core::kt::take(call.query.get("word").unwrap_or(""), MAX_QUERY).to_string();
+    let query = take_utf16(call.query.get("word").unwrap_or(""), MAX_QUERY);
     let (host, home) = match target(state, call).await {
         Ok(target) => target,
         Err(answer) => return answer,
