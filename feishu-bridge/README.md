@@ -23,7 +23,7 @@ reach the real CLI unchanged.
 ## Use
 
 ```bash
-target/release/feishu-bridge run      # logs to stderr; RUST_LOG=debug for more
+../target/release/feishu-bridge run   # logs to stderr; RUST_LOG=debug for more
 ```
 
 - `@bot <what to do>` in a group opens a topic and starts its session with
@@ -136,14 +136,14 @@ bridge itself.
 
 ## Build
 
-The toolchain is pinned in `rust-toolchain.toml`. With mise:
+The toolchain is pinned in `../rust-toolchain.toml`. With mise:
 `mise install rust@1.100.0`. If mise's `cargo` shim says no version is set,
 put `mise x rust@1.100.0 --` in front of each command below.
 
 ```bash
 cargo test
 cargo clippy --all-targets
-cargo build --release      # target/release/feishu-bridge
+cargo build --release      # ../target/release/feishu-bridge
 ```
 
 ## Feishu app
@@ -153,7 +153,7 @@ scan-to-create flow, the one `lark-cli config init --new` and the official
 SDKs use:
 
 ```bash
-target/release/feishu-bridge setup
+../target/release/feishu-bridge setup
 ```
 
 1. It prints a QR code. Scan it with Feishu and confirm.

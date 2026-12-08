@@ -1,7 +1,5 @@
 [workspace]
-members = ["core", "web"]
-# The Feishu bridge is its own crate, with its own lock file.
-exclude = ["feishu-bridge"]
+members = ["core", "web", "feishu-bridge"]
 resolver = "3"
 
 [workspace.package]

@@ -28,18 +28,15 @@ jobs:
   feishu-bridge:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: feishu-bridge
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Toolchain (rust-toolchain.toml)
         run: rustup show active-toolchain
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - run: cargo fmt -p feishu-bridge --check
+      - run: cargo clippy -p feishu-bridge --all-targets --locked -- -D warnings
+      - run: cargo test -p feishu-bridge --locked
 
   android:
     runs-on: ubuntu-latest

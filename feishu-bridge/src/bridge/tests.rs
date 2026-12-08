@@ -3055,6 +3055,7 @@ async fn a_history_cards_fold_opens_on_its_output() {
 /// A session open in a Claude Code Herdr can't tie to it is not carried on:
 /// two would write one log. The topic that had it keeps it.
 #[tokio::test]
+#[cfg_attr(not(target_os = "linux"), ignore = "reads Linux's /proc")]
 async fn resume_is_refused_where_a_session_would_run_twice() {
     let w = world_with_default();
     earlier_session(&w, EARLIER, 1);
@@ -3207,6 +3208,7 @@ fn started_in(w: &World, session: &str, pane: &str, id: &str) -> DeskClaude {
 /// owner's words are typed into it, with nothing started and Herdr told
 /// nothing.
 #[tokio::test]
+#[cfg_attr(not(target_os = "linux"), ignore = "reads Linux's /proc")]
 async fn a_desk_tab_herdr_knows_no_session_for_is_taken_over() {
     let w = world_with_default();
     earlier_session(&w, EARLIER, 1);
@@ -3245,6 +3247,7 @@ async fn a_desk_tab_herdr_knows_no_session_for_is_taken_over() {
 /// the shell; a pane Herdr no longer has may have moved. The session stays
 /// out of reach, as before.
 #[tokio::test]
+#[cfg_attr(not(target_os = "linux"), ignore = "reads Linux's /proc")]
 async fn a_desk_tab_is_tied_only_while_its_claude_code_is_in_front() {
     let w = world_with_default();
     earlier_session(&w, EARLIER, 1);
@@ -3272,6 +3275,7 @@ async fn a_desk_tab_is_tied_only_while_its_claude_code_is_in_front() {
 /// Herdr and its name say it is: a process started in its pane (a Claude
 /// Code run from inside it, say) does not make it another session's tab.
 #[tokio::test]
+#[cfg_attr(not(target_os = "linux"), ignore = "reads Linux's /proc")]
 async fn a_tab_with_a_session_of_its_own_is_not_tied_to_another() {
     let w = world();
     earlier_session(&w, EARLIER, 1);
@@ -3300,6 +3304,7 @@ async fn a_tab_with_a_session_of_its_own_is_not_tied_to_another() {
 /// A topic whose tab has closed does not start its session again while a
 /// desk tab has it open.
 #[tokio::test]
+#[cfg_attr(not(target_os = "linux"), ignore = "reads Linux's /proc")]
 async fn a_session_open_at_the_desk_is_not_started_a_second_time() {
     let w = world();
     earlier_session(&w, EARLIER, 1);
@@ -3595,6 +3600,7 @@ fn button_value(card: &Value, label: &str) -> Option<Value> {
 /// record says it is busy, so its turn is one card that grows, not a card
 /// for every look at a growing log (seen live: dozens of cards).
 #[tokio::test]
+#[cfg_attr(not(target_os = "linux"), ignore = "reads Linux's /proc")]
 async fn a_turn_in_a_tab_herdr_cannot_see_is_still_one_card() {
     let w = world();
     w.with_topic("om_root", EARLIER);

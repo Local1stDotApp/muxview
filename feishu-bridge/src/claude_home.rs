@@ -431,6 +431,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(target_os = "linux"), ignore = "reads Linux's /proc")]
     fn a_running_claude_code_counts_and_one_that_has_gone_does_not() {
         let (dir, home) = home();
         let pid = std::process::id();
