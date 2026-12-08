@@ -47,6 +47,16 @@ export function routed(hash: string): void {
   keep();
 }
 
+/** The place in the history of the entry the browser shows now; null for one the page has not seen yet (a link's new entry). */
+export function historyPlace(): number | null {
+  return placeOf(history.state);
+}
+
+/** The place in the history of the page shown. */
+export function shownPlace(): number {
+  return index;
+}
+
 /** Whether the page before this one is [href]. */
 export function cameFrom(href: string): boolean {
   return index > 0 && stack[index - 1] !== undefined && pageOf(stack[index - 1]) === pageOf(href);

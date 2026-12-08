@@ -1,0 +1,155 @@
+// The page's icons, drawn here as SVG: nothing is loaded from elsewhere.
+// Strokes take the text colour; a `flip` icon mirrors on a right-to-left page.
+
+import type { ReactNode, SVGProps } from "react";
+
+type IconProps = SVGProps<SVGSVGElement> & { size?: number };
+
+function Icon({ size = 22, children, className, ...rest }: IconProps & { children: ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className={className ? `icon ${className}` : "icon"}
+      {...rest}
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const BackIcon = (p: IconProps) => (
+  <Icon {...p} className="flip" strokeWidth={2.4}>
+    <path d="M15 5l-7 7 7 7" />
+  </Icon>
+);
+
+export const ChevronIcon = (p: IconProps) => (
+  <Icon size={16} {...p} className="flip" strokeWidth={2.2}>
+    <path d="M9 6l6 6-6 6" />
+  </Icon>
+);
+
+export const ChevronDownIcon = (p: IconProps) => (
+  <Icon size={16} {...p} strokeWidth={2.2}>
+    <path d="M6 9l6 6 6-6" />
+  </Icon>
+);
+
+export const ChevronUpIcon = (p: IconProps) => (
+  <Icon size={16} {...p} strokeWidth={2.2}>
+    <path d="M6 15l6-6 6 6" />
+  </Icon>
+);
+
+export const MoreIcon = (p: IconProps) => (
+  <Icon {...p} stroke="none" fill="currentColor">
+    <circle cx="5.5" cy="12" r="1.9" />
+    <circle cx="12" cy="12" r="1.9" />
+    <circle cx="18.5" cy="12" r="1.9" />
+  </Icon>
+);
+
+export const PaperclipIcon = (p: IconProps) => (
+  <Icon {...p} strokeWidth={1.8}>
+    <path d="M10 9v6a2 2 0 0 0 4 0V6a3.5 3.5 0 0 0-7 0v10.5a5 5 0 0 0 10 0V9" transform="rotate(40 12 12)" />
+  </Icon>
+);
+
+export const ArrowUpIcon = (p: IconProps) => (
+  <Icon size={18} {...p} strokeWidth={2.6}>
+    <path d="M12 19V6M6 11.5L12 5.5l6 6" />
+  </Icon>
+);
+
+export const ArrowDownIcon = (p: IconProps) => (
+  <Icon size={18} {...p} strokeWidth={2.4}>
+    <path d="M12 5v13M6 12.5l6 6 6-6" />
+  </Icon>
+);
+
+export const StopIcon = (p: IconProps) => (
+  <Icon size={14} {...p} stroke="none" fill="currentColor">
+    <rect x="4" y="4" width="16" height="16" rx="3" />
+  </Icon>
+);
+
+export const SearchIcon = (p: IconProps) => (
+  <Icon size={17} {...p} strokeWidth={2.2}>
+    <circle cx="10.5" cy="10.5" r="6.5" />
+    <path d="M15.5 15.5L20 20" />
+  </Icon>
+);
+
+export const CloseIcon = (p: IconProps) => (
+  <Icon size={18} {...p} strokeWidth={2.2}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Icon>
+);
+
+export const ComposeIcon = (p: IconProps) => (
+  <Icon {...p} strokeWidth={1.9}>
+    <path d="M12 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V12" />
+    <path d="M17.6 3.6a2 2 0 0 1 2.8 2.8L12 14.8l-3.6.8.8-3.6z" />
+  </Icon>
+);
+
+export const PlusIcon = (p: IconProps) => (
+  <Icon size={18} {...p} strokeWidth={2.2}>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);
+
+export const SidebarIcon = (p: IconProps) => (
+  <Icon {...p} strokeWidth={1.8} className="flip">
+    <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+    <path d="M9.5 4.5v15" />
+  </Icon>
+);
+
+export const CopyIcon = (p: IconProps) => (
+  <Icon size={16} {...p} strokeWidth={1.9}>
+    <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />
+    <path d="M15.5 5.5v-.5A2 2 0 0 0 13.5 3h-7A2.5 2.5 0 0 0 4 5.5v7a2 2 0 0 0 2 2h.5" />
+  </Icon>
+);
+
+export const CheckIcon = (p: IconProps) => (
+  <Icon size={16} {...p} strokeWidth={2.4}>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Icon>
+);
+
+export const LockIcon = (p: IconProps) => (
+  <Icon size={14} {...p} stroke="none" fill="currentColor">
+    <path d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5h.5a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2zm2 0h5V8a2.5 2.5 0 0 0-5 0z" />
+  </Icon>
+);
+
+export const FolderIcon = (p: IconProps) => (
+  <Icon size={18} {...p} strokeWidth={1.8}>
+    <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.4l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z" />
+  </Icon>
+);
+
+export const TerminalIcon = (p: IconProps) => (
+  <Icon size={16} {...p} strokeWidth={2}>
+    <path d="M5 7l5 5-5 5M12.5 17H19" />
+  </Icon>
+);
+
+export const ServerIcon = (p: IconProps) => (
+  <Icon size={16} {...p} strokeWidth={1.9}>
+    <rect x="3.5" y="4" width="17" height="7" rx="2" />
+    <rect x="3.5" y="13" width="17" height="7" rx="2" />
+    <path d="M7.5 7.5h.01M7.5 16.5h.01" strokeWidth={2.6} />
+  </Icon>
+);

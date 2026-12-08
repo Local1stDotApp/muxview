@@ -1,0 +1,419 @@
+// One conversation, followed live: the log's rows, what was typed and is on
+// its way, the agent at work, and the composer floating over the foot.
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode, RefObject } from "react";
+import { DialogTrigger, Button as AriaButton, Dialog, Popover } from "react-aria-components";
+import { api } from "../../core/api";
+import { t } from "../../core/l10n";
+import { listBack } from "../../core/nav";
+import { agentName } from "../../core/options";
+import type { SwitchDialog } from "../../core/switcher";
+import { agentHref } from "../../app/router";
+import type { Route } from "../../app/router";
+import { BackButton, Bar, Empty, Loading, Problem, Screen, Spinner, statusWord, useBusy } from "../../ui/kit";
+import { MenuButton, Sheet } from "../../ui/overlays";
+import type { MenuRow } from "../../ui/overlays";
+import { ArrowDownIcon, ChevronDownIcon, MoreIcon } from "../../ui/icons";
+import { Composer, WorkingRow } from "./composer";
+import { ConversationController } from "./controller";
+import { Row } from "./rows";
+
+const outgoingWords: Record<string, string> = {
+  waiting: "agent_message_sending",
+  sending: "agent_message_sending",
+  sent: "agent_message_sent",
+  queued: "agent_message_queued",
+};
+
+export function ConversationScreen({ route }: { route: Extract<Route, { page: "conversation" }> }) {
+  const c = useMemo(() => new ConversationController(route.host, route.kind, route.session, route.find), [route.host, route.kind, route.session, route.find]);
+  useSyncExternalStore(c.subscribe, c.snapshot);
+  const switchState = useSyncExternalStore(c.switcher.subscribe, c.switcher.state);
+  const home = agentHref(route.host, route.kind);
+  const back = useMemo(() => listBack(home), [home]);
+
+  const barRef = useRef<HTMLElement | null>(null);
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const outgoingRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+  const jumpRef = useRef<HTMLButtonElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const earlierRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    c.start();
+    return () => c.close();
+  }, [c]);
+
+  useLayoutEffect(() => {
+    barRef.current = mainRef.current?.closest(".screen")?.querySelector<HTMLElement>(".bar") ?? null;
+    c.attach({ bar: barRef.current, rows: rowsRef.current, outgoing: outgoingRef.current, main: mainRef.current, composer: composerRef.current, jump: jumpRef.current, title: titleRef.current });
+  });
+
+  // After every drawing: the reader's place, and Find's marks.
+  useLayoutEffect(() => {
+    c.drawn();
+  });
+
+  // The conversation grows as rows arrive, as a row opens or as the working line changes; the composer as a dialog or a long message comes.
+  useEffect(() => {
+    const fit = new ResizeObserver(() => c.place());
+    if (composerRef.current) fit.observe(composerRef.current);
+    const grows = new ResizeObserver(() => c.settle());
+    if (mainRef.current) grows.observe(mainRef.current);
+    c.place();
+    return () => {
+      fit.disconnect();
+      grows.disconnect();
+    };
+  }, [c]);
+
+  // Near the top, earlier text loads by itself once its row has stayed in view a moment.
+  const hasEarlier = Boolean(c.head?.earlier);
+  useEffect(() => {
+    const element = earlierRef.current;
+    if (!element) return;
+    const watch = new IntersectionObserver((entries) => c.setEarlierInView(entries.some((entry) => entry.isIntersecting)));
+    watch.observe(element);
+    return () => {
+      watch.disconnect();
+      c.setEarlierInView(false);
+    };
+  }, [c, hasEarlier]);
+
+  const live = c.live;
+  const running = c.running();
+  const head = c.head;
+  const title = head?.title ?? t("agent_web_conversation");
+
+  // The model, effort and mode: as the log says, or as a switch from here set them since; before them, the agent's state.
+  let chip: { word: string; tone: string } | null = null;
+  if (live) {
+    chip = running
+      ? { word: statusWord(live.status), tone: live.status ?? "idle" }
+      : { word: t(({ running: "agent_web_not_running", stopped: "agent_web_not_running", missing: "agent_web_history_only", off: "agent_web_history_only" } as Record<string, string>)[live.herdr] ?? "agent_web_herdr_unreachable"), tone: "off" };
+  }
+  const settings = head || c.noLog ? c.switcher.subtitle() ?? head?.run?.label ?? "" : "";
+  const subtitle: ReactNode =
+    c.connection === "reconnecting" ? (
+      <span className="subtitle-text">{t("agent_web_reconnecting")}</span>
+    ) : !head && !c.noLog ? (
+      <span className="subtitle-text">{t("agent_web_connecting")}</span>
+    ) : (
+      <>
+        {chip ? (
+          <span className={`status-chip tone-${chip.tone}`}>
+            <span className="live-dot" aria-hidden="true" />
+            {chip.word}
+          </span>
+        ) : null}
+        {settings ? <span className="subtitle-text">{settings}</span> : null}
+      </>
+    );
+
+  const mirror = c.mirrorShown();
+  const outgoing = [
+    ...(head?.queued ?? []).map((text) => ({ text, state: "queued" })),
+    ...c.outbox.map((entry) => ({ text: entry.text, state: entry.state as string })),
+    ...c.local.map((entry) => ({ text: entry.text, state: "sending" })),
+  ];
+  const working = running && live?.status === "working";
+  const background = running ? backgroundLines(live?.background ?? null, route.kind) : [];
+
+  let status: ReactNode = null;
+  if (c.problem) status = <Problem error={c.problem} />;
+  else if (!head && !c.noLog) status = <Loading label={t("agent_loading_log")} />;
+  else if (!mirror && outgoing.length === 0 && c.items.length === 0) status = <Empty>{c.noLog ? t("agent_web_no_log_yet") : t("agent_web_nothing_yet")}</Empty>;
+
+  const menuRows: (MenuRow | "divider")[] = switchState.menu.map((entry) =>
+    entry === "divider"
+      ? "divider"
+      : { title: entry.title, detail: entry.detail, value: entry.value, checked: entry.checked, disabled: entry.disabled, more: entry.more, stays: entry.stays, back: entry.back, act: entry.act },
+  );
+
+  return (
+    <Screen
+      className="conversation-screen"
+      bar={
+        <Bar
+          start={<BackButton href={back} />}
+          title={<StatusTitle c={c} title={title} running={running} titleRef={titleRef} />}
+          subtitle={subtitle}
+          end={
+            switchState.showsButton ? (
+              <MenuButton
+                label={switchState.switching ? t("agent_switching") : t("agent_more")}
+                trigger={<MoreIcon />}
+                rows={menuRows}
+                busy={switchState.switching}
+                open={switchState.menuOpen}
+                onOpenChange={(open) => c.switcher.toggleMenu(open)}
+                className="more-menu"
+              />
+            ) : null
+          }
+        />
+      }
+      after={
+        <>
+          <button type="button" ref={jumpRef} className="jump" aria-label={t("agent_web_jump_to_latest")} title={t("agent_web_jump_to_latest")} onClick={() => c.jumpToEnd()}>
+            <ArrowDownIcon />
+          </button>
+          <Composer c={c} composerRef={composerRef} />
+          <SwitchDialogs dialog={switchState.dialog} />
+        </>
+      }
+    >
+      <div className="conversation" ref={mainRef}>
+        <div className="conversation-column">
+          {hasEarlier ? (
+            <button type="button" ref={earlierRef} className={c.earlierBusy ? "earlier is-busy" : "earlier"} aria-busy={c.earlierBusy || undefined} onClick={() => c.loadEarlier(true)}>
+              {c.earlierBusy ? <Spinner size={14} /> : null}
+              <span>{t("agent_web_load_earlier")}</span>
+            </button>
+          ) : null}
+          <div className="rows" ref={rowsRef}>
+            {c.items.map((item, index) => {
+              const key = c.keys[index];
+              return <Row key={key} item={item} rowKey={key} opened={openedOf(c.open, key)} toggle={c.toggle} />;
+            })}
+          </div>
+          {mirror ? <ScreenMirror c={c} /> : null}
+          <div className="rows outgoing" ref={outgoingRef} hidden={mirror}>
+            {outgoing.map((entry, index) => (
+              <div key={index} className={`row user ${entry.state}`}>
+                <div className="bubble" dir="auto">
+                  {entry.text}
+                </div>
+                <div className="meta">{outgoingWords[entry.state] ? t(outgoingWords[entry.state]) : entry.state}</div>
+              </div>
+            ))}
+          </div>
+          {working ? <WorkingRow kind={route.kind} working={live?.working ?? null} at={c.workingAt} /> : null}
+          {background.length > 0 ? (
+            <div className="row background-work">
+              <div className="background-title">{t("agent_background")}</div>
+              {background.map((line, index) => (
+                <div key={index} className="background-line">
+                  {line}
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {status}
+        </div>
+      </div>
+    </Screen>
+  );
+}
+
+/** What the reader opened in one row, as the row reads it: "r" for the row, "o<step>" for an output. */
+function openedOf(open: Set<string>, key: number): string {
+  const parts: string[] = [];
+  if (open.has(`r${key}`)) parts.push("r");
+  const prefix = `o${key}:`;
+  for (const id of open) if (id.startsWith(prefix)) parts.push(`o${id.slice(prefix.length)}`);
+  return parts.join(" ");
+}
+
+/** What the agent still runs in the background, as the apps list it under the conversation. */
+function backgroundLines(work: { shells: number; agents?: { name: string; activity: string | null; elapsed: string | null }[]; titles?: string[]; commands?: string[] | null } | null, kind: string): string[] {
+  const lines: string[] = [];
+  if (!work) return lines;
+  for (const agent of work.agents ?? []) lines.push([agent.name, agent.activity, agent.elapsed].filter(Boolean).join(" · "));
+  const count = t("agent_background_shells", work.shells);
+  if (kind === "codex") {
+    // Codex's `/ps` names them; until it has, how to ask.
+    if (work.commands) lines.push(`${count} · ${work.commands.join(", ")}`);
+    else lines.push(count, t("agent_codex_background_hint"));
+  } else if (work.shells > 0) {
+    lines.push(work.titles?.length ? `${count} · ${work.titles.join(", ")}` : count);
+  }
+  return lines;
+}
+
+/**
+ * The title of a running session, as in the apps: a tap shows what its
+ * terminal shows around the input box (Claude Code's status line and mode,
+ * Codex's footer), read when it opens and every 2 seconds while it is open.
+ */
+function StatusTitle({ c, title, running, titleRef }: { c: ConversationController; title: string; running: boolean; titleRef: RefObject<HTMLSpanElement | null> }) {
+  const [open, setOpen] = useState(false);
+  if (!running) {
+    return (
+      <h1 className="bar-title">
+        <span ref={titleRef} dir="auto">
+          {title}
+        </span>
+      </h1>
+    );
+  }
+  return (
+    <DialogTrigger isOpen={open} onOpenChange={setOpen}>
+      <AriaButton className="bar-title bar-title-btn" aria-label={`${title} · ${t("agent_terminal_status")}`}>
+        <span ref={titleRef} className="bar-title-text" dir="auto">
+          {title}
+        </span>
+        <ChevronDownIcon size={14} />
+      </AriaButton>
+      <Popover className="popover status-popover" placement="bottom" offset={8} containerPadding={10}>
+        <Dialog className="status-dialog" aria-label={t("agent_terminal_status")}>
+          <StatusLines base={c.base} />
+        </Dialog>
+      </Popover>
+    </DialogTrigger>
+  );
+}
+
+function StatusLines({ base }: { base: string }) {
+  const [lines, setLines] = useState<string[] | null>(null);
+  const [read, setRead] = useState(false);
+  useEffect(() => {
+    let open = true;
+    let timer = 0;
+    const look = async (): Promise<void> => {
+      try {
+        const answer = await api<{ lines: string[] | null }>("GET", `${base}/status-lines`);
+        if (open && answer.lines) setLines(answer.lines);
+      } catch {
+        // What was read last stays.
+      }
+      if (!open) return;
+      setRead(true);
+      timer = window.setTimeout(() => void look(), 2_000);
+    };
+    void look();
+    return () => {
+      open = false;
+      window.clearTimeout(timer);
+    };
+  }, [base]);
+  if (!read) return <Spinner size={18} />;
+  return <pre className="status-lines">{lines && lines.length > 0 ? lines.join("\n") : "—"}</pre>;
+}
+
+/**
+ * A session with no log: the terminal's screen, as the apps mirror it, with
+ * Herdr's hook offered where it would tie the session to its log. The hook
+ * changes the agent's settings on the host: nothing is written before the
+ * person has read what changes and said yes.
+ */
+function ScreenMirror({ c }: { c: ConversationController }) {
+  const live = c.live;
+  const [asking, setAsking] = useState(false);
+  const [done, setDone] = useState(false);
+  const [installed, setInstalled] = useState(false);
+  const [busy, run] = useBusy();
+  return (
+    <div className="screen-mirror">
+      <div className="screen-head">
+        <span className="label">{t("agent_screen_label")}</span>
+        {live?.offerHook && !installed ? (
+          <button type="button" className="btn btn-tinted btn-sm" disabled={busy} onClick={() => setAsking(true)}>
+            <span className="btn-label">{t("agent_whole_conversation")}</span>
+            {busy ? <Spinner size={14} className="btn-spinner" /> : null}
+          </button>
+        ) : null}
+      </div>
+      <pre className="screen-text">{live?.screen ?? ""}</pre>
+      <Sheet
+        open={asking}
+        title={t("agent_link_ask_title", agentName(c.kind))}
+        onDismiss={() => setAsking(false)}
+        actions={[
+          { label: t("agent_cancel"), act: () => setAsking(false) },
+          {
+            label: t("agent_install"),
+            primary: true,
+            act: () => {
+              setAsking(false);
+              run(async () => {
+                await c.installHook();
+                setInstalled(true);
+                setDone(true);
+              });
+            },
+          },
+        ]}
+      >
+        <p className="sheet-message">{t(c.kind === "codex" ? "agent_link_ask_codex" : "agent_link_ask_claude", c.hostName)}</p>
+      </Sheet>
+      <Sheet open={done} label={t("agent_link_done")} onDismiss={() => setDone(false)} actions={[{ label: t("agent_ok"), primary: true, act: () => setDone(false) }]}>
+        <p className="sheet-message">{t("agent_link_done")}</p>
+      </Sheet>
+    </div>
+  );
+}
+
+/** What a switch needs answered: Claude Code's own question, a step of the agent's picker, or a word before files change. */
+function SwitchDialogs({ dialog }: { dialog: SwitchDialog | null }) {
+  if (!dialog) return null;
+  switch (dialog.kind) {
+    case "question":
+      return (
+        <Sheet
+          open
+          title={dialog.question.title}
+          dismissible={false}
+          actions={dialog.question.choices.map((choice, index) => ({ label: choice.label, primary: index === 0, act: () => dialog.answer(index) }))}
+        >
+          {dialog.question.message ? <p className="sheet-message pre">{dialog.question.message}</p> : null}
+        </Sheet>
+      );
+    case "step":
+      return (
+        <Sheet open title={dialog.title} onDismiss={dialog.cancel} actions={[{ label: t("agent_cancel"), act: dialog.cancel }]} className="step-sheet">
+          <div className="step-rows" role="listbox" aria-label={dialog.title}>
+            {dialog.step.rows.map((row, index) => (
+              <button key={index} type="button" className="step-row" role="option" aria-selected={row.marks.length > 0} onClick={() => dialog.pick(index)}>
+                <span className="step-label" dir="auto">
+                  {[row.label, ...row.marks].join(" ")}
+                </span>
+                {row.detail ? (
+                  <span className="step-detail" dir="auto">
+                    {row.detail}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      );
+    case "saves":
+      return (
+        <Sheet
+          open
+          title={dialog.title}
+          onDismiss={dialog.cancel}
+          actions={[
+            { label: t("agent_cancel"), act: dialog.cancel },
+            { label: t("agent_switch_saves_continue"), primary: true, act: dialog.go },
+          ]}
+        >
+          <p className="sheet-message">{dialog.message}</p>
+        </Sheet>
+      );
+    case "bypass":
+      return (
+        <Sheet
+          open
+          title={t("agent_bypass_restart_title")}
+          onDismiss={dialog.cancel}
+          actions={[
+            { label: t("agent_cancel"), act: dialog.cancel },
+            { label: t("agent_restart"), primary: true, act: dialog.restart },
+          ]}
+        >
+          <p className="sheet-message pre">{dialog.message}</p>
+        </Sheet>
+      );
+    case "needsStart":
+      return (
+        <Sheet open label={dialog.message} onDismiss={dialog.close} actions={[{ label: t("agent_ok"), primary: true, act: dialog.close }]}>
+          <p className="sheet-message">{dialog.message}</p>
+        </Sheet>
+      );
+  }
+}

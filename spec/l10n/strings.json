@@ -4500,6 +4500,26 @@
       "zh-Hans": "对话",
       "zh-Hant": "對話"
     },
+    "agent_web_copy": {
+      "en": "Copy",
+      "ar": "نسخ",
+      "de": "Kopieren",
+      "es": "Copiar",
+      "fr": "Copier",
+      "hi": "कॉपी करें",
+      "id": "Salin",
+      "it": "Copia",
+      "ja": "コピー",
+      "ko": "복사",
+      "nl": "Kopiëren",
+      "pl": "Kopiuj",
+      "pt-BR": "Copiar",
+      "ru": "Копировать",
+      "tr": "Kopyala",
+      "vi": "Sao chép",
+      "zh-Hans": "复制",
+      "zh-Hant": "複製"
+    },
     "agent_web_copy_failed": {
       "en": "Couldn’t copy to the clipboard",
       "ar": "تعذّر النسخ إلى الحافظة",

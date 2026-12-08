@@ -5,9 +5,10 @@
 // message box's place. The match shown is marked strongest and the others
 // with a tint, and a folded run or a long output that holds the match shown
 // opens. Up from the oldest match read so far, the log is read further back.
+//
+// This is the logic; the page draws the bar from its state.
 
-import type { Item, Step } from "./api";
-import { h } from "./dom";
+import type { Item, Run, Step } from "./api";
 import { countOf, needleOf, rangesOf } from "./fold";
 import { t } from "./l10n";
 
@@ -33,10 +34,33 @@ export interface FindPage {
   scrollToRect(rect: DOMRect): void;
   /** The bar shows (true) or goes (false): the message box makes way for it. */
   showing(on: boolean): void;
+  /** Puts the keyboard in Find's field, its words selected. */
+  focusField(): void;
+  /** Takes the focus out of Find's bar, if it is there. */
+  blurField(): void;
+}
+
+export interface FindState {
+  active: boolean;
+  /** What the field holds. */
+  text: string;
+  /** "3 of 12", "No matches", "Searching earlier…", or nothing. */
+  count: string | null;
+  /** Why a read further back stopped, on a line of its own above the bar. */
+  note: string | null;
+  canPrevious: boolean;
+  canNext: boolean;
 }
 
 export interface Finder {
-  bar: HTMLElement;
+  state(): FindState;
+  subscribe(listener: () => void): () => void;
+  /** The field's words changed by typing: counted again after a pause. */
+  setText(text: string): void;
+  /** Return in the field: older matches; Shift+Return newer ones. */
+  submit(shift: boolean): void;
+  previous(): void;
+  next(): void;
   /** Opens Find, on [query] when given; [focus] false keeps the keyboard away (a session opened from a search). */
   start(query?: string, focus?: boolean): void;
   /** Closes Find: the marks go, opened runs stay open. */
@@ -60,10 +84,34 @@ interface Match {
 }
 
 const marking = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
-// Text in these is not the place's own words: a row's time and model, a label, a fold's arrow.
-const SKIP = ".meta, .label, .mark, .chevron, button";
+// Text in these is not the place's own words: a row's time and model, a label, a list's marker, a fold's arrow, a button.
+const SKIP = ".meta, .label, .mark, .marker, .chevron, button";
 // Text in different blocks never runs into one match.
 const BLOCK = "p, div, li, pre, h1, h2, h3, h4, h5, h6, blockquote, td, th, .name";
+
+/**
+ * The words a row shows. An answer is searched as it is drawn, not as its
+ * Markdown is written: a link's address or a `**` would count a match the
+ * reader can't see, and Find would then mark the wrong one.
+ */
+function shownText(item: Exclude<Item, { t: "tools" }>): string {
+  if (item.t !== "assistant") return item.text;
+  const words = (runs: Run[]): string => runs.map((run) => run.text).join("");
+  return item.blocks
+    .map((block) => {
+      switch (block.b) {
+        case "code":
+          return block.text;
+        case "table":
+          return [...block.header, ...block.rows.flat()].map(words).join("\n");
+        case "hr":
+          return "";
+        default:
+          return words(block.runs);
+      }
+    })
+    .join("\n");
+}
 
 /** A tool call is searched by its name and argument, as the apps search it. */
 function stepText(step: Step): string {
@@ -92,7 +140,7 @@ function matchesOf(needle: string, title: string | null, items: Item[], outgoing
   if (title) add({ k: "title" }, title);
   items.forEach((item, index) => {
     if (item.t === "tools") item.steps.forEach((step, at) => add({ k: "item", index, step: at }, stepText(step)));
-    else add({ k: "item", index, step: -1 }, item.text);
+    else add({ k: "item", index, step: -1 }, shownText(item));
   });
   outgoing.forEach((text, index) => add({ k: "out", index }, text));
   return found;
@@ -149,48 +197,10 @@ function textRanges(root: Element, needle: string): Range[] {
   return found;
 }
 
-function icon(kind: "search" | "up" | "down" | "close"): SVGSVGElement {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  const shapes: Record<typeof kind, string> = {
-    search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20",
-    up: "M6 15l6-6 6 6",
-    down: "M6 9l6 6 6-6",
-    close: "M6 6l12 12M18 6 6 18",
-  };
-  const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", shapes[kind]);
-  svg.appendChild(path);
-  return svg;
-}
-
-export function finder(page: FindPage): Finder {
-  const field = h("input", {
-    type: "search",
-    class: "find-field",
-    placeholder: t("agent_find_placeholder"),
-    "aria-label": t("agent_find_placeholder"),
-    autocomplete: "off",
-    autocapitalize: "off",
-    spellcheck: "false",
-    enterkeyhint: "search",
-  });
-  const count = h("span", { class: "find-count", "aria-live": "polite", hidden: true });
-  const previous = h("button", { class: "find-step", "aria-label": t("agent_find_previous"), title: t("agent_find_previous") }, icon("up"));
-  const next = h("button", { class: "find-step", "aria-label": t("agent_find_next"), title: t("agent_find_next") }, icon("down"));
-  const done = h("button", { class: "find-step", "aria-label": t("agent_close"), title: t("agent_close") }, icon("close"));
-  // Why a read further back stopped, on a line of its own above the bar.
-  const note = h("div", { class: "find-note", role: "status", hidden: true });
-  const bar = h(
-    "div",
-    { class: "find-bar", role: "search", hidden: true },
-    note,
-    h("div", { class: "find-row" }, h("label", { class: "find-box" }, icon("search"), field, count), previous, next, done),
-  );
-
+export function createFinder(page: FindPage): Finder {
   let active = false;
+  /** What the field holds. */
+  let text = "";
   /** The words the matches are of. */
   let query = "";
   let matches: Match[] = [];
@@ -206,6 +216,13 @@ export function finder(page: FindPage): Finder {
   let first: string | null = null;
   let length = 0;
   let marked: HTMLElement | null = null;
+  let shown: FindState = { active: false, text: "", count: null, note: null, canPrevious: false, canNext: false };
+  const listeners = new Set<() => void>();
+
+  function publish(next: FindState): void {
+    shown = next;
+    listeners.forEach((listener) => listener());
+  }
 
   function snapshot(items: Item[]): void {
     first = items.length > 0 ? JSON.stringify(items[0]) : null;
@@ -254,15 +271,15 @@ export function finder(page: FindPage): Finder {
     const needle = needleOf(query);
     if (!active || !needle) return null;
     let rect: DOMRect | null = null;
-    const shown = current !== null ? matches[current] : null;
-    const element = shown ? placeElement(shown.place) : null;
+    const match = current !== null ? matches[current] : null;
+    const element = match ? placeElement(match.place) : null;
     if (marking) {
       const all: Range[] = [];
       for (const place of shownPlaces()) all.push(...textRanges(place, needle));
       CSS.highlights.set("muxview-find", new Highlight(...all));
-      if (shown && element) {
+      if (match && element) {
         const inPlace = textRanges(element, needle);
-        const range = inPlace[Math.min(shown.occurrence, inPlace.length - 1)];
+        const range = inPlace[Math.min(match.occurrence, inPlace.length - 1)];
         if (range) {
           CSS.highlights.set("muxview-find-current", new Highlight(range));
           rect = range.getBoundingClientRect();
@@ -280,8 +297,12 @@ export function finder(page: FindPage): Finder {
 
   function reveal(match: Match): void {
     if (match.place.k === "item") page.reveal(match.place.index, match.place.step < 0 ? null : match.place.step);
-    const rect = mark();
-    if (rect && match.place.k !== "title") page.scrollToRect(rect);
+    // The opened row draws in the next frame; the marks go on what it shows then.
+    requestAnimationFrame(() => {
+      if (!active) return;
+      const rect = mark();
+      if (rect && match.place.k !== "title") page.scrollToRect(rect);
+    });
   }
 
   function draw(): void {
@@ -292,20 +313,22 @@ export function finder(page: FindPage): Finder {
     else if (failed !== null) words = null;
     else if (current !== null) words = t("agent_find_count", current + 1, matches.length);
     else if (query) words = t("agent_find_none");
-    count.textContent = words ?? "";
-    count.hidden = words === null;
-    note.textContent = !searching && failed !== null ? t("agent_search_failed", failed) : "";
-    note.hidden = note.textContent === "";
     const canStep = matches.length > 1;
-    previous.disabled = !(canStep || (page.hasEarlier() && current !== null));
-    next.disabled = !canStep;
+    publish({
+      active,
+      text,
+      count: words,
+      note: !searching && failed !== null ? t("agent_search_failed", failed) : null,
+      canPrevious: canStep || (page.hasEarlier() && current !== null),
+      canNext: canStep,
+    });
   }
 
   /** Counts the matches of what the field holds and shows the one nearest what is on screen. Only the log's end was read: with none, Find reads further back. */
   function run(): void {
     window.clearTimeout(timer);
     failed = null;
-    query = field.value.trim();
+    query = text.trim();
     const needle = needleOf(query);
     const items = page.items();
     matches = needle ? matchesOf(needle, page.title(), items, page.outgoing()) : [];
@@ -319,7 +342,7 @@ export function finder(page: FindPage): Finder {
 
   /** The next match (1) or the one before (-1), round the ends. Up from the oldest match read so far, the log is read further back first. */
   function step(delta: number): void {
-    if (field.value.trim() !== query) return run();
+    if (text.trim() !== query) return run();
     if (current === null || matches.length === 0) return;
     failed = null;
     if (delta < 0 && current === 0 && page.hasEarlier()) {
@@ -346,40 +369,34 @@ export function finder(page: FindPage): Finder {
     }, 90_000);
   }
 
-  field.addEventListener("input", () => {
-    window.clearTimeout(timer);
-    timer = window.setTimeout(run, 180);
-  });
-  field.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.isComposing) {
-      event.preventDefault();
+  const finder: Finder = {
+    state: () => shown,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    setText(value) {
+      text = value;
+      draw();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(run, 180);
+    },
+    submit(shift) {
       // Return goes on up the conversation, to older matches; Shift+Return down.
-      if (current === null || field.value.trim() !== query) run();
-      else step(event.shiftKey ? 1 : -1);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      api.end();
-    }
-  });
-  previous.addEventListener("click", () => step(-1));
-  next.addEventListener("click", () => step(1));
-  done.addEventListener("click", () => api.end());
-
-  const api: Finder = {
-    bar,
-    start(text, focus = true) {
-      if (text !== undefined) field.value = text;
+      if (current === null || text.trim() !== query) run();
+      else step(shift ? 1 : -1);
+    },
+    previous: () => step(-1),
+    next: () => step(1),
+    start(words, focus = true) {
+      if (words !== undefined) text = words;
       if (!active) {
         active = true;
-        bar.hidden = false;
         page.showing(true);
       }
-      if (focus) {
-        field.focus();
-        field.select();
-      }
-      if (field.value.trim()) run();
-      else draw();
+      draw();
+      if (focus) page.focusField();
+      if (text.trim()) run();
     },
     end() {
       if (!active) return;
@@ -393,9 +410,9 @@ export function finder(page: FindPage): Finder {
       current = null;
       clearMarks();
       // A hidden field keeps the focus until the next frame, and ⌘F there is the browser's.
-      if (bar.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
-      bar.hidden = true;
+      page.blurField();
       page.showing(false);
+      draw();
     },
     active: () => active,
     changed() {
@@ -413,12 +430,12 @@ export function finder(page: FindPage): Finder {
           }
         }
       }
-      const shown = current !== null ? matches[current] : null;
+      const was = current !== null ? matches[current] : null;
       matches = matchesOf(needleOf(query), page.title(), items, page.outgoing());
       snapshot(items);
-      if (shown) {
-        const place: Place = shown.place.k === "item" ? { ...shown.place, index: shown.place.index + moved } : shown.place;
-        const at = matches.findIndex((match) => samePlace(match.place, place) && match.occurrence === shown.occurrence);
+      if (was) {
+        const place: Place = was.place.k === "item" ? { ...was.place, index: was.place.index + moved } : was.place;
+        const at = matches.findIndex((match) => samePlace(match.place, place) && match.occurrence === was.occurrence);
         current = at >= 0 ? at : matches.length > 0 ? Math.min(current!, matches.length - 1) : null;
       } else {
         // The words turned up since: counted, without moving the reader.
@@ -473,5 +490,5 @@ export function finder(page: FindPage): Finder {
       return false;
     },
   };
-  return api;
+  return finder;
 }

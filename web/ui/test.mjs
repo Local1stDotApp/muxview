@@ -1,10 +1,10 @@
 // Runs the shared samples in spec/completion/cases.json against the page's
 // completion code, as the Kotlin and Swift tests run them. `npm test`.
 import { build } from "esbuild";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { deepStrictEqual } from "node:assert";
 
-const bundle = await build({ entryPoints: ["src/completion-text.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
+const bundle = await build({ entryPoints: ["src/core/completion-text.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
 const { token, apply } = await import("data:text/javascript," + encodeURIComponent(bundle.outputFiles[0].text));
 const cases = JSON.parse(readFileSync(new URL("../../spec/completion/cases.json", import.meta.url), "utf8"));
 
@@ -25,7 +25,7 @@ console.log(`completion: ${count + 2} samples pass`);
 
 // An attachment's reference goes in with a space on each side, and the caret
 // past the space after it, never touching the path.
-const attach = await build({ entryPoints: ["src/attach.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
+const attach = await build({ entryPoints: ["src/core/attach-text.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
 const { inserting } = await import("data:text/javascript," + encodeURIComponent(attach.outputFiles[0].text));
 const insertions = [
   [["@/tmp/a.png", "look", 4], ["look @/tmp/a.png ", 17]],
@@ -40,7 +40,7 @@ console.log(`attachments: ${insertions.length} samples pass`);
 
 // A draft stays per session, case aside; a blank one is dropped; past 40 the
 // oldest go; a draft follows its conversation to a new id.
-const draftsBundle = await build({ entryPoints: ["src/drafts.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
+const draftsBundle = await build({ entryPoints: ["src/core/drafts.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
 const kept = new Map();
 globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, String(value)) };
 const { draft, setDraft, moveDraft } = await import("data:text/javascript," + encodeURIComponent(draftsBundle.outputFiles[0].text));
@@ -66,10 +66,10 @@ console.log(`drafts: ${draftChecks} checks pass`);
 
 // The page's language: the browser's first one that Muxview has, with that
 // language's plural forms, the browser's own tag for dates, and the page's
-// direction; a language that can't be read falls back to English. dom.ts
+// direction; a language that can't be read falls back to English. time.ts
 // comes in the same bundle, so it sees the language l10n.ts loaded.
 const l10nBundle = await build({
-  stdin: { contents: 'export * from "./src/l10n"; export { h, relativeTime } from "./src/dom";', resolveDir: ".", loader: "ts" },
+  stdin: { contents: 'export * from "./src/core/l10n"; export { relativeTime } from "./src/core/time";', resolveDir: ".", loader: "ts" },
   bundle: true, format: "esm", write: false, target: "es2022",
 });
 const shared = JSON.parse(readFileSync(new URL("../../spec/l10n/strings.json", import.meta.url), "utf8"));
@@ -83,16 +83,7 @@ globalThis.fetch = async (url) => {
   const locale = String(url).match(/^l10n\/(.+)\.json$/)[1];
   return unreadable.has(locale) ? { ok: false, status: 404 } : { ok: true, json: async () => tableFor(locale) };
 };
-// Just enough of an element for h(): its attributes, and the type an input reads from them.
-const element = (tag) => {
-  const attributes = new Map();
-  return {
-    tagName: tag.toUpperCase(), get type() { return attributes.get("type") ?? "text"; },
-    setAttribute: (key, value) => attributes.set(key, value), getAttribute: (key) => attributes.get(key) ?? null,
-    hasAttribute: (key) => attributes.has(key), addEventListener() {}, appendChild() {},
-  };
-};
-globalThis.document = { documentElement: {}, createElement: element, createTextNode: (text) => ({ text }) };
+globalThis.document = { documentElement: {} };
 const l10n = await import("data:text/javascript," + encodeURIComponent(l10nBundle.outputFiles[0].text));
 const page = document.documentElement;
 let l10nChecks = 0;
@@ -116,11 +107,36 @@ holds([l10n.t("agent_web_server_unreachable"), l10n.t("agent_web_server_answered
 const minutesAgo = (minutes) => Date.now() / 1000 - minutes * 60;
 holds([l10n.relativeTime(minutesAgo(5)), l10n.relativeTime(minutesAgo(5), true), l10n.relativeTime(minutesAgo(0))],
   ["Vor 5 Minuten", "vor 5 Minuten", "Jetzt"], "a time ago starts as a label does, and keeps its noun's capital inside a sentence");
-holds(["textarea", ["input", { type: "search" }], ["input", { type: "checkbox", class: "switch" }], ["input", { dir: "ltr" }]]
-  .map((made) => (Array.isArray(made) ? l10n.h(...made) : l10n.h(made)).getAttribute("dir")),
-  ["auto", "auto", null, "ltr"], "a text field reads in the direction typed into it; a switch keeps the page's");
 unreadable.add("fr");
 await l10n.loadStrings(["fr"]);
 holds([page.lang, l10n.t("agent_web_try_again"), l10n.tn("agent_web_show_all_lines", 30)], ["en", "Try Again", "Show all 30 lines"], "French unreadable: English");
 holds([l10n.relativeTime(minutesAgo(5)), l10n.relativeTime(minutesAgo(0))], ["5 minutes ago", "Now"], "English times ago");
 console.log(`l10n: ${l10nChecks} checks pass`);
+
+// A text field reads in the direction typed into it, whatever the page's:
+// every <textarea> and every <input> that takes words names its direction.
+// A switch, a file chooser or a hidden field keeps the page's.
+let fields = 0;
+const missing = [];
+for (const file of readdirSync(new URL("src", import.meta.url), { recursive: true })) {
+  if (!String(file).endsWith(".tsx")) continue;
+  const source = readFileSync(new URL(`src/${file}`, import.meta.url), "utf8");
+  for (const found of source.matchAll(/<(textarea|input)\b/g)) {
+    // The tag runs to the first ">" outside braces.
+    let depth = 0;
+    let end = found.index;
+    for (; end < source.length; end++) {
+      const char = source[end];
+      if (char === "{") depth++;
+      else if (char === "}") depth--;
+      else if (char === ">" && depth === 0) break;
+    }
+    const tag = source.slice(found.index, end);
+    const type = tag.match(/\btype="([^"]+)"/)?.[1] ?? "text";
+    if (found[1] === "input" && ["checkbox", "radio", "file", "hidden"].includes(type)) continue;
+    fields++;
+    if (!/\bdir=/.test(tag)) missing.push(`${file}: ${tag.split("\n")[0].trim()}…`);
+  }
+}
+deepStrictEqual(missing, [], "text fields without a direction");
+console.log(`fields: ${fields} text fields name their direction`);

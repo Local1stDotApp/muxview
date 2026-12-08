@@ -5,13 +5,15 @@
 // Antigravity CLI's modes and their own /model and /effort pickers, whose
 // steps show in the agent's words. Before Continue, the same menu sets what
 // the agent starts with.
+//
+// This is the logic; the page draws the menu and the dialogs from its state.
 
 import { ApiError, api, path } from "./api";
 import type { Head, Live } from "./api";
-import { h, modal, toast } from "./dom";
-import { ltr, rtl, t } from "./l10n";
+import { ltr, t } from "./l10n";
 import { agentName, effortTitle, modeDetail, modeTitle, modelDetail, modelTitle, savedOptions, saveOptions } from "./options";
 import type { ModelChoice, StartChoices, StartOptions } from "./options";
+import { toast } from "./toast";
 
 /** What the agent's screen shows the session runs. */
 interface Settings {
@@ -24,9 +26,9 @@ interface Settings {
   saves?: { modes: Record<string, string | null>; picker: string | null };
 }
 
-interface StepRow { label: string; detail: string | null; marks: string[] }
-interface PickerStep { token: number; title?: string; choice?: "model" | "window" | "effort"; rows: StepRow[] }
-interface Question { title: string; message: string; choices: { key: string; label: string }[] }
+export interface StepRow { label: string; detail: string | null; marks: string[] }
+export interface PickerStep { token: number; title?: string; choice?: "model" | "window" | "effort"; rows: StepRow[] }
+export interface Question { title: string; message: string; choices: { key: string; label: string }[] }
 interface Bypass { command?: string; options?: StartOptions; needsStart?: boolean }
 interface Outcome {
   done?: boolean;
@@ -57,16 +59,38 @@ export interface SwitchPage {
   find: { can(): boolean; start(): void };
 }
 
-export interface Switcher {
-  /** More, for the top bar. */
-  button: HTMLButtonElement;
-  /** The line under the title: the model, effort and mode, as switches here set them. */
-  subtitle(): string | null;
-  /** A turn ended or the agent came up: what its screen shows now. */
-  liveChanged(previous: Live | null, next: Live): void;
-  /** The log moved on: what a switch set gives way to what the log names (and Find can show). */
-  headChanged(): void;
-  close(): void;
+/** One row of the More menu. */
+export interface MenuEntry {
+  title: string;
+  detail?: string | null;
+  value?: string | null;
+  checked?: boolean;
+  disabled?: boolean;
+  /** Opens a page of its own. */
+  more?: boolean;
+  /** Keeps the menu open: it shows another page. */
+  stays?: boolean;
+  /** The Back row of a page of its own. */
+  back?: boolean;
+  act: () => void;
+}
+
+/** A dialog the switch needs answered, for the page to draw. */
+export type SwitchDialog =
+  | { kind: "question"; question: Question; answer(index: number): void }
+  | { kind: "step"; title: string; step: PickerStep; pick(index: number): void; cancel(): void }
+  | { kind: "saves"; title: string; message: string; go(): void; cancel(): void }
+  | { kind: "bypass"; message: string; restart(): void; cancel(): void }
+  | { kind: "needsStart"; message: string; close(): void };
+
+export interface SwitchState {
+  /** More shows while it has something: Find, the running session's settings, or Continue's. */
+  showsButton: boolean;
+  switching: boolean;
+  menuOpen: boolean;
+  /** The menu's rows, a Back row first on a page of its own. */
+  menu: (MenuEntry | "divider")[];
+  dialog: SwitchDialog | null;
 }
 
 // The log names the model and effort of its latest answer, and the mode of
@@ -78,11 +102,29 @@ const idleStatus = (live: Live | null): boolean => live?.status === "idle" || li
 const blockedStatus = (live: Live | null): boolean => live?.status === "blocked";
 const runningAgent = (live: Live | null): boolean => live?.herdr === "running" && Boolean(live.agent);
 
-export function switcher(page: SwitchPage): Switcher {
+export interface Switcher {
+  state(): SwitchState;
+  subscribe(listener: () => void): () => void;
+  /** More was tapped: the menu opens (or closes). */
+  toggleMenu(open?: boolean): void;
+  /** The line under the title: the model, effort and mode, as switches here set them. */
+  subtitle(): string | null;
+  /** A turn ended or the agent came up: what its screen shows now. */
+  liveChanged(previous: Live | null, next: Live): void;
+  /** The log moved on: what a switch set gives way to what the log names (and Find can show). */
+  headChanged(): void;
+  close(): void;
+}
+
+export function createSwitcher(page: SwitchPage): Switcher {
   const kind = page.kind;
   const name = agentName(kind);
-  const button = h("button", { class: "more", "aria-label": t("agent_more"), title: t("agent_more"), "aria-haspopup": "menu", hidden: true }, "⋯");
-  let menu: HTMLElement | null = null;
+  const listeners = new Set<() => void>();
+  let closed = false;
+  let menuOpen = false;
+  let dialog: SwitchDialog | null = null;
+  let showsButton = false;
+  let shown: SwitchState = { showsButton: false, switching: false, menuOpen: false, menu: [], dialog: null };
 
   // What the screen showed last, and what the log named then: once the log
   // names a newer answer (or mode), that is the session's.
@@ -101,8 +143,23 @@ export function switcher(page: SwitchPage): Switcher {
   let choices: { modes?: string[]; models?: string[]; efforts?: string[] } = {};
   let startChoices: StartChoices | null = null;
   let switching = false;
+  let picking = false;
   let readAgent: string | null = null;
   let reading = false;
+  /** The page of the menu that shows: null for the first. */
+  let submenu: (() => (MenuEntry | "divider")[]) | null = null;
+
+  function publish(): void {
+    if (closed) return;
+    const menu = menuOpen ? entries() : [];
+    // Nothing to offer: no menu.
+    if (menuOpen && menu.length === 0) {
+      menuOpen = false;
+      submenu = null;
+    }
+    shown = { showsButton, switching, menuOpen, menu, dialog };
+    listeners.forEach((listener) => listener());
+  }
 
   /** The screen's model and effort, while no answer has come since it was read. */
   function freshAnswer(): Settings | null {
@@ -149,10 +206,8 @@ export function switcher(page: SwitchPage): Switcher {
   }
 
   function subtitle(): string | null {
-    const parts = [shownModelName(), (() => {
-      const effort = shownEffort();
-      return effort ? t("agent_effort_value", effortTitle(effort)) : null;
-    })()];
+    const effort = shownEffort();
+    const parts = [shownModelName(), effort ? t("agent_effort_value", effortTitle(effort)) : null];
     // Codex shows Plan mode before its permissions.
     if (kind === "codex" && settings?.plan) parts.push(t("agent_mode_plan"));
     const mode = shownMode();
@@ -188,7 +243,7 @@ export function switcher(page: SwitchPage): Switcher {
 
   function failure(error: unknown, choice: string | null): string {
     const code = error instanceof ApiError ? error.code : undefined;
-    const message = error instanceof Error ? error.message : String(error);
+    const words = error instanceof Error ? error.message : String(error);
     if (kind === "grok" || kind === "agy") {
       switch (code) {
         case "menu_missing": return t("agent_live_switch_no_menu", name);
@@ -212,23 +267,25 @@ export function switcher(page: SwitchPage): Switcher {
         case "input_not_empty": return t("agent_switch_box_not_empty");
       }
     }
-    return message;
+    return words;
   }
 
   // ---- Running a switch ----
 
   function setSwitching(on: boolean): void {
     switching = on;
-    button.classList.toggle("busy", on);
-    button.toggleAttribute("aria-busy", on);
-    button.setAttribute("aria-label", on ? t("agent_switching") : t("agent_more"));
     page.holding(on || picking);
+    publish();
   }
 
-  let picking = false;
   function setPicking(on: boolean): void {
     picking = on;
     page.holding(switching || on);
+  }
+
+  function showDialog(next: SwitchDialog | null): void {
+    dialog = next;
+    publish();
   }
 
   /**
@@ -321,22 +378,17 @@ export function switcher(page: SwitchPage): Switcher {
   function confirmSaves(file: string | null | undefined, keys: string, go: () => void): void {
     if (!file || savesAgreed.has(file)) return go();
     closeMenu();
-    const dialog = modal(
-      t("agent_switch_saves_title", name),
-      h("p", null, t("agent_switch_saves_message", name, ltr(file), page.hostName(), keys)),
-      [
-        { label: t("agent_cancel") },
-        {
-          label: t("agent_switch_saves_continue"),
-          primary: true,
-          act: () => {
-            savesAgreed.add(file);
-            go();
-          },
-        },
-      ],
-    );
-    dialog.showModal();
+    showDialog({
+      kind: "saves",
+      title: t("agent_switch_saves_title", name),
+      message: t("agent_switch_saves_message", name, ltr(file), page.hostName(), keys),
+      go: () => {
+        showDialog(null);
+        savesAgreed.add(file);
+        go();
+      },
+      cancel: () => showDialog(null),
+    });
   }
 
   function switchLiveMode(mode: string): void {
@@ -358,17 +410,16 @@ export function switcher(page: SwitchPage): Switcher {
    */
   function askQuestion(question: Question, applied: () => void): void {
     setPicking(true);
-    const dialog = modal(
-      question.title,
-      question.message ? h("p", { class: "pre" }, question.message) : null,
-      question.choices.map((choice, index) => ({
-        label: choice.label,
-        primary: index === 0,
-        act: () => void answer(choice.key, index === 0 ? applied : null),
-      })),
-      false,
-    );
-    dialog.showModal();
+    showDialog({
+      kind: "question",
+      question,
+      answer: (index) => {
+        const choice = question.choices[index];
+        if (!choice) return;
+        showDialog(null);
+        void answer(choice.key, index === 0 ? applied : null);
+      },
+    });
   }
 
   async function answer(key: string, applied: (() => void) | null): Promise<void> {
@@ -387,139 +438,71 @@ export function switcher(page: SwitchPage): Switcher {
     setPicking(true);
     const title = step.title ?? (step.choice === "window" ? t("agent_context_window") : step.choice === "effort" ? t("agent_effort") : t("agent_model"));
     let settled = false;
-    const list = h("div", { class: "step-rows", role: "listbox", "aria-label": title });
-    const cancel = (): void => {
-      if (settled) return;
-      settled = true;
-      // The call holds the page's messages from here on, until the picker is closed.
-      void run(() => api("POST", `${page.base}/picker/close`), null);
-      setPicking(false);
-    };
-    const dialog = modal(null, h("div", null, h("div", { class: "step-title" }, title), list), [{ label: t("agent_cancel"), act: cancel }], true, cancel);
-    step.rows.forEach((row, index) => {
-      const choice = h(
-        "button",
-        { class: "step-row", role: "option" },
-        h("span", { class: "step-label" }, [row.label, ...row.marks].join(" ")),
-        row.detail ? h("span", { class: "step-detail" }, row.detail) : null,
-      );
-      choice.addEventListener("click", () => {
+    showDialog({
+      kind: "step",
+      title,
+      step,
+      cancel: () => {
         if (settled) return;
         settled = true;
-        dialog.close();
-        dialog.remove();
+        showDialog(null);
+        // The call holds the page's messages from here on, until the picker is closed.
+        void run(() => api("POST", `${page.base}/picker/close`), null);
+        setPicking(false);
+      },
+      pick: (index) => {
+        const row = step.rows[index];
+        if (settled || !row) return;
+        settled = true;
+        showDialog(null);
         void run(() => api<Outcome>("POST", `${page.base}/picker/pick`, { token: step.token, row: index }), row.label, (outcome) => {
           if (!outcome.closed) follow(outcome, applied);
           // Grok Build redraws its box a moment after a pick: read again then.
           if (outcome.done && (kind === "grok" || kind === "agy")) window.setTimeout(() => void read(), outcome.settings ? 1500 : 0);
         });
         setPicking(false);
-      });
-      list.appendChild(choice);
+      },
     });
-    dialog.showModal();
   }
 
   /** Claude Code takes Bypass permissions only at start: it can be ended and started again on this conversation. */
   function offerRestart(bypass: Bypass): void {
     if (bypass.needsStart || !bypass.command) {
-      modal(null, h("p", null, t("agent_bypass_needs_start")), [{ label: t("agent_ok"), primary: true }]).showModal();
+      showDialog({ kind: "needsStart", message: t("agent_bypass_needs_start"), close: () => showDialog(null) });
       return;
     }
     const options = bypass.options ?? {};
-    modal(
-      t("agent_bypass_restart_title"),
-      h("p", { class: "pre" }, t("agent_bypass_restart_body", page.hostName(), bypass.command)),
-      [
-        { label: t("agent_cancel") },
-        {
-          label: t("agent_restart"),
-          danger: true,
-          act: () =>
-            void run(() => api("POST", `${page.base}/restart`, options), null, () => {
-              note({ ...(settings ?? {}), mode: "bypassPermissions" });
-              void read(12);
-            }),
-        },
-      ],
-    ).showModal();
+    showDialog({
+      kind: "bypass",
+      message: t("agent_bypass_restart_body", page.hostName(), bypass.command),
+      cancel: () => showDialog(null),
+      restart: () => {
+        showDialog(null);
+        void run(() => api("POST", `${page.base}/restart`, options), null, () => {
+          note({ ...(settings ?? {}), mode: "bypassPermissions" });
+          void read(12);
+        });
+      },
+    });
   }
 
   // ---- The menu ----
 
   function closeMenu(): void {
-    menu?.remove();
-    menu = null;
-    button.setAttribute("aria-expanded", "false");
-  }
-
-  interface Entry {
-    title: string;
-    detail?: string | null;
-    value?: string | null;
-    checked?: boolean;
-    disabled?: boolean;
-    more?: boolean;
-    act: () => void;
-  }
-
-  function item(entry: Entry): HTMLElement {
-    const row = h(
-      "button",
-      { class: "menu-item", role: entry.checked === undefined ? "menuitem" : "menuitemradio", disabled: entry.disabled ?? false },
-      h(
-        "span",
-        { class: "menu-text" },
-        h("span", { class: "menu-title" }, entry.title),
-        entry.detail ? h("span", { class: "menu-detail" }, entry.detail) : null,
-      ),
-      entry.value ? h("span", { class: "menu-value" }, entry.value) : null,
-      entry.checked ? h("span", { class: "menu-check", "aria-hidden": "true" }, "✓") : null,
-      entry.more ? h("span", { class: "menu-more", "aria-hidden": "true" }, "›") : null,
-    );
-    if (entry.checked !== undefined) row.setAttribute("aria-checked", String(entry.checked));
-    row.addEventListener("click", (event) => {
-      event.stopPropagation();
-      entry.act();
-    });
-    return row;
-  }
-
-  function fill(entries: (Entry | "divider")[], back?: () => void): void {
-    if (!menu) return;
-    const panel = menu.querySelector(".menu-panel")!;
-    panel.replaceChildren(
-      ...(back ? [item({ title: t("agent_back"), act: back })] : []),
-      ...entries.map((entry) => (entry === "divider" ? h("div", { class: "menu-divider", role: "separator" }) : item(entry))),
-    );
-    panel.querySelector<HTMLButtonElement>(".menu-item:not(:disabled)")?.focus();
-    if (back) panel.firstElementChild?.classList.add("menu-back");
+    if (!menuOpen) return;
+    menuOpen = false;
+    submenu = null;
+    publish();
   }
 
   function openMenu(): void {
-    if (menu) return closeMenu();
-    const panel = h("div", { class: "menu-panel", role: "menu", "aria-label": t("agent_more") });
-    menu = h("div", { class: "menu-layer" }, panel);
-    menu.addEventListener("click", (event) => {
-      if (event.target === menu) closeMenu();
-    });
-    menu.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        closeMenu();
-        button.focus();
-      }
-    });
-    document.body.appendChild(menu);
-    button.setAttribute("aria-expanded", "true");
-    const bar = button.getBoundingClientRect();
-    panel.style.top = `${Math.round(bar.bottom + 6)}px`;
-    // Under More, at the end of the bar: its outer edge lines up with the button's.
-    if (rtl()) panel.style.left = `${Math.max(8, Math.round(bar.left))}px`;
-    else panel.style.right = `${Math.max(8, Math.round(window.innerWidth - bar.right))}px`;
-    showMain();
+    if (switching) return;
+    menuOpen = true;
+    submenu = null;
+    publish();
     const live = page.live();
     // What the agent's screen shows now: the mode is there, not in the log.
-    if (runningAgent(live) && !blockedStatus(live)) void read().then(() => menu && showMain(true));
+    if (runningAgent(live) && !blockedStatus(live)) void read().then(() => publish());
     else if (!runningAgent(live) && !startChoices) void loadStartChoices();
   }
 
@@ -527,21 +510,27 @@ export function switcher(page: SwitchPage): Switcher {
     try {
       const found = await api<{ choices: StartChoices }>("GET", path("hosts", page.hostId, "agents", kind, "choices"));
       startChoices = found.choices;
-      if (menu) showMain(true);
+      publish();
     } catch {
       // The menu stays as it is: Continue starts the agent with its own settings.
     }
   }
 
-  /** The menu's first page; [refresh] keeps a submenu that is open. */
-  let submenu: (() => void) | null = null;
-  function showMain(refresh = false): void {
-    if (refresh && submenu) return submenu();
-    submenu = null;
+  function go(next: (() => (MenuEntry | "divider")[]) | null): void {
+    submenu = next;
+    publish();
+  }
+
+  function back(): MenuEntry {
+    return { title: t("agent_back"), stays: true, back: true, act: () => go(null) };
+  }
+
+  function entries(): (MenuEntry | "divider")[] {
+    if (submenu) return submenu();
     const live = page.live();
-    const entries: (Entry | "divider")[] = [];
+    const list: (MenuEntry | "divider")[] = [];
     if (page.find.can()) {
-      entries.push({
+      list.push({
         title: t("agent_find"),
         act: () => {
           closeMenu();
@@ -550,20 +539,20 @@ export function switcher(page: SwitchPage): Switcher {
       });
     }
     // The settings: the running session's, or those Continue starts it with.
-    const settingsStart = entries.length;
+    const settingsStart = list.length;
     if (runningAgent(live)) {
       const idle = idleStatus(live);
       const blocked = blockedStatus(live);
       if (kind === "claude") {
-        entries.push(
-          { title: t("agent_permissions"), value: shownMode() ? modeTitle(shownMode()) : null, more: true, act: () => showLiveChoices("mode") },
-          { title: t("agent_model"), value: shownModelName(), more: true, act: () => showLiveChoices("model") },
-          { title: t("agent_effort"), value: shownEffort() ? effortTitle(shownEffort()) : null, more: true, act: () => showLiveChoices("effort") },
+        list.push(
+          { title: t("agent_permissions"), value: shownMode() ? modeTitle(shownMode()) : null, more: true, stays: true, act: () => go(() => liveChoices("mode")) },
+          { title: t("agent_model"), value: shownModelName(), more: true, stays: true, act: () => go(() => liveChoices("model")) },
+          { title: t("agent_effort"), value: shownEffort() ? effortTitle(shownEffort()) : null, more: true, stays: true, act: () => go(() => liveChoices("effort")) },
         );
       } else if (kind === "codex") {
         const now = [shownModelName(), shownEffort() ? effortTitle(shownEffort()) : null].filter(Boolean).join(" · ");
-        entries.push(
-          { title: t("agent_permissions"), value: shownMode() ? modeTitle(shownMode()) : null, more: true, act: () => showLiveChoices("mode") },
+        list.push(
+          { title: t("agent_permissions"), value: shownMode() ? modeTitle(shownMode()) : null, more: true, stays: true, act: () => go(() => liveChoices("mode")) },
           { title: t("agent_codex_model_effort"), detail: idle ? now || null : t("agent_codex_switch_idle_only"), disabled: !idle, act: () => void openPicker("model") },
           { title: t("agent_mode_plan"), checked: Boolean(settings?.plan), disabled: blocked, act: () => setCodexPlan(!settings?.plan) },
         );
@@ -571,8 +560,8 @@ export function switcher(page: SwitchPage): Switcher {
         const waiting = t("agent_live_switch_idle_only", name);
         const effortNow = settings?.effort ? effortTitle(settings.effort) : null;
         const now = [settings?.model ?? null, effortNow].filter(Boolean).join(" · ");
-        entries.push(
-          { title: t("agent_permissions"), value: settings?.mode ? modeTitle(settings.mode) : null, more: true, act: () => showLiveChoices("mode") },
+        list.push(
+          { title: t("agent_permissions"), value: settings?.mode ? modeTitle(settings.mode) : null, more: true, stays: true, act: () => go(() => liveChoices("mode")) },
           { title: t("agent_codex_model_effort"), detail: idle ? now || null : waiting, disabled: !idle, act: () => openLivePicker("model") },
           { title: t("agent_effort"), detail: idle ? effortNow : waiting, disabled: !idle, act: () => openLivePicker("effort") },
         );
@@ -581,25 +570,20 @@ export function switcher(page: SwitchPage): Switcher {
       // How Continue starts the agent.
       const kept = savedOptions(page.hostId, kind);
       const models = startChoices?.models ?? [];
-      entries.push({ title: t("agent_permissions"), value: modeTitle(kept.mode), more: true, act: () => showStartChoices("mode") });
-      if (models.length > 0) entries.push({ title: t("agent_model"), value: modelTitle(kept.model, kind, models), more: true, act: () => showStartChoices("model") });
-      entries.push({ title: t("agent_effort"), value: effortTitle(kept.effort), more: true, act: () => showStartChoices("effort") });
+      list.push({ title: t("agent_permissions"), value: modeTitle(kept.mode), more: true, stays: true, act: () => go(() => startChoicesPage("mode")) });
+      if (models.length > 0) list.push({ title: t("agent_model"), value: modelTitle(kept.model, kind, models), more: true, stays: true, act: () => go(() => startChoicesPage("model")) });
+      list.push({ title: t("agent_effort"), value: effortTitle(kept.effort), more: true, stays: true, act: () => go(() => startChoicesPage("effort")) });
     }
-    if (settingsStart > 0 && entries.length > settingsStart) entries.splice(settingsStart, 0, "divider");
-    if (entries.length === 0) {
-      closeMenu();
-      return;
-    }
-    fill(entries);
+    if (settingsStart > 0 && list.length > settingsStart) list.splice(settingsStart, 0, "divider");
+    return list;
   }
 
   /** The choices of one of the running session's settings, the one it runs checked. */
-  function showLiveChoices(what: "mode" | "model" | "effort"): void {
-    submenu = () => showLiveChoices(what);
+  function liveChoices(what: "mode" | "model" | "effort"): (MenuEntry | "divider")[] {
     const live = page.live();
     const idle = idleStatus(live);
     const blocked = blockedStatus(live);
-    const entries: Entry[] = [];
+    const list: MenuEntry[] = [back()];
     if (kind === "claude") {
       // The mode changes unless Claude Code waits at a question; the model and
       // effort only while it waits for a message: their pickers open over its box.
@@ -608,7 +592,7 @@ export function switcher(page: SwitchPage): Switcher {
       const values = what === "mode" ? choices.modes ?? [] : what === "model" ? choices.models ?? [] : choices.efforts ?? [];
       const current = what === "mode" ? shownMode() : what === "model" ? shownModelAlias() : shownEffort();
       for (const value of values) {
-        entries.push({
+        list.push({
           title: what === "mode" ? modeTitle(value) : what === "model" ? modelTitle(value, kind) : effortTitle(value),
           detail: !enabled ? waiting : what === "mode" ? modeDetail(value, kind) : null,
           checked: value === current,
@@ -620,7 +604,7 @@ export function switcher(page: SwitchPage): Switcher {
       // Codex's presets change only while it waits for a message: its picker opens over its box.
       const waiting = t("agent_codex_switch_idle_only");
       for (const preset of choices.modes ?? []) {
-        entries.push({
+        list.push({
           title: modeTitle(preset),
           detail: idle ? modeDetail(preset, kind) : waiting,
           checked: preset === shownMode(),
@@ -634,7 +618,7 @@ export function switcher(page: SwitchPage): Switcher {
       const enabled = kind === "grok" ? !blocked : idle;
       const waiting = t("agent_live_switch_idle_only", name);
       for (const mode of choices.modes ?? []) {
-        entries.push({
+        list.push({
           title: modeTitle(mode),
           detail: enabled ? modeDetail(mode, kind) : waiting,
           checked: mode === settings?.mode,
@@ -643,12 +627,11 @@ export function switcher(page: SwitchPage): Switcher {
         });
       }
     }
-    fill(entries, () => showMain());
+    return list;
   }
 
   /** What Continue starts the agent with, as the New session form keeps it. */
-  function showStartChoices(what: "mode" | "model" | "effort"): void {
-    submenu = () => showStartChoices(what);
+  function startChoicesPage(what: "mode" | "model" | "effort"): (MenuEntry | "divider")[] {
     const kept = savedOptions(page.hostId, kind);
     const offered = startChoices ?? { modes: [], models: [], efforts: {} };
     const models: ModelChoice[] = offered.models;
@@ -666,35 +649,45 @@ export function switcher(page: SwitchPage): Switcher {
     const values: string[] =
       what === "mode" ? offered.modes : what === "model" ? models.map((model) => model.id) : offered.efforts[kept.model ?? ""] ?? offered.efforts[""] ?? [];
     const current = kept[what] ?? null;
-    const entries: Entry[] = [null, ...values].map((value) => ({
-      title: what === "mode" ? modeTitle(value) : what === "model" ? modelTitle(value, kind, models) : effortTitle(value),
-      detail: what === "mode" ? modeDetail(value, kind) : what === "model" ? modelDetail(value, kind, models) : value ? null : modeDetail(null, kind),
-      checked: value === current,
-      act: () => pick(value),
-    }));
-    fill(entries, () => showMain());
+    return [
+      back(),
+      ...[null, ...values].map((value) => ({
+        title: what === "mode" ? modeTitle(value) : what === "model" ? modelTitle(value, kind, models) : effortTitle(value),
+        detail: what === "mode" ? modeDetail(value, kind) : what === "model" ? modelDetail(value, kind, models) : value ? null : modeDetail(null, kind),
+        checked: value === current,
+        act: () => pick(value),
+      })),
+    ];
   }
 
-  button.addEventListener("click", (event) => {
-    event.stopPropagation();
-    if (switching) return;
-    openMenu();
-  });
-
-  /** More shows while it has something: Find, the running session's settings, or Continue's. */
-  function showButton(): void {
+  function updateButton(): void {
     const live = page.live();
-    button.hidden = !(page.find.can() || runningAgent(live) || live?.herdr === "running" || live?.herdr === "stopped");
+    const next = page.find.can() || runningAgent(live) || live?.herdr === "running" || live?.herdr === "stopped";
+    if (next !== showsButton) {
+      showsButton = next;
+      if (!next) menuOpen = false;
+    }
   }
 
   return {
-    button,
+    state: () => shown,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    toggleMenu(open) {
+      const next = open ?? !menuOpen;
+      if (next === menuOpen) return;
+      if (next) openMenu();
+      else closeMenu();
+    },
     subtitle,
     liveChanged(previous, next) {
       const running = runningAgent(next);
-      showButton();
+      updateButton();
       if (!running) {
         readAgent = null;
+        publish();
         return;
       }
       // The agent came up (opened, continued, restarted), or a turn ended: its screen says what it runs.
@@ -705,20 +698,21 @@ export function switcher(page: SwitchPage): Switcher {
         readAgent = next.agent ?? null;
         void read(cameUp ? 6 : 1);
       }
-      if (menu && !switching) showMain(true);
+      publish();
     },
     headChanged() {
-      showButton();
+      updateButton();
       // An answer since the switch: the log names what it ran at.
       if (switchedRun !== null && switchedRun !== answerKey(page.head())) {
         switchedRun = null;
         switchedModel = null;
         switchedEffort = null;
       }
+      publish();
     },
     close() {
-      closeMenu();
-      document.querySelectorAll("dialog.sheet").forEach((dialog) => dialog.remove());
+      closed = true;
+      listeners.clear();
     },
   };
 }

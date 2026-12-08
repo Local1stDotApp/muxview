@@ -1,0 +1,225 @@
+// The page's frame: sign-in, then on a phone one page at a time, drilled
+// into and back out of; on a wide window a sidebar with the hosts, an
+// agent's sessions, projects and Setup, beside the page picked there.
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { I18nProvider } from "react-aria-components";
+import { onSignedOut } from "../core/api";
+import { t } from "../core/l10n";
+import { clearToasts } from "../core/toast";
+import { discardAndLeave, isHome, keepEditing, lastMove, parseRoute, routeKey, sameAgent, useAddress, useLeaving, agentHref } from "./router";
+import type { Route } from "./router";
+import { Bar, IconLink, LayoutContext, MuxviewMark, Screen, useMedia } from "../ui/kit";
+import type { Layout } from "../ui/kit";
+import { Sheet, Toaster } from "../ui/overlays";
+import { ComposeIcon } from "../ui/icons";
+import { HostList, HostsScreen, Placeholder, SignIn } from "../screens/hosts";
+import { AgentHomeScreen, AgentSidebar, ProjectScreen, useAgentInfo, useSideTop } from "../screens/agent";
+import { SetupPageScreen } from "../screens/setup";
+import { NewSessionScreen } from "../screens/start";
+import { ConversationScreen } from "../screens/conversation";
+
+const SIDEBAR_KEY = "muxview.sidebar";
+
+function sidebarWanted(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_KEY) !== "hidden";
+  } catch {
+    return true;
+  }
+}
+
+export function App({ signedIn: initiallySignedIn }: { signedIn: boolean }) {
+  const [signedIn, setSignedIn] = useState(initiallySignedIn);
+  useEffect(() => onSignedOut(() => setSignedIn(false)), []);
+  const address = useAddress();
+  const route = useMemo(() => parseRoute(address), [address]);
+  const wide = useMedia("(min-width: 1024px)");
+  const [wanted, setWanted] = useState(sidebarWanted);
+  const sidebar = wide && wanted;
+
+  const toggleSidebar = useCallback(() => {
+    setWanted((now) => {
+      try {
+        localStorage.setItem(SIDEBAR_KEY, now ? "hidden" : "shown");
+      } catch {
+        // Not kept: the next visit shows it again.
+      }
+      return !now;
+    });
+  }, []);
+
+  const layout = useMemo<Layout>(
+    () => ({
+      wide,
+      sidebar,
+      toggleSidebar,
+      inSidebar: (href: string) => {
+        const target = parseRoute(href);
+        return isHome(target) && sameAgent(target, route);
+      },
+    }),
+    [wide, sidebar, toggleSidebar, route],
+  );
+
+  // A message about the screen before goes with it.
+  const key = mainKey(route);
+  useEffect(() => clearToasts(), [key]);
+
+  if (!signedIn) {
+    return (
+      <I18nProvider locale={document.documentElement.lang || "en"}>
+        <SignIn onSignedIn={() => setSignedIn(true)} />
+        <Toaster />
+      </I18nProvider>
+    );
+  }
+
+  return (
+    <I18nProvider locale={document.documentElement.lang || "en"}>
+      <LayoutContext.Provider value={layout}>
+        <div className={["app", wide ? "is-wide" : "", sidebar ? "with-sidebar" : ""].filter(Boolean).join(" ")}>
+          {sidebar ? (
+            <aside className="sidebar" key={route.page === "hosts" ? "side:hosts" : `side:${route.host}/${route.kind}`}>
+              {route.page === "hosts" ? <HostsSidebar /> : <AgentSidebar route={route} />}
+            </aside>
+          ) : null}
+          <div className="main">
+            <Main key={key} route={route} sidebar={sidebar} />
+          </div>
+          <Toaster />
+        </div>
+        <LeaveGuard />
+      </LayoutContext.Provider>
+    </I18nProvider>
+  );
+}
+
+/** One screen for each page; an agent's tabs share one, so a tab changes without the page being drawn anew. */
+function mainKey(route: Route): string {
+  if (isHome(route) && route.page !== "hosts") return `home:${route.host}/${route.kind}`;
+  return routeKey(route);
+}
+
+/** Where each list was, so Back lands on the same rows. */
+const positions = new Map<string, number>();
+
+function Main({ route, sidebar }: { route: Route; sidebar: boolean }) {
+  const key = mainKey(route);
+  const conversation = route.page === "conversation";
+  useLayoutEffect(() => {
+    if (conversation) return;
+    const saved = positions.get(key);
+    if (lastMove() === "pop" && saved !== undefined) {
+      window.scrollTo(0, saved);
+      // A list drawn from what was read before has its height now; one still reading gets there next frame.
+      requestAnimationFrame(() => window.scrollTo(0, saved));
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }, [key, conversation]);
+  useEffect(() => {
+    let frame = 0;
+    const onScroll = (): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => positions.set(key, window.scrollY));
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [key]);
+
+  switch (route.page) {
+    case "hosts":
+      return sidebar ? <WideHome /> : <HostsScreen />;
+    case "sessions":
+    case "projects":
+      return sidebar ? <AgentWide route={route} /> : <AgentHomeScreen route={route} />;
+    case "setup":
+      if (route.setup.name === "tab") return sidebar ? <AgentWide route={route} /> : <AgentHomeScreen route={route} />;
+      return <SetupPageScreen route={route} />;
+    case "project":
+      return <ProjectScreen route={route} />;
+    case "new":
+      return <NewSessionScreen route={route} />;
+    case "conversation":
+      return <ConversationScreen route={route} />;
+  }
+}
+
+function HostsSidebar() {
+  const [pane, top] = useSideTop();
+  return (
+    <div className="side-pane" ref={pane}>
+      <div className="side-top" ref={top}>
+        <div className="side-head">
+          <span className="icon-btn-space" />
+          <div className="side-agent">
+            <MuxviewMark size={26} />
+            <div className="side-agent-text">
+              <div className="side-agent-name">Muxview</div>
+            </div>
+          </div>
+          <span className="icon-btn-space" />
+        </div>
+      </div>
+      <div className="side-body">
+        <HostList compact />
+      </div>
+    </div>
+  );
+}
+
+/** A wide window with the hosts in the sidebar and nothing picked yet. */
+function WideHome() {
+  useEffect(() => {
+    document.title = "Muxview";
+  }, []);
+  return (
+    <Screen bar={<Bar title="" />} className="placeholder-screen">
+      <Placeholder title="Muxview" />
+    </Screen>
+  );
+}
+
+/** An agent's home is in the sidebar: beside it, the agent and a way to start a session. */
+function AgentWide({ route }: { route: Extract<Route, { page: "sessions" | "projects" | "setup" }> }) {
+  const [info] = useAgentInfo(route.host, route.kind);
+  useEffect(() => {
+    document.title = `${info.name} · Muxview`;
+  }, [info.name]);
+  return (
+    <Screen bar={<Bar title="" />} className="placeholder-screen">
+      <Placeholder
+        kind={route.kind}
+        title={info.name}
+        action={
+          info.canStart ? (
+            <IconLink label={t("agent_new_session")} href={`${agentHref(route.host, route.kind)}/new`} className="placeholder-action">
+              <ComposeIcon />
+              <span className="placeholder-action-label">{t("agent_new_session")}</span>
+            </IconLink>
+          ) : null
+        }
+      />
+    </Screen>
+  );
+}
+
+/** A page with changes not saved yet asks before it goes. */
+function LeaveGuard() {
+  const leaving = useLeaving();
+  return (
+    <Sheet
+      open={leaving !== null}
+      title={t("agent_web_discard_changes")}
+      onDismiss={keepEditing}
+      actions={[
+        { label: t("agent_cancel"), act: keepEditing },
+        { label: t("agent_discard"), danger: true, act: discardAndLeave },
+      ]}
+    />
+  );
+}

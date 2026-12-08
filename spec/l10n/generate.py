@@ -5,7 +5,7 @@ strings.json holds every string the agent screens show, in each language,
 with iOS format specifiers (%@, %1$@, %d). Copy that names the app around
 the screens says {app}; the screens put the app's name there. Keys that
 start with agent_web_ are the web page's own words: the page reads them
-from strings.json (web/ui/build.mjs) and the apps' files leave them out.
+from strings.json (web/ui/vite.config.mjs) and the apps' files leave them out.
 Edit strings.json, then run this:
 
     python3 spec/l10n/generate.py          # write
@@ -149,7 +149,7 @@ def check_keys_used(doc: dict) -> None:
 
     look(sorted(IOS_SOURCES.rglob("*.swift")), r'"(agent_[A-Za-z0-9_]+)"', apps)
     # Herdr's error codes (agent_blocked, …) are compared, not shown.
-    look(sorted(WEB_SOURCES.glob("*.ts")), r'(?<!case )(?<!=== )(?<!!== )["\'`](agent_[A-Za-z0-9_]+)["\'`]', known)
+    look(sorted([*WEB_SOURCES.rglob("*.ts"), *WEB_SOURCES.rglob("*.tsx")]), r'(?<!case )(?<!=== )(?<!!== )["\'`](agent_[A-Za-z0-9_]+)["\'`]', known)
     if missing:
         raise SystemExit("not in strings.json (or a web-only key in an app): " + ", ".join(sorted(missing)))
 

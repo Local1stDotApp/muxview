@@ -1,0 +1,413 @@
+// The page's building blocks: bars, buttons that spin while their call is
+// on its way, rows, states that fill a page, and the agents' marks.
+
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, CSSProperties, ReactNode, Ref } from "react";
+import { t } from "../core/l10n";
+import { cameFrom } from "../core/nav";
+import { markOf } from "../core/marks";
+import { message, toast } from "../core/toast";
+import { BackIcon, ChevronIcon, SidebarIcon } from "./icons";
+
+// ---- Where a screen shows ----
+
+export interface Layout {
+  /** A window wide enough for the sidebar. */
+  wide: boolean;
+  /** The sidebar shows beside the page. */
+  sidebar: boolean;
+  toggleSidebar(): void;
+  /** Back links to these show nothing while the sidebar shows them. */
+  inSidebar(href: string): boolean;
+}
+
+export const LayoutContext = createContext<Layout>({ wide: false, sidebar: false, toggleSidebar() {}, inSidebar: () => false });
+export const useLayout = (): Layout => useContext(LayoutContext);
+
+export function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const changed = (): void => setMatches(list.matches);
+    changed();
+    list.addEventListener("change", changed);
+    return () => list.removeEventListener("change", changed);
+  }, [query]);
+  return matches;
+}
+
+// ---- Busy taps ----
+
+/**
+ * A tap's network work: the control spins at once, other controls stay
+ * free, and a failure ends with its reason. A second tap while it runs does
+ * nothing.
+ */
+export function useBusy(): [boolean, (work: () => Promise<unknown>) => void] {
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const run = useCallback((work: () => Promise<unknown>) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    void work()
+      .catch((error) => toast(message(error)))
+      .finally(() => {
+        running.current = false;
+        if (mounted.current) setBusy(false);
+      });
+  }, []);
+  return [busy, run];
+}
+
+// ---- Controls ----
+
+export function Spinner({ size = 18, className }: { size?: number; className?: string }) {
+  return <span className={className ? `spinner ${className}` : "spinner"} style={{ "--spinner": `${size}px` } as CSSProperties} aria-hidden="true" />;
+}
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  busy?: boolean;
+  variant?: "primary" | "plain" | "tinted" | "danger" | "ghost";
+  size?: "sm" | "md" | "lg";
+  ref?: Ref<HTMLButtonElement>;
+};
+
+/** A button with words; [busy] puts a spinner in its place, keeping its size. */
+export function Button({ busy = false, variant = "plain", size = "md", className, children, disabled, ...rest }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      className={["btn", `btn-${variant}`, `btn-${size}`, busy ? "is-busy" : "", className ?? ""].filter(Boolean).join(" ")}
+      aria-busy={busy || undefined}
+      disabled={disabled}
+      {...rest}
+    >
+      <span className="btn-label">{children}</span>
+      {busy ? <Spinner size={size === "sm" ? 14 : 16} className="btn-spinner" /> : null}
+    </button>
+  );
+}
+
+type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { label: string; busy?: boolean; variant?: "plain" | "filled" | "glass"; ref?: Ref<HTMLButtonElement> };
+
+/** A round 44-point button with an icon, named by [label]. */
+export function IconButton({ label, busy = false, variant = "plain", className, children, ...rest }: IconButtonProps) {
+  return (
+    <button
+      type="button"
+      className={["icon-btn", `icon-btn-${variant}`, busy ? "is-busy" : "", className ?? ""].filter(Boolean).join(" ")}
+      aria-label={label}
+      title={label}
+      aria-busy={busy || undefined}
+      {...rest}
+    >
+      {busy ? <Spinner size={18} /> : children}
+    </button>
+  );
+}
+
+/** A link that looks like an icon button. */
+export function IconLink({ label, className, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { label: string }) {
+  return (
+    <a className={["icon-btn", "icon-btn-plain", className ?? ""].filter(Boolean).join(" ")} aria-label={label} title={label} {...rest}>
+      {children}
+    </a>
+  );
+}
+
+/**
+ * Back: the browser's Back when the page came from there, so the history
+ * doesn't grow a copy of it. While the sidebar shows where it goes, there
+ * is no Back.
+ */
+export function BackButton({ href, label }: { href: string; label?: string }) {
+  const layout = useLayout();
+  if (layout.sidebar && layout.inSidebar(href)) return null;
+  return (
+    <a
+      className="icon-btn icon-btn-plain back-btn"
+      href={href}
+      aria-label={label ?? t("agent_back")}
+      title={label ?? t("agent_back")}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0 || !cameFrom(href)) return;
+        event.preventDefault();
+        history.back();
+      }}
+    >
+      <BackIcon />
+    </a>
+  );
+}
+
+/** The wide window's sidebar, shown or put away. */
+export function SidebarToggle() {
+  const layout = useLayout();
+  if (!layout.wide) return null;
+  return (
+    <IconButton label={t("agent_sessions")} aria-expanded={layout.sidebar} onClick={layout.toggleSidebar} className="sidebar-toggle">
+      <SidebarIcon />
+    </IconButton>
+  );
+}
+
+// ---- Bars ----
+
+/**
+ * A floating bar: Back and the page's actions at the ends, the title in the
+ * middle of the window however wide each end is (both ends take the width
+ * of the wider one), truncated, with a line under it.
+ */
+export function Bar({ start, title, subtitle, end, below, className }: { start?: ReactNode; title: ReactNode; subtitle?: ReactNode; end?: ReactNode; below?: ReactNode; className?: string }) {
+  const startRef = useRef<HTMLDivElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const measure = (): void => {
+      const side = Math.max(startRef.current?.offsetWidth ?? 0, endRef.current?.offsetWidth ?? 0, 44);
+      rowRef.current?.style.setProperty("--bar-side", `${side}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (startRef.current) observer.observe(startRef.current);
+    if (endRef.current) observer.observe(endRef.current);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <header className={className ? `bar ${className}` : "bar"}>
+      <div className="bar-row" ref={rowRef}>
+        <div className="bar-side bar-start">
+          <div className="bar-side-inner" ref={startRef}>
+            <SidebarToggle />
+            {start}
+          </div>
+        </div>
+        <div className="bar-titles">
+          {typeof title === "string" ? <h1 className="bar-title">{title}</h1> : title}
+          {subtitle ? <div className="bar-subtitle">{subtitle}</div> : null}
+        </div>
+        <div className="bar-side bar-end">
+          <div className="bar-side-inner" ref={endRef}>
+            {end}
+          </div>
+        </div>
+      </div>
+      {below}
+    </header>
+  );
+}
+
+/**
+ * A page under a floating bar: the content starts under the bar, however
+ * tall it is, and runs under it as it scrolls.
+ */
+export function Screen({ bar, children, className, after }: { bar: ReactNode; children: ReactNode; className?: string; after?: ReactNode }) {
+  const screenRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const measure = (): void => {
+      const height = barRef.current?.offsetHeight ?? 0;
+      screenRef.current?.style.setProperty("--bar-height", `${height}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (barRef.current) observer.observe(barRef.current);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className={className ? `screen ${className}` : "screen"} ref={screenRef}>
+      <div className="bar-layer" ref={barRef}>
+        {bar}
+      </div>
+      <main className="screen-body">{children}</main>
+      {after}
+    </div>
+  );
+}
+
+// ---- States ----
+
+/** A page still reading: centred in the space under the bar. */
+export function Loading({ label }: { label: string }) {
+  return (
+    <div className="state" role="status">
+      <Spinner size={24} />
+      <div className="state-text">{label}</div>
+    </div>
+  );
+}
+
+export function Empty({ children, icon }: { children: ReactNode; icon?: ReactNode }) {
+  return (
+    <div className="state">
+      {icon}
+      <div className="state-text">{children}</div>
+    </div>
+  );
+}
+
+/** What went wrong, with a way to ask again. */
+export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {
+  return (
+    <div className="state state-problem" role="alert">
+      <div className="state-text">{message(error)}</div>
+      {retry ? (
+        <Button variant="tinted" onClick={retry}>
+          {t("agent_web_try_again")}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+export function InlineLoading({ label }: { label: string }) {
+  return (
+    <div className="inline-loading" role="status">
+      <Spinner size={16} />
+      <span>{label}</span>
+    </div>
+  );
+}
+
+// ---- Rows ----
+
+export function Section({ title, children, footer, className }: { title?: ReactNode; children: ReactNode; footer?: ReactNode; className?: string }) {
+  return (
+    <section className={className ? `group ${className}` : "group"}>
+      {title ? <h2 className="group-title">{title}</h2> : null}
+      <div className="group-rows">{children}</div>
+      {footer ? <div className="group-footer">{footer}</div> : null}
+    </section>
+  );
+}
+
+export function SectionTitle({ children }: { children: ReactNode }) {
+  return <h2 className="section-title">{children}</h2>;
+}
+
+export function Footnote({ children, bad = false }: { children: ReactNode; bad?: boolean }) {
+  return <p className={bad ? "footnote bad" : "footnote"}>{children}</p>;
+}
+
+/** A row that opens another page, with its value at the end, as the apps' rows. */
+export function NavRow({
+  href,
+  onClick,
+  title,
+  detail,
+  value,
+  leading,
+  current = false,
+  disclosure = true,
+}: {
+  href?: string;
+  onClick?: () => void;
+  title: ReactNode;
+  detail?: ReactNode;
+  value?: ReactNode;
+  leading?: ReactNode;
+  current?: boolean;
+  disclosure?: boolean;
+}) {
+  const body = (
+    <>
+      {leading ? <span className="row-leading">{leading}</span> : null}
+      <span className="row-text">
+        <span className="row-title">{title}</span>
+        {detail ? <span className="row-detail">{detail}</span> : null}
+      </span>
+      {value ? <span className="row-value">{value}</span> : null}
+      {disclosure ? (
+        <span className="row-chevron" aria-hidden="true">
+          <ChevronIcon />
+        </span>
+      ) : null}
+    </>
+  );
+  if (href !== undefined) {
+    return (
+      <a className="row row-link" href={href} aria-current={current ? "page" : undefined}>
+        {body}
+      </a>
+    );
+  }
+  return (
+    <button type="button" className="row row-link" onClick={onClick}>
+      {body}
+    </button>
+  );
+}
+
+/** Muxview's own mark: a terminal split into panes, as a multiplexer splits it. */
+export function MuxviewMark({ size = 56 }: { size?: number }) {
+  return (
+    <svg className="muxview-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <rect className="muxview-mark-tile" x="2" y="2" width="60" height="60" rx="16" />
+      <rect className="muxview-mark-pane" x="12" y="14" width="19" height="36" rx="4.5" />
+      <rect className="muxview-mark-pane" x="35" y="14" width="17" height="16" rx="4.5" />
+      <rect className="muxview-mark-pane soft" x="35" y="34" width="17" height="16" rx="4.5" />
+      <path className="muxview-mark-caret" d="M17 26.5l4.5 4-4.5 4" />
+    </svg>
+  );
+}
+
+// ---- Agents ----
+
+/** An agent's mark, drawn from the characters its CLI prints for itself. */
+export function AgentMark({ kind, size = 28 }: { kind: string; size?: number }) {
+  const mark = markOf(kind);
+  if (!mark) return <span className="agent-mark agent-mark-none" style={{ "--mark": `${size}px` } as CSSProperties} aria-hidden="true" />;
+  if ("text" in mark) {
+    return (
+      <span className="agent-mark agent-mark-text" style={{ "--mark": `${size}px` } as CSSProperties} aria-hidden="true">
+        {mark.text}
+      </span>
+    );
+  }
+  const art = mark.art;
+  // In a square, centred, with the art's own proportions.
+  return (
+    <span className="agent-mark" style={{ "--mark": `${size}px` } as CSSProperties} aria-hidden="true">
+      <svg viewBox={`0 0 ${art.width} ${art.height * art.aspect}`} shapeRendering="crispEdges" focusable="false">
+        {art.runs.map((run, index) => (
+          <rect key={index} x={run.x} y={run.y * art.aspect} width={run.length} height={art.aspect} fill={run.color || "currentColor"} />
+        ))}
+      </svg>
+    </span>
+  );
+}
+
+/** The words for an agent's state, as the apps word it on the lists and the session screen. */
+export function statusWord(status: string | null | undefined): string {
+  switch (status) {
+    case "working":
+      return t("agent_working");
+    case "blocked":
+      return t("agent_waiting");
+    case "done":
+      return t("agent_finished");
+    default:
+      return t("agent_ready");
+  }
+}
+
+/** A list row's state: "Finished · 2 in the background" for an agent that ended its turn with work still running. */
+export function LiveWord({ live, background }: { live: string | null; background?: number | null }) {
+  if (!live) return null;
+  const label = statusWord(live);
+  const atRest = live === "idle" || live === "done";
+  return (
+    <span className={`live-word live-${live}`}>
+      <span className="live-dot" aria-hidden="true" />
+      {background && background > 0 && atRest ? t("agent_status_background", label, background) : label}
+    </span>
+  );
+}

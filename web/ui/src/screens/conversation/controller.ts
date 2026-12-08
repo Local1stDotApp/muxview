@@ -1,0 +1,734 @@
+// One conversation followed live: the server's stream of the log and of what
+// Herdr says about the agent, the messages on their way, and the reader's
+// place. The page draws from this; it keeps no state of its own that the
+// stream decides.
+
+import { api, ApiError, path } from "../../core/api";
+import type { Head, Item, Live, OutboxEntry, TranscriptEvent } from "../../core/api";
+import type { Completer } from "../../core/completer";
+import { copyText } from "../../core/copy";
+import { draft, moveDraft, setDraft } from "../../core/drafts";
+import { createFinder } from "../../core/find";
+import type { Finder } from "../../core/find";
+import { takeFirst } from "../../core/handoff";
+import { t } from "../../core/l10n";
+import { replaceAddress, replaceWith } from "../../core/nav";
+import { savedOptions } from "../../core/options";
+import { createSwitcher } from "../../core/switcher";
+import type { Switcher } from "../../core/switcher";
+import { message, toast } from "../../core/toast";
+import { agentHref } from "../../app/router";
+
+/** A message typed here, and not yet in the stream's outbox. */
+export interface Typed {
+  nonce: string;
+  text: string;
+  rev?: number;
+}
+
+/** Lines past this many show folded until opened. */
+export const OUTPUT_LINES = 14;
+
+export const isLongOutput = (text: string): boolean => text.split("\n").length > OUTPUT_LINES;
+
+function nonce(): string {
+  // Not crypto.randomUUID: a page served over plain http on a LAN has none.
+  const bytes = crypto.getRandomValues(new Uint8Array(9));
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The elements the controller places and scrolls; the page hands them over once drawn. */
+export interface ConversationElements {
+  bar: HTMLElement | null;
+  rows: HTMLElement | null;
+  outgoing: HTMLElement | null;
+  main: HTMLElement | null;
+  composer: HTMLElement | null;
+  jump: HTMLElement | null;
+  title: HTMLElement | null;
+}
+
+export class ConversationController {
+  readonly base: string;
+  readonly hostId: string;
+  readonly kind: string;
+  readonly sessionId: string;
+
+  items: Item[] = [];
+  /** A key for each row, kept while the row is the same one, so what was opened stays open. */
+  keys: number[] = [];
+  private nextKey = 1;
+  head: Head | null = null;
+  streamId: string | null = null;
+  hostName: string;
+  live: Live | null = null;
+  /** The session has no log yet (a terminal started before its first message). */
+  noLog = false;
+  problem: string | null = null;
+  connection: "connecting" | "open" | "reconnecting" = "connecting";
+
+  /** The stream's messages on their way, as its last reading had them. */
+  outbox: OutboxEntry[] = [];
+  /** Typed here, and not yet in the stream's outbox. */
+  local: Typed[] = [];
+  private seenRev = 0;
+  /** Messages waiting to go to the agent, one at a time and in order. */
+  private queue: Typed[] = [];
+  private sending = false;
+  /**
+   * While a switch runs or the agent's picker is open, messages wait: typed
+   * into the agent then, they would land in its menu.
+   */
+  private held = false;
+  /** The message a session started here was started for: it goes once the agent is at its prompt, after any question it asks first. */
+  private first: Typed | null = null;
+  private firstSent: Typed | null = null;
+  /** What is typed and not sent stays with the session, under the id it was opened by. */
+  draftId: string;
+
+  /** Rows and outputs the reader opened, by row key: `r<key>`, `o<key>:<step>`. */
+  readonly open = new Set<string>();
+  earlierBusy = false;
+  /** When the working line was read, so its time counts on from there. */
+  workingAt = 0;
+  resuming = false;
+  stopping = false;
+  findShowing = false;
+  /** The session was opened from a search: Find runs on its words once the conversation shows. */
+  private pendingFind: string | null;
+
+  readonly finder: Finder;
+  readonly switcher: Switcher;
+  completer: Completer | null = null;
+  /** The message box, once drawn. */
+  field: HTMLTextAreaElement | null = null;
+  findField: HTMLInputElement | null = null;
+  /** The box changed from here: the page grows it and keeps its draft. */
+  onEdited: () => void = () => {};
+  uploading = false;
+
+  // ---- Following the end ----
+
+  /** The reader follows the end, as in Messages, until they scroll up themselves; sending or the jump button brings them back. */
+  follow = true;
+  /** Where this page last scrolled to follow the end: a scroll there is not the reader's. */
+  private autoTop = -1;
+  /** Rows were read in front: the reader stays where they were, measured from the foot. */
+  private keepFromBottom: number | null = null;
+  private el: ConversationElements = { bar: null, rows: null, outgoing: null, main: null, composer: null, jump: null, title: null };
+
+  private source: EventSource | null = null;
+  private closed = false;
+  private version = 0;
+  private readonly listeners = new Set<() => void>();
+  private readonly cleanups: (() => void)[] = [];
+  private earlierInView = false;
+  private earlierTimer = 0;
+
+  constructor(hostId: string, kind: string, sessionId: string, findOnOpen: string | null) {
+    this.hostId = hostId;
+    this.kind = kind;
+    this.sessionId = sessionId;
+    this.hostName = hostId;
+    this.base = path("hosts", hostId, "agents", kind, "sessions", sessionId);
+    this.pendingFind = findOnOpen?.trim() ? findOnOpen : null;
+    this.draftId = sessionId;
+
+    this.finder = createFinder({
+      items: () => this.items,
+      title: () => this.head?.title ?? null,
+      outgoing: () => this.outgoingTexts(),
+      hasEarlier: () => Boolean(this.head?.earlier),
+      row: (index) => (this.el.rows?.children[index] as HTMLElement | undefined) ?? null,
+      outgoingRow: (index) => (this.el.outgoing?.children[index] as HTMLElement | undefined) ?? null,
+      titleElement: () => this.el.title,
+      reveal: (index, step) => this.reveal(index, step),
+      readEarlier: async (query) => {
+        if (!this.streamId) throw new ApiError(t("agent_web_still_connecting"), 0);
+        this.follow = false;
+        await api("POST", path("streams", this.streamId, "earlier"), { matching: query });
+      },
+      placeOnScreen: () => this.placeOnScreen(),
+      scrollToRect: (rect) => this.scrollToRect(rect),
+      showing: (on) => {
+        // What Continue does goes with the message box it is in.
+        this.findShowing = on;
+        this.completer?.boxChanged();
+        this.changed();
+      },
+      focusField: () => {
+        window.setTimeout(() => {
+          this.findField?.focus();
+          this.findField?.select();
+        }, 0);
+      },
+      blurField: () => {
+        if (this.findField && document.activeElement === this.findField) this.findField.blur();
+      },
+    });
+
+    this.switcher = createSwitcher({
+      base: this.base,
+      hostId,
+      kind,
+      hostName: () => this.hostName,
+      live: () => this.live,
+      head: () => this.head,
+      holding: (on) => {
+        this.held = on;
+        if (!on) void this.pump();
+      },
+      changed: () => this.changed(),
+      find: {
+        can: () => this.head !== null && (this.items.length > 0 || Boolean(this.head.title)),
+        start: () => this.finder.start(),
+      },
+    });
+    this.cleanups.push(this.switcher.subscribe(() => this.changed()));
+  }
+
+  // ---- For the page ----
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  snapshot = (): number => this.version;
+
+  private changed(): void {
+    if (this.closed) return;
+    this.version++;
+    this.listeners.forEach((listener) => listener());
+  }
+
+  /** What the page drew: the elements it placed. */
+  attach(elements: Partial<ConversationElements>): void {
+    Object.assign(this.el, elements);
+  }
+
+  /** The message box's saved draft, when the conversation opens; a session started here with its first message has none yet. */
+  initialDraft(): string {
+    return draft(this.hostId, this.kind, this.draftId);
+  }
+
+  saveDraft(text: string): void {
+    setDraft(this.hostId, this.kind, this.draftId, text);
+  }
+
+  outgoingTexts(): string[] {
+    return [...(this.head?.queued ?? []), ...this.outbox.map((entry) => entry.text), ...this.local.map((entry) => entry.text)];
+  }
+
+  /** The agent runs this session in Herdr. */
+  running(): boolean {
+    return this.live?.herdr === "running" && Boolean(this.live.agent);
+  }
+
+  /** Not running, and Herdr can start it again. */
+  canResume(): boolean {
+    const live = this.live;
+    return Boolean(live) && (live!.herdr === "running" || live!.herdr === "stopped") && !this.running();
+  }
+
+  /** A session whose idle tab this server closed keeps its box: a message resumes it. */
+  resumes(): boolean {
+    return this.canResume() && Boolean(this.live?.resumes);
+  }
+
+  /** The box shows: the agent runs, or a message resumes it. */
+  typing(): boolean {
+    return this.running() || this.resumes();
+  }
+
+  /** While a dialog waits, words typed would land in it: its keys answer it. A file still going up has no path in the message yet. */
+  sendBlocked(): boolean {
+    return Boolean(this.live?.dialog) || this.uploading;
+  }
+
+  /** While the agent works and the box is empty, Send stops the turn (Esc), as in the apps. */
+  stops(text: string): boolean {
+    return !text.trim() && this.running() && this.live?.status === "working";
+  }
+
+  /** The terminal's screen shows in place of the log there isn't. */
+  mirrorShown(): boolean {
+    return this.noLog && this.items.length === 0 && Boolean(this.live?.screen) && !this.live?.dialog;
+  }
+
+  // ---- The stream ----
+
+  connect(): void {
+    // The browser connects again by itself after a drop, naming the stream it
+    // had: the server goes on with it and sends the conversation whole again.
+    const source = new EventSource(`${this.base}/events`);
+    this.source = source;
+    const data = <T>(event: Event): T => JSON.parse((event as MessageEvent).data) as T;
+    source.addEventListener("hello", (event) => {
+      const hello = data<{ stream: string; host?: string }>(event);
+      this.streamId = hello.stream;
+      this.hostName = hello.host ?? this.hostId;
+      this.changed();
+    });
+    source.addEventListener("session", (event) => {
+      const id = data<{ id: string }>(event).id;
+      // The terminal started here has its session now: the address names it, and its draft goes there.
+      moveDraft(this.hostId, this.kind, this.draftId, id);
+      this.draftId = id;
+      replaceAddress(`${agentHref(this.hostId, this.kind)}/${encodeURIComponent(id)}`);
+    });
+    source.addEventListener("moved", (event) => {
+      const id = data<{ id: string }>(event).id;
+      // A /new or /clear sent from here began another conversation: it takes
+      // this one's place, as in the apps, and this one stays in the list.
+      // What was typed since goes along, as the apps keep their box.
+      moveDraft(this.hostId, this.kind, this.draftId, id);
+      replaceWith(`${agentHref(this.hostId, this.kind)}/${encodeURIComponent(id)}`);
+    });
+    source.addEventListener("transcript", (event) => this.applyTranscript(data<TranscriptEvent>(event)));
+    // Claude Code put a message stopped before its answer back in its own box:
+    // it comes back to this one, to fix and send again, as at the desk.
+    source.addEventListener("takeBack", (event) => {
+      const text = data<{ text: string }>(event).text;
+      const field = this.field;
+      if (!field || !this.typing() || field.value.trim()) return;
+      field.value = text;
+      this.onEdited();
+      void api("POST", `${this.base}/took-back`, { stream: this.streamId, text }).catch(() => {});
+    });
+    // The answer to a read further back, after the rows it read.
+    source.addEventListener("earlier", (event) => {
+      const answer = data<{ found: boolean; error?: string | null }>(event);
+      this.finder.earlierRead(answer.found, answer.error ?? null);
+    });
+    source.addEventListener("live", (event) => this.applyLive(data<Live>(event)));
+    source.addEventListener("missing", () => {
+      this.noLog = true;
+      this.changed();
+    });
+    source.addEventListener("problem", (event) => {
+      this.problem = data<{ error: string }>(event).error;
+      this.changed();
+    });
+    source.onerror = () => {
+      if (this.closed) return;
+      this.connection = "reconnecting";
+      this.changed();
+      // A signed-out page goes to sign-in.
+      void api<{ signedIn: boolean }>("GET", "/api/me")
+        .then((me) => {
+          if (!me.signedIn) location.hash = "#/";
+        })
+        .catch(() => {});
+    };
+    source.onopen = () => {
+      this.connection = "open";
+      this.changed();
+    };
+  }
+
+  private applyTranscript(event: TranscriptEvent): void {
+    const before = this.items;
+    if (event.reset || event.from === 0) {
+      // A new reading from the start, or earlier text: rows were added in front.
+      if (event.reset) {
+        this.open.clear();
+        this.keys = event.items.map(() => this.nextKey++);
+      } else {
+        const added = event.items.length - before.length;
+        this.keys = added >= 0 ? [...event.items.slice(0, added).map(() => this.nextKey++), ...this.keys] : event.items.map(() => this.nextKey++);
+      }
+      this.items = event.items;
+      // The reader stays where they were, measured from the foot, as rows come in front.
+      if (!this.follow) this.keepFromBottom = document.documentElement.scrollHeight - window.scrollY;
+    } else {
+      const keys = this.keys.slice(0, event.from);
+      event.items.forEach((_, index) => keys.push(this.keys[event.from + index] ?? this.nextKey++));
+      this.items = this.items.slice(0, event.from).concat(event.items);
+      this.keys = keys;
+    }
+    this.head = event.head;
+    this.problem = null;
+    this.switcher.headChanged();
+    document.title = `${this.head.title ?? t("agent_web_conversation")} · Muxview`;
+    this.outbox = this.head.outbox ?? [];
+    this.seenRev = Math.max(this.seenRev, this.head.rev ?? 0);
+    // The stream holds them now, or they are in the log already.
+    const held = new Set(this.outbox.map((entry) => entry.nonce));
+    this.local = this.local.filter((entry) => !held.has(entry.nonce) && !(entry.rev !== undefined && entry.rev <= this.seenRev));
+    if (event.reset || event.from === 0) this.armEarlier();
+    this.changed();
+  }
+
+  /** After the page drew what changed: the reader's place, Find's marks, and Find for a session opened from a search. */
+  drawn(): void {
+    if (this.keepFromBottom !== null) {
+      const fromBottom = this.keepFromBottom;
+      this.keepFromBottom = null;
+      window.scrollTo(0, Math.max(0, document.documentElement.scrollHeight - fromBottom));
+    }
+    this.settle();
+    this.finder.changed();
+    this.finder.redrawn();
+    if (this.pendingFind !== null && this.head) {
+      const words = this.pendingFind;
+      this.pendingFind = null;
+      this.finder.start(words, false);
+    }
+  }
+
+  private applyLive(next: Live): void {
+    const previous = this.live;
+    this.live = next;
+    this.workingAt = performance.now();
+    const running = this.running();
+    if (this.first && running && (next.status === "idle" || next.status === "done") && !next.dialog) {
+      this.firstSent = this.first;
+      this.first = null;
+      this.queue.push(this.firstSent);
+      void this.pump();
+    }
+    this.completer?.live(running, next.status);
+    this.switcher.liveChanged(previous, next);
+    this.changed();
+  }
+
+  // ---- Messages on their way ----
+
+  sendNow(): void {
+    const field = this.field;
+    if (!field) return;
+    const text = field.value;
+    if (!text.trim() || this.sendBlocked() || this.resuming) return;
+    if (!this.live?.agent && this.live?.resumes) {
+      this.resumeAndSend(text);
+      return;
+    }
+    // The message leaves the box at once and shows at the end of the
+    // conversation, marked as on its way, until the agent's log has it.
+    // The box is free for the next one.
+    const entry: Typed = { nonce: nonce(), text };
+    this.local.push(entry);
+    this.queue.push(entry);
+    field.value = "";
+    this.onEdited();
+    this.completer?.sent();
+    this.follow = true;
+    this.changed();
+    void this.pump();
+  }
+
+  /**
+   * A message typed into a session whose idle tab was closed: the session
+   * opens again with the start options, then the message goes, once the
+   * agent is at its prompt, as in the apps.
+   */
+  private resumeAndSend(text: string): void {
+    const field = this.field!;
+    const entry: Typed = { nonce: nonce(), text };
+    this.first = entry;
+    this.local.push(entry);
+    field.value = "";
+    this.onEdited();
+    this.follow = true;
+    this.resuming = true;
+    this.changed();
+    api("POST", `${this.base}/continue`, savedOptions(this.hostId, this.kind))
+      .catch((error: unknown) => {
+        // Not opened again: the message goes back in the box.
+        if (this.first === entry) this.first = null;
+        this.local = this.local.filter((typed) => typed !== entry);
+        if (this.field && !this.field.value.trim()) {
+          this.field.value = text;
+          this.onEdited();
+        }
+        toast(message(error));
+      })
+      .finally(() => {
+        this.resuming = false;
+        this.changed();
+      });
+  }
+
+  private async pump(): Promise<void> {
+    if (this.sending || this.held) return;
+    this.sending = true;
+    try {
+      while (this.queue.length > 0 && !this.closed && !this.held) {
+        const entry = this.queue[0];
+        try {
+          const reply = await api<{ rev?: number | null }>("POST", `${this.base}/send`, { text: entry.text, stream: this.streamId, nonce: entry.nonce });
+          this.queue.shift();
+          if (reply.rev == null || reply.rev <= this.seenRev) this.local = this.local.filter((typed) => typed !== entry);
+          else entry.rev = reply.rev;
+        } catch (error) {
+          const code = error instanceof ApiError ? error.code : undefined;
+          if (code === "agent_blocked" && entry === this.firstSent) {
+            // A question came up first; the message waits for its answer.
+            this.queue.shift();
+            this.first = entry;
+            this.changed();
+            continue;
+          }
+          // What did not go out goes back in the box, ahead of anything typed since.
+          const unsent = this.queue.splice(0);
+          this.local = this.local.filter((typed) => !unsent.includes(typed));
+          const back = unsent.map((typed) => typed.text).join("\n");
+          if (this.field) {
+            this.field.value = this.field.value.trim() ? `${back}\n${this.field.value}` : back;
+            this.onEdited();
+          }
+          // Blocked: a question came up first, and shows.
+          if (code === "input_not_empty" && this.kind === "claude") toast(t("agent_input_not_empty"));
+          else if (code !== "agent_blocked") toast(message(error));
+        }
+        this.changed();
+      }
+    } finally {
+      this.sending = false;
+    }
+  }
+
+  /** Send, or Stop while the agent works and the box is empty. */
+  sendOrStop(): void {
+    const text = this.field?.value ?? "";
+    if (!this.stops(text)) {
+      this.sendNow();
+      return;
+    }
+    if (this.stopping) return;
+    this.stopping = true;
+    this.changed();
+    api("POST", `${this.base}/stop`, { stream: this.streamId })
+      .catch((error: unknown) => toast(message(error)))
+      .finally(() => {
+        this.stopping = false;
+        this.changed();
+      });
+  }
+
+  /** A key of the dialog the agent waits at. */
+  pressKey(key: string): Promise<unknown> {
+    return api("POST", `${this.base}/keys`, { key, stream: this.streamId });
+  }
+
+  /** Copies a side answer here: Claude Code's `c` copies on the computer it runs on. */
+  copyAnswer(text: string): Promise<boolean> {
+    return text ? copyText(text) : Promise.resolve(false);
+  }
+
+  /** Continue: Herdr opens the session again, with the start options. */
+  continueSession(): Promise<unknown> {
+    return api("POST", `${this.base}/continue`, savedOptions(this.hostId, this.kind));
+  }
+
+  /** Herdr's hook, once the person has read what it changes and said yes. */
+  installHook(): Promise<unknown> {
+    return api("POST", `${this.base}/integration`, {});
+  }
+
+  // ---- Earlier text ----
+
+  loadEarlier(asked: boolean): void {
+    if (this.earlierBusy) return;
+    if (!this.streamId) {
+      if (asked) toast(t("agent_web_still_connecting"));
+      return;
+    }
+    // The reader wants what came before: the end lets go of them.
+    if (asked) this.follow = false;
+    this.earlierBusy = true;
+    this.changed();
+    api("POST", path("streams", this.streamId, "earlier"))
+      .catch((error: unknown) => toast(message(error)))
+      .finally(() => {
+        this.earlierBusy = false;
+        this.changed();
+      });
+  }
+
+  /**
+   * Near the top, earlier text loads by itself once its row has stayed in
+   * view a moment, as in the apps: the page goes to the end first, and a row
+   * merely drawn on the way there is not enough.
+   */
+  setEarlierInView(inView: boolean): void {
+    this.earlierInView = inView;
+    this.armEarlier();
+  }
+
+  private armEarlier(): void {
+    window.clearTimeout(this.earlierTimer);
+    if (!this.earlierInView) return;
+    this.earlierTimer = window.setTimeout(() => {
+      if (this.earlierInView && this.head?.earlier && !this.earlierBusy && this.streamId) this.loadEarlier(false);
+    }, 350);
+  }
+
+  // ---- Opening rows ----
+
+  toggle = (id: string): void => {
+    if (this.open.has(id)) this.open.delete(id);
+    else this.open.add(id);
+    this.changed();
+  };
+
+  private reveal(index: number, step: number | null): void {
+    // The reader is looking for something: the end lets go of them.
+    this.follow = false;
+    const item = this.items[index];
+    const key = this.keys[index];
+    if (!item || key === undefined) return;
+    let opened = false;
+    if ((item.t === "tools" || item.t === "compacted") && !this.open.has(`r${key}`)) {
+      this.open.add(`r${key}`);
+      opened = true;
+    }
+    if (item.t === "tools" && step !== null) {
+      const shown = item.steps[step];
+      const id = `o${key}:${step}`;
+      if (shown?.t === "result" && isLongOutput(shown.text) && !this.open.has(id)) {
+        this.open.add(id);
+        opened = true;
+      }
+    }
+    if (opened) this.changed();
+  }
+
+  // ---- The reader's place ----
+
+  private maxTop(): number {
+    return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  }
+
+  private atEnd(): boolean {
+    return window.scrollY >= this.maxTop() - 4;
+  }
+
+  showJump(): void {
+    this.el.jump?.classList.toggle("shown", !this.follow && this.maxTop() - window.scrollY >= 120);
+  }
+
+  toEnd(): void {
+    this.autoTop = this.maxTop();
+    window.scrollTo(0, this.autoTop);
+    this.showJump();
+  }
+
+  settle(): void {
+    if (this.follow) this.toEnd();
+    else this.showJump();
+  }
+
+  jumpToEnd(): void {
+    this.follow = true;
+    this.toEnd();
+  }
+
+  private onScroll = (): void => {
+    if (this.follow && Math.abs(window.scrollY - this.autoTop) < 2) return;
+    this.follow = this.atEnd();
+    this.showJump();
+  };
+
+  private onWheel = (event: WheelEvent): void => {
+    if (event.deltaY < 0 && this.follow) {
+      this.follow = false;
+      this.showJump();
+    }
+  };
+
+  /** On a phone the keyboard covers the page's foot without making the page shorter (Safari): the composer moves up over it, and the end with it. */
+  private keyboard(): number {
+    const viewport = window.visualViewport;
+    if (!viewport || viewport.scale > 1.01) return 0;
+    return Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
+  }
+
+  /** The page ends above the composer, however tall a dialog or a long message makes it, so the end of the conversation always shows over it. */
+  place = (): void => {
+    const composer = this.el.composer;
+    if (!composer) return;
+    const covered = this.keyboard();
+    composer.classList.toggle("over-keyboard", covered > 0);
+    composer.style.bottom = covered > 0 ? `${covered}px` : "";
+    const room = composer.offsetHeight + covered;
+    if (this.el.main) this.el.main.style.paddingBottom = `${room + 20}px`;
+    if (this.el.jump) this.el.jump.style.bottom = `${room + 12}px`;
+    this.settle();
+  };
+
+  private placeOnScreen(): number | null {
+    if (this.follow) return null;
+    const rows = this.el.rows;
+    if (!rows) return null;
+    // The first row whose foot is below the bar.
+    const top = this.el.bar?.getBoundingClientRect().bottom ?? 0;
+    let low = 0;
+    let high = rows.children.length - 1;
+    let found: number | null = null;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      if (rows.children[middle].getBoundingClientRect().bottom > top) {
+        found = middle;
+        high = middle - 1;
+      } else {
+        low = middle + 1;
+      }
+    }
+    return found;
+  }
+
+  private scrollToRect(rect: DOMRect): void {
+    this.follow = false;
+    const top = (this.el.bar?.getBoundingClientRect().bottom ?? 0) + 8;
+    const bottom = (this.el.composer?.getBoundingClientRect().top ?? window.innerHeight) - 8;
+    if (rect.top < top || rect.bottom > bottom) window.scrollTo(0, Math.max(0, window.scrollY + rect.top - (top + (bottom - top) * 0.35)));
+    this.showJump();
+  }
+
+  /** Starts following: the stream, the scroll, the keyboard. */
+  start(): void {
+    const firstText = takeFirst(`${this.hostId}/${this.kind}/${this.sessionId}`);
+    if (firstText) {
+      this.first = { nonce: nonce(), text: firstText };
+      this.local.push(this.first);
+      this.changed();
+    }
+    this.connect();
+    window.addEventListener("scroll", this.onScroll, { passive: true });
+    window.addEventListener("wheel", this.onWheel, { passive: true });
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", this.place);
+    viewport?.addEventListener("scroll", this.place);
+    this.cleanups.push(() => {
+      window.removeEventListener("scroll", this.onScroll);
+      window.removeEventListener("wheel", this.onWheel);
+      viewport?.removeEventListener("resize", this.place);
+      viewport?.removeEventListener("scroll", this.place);
+    });
+    // ⌘F (Ctrl+F elsewhere) opens Find, as in the apps with a keyboard; a second one in Find's own field is the browser's.
+    const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+    const onKey = (event: KeyboardEvent): void => {
+      if ((mac ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f") {
+        if (!this.head || (this.finder.active() && document.activeElement === this.findField)) return;
+        event.preventDefault();
+        this.finder.start();
+        return;
+      }
+      this.finder.key(event);
+    };
+    window.addEventListener("keydown", onKey);
+    this.cleanups.push(() => window.removeEventListener("keydown", onKey));
+  }
+
+  close(): void {
+    this.closed = true;
+    this.source?.close();
+    this.switcher.close();
+    this.finder.end();
+    window.clearTimeout(this.earlierTimer);
+    this.cleanups.forEach((cleanup) => cleanup());
+    this.listeners.clear();
+  }
+}
