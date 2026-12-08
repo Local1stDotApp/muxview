@@ -337,9 +337,81 @@ pub fn string_hash_code(s: &str) -> i32 {
     })
 }
 
-/// `String(bytes, Charsets.UTF_8)`: malformed bytes become U+FFFD.
+/// `String(bytes, Charsets.UTF_8)`, as Java decodes it: each malformed
+/// sequence becomes one U+FFFD. Well-formed text decodes as with
+/// `from_utf8_lossy`, but Java counts some malformed sequences differently:
+/// an encoded surrogate (`ED A0..BF ..`) is one U+FFFD for its three bytes,
+/// where the maximal-subpart rule gives three.
 pub fn string_from_utf8(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
+    let mut out = String::with_capacity(bytes.len());
+    let mut rest = bytes;
+    // Well-formed runs go through the standard library; only where it stops
+    // does Java's rule say how many bytes the U+FFFD stands for.
+    while !rest.is_empty() {
+        match std::str::from_utf8(rest) {
+            Ok(text) => {
+                out.push_str(text);
+                break;
+            }
+            Err(error) => {
+                let (valid, malformed) = rest.split_at(error.valid_up_to());
+                out.push_str(&String::from_utf8_lossy(valid));
+                out.push('\u{FFFD}');
+                rest = &malformed[java_malformed_len(malformed)..];
+            }
+        }
+    }
+    out
+}
+
+fn is_continuation(byte: u8) -> bool {
+    byte & 0xc0 == 0x80
+}
+
+/// How many bytes Java's UTF-8 decoder replaces with one U+FFFD at the start
+/// of `bytes`, where a malformed sequence starts. A sequence cut off by the
+/// end of the input takes the rest.
+fn java_malformed_len(bytes: &[u8]) -> usize {
+    let end = bytes.len();
+    let b1 = bytes[0];
+    if b1 >> 5 == 0b110 && b1 & 0x1e != 0 {
+        // C2..DF without a continuation byte after it.
+        1
+    } else if b1 >> 4 == 0b1110 {
+        let overlong_or_cut = |b2: u8| b1 == 0xe0 && b2 & 0xe0 == 0x80 || !is_continuation(b2);
+        if end >= 3 {
+            let (b2, b3) = (bytes[1], bytes[2]);
+            if overlong_or_cut(b2) || !is_continuation(b3) {
+                1 + usize::from(!overlong_or_cut(b2))
+            } else {
+                // A surrogate in three bytes.
+                3
+            }
+        } else if end == 2 && overlong_or_cut(bytes[1]) {
+            1
+        } else {
+            end
+        }
+    } else if b1 >> 3 == 0b11110 {
+        let bad_second = |b2: u8| {
+            b1 == 0xf0 && !(0x90..=0xbf).contains(&b2)
+                || b1 == 0xf4 && b2 & 0xf0 != 0x80
+                || !is_continuation(b2)
+        };
+        if b1 > 0xf4 || end >= 2 && bad_second(bytes[1]) {
+            1
+        } else if end >= 4 {
+            // The second byte fits, so the third or the fourth does not.
+            if is_continuation(bytes[2]) { 3 } else { 2 }
+        } else if end >= 3 && !is_continuation(bytes[2]) {
+            2
+        } else {
+            end
+        }
+    } else {
+        // A continuation byte, C0, C1 or F8..FF.
+        1
+    }
 }
 
 /// Kotlin's `toLongOrNull(radix)`: an optional `+` or `-`, then digits of
@@ -768,5 +840,65 @@ mod tests {
                 .all(|byte| byte == b'-' || byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
         );
         assert_ne!(first, random_uuid());
+    }
+
+    /// Each case between `<` and `>`: the text a file holding it came back
+    /// as from the Kotlin server, which reads files with Java's decoder.
+    #[test]
+    fn malformed_utf8_decodes_as_java_decodes_it() {
+        let cases: &[(&[u8], &str)] = &[
+            (b"\xc0\xae", "\u{FFFD}\u{FFFD}"),
+            (b"\xed\xa0\x80", "\u{FFFD}"),
+            (b"\xf5\x80\x80\x80", "\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}"),
+            (b"\xe4\xb8A", "\u{FFFD}A"),
+            (b"\xed\xa0A", "\u{FFFD}A"),
+            (b"\xe0\x80A", "\u{FFFD}\u{FFFD}A"),
+            (b"\xf0\x9fA", "\u{FFFD}A"),
+            (b"\xf4\x90\x80\x80", "\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}"),
+            (b"\xf0\x9f\x98\x80", "\u{1F600}"),
+            (b"\xc3\xa9", "\u{e9}"),
+            (b"\x80", "\u{FFFD}"),
+            (b"\xff", "\u{FFFD}"),
+            (b"\xe4\xb8", "\u{FFFD}"),
+            (b"\xf0\x9f\x98", "\u{FFFD}"),
+            (b"\xf0\x9f", "\u{FFFD}"),
+            (b"\xe0\x80", "\u{FFFD}\u{FFFD}"),
+            (b"\xed\xa0", "\u{FFFD}"),
+        ];
+        for (bytes, java) in cases {
+            let framed = [b"<".as_slice(), bytes, b">"].concat();
+            assert_eq!(string_from_utf8(&framed), format!("<{java}>"), "{bytes:x?}");
+        }
+    }
+
+    /// Also checked against files the Kotlin server read: a sequence the
+    /// file ends inside is one U+FFFD, except one that can start no
+    /// sequence at all.
+    #[test]
+    fn a_sequence_cut_off_by_the_end_is_one_replacement() {
+        for cut in [
+            &b"\xe4\xb8"[..],
+            b"\xf0\x9f\x98",
+            b"\xf0\x9f",
+            b"\xf0",
+            b"\xc3",
+            b"\xed\xa0",
+        ] {
+            assert_eq!(
+                string_from_utf8(&[b"a", cut].concat()),
+                "a\u{FFFD}",
+                "{cut:x?}"
+            );
+        }
+        assert_eq!(string_from_utf8(b"a\xe0\x80"), "a\u{FFFD}\u{FFFD}");
+    }
+
+    #[test]
+    fn well_formed_text_and_the_text_around_a_bad_byte_come_back_whole() {
+        let text = "Plain words, \u{622a}\u{56fe}, caf\u{e9} and \u{1F642}";
+        assert_eq!(string_from_utf8(text.as_bytes()), text);
+        let mixed = [text.as_bytes(), b"\xed\xa0\x80", text.as_bytes()].concat();
+        assert_eq!(string_from_utf8(&mixed), format!("{text}\u{FFFD}{text}"));
+        assert_eq!(string_from_utf8(b""), "");
     }
 }

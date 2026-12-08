@@ -1,7 +1,9 @@
 //! Malformed UTF-8 as the Kotlin server reads it: each case was sent to it,
 //! once as an upload's file name (a part header, kotlinx-io's decoder) and
-//! once in a body written to a file (Java's decoder).
+//! once in a body written to a file (Java's decoder, the core's
+//! `kt::string_from_utf8`).
 
+use muxview_core::kt;
 use muxview_web::utf8;
 
 /// Each case between `<` and `>`, and what each decoder makes of it.
@@ -53,7 +55,7 @@ fn a_body_is_read_as_java_reads_it() {
     for (bytes, _, java) in CASES {
         assert_eq!(
             format!("<{java}>"),
-            utf8::java(&framed(bytes)),
+            kt::string_from_utf8(&framed(bytes)),
             "{bytes:x?}"
         );
     }
@@ -72,7 +74,7 @@ fn a_sequence_cut_off_at_the_end_is_one_replacement() {
     ] {
         assert_eq!(
             "a\u{FFFD}",
-            utf8::java(&[b"a", bytes].concat()),
+            kt::string_from_utf8(&[b"a", bytes].concat()),
             "{bytes:x?}"
         );
         assert_eq!(
@@ -82,13 +84,13 @@ fn a_sequence_cut_off_at_the_end_is_one_replacement() {
         );
     }
     // E0 80 can start no three-byte form, so Java replaces each byte.
-    assert_eq!("a\u{FFFD}\u{FFFD}", utf8::java(b"a\xe0\x80"));
+    assert_eq!("a\u{FFFD}\u{FFFD}", kt::string_from_utf8(b"a\xe0\x80"));
     assert_eq!("a\u{FFFD}", utf8::kotlinx(b"a\xe0\x80"));
 }
 
 #[test]
 fn well_formed_text_comes_back_as_it_was() {
     let text = "Plain words, 截图, café and 🙂";
-    assert_eq!(text, utf8::java(text.as_bytes()));
+    assert_eq!(text, kt::string_from_utf8(text.as_bytes()));
     assert_eq!(text, utf8::kotlinx(text.as_bytes()));
 }

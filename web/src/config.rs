@@ -80,7 +80,7 @@ impl WebConfig {
         let bytes = std::fs::read(&file)
             .map_err(|error| ConfigError(java_io_message(Path::new(&file), &error)))?;
         Ok(WebConfig {
-            hosts: ConfigFile::parse(&crate::utf8::java(&bytes))?,
+            hosts: ConfigFile::parse(&kt::string_from_utf8(&bytes))?,
             token: env
                 .get("MUXVIEW_TOKEN")
                 .filter(|token| kt::is_not_blank(token))

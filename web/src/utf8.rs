@@ -1,119 +1,13 @@
-//! Bytes turned into text the way the Kotlin server's libraries do it. They
-//! agree with `String::from_utf8_lossy` on well-formed text and differ on
-//! how many U+FFFD a malformed sequence becomes: Java's decoder for bodies,
-//! files and command output, kotlinx-io's for the header lines Ktor 3.6
-//! reads, a request's and a multipart part's alike.
+//! Header lines turned into text the way Ktor 3.6 reads them, a request's
+//! and a multipart part's alike: with kotlinx-io's decoder, which agrees
+//! with `String::from_utf8_lossy` on well-formed text and differs on how
+//! many U+FFFD a malformed sequence becomes. Bodies, files and command
+//! output go through the core's `kt::string_from_utf8`, Java's decoder.
 
 const REPLACEMENT: char = '\u{FFFD}';
 
 fn continuation(byte: u8) -> bool {
     byte & 0xc0 == 0x80
-}
-
-/// Java's `String(bytes, Charsets.UTF_8)`. It differs from
-/// `from_utf8_lossy` on an encoded surrogate (`ED A0..BF ..`): one U+FFFD
-/// for the three bytes, where the maximal-subpart rule gives three.
-pub fn java(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len());
-    let end = bytes.len();
-    let mut at = 0;
-    while at < end {
-        let b1 = bytes[at];
-        at += 1;
-        if b1 < 0x80 {
-            out.push(char::from(b1));
-        } else if b1 >> 5 == 0b110 && b1 & 0x1e != 0 {
-            // C2..DF: two bytes.
-            if at < end {
-                let b2 = bytes[at];
-                if continuation(b2) {
-                    at += 1;
-                    out.push(scalar(u32::from(b1 & 0x1f) << 6 | u32::from(b2 & 0x3f)));
-                } else {
-                    out.push(REPLACEMENT);
-                }
-                continue;
-            }
-            out.push(REPLACEMENT);
-            break;
-        } else if b1 >> 4 == 0b1110 {
-            if at + 1 < end {
-                let (b2, b3) = (bytes[at], bytes[at + 1]);
-                if malformed3(b1, b2, b3) {
-                    out.push(REPLACEMENT);
-                    at += usize::from(!(b1 == 0xe0 && b2 & 0xe0 == 0x80 || !continuation(b2)));
-                } else {
-                    at += 2;
-                    let c = u32::from(b1 & 0x0f) << 12
-                        | u32::from(b2 & 0x3f) << 6
-                        | u32::from(b3 & 0x3f);
-                    // A surrogate in three bytes is one malformed sequence.
-                    out.push(char::from_u32(c).unwrap_or(REPLACEMENT));
-                }
-                continue;
-            }
-            if at < end && (b1 == 0xe0 && bytes[at] & 0xe0 == 0x80 || !continuation(bytes[at])) {
-                out.push(REPLACEMENT);
-                continue;
-            }
-            out.push(REPLACEMENT);
-            break;
-        } else if b1 >> 3 == 0b11110 {
-            if at + 2 < end {
-                let (b2, b3, b4) = (bytes[at], bytes[at + 1], bytes[at + 2]);
-                let c = u32::from(b1 & 0x07) << 18
-                    | u32::from(b2 & 0x3f) << 12
-                    | u32::from(b3 & 0x3f) << 6
-                    | u32::from(b4 & 0x3f);
-                if !continuation(b2)
-                    || !continuation(b3)
-                    || !continuation(b4)
-                    || !(0x10000..=0x10ffff).contains(&c)
-                {
-                    out.push(REPLACEMENT);
-                    at += malformed4(b1, b2, b3) - 1;
-                } else {
-                    at += 3;
-                    out.push(scalar(c));
-                }
-                continue;
-            }
-            if b1 > 0xf4 || at < end && malformed4_2(b1, bytes[at]) {
-                out.push(REPLACEMENT);
-                continue;
-            }
-            at += 1;
-            out.push(REPLACEMENT);
-            if at < end && !continuation(bytes[at]) {
-                continue;
-            }
-            break;
-        } else {
-            out.push(REPLACEMENT);
-        }
-    }
-    out
-}
-
-fn malformed3(b1: u8, b2: u8, b3: u8) -> bool {
-    b1 == 0xe0 && b2 & 0xe0 == 0x80 || !continuation(b2) || !continuation(b3)
-}
-
-fn malformed4_2(b1: u8, b2: u8) -> bool {
-    b1 == 0xf0 && !(0x90..=0xbf).contains(&b2)
-        || b1 == 0xf4 && b2 & 0xf0 != 0x80
-        || !continuation(b2)
-}
-
-/// How many bytes one U+FFFD stands for in a malformed four-byte sequence.
-fn malformed4(b1: u8, b2: u8, b3: u8) -> usize {
-    if b1 > 0xf4 || malformed4_2(b1, b2) {
-        1
-    } else if !continuation(b3) {
-        2
-    } else {
-        3
-    }
 }
 
 fn scalar(code: u32) -> char {

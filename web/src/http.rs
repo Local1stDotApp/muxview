@@ -27,6 +27,7 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
 use muxview_core::json::{Json, ToJson};
+use muxview_core::kt;
 use regex::Regex;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
@@ -90,7 +91,7 @@ pub fn decode(text: &str, plus_is_space: bool) -> Result<String, DecodeError> {
                 bytes.push(high * 16 + low);
                 index += 3;
             }
-            out.extend(utf8::java(&bytes).encode_utf16());
+            out.extend(kt::string_from_utf8(&bytes).encode_utf16());
         } else {
             out.push(unit);
             index += 1;
@@ -261,7 +262,7 @@ impl Request {
             return String::new();
         };
         match body.collect().await {
-            Ok(collected) => utf8::java(&collected.to_bytes()),
+            Ok(collected) => kt::string_from_utf8(&collected.to_bytes()),
             Err(_) => String::new(),
         }
     }

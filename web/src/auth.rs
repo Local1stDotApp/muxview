@@ -179,7 +179,7 @@ impl Auth {
         let Ok(bytes) = std::fs::read(path) else {
             return;
         };
-        let text = crate::utf8::java(&bytes);
+        let text = kt::string_from_utf8(&bytes);
         let lines = reader_lines(&text);
         if lines.first().copied() != Some(self.header.as_str()) {
             return;
