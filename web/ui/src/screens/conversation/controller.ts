@@ -655,6 +655,10 @@ export class ConversationController {
     const room = composer.offsetHeight + covered;
     if (this.el.main) this.el.main.style.paddingBottom = `${room + 20}px`;
     if (this.el.jump) this.el.jump.style.bottom = `${room + 12}px`;
+    // What the browser scrolls into view (a focused link, a key, Find in page) stops clear of the bar and the composer floating over the page.
+    const root = document.documentElement.style;
+    root.setProperty("scroll-padding-bottom", `${room + 8}px`);
+    root.setProperty("scroll-padding-top", `${(this.el.bar?.offsetHeight ?? 0) + 8}px`);
     this.settle();
   };
 
@@ -724,6 +728,8 @@ export class ConversationController {
 
   close(): void {
     this.closed = true;
+    document.documentElement.style.removeProperty("scroll-padding-bottom");
+    document.documentElement.style.removeProperty("scroll-padding-top");
     this.source?.close();
     this.switcher.close();
     this.finder.end();

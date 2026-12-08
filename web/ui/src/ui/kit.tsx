@@ -191,7 +191,13 @@ export function Bar({ start, title, subtitle, end, below, className }: { start?:
           </div>
         </div>
         <div className="bar-titles">
-          {typeof title === "string" ? <h1 className="bar-title">{title}</h1> : title}
+          {typeof title === "string" ? (
+            <h1 className="bar-title" dir="auto">
+              {title}
+            </h1>
+          ) : (
+            title
+          )}
           {subtitle ? <div className="bar-subtitle">{subtitle}</div> : null}
         </div>
         <div className="bar-side bar-end">

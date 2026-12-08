@@ -243,10 +243,9 @@ function StatusTitle({ c, title, running, titleRef }: { c: ConversationControlle
   const [open, setOpen] = useState(false);
   if (!running) {
     return (
-      <h1 className="bar-title">
-        <span ref={titleRef} dir="auto">
-          {title}
-        </span>
+      // The title's own direction places the ellipsis: an English title in an Arabic page is cut at its end.
+      <h1 className="bar-title" dir="auto">
+        <span ref={titleRef}>{title}</span>
       </h1>
     );
   }
@@ -258,7 +257,8 @@ function StatusTitle({ c, title, running, titleRef }: { c: ConversationControlle
         </span>
         <ChevronDownIcon size={14} />
       </AriaButton>
-      <Popover className="popover status-popover" placement="bottom" offset={8} containerPadding={10}>
+      {/* It opens under the subtitle, so the line it explains stays in sight. */}
+      <Popover className="popover status-popover" placement="bottom" offset={30} containerPadding={10}>
         <Dialog className="status-dialog" aria-label={t("agent_terminal_status")}>
           <StatusLines base={c.base} />
         </Dialog>
