@@ -7,6 +7,7 @@ use muxview_web::auth::Auth;
 use muxview_web::config::WebConfig;
 use muxview_web::hosts::Hosts;
 use muxview_web::http;
+use muxview_web::idle_tabs;
 use muxview_web::known_hosts::KnownHostsFile;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -79,6 +80,7 @@ async fn run(config: WebConfig, state: Arc<WebState>) -> i32 {
         eprintln!("muxview-web: can't watch for signals");
         return 1;
     };
+    tokio::spawn(idle_tabs::close_idle_tabs(state.clone(), idle_tabs::EVERY));
     tokio::select! {
         () = http::serve(listener, api::handler(state)) => 0,
         _ = terminate.recv() => 143,

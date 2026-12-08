@@ -12,6 +12,7 @@ pub mod header_values;
 pub mod host_keys;
 pub mod hosts;
 pub mod http;
+pub mod idle_tabs;
 pub mod java;
 pub mod known_hosts;
 pub mod multipart;
