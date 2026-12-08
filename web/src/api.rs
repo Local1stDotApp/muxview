@@ -17,6 +17,7 @@ use crate::completions::Completions;
 use crate::hosts::{Host, Hosts, ListLive};
 use crate::http::{self as web, Query, Reply, Request};
 use crate::streams::{SessionStream, SessionStreams, SseEvent};
+use crate::switching::{self, Switches};
 use crate::{obj, setup, statics, views};
 
 /// Everything the server shares between calls.
@@ -24,6 +25,7 @@ pub struct WebState {
     pub hosts: Hosts,
     pub auth: Auth,
     pub streams: SessionStreams,
+    pub switches: Arc<Switches>,
     pub completions: Completions,
 }
 
@@ -33,6 +35,7 @@ impl WebState {
             hosts,
             auth,
             streams: SessionStreams::default(),
+            switches: Arc::default(),
             completions: Completions::default(),
         }
     }
@@ -82,6 +85,14 @@ enum Endpoint {
     SaveSetting,
     Permissions,
     SavePermissions,
+    Choices,
+    Settings,
+    Switch,
+    Answer,
+    Restart,
+    Picker,
+    Pick,
+    ClosePicker,
 }
 
 /// The routes, as Ktor's routing table holds them. No two routes take the
@@ -241,6 +252,46 @@ static ROUTES: &[(Method, &str, Endpoint)] = &[
         Method::PUT,
         "/api/hosts/{host}/agents/{kind}/permissions",
         Endpoint::SavePermissions,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/choices",
+        Endpoint::Choices,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/settings",
+        Endpoint::Settings,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/switch",
+        Endpoint::Switch,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/answer",
+        Endpoint::Answer,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/restart",
+        Endpoint::Restart,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/picker",
+        Endpoint::Picker,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/picker/pick",
+        Endpoint::Pick,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/picker/close",
+        Endpoint::ClosePicker,
     ),
 ];
 
@@ -414,6 +465,14 @@ async fn handle(state: &Arc<WebState>, request: Request) -> Reply {
         Some(Endpoint::SaveSetting) => setup::save_setting(state, call).await,
         Some(Endpoint::Permissions) => setup::permissions(state, &call).await,
         Some(Endpoint::SavePermissions) => setup::save_permissions(state, call).await,
+        Some(Endpoint::Choices) => switching::choices(state, &call).await,
+        Some(Endpoint::Settings) => switching::settings(state, &call).await,
+        Some(Endpoint::Switch) => switching::switch(state, call).await,
+        Some(Endpoint::Answer) => switching::answer(state, call).await,
+        Some(Endpoint::Restart) => switching::restart(state, call).await,
+        Some(Endpoint::Picker) => switching::picker(state, call).await,
+        Some(Endpoint::Pick) => switching::pick(state, call).await,
+        Some(Endpoint::ClosePicker) => switching::close_picker(state, &call).await,
         None if statics::built() => page(&call),
         None => Reply::text(
             StatusCode::OK,

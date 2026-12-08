@@ -17,4 +17,5 @@ pub mod setup;
 pub mod ssh;
 pub mod statics;
 pub mod streams;
+pub mod switching;
 pub mod views;
