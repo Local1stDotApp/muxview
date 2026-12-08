@@ -5,6 +5,7 @@
 
 pub mod api;
 pub mod auth;
+pub mod completions;
 pub mod config;
 pub mod host_keys;
 pub mod hosts;

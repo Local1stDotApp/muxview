@@ -11,6 +11,7 @@ use muxview_core::{
 };
 
 use crate::auth::Auth;
+use crate::completions::Completions;
 use crate::hosts::{Host, Hosts, ListLive};
 use crate::http::{self as web, Query, Reply, Request};
 use crate::{obj, statics, views};
@@ -19,13 +20,21 @@ use crate::{obj, statics, views};
 pub struct WebState {
     pub hosts: Hosts,
     pub auth: Auth,
+    pub completions: Completions,
 }
 
 impl WebState {
     pub fn new(hosts: Hosts, auth: Auth) -> WebState {
-        WebState { hosts, auth }
+        WebState {
+            hosts,
+            auth,
+            completions: Completions::default(),
+        }
     }
 }
+
+/// The longest word the page completes or searches for.
+const MAX_QUERY: usize = 200;
 
 /// Each answer the API gives, as its route names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,11 +49,15 @@ enum Endpoint {
     New,
     Start,
     Details,
+    Projects,
+    Project,
+    Complete,
+    Suggestion,
 }
 
 /// The routes, as Ktor's routing table holds them. No two routes take the
 /// same method on paths that can match the same request.
-static ROUTES: [(Method, &str, Endpoint); 10] = [
+static ROUTES: &[(Method, &str, Endpoint)] = &[
     (Method::POST, "/api/login", Endpoint::Login),
     (Method::POST, "/api/logout", Endpoint::Logout),
     (Method::GET, "/api/me", Endpoint::Me),
@@ -74,6 +87,26 @@ static ROUTES: [(Method, &str, Endpoint); 10] = [
         Method::POST,
         "/api/hosts/{host}/agents/{kind}/sessions/details",
         Endpoint::Details,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/projects",
+        Endpoint::Projects,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/project",
+        Endpoint::Project,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/complete",
+        Endpoint::Complete,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/suggestion",
+        Endpoint::Suggestion,
     ),
 ];
 
@@ -115,7 +148,7 @@ enum Resolved {
 /// path; a path with parameters, or the page's catch-all, gives 404.
 fn resolve(method: &Method, segments: &[String], built: bool) -> Resolved {
     let mut constant_path = false;
-    for (route_method, pattern, endpoint) in &ROUTES {
+    for (route_method, pattern, endpoint) in ROUTES {
         if let Some(params) = matches(pattern, segments) {
             if route_method == method {
                 return Resolved::Route(*endpoint, params);
@@ -182,7 +215,7 @@ pub fn handler(state: Arc<WebState>) -> web::Handler {
     })
 }
 
-async fn handle(state: &WebState, request: Request) -> Reply {
+async fn handle(state: &Arc<WebState>, request: Request) -> Reply {
     let segments = match web::segments(&request.path) {
         Ok(segments) => segments,
         Err(_) => {
@@ -222,6 +255,10 @@ async fn handle(state: &WebState, request: Request) -> Reply {
         Some(Endpoint::New) => new_form(state, &call).await,
         Some(Endpoint::Start) => start(state, call).await,
         Some(Endpoint::Details) => details(state, call).await,
+        Some(Endpoint::Projects) => projects(state, &call).await,
+        Some(Endpoint::Project) => project(state, &call).await,
+        Some(Endpoint::Complete) => complete(state, &call).await,
+        Some(Endpoint::Suggestion) => suggestion(state, &call).await,
         None if statics::built() => page(&call),
         None => Reply::text(
             StatusCode::OK,
@@ -892,6 +929,165 @@ fn over_https(call: &Call) -> bool {
             .split(';')
             .any(|part| muxview_core::kt::trim(part).eq_ignore_ascii_case("proto=https"))
     })
+}
+
+/// An agent's projects, as the apps' Projects tab lists them: the folders
+/// its sessions ran in, the newest first.
+async fn projects(state: &WebState, call: &Call) -> Reply {
+    if let Some(answer) = denied(state, call, false) {
+        return answer;
+    }
+    let (host, home) = match target(state, call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let page = io(move || {
+        let live = live_state(&host);
+        let projects = host.projects(&home)?;
+        Ok(obj! {
+            "home" => views::home(&home),
+            "canStart" => host.can_start(&home, live.as_ref()),
+            "homeFolder" => views::home_folder(&home),
+            "projects" => projects.iter().map(views::project).collect::<Vec<_>>(),
+        })
+    })
+    .await;
+    handled(call, page.map(|page| Reply::json(StatusCode::OK, &page)))
+}
+
+// The key is a folder's name or path, so it comes as a query, slashes and
+// all.
+async fn project(state: &WebState, call: &Call) -> Reply {
+    if let Some(answer) = denied(state, call, false) {
+        return answer;
+    }
+    let (host, home) = match target(state, call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let key = call.query.get("key").unwrap_or("").to_string();
+    let page = io(move || {
+        let live = live_state(&host);
+        let running = match &live {
+            Some(AgentLiveState::Running { agents }) => host.by_session(home.kind, agents),
+            _ => IndexMap::new(),
+        };
+        let Some(project) = host
+            .projects(&home)?
+            .into_iter()
+            .find(|project| project.key == key)
+        else {
+            return Err(WebError::Refused {
+                status: StatusCode::NOT_FOUND,
+                code: "no_such_project".into(),
+                message: format!(
+                    "{} has no sessions in that folder",
+                    home.kind.display_name()
+                ),
+            });
+        };
+        let none = IndexMap::new();
+        let sessions: Vec<JsonVal> = project
+            .sessions
+            .iter()
+            .map(|session| {
+                views::session(
+                    session,
+                    running.get(&session.id.to_lowercase()),
+                    &none,
+                    None,
+                )
+            })
+            .collect();
+        Ok(obj! {
+            "home" => views::home(&home),
+            "canStart" => host.can_start(&home, live.as_ref()),
+            "homeFolder" => views::home_folder(&home),
+            "project" => views::project(&project),
+            "sessions" => sessions,
+        })
+    })
+    .await;
+    handled(call, page.map(|page| Reply::json(StatusCode::OK, &page)))
+}
+
+/// What the message box completes: the commands and files the agent's CLI
+/// offers, ranked as the agent's CLI ranks them. It only reads.
+async fn complete(state: &Arc<WebState>, call: &Call) -> Reply {
+    if let Some(answer) = denied(state, call, false) {
+        return answer;
+    }
+    // Not `kind`: the path's {kind} is the agent's.
+    let kind_of_word = call.query.get("type").map(str::to_string);
+    let command = match kind_of_word.as_deref() {
+        Some("command") => true,
+        Some("file") => false,
+        _ => {
+            return Reply::fail(
+                StatusCode::BAD_REQUEST,
+                "Complete a command or a file",
+                None,
+            );
+        }
+    };
+    let query = muxview_core::kt::take(call.query.get("word").unwrap_or(""), MAX_QUERY).to_string();
+    let (host, home) = match target(state, call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let id = call.param("id");
+    let state = state.clone();
+    let items = io(move || {
+        let cwd = state.completions.folder(&host, &home, &id)?;
+        if command {
+            let commands = state.completions.commands(&host, &home, cwd.as_deref())?;
+            Ok(muxview_core::AgentCompletion::command_items(
+                &commands,
+                &query,
+                home.kind,
+                muxview_core::AgentCompletion::LIMIT,
+            ))
+        } else {
+            let folder = cwd.ok_or(WebError::NoFolder)?;
+            let files = state.completions.host_files(&host, &folder, &query)?;
+            Ok(muxview_core::AgentCompletion::file_items(
+                &files,
+                &query,
+                home.kind,
+                muxview_core::AgentCompletion::LIMIT,
+            ))
+        }
+    })
+    .await;
+    handled(
+        call,
+        items.map(|items| {
+            let rows: Vec<JsonVal> = items.iter().map(Completions::row).collect();
+            Reply::json(StatusCode::OK, &obj! { "items" => rows })
+        }),
+    )
+}
+
+/// The next message Claude Code suggests in its empty box.
+async fn suggestion(state: &WebState, call: &Call) -> Reply {
+    if let Some(answer) = denied(state, call, false) {
+        return answer;
+    }
+    let (host, home) = match target(state, call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let id = call.param("id");
+    let suggestion = io(move || match host.agent(home.kind, &id) {
+        Some(agent) => Ok(host.remote.prompt_suggestion(&agent)?),
+        None => Ok(None),
+    })
+    .await;
+    handled(
+        call,
+        suggestion
+            .map(|suggestion| Reply::json(StatusCode::OK, &obj! { "suggestion" => suggestion })),
+    )
 }
 
 #[cfg(test)]
