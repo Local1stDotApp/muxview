@@ -1,278 +1,203 @@
-//! Herdr through its CLI, the way the agent apps use it (`HerdrCLI` in
-//! Swift and Kotlin): `herdr --session <name> …`, one JSON reply each.
-//! Written against Herdr 0.9.5 (protocol 22).
+//! Herdr through its CLI, the way the agent apps use it: the core's
+//! commands (`HerdrCLI`) and readers (`HerdrReply`), run on this computer
+//! through the core's `AgentHost`. Written against Herdr 0.9.5 (protocol
+//! 22).
 //!
-//! Commands run from argv, never through a shell, so a message is never
-//! read as shell syntax. The one exception is starting a session's server,
-//! which goes through the person's login shell: the agents in its panes
-//! must find `claude` on the PATH the person has at the desk.
+//! Every word of a command is quoted for the shell (`AgentShell::quote`),
+//! so a message is never read as shell syntax. Commands run in the person's
+//! login shell, as at the desk: the agents in Herdr's panes must find
+//! `claude` on the PATH the person has there.
 
 use std::fmt;
-use std::future::Future;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, anyhow};
-use serde_json::Value;
+use muxview_core::{
+    AgentError, AgentHost, AgentIdleTabs, AgentKind, AgentLiveState, AgentShell, AgentStartOptions,
+    HerdrAgent, HerdrCLI, HerdrReadSource, HerdrReply, JsonVal, JsonValObj,
+};
 
-/// What Herdr says an agent is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Status {
-    Idle,
-    Working,
-    /// At an approval or question dialog.
-    Blocked,
-    /// Finished a turn nobody has looked at yet.
-    Done,
-    Unknown,
+/// How long a command may take, as the apps allow: a read, a typed
+/// message, a start (on top of the wait Herdr is given), the list of every
+/// session's agents.
+const READ_MS: i64 = 12_000;
+const PROMPT_MS: i64 = 20_000;
+const START_MS: i64 = 30_000;
+const LIST_MS: i64 = 20_000;
+
+/// What the bridge asks of an agent Herdr reports.
+pub trait AgentExt {
+    /// An agent the apps or the bridge started: named `xf-…`.
+    fn is_own(&self) -> bool;
+    fn is_claude(&self) -> bool;
 }
 
-impl Status {
-    fn parse(text: &str) -> Self {
-        match text {
-            "idle" => Status::Idle,
-            "working" => Status::Working,
-            "blocked" => Status::Blocked,
-            "done" => Status::Done,
-            _ => Status::Unknown,
-        }
+impl AgentExt for HerdrAgent {
+    fn is_own(&self) -> bool {
+        AgentIdleTabs::is_own(self)
     }
 
-    /// At its prompt, taking a message.
-    pub fn accepts_prompt(self) -> bool {
-        matches!(self, Status::Idle | Status::Done)
-    }
-}
-
-/// One agent in a pane, as `herdr agent list` reports it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Agent {
-    pub pane_id: String,
-    pub tab_id: Option<String>,
-    pub workspace_id: Option<String>,
-    pub name: Option<String>,
-    /// Herdr's label for it, e.g. `claude`.
-    pub agent: Option<String>,
-    pub status: Status,
-    pub cwd: Option<String>,
-    pub title: Option<String>,
-    /// The agent's session id: known when the bridge started it with one, or
-    /// when the agent's Herdr hook reported it.
-    pub session_id: Option<String>,
-    pub session_path: Option<String>,
-    pub focused: bool,
-}
-
-impl Agent {
-    /// What `herdr agent …` commands take: the name when there is one.
-    pub fn target(&self) -> &str {
-        self.name.as_deref().unwrap_or(&self.pane_id)
-    }
-
-    /// An agent the XFiles apps or the bridge started: named `xf-…`.
-    pub fn is_own(&self) -> bool {
-        self.name.as_deref().is_some_and(|n| n.starts_with("xf-"))
-    }
-
-    pub fn is_claude(&self) -> bool {
-        self.agent.as_deref() == Some("claude")
-    }
-
-    fn from_json(raw: &Value) -> Option<Agent> {
-        let text = |key: &str| {
-            raw[key]
-                .as_str()
-                .filter(|s| !s.is_empty())
-                .map(str::to_string)
-        };
-        let session = &raw["agent_session"];
-        let value = session["value"].as_str().map(str::to_string);
-        let (session_id, session_path) = match session["kind"].as_str() {
-            Some("path") => (None, value),
-            Some(_) => (value, None),
-            None => (None, None),
-        };
-        Some(Agent {
-            pane_id: text("pane_id")?,
-            tab_id: text("tab_id"),
-            workspace_id: text("workspace_id"),
-            name: text("name"),
-            agent: text("agent"),
-            status: Status::parse(raw["agent_status"].as_str().unwrap_or_default()),
-            cwd: text("cwd"),
-            title: text("terminal_title_stripped").or_else(|| text("title")),
-            session_id,
-            session_path,
-            focused: raw["focused"].as_bool().unwrap_or(false),
-        })
+    fn is_claude(&self) -> bool {
+        self.kind() == Some(AgentKind::Claude)
     }
 }
 
+/// A workspace in a Herdr session, with the label a group's is found by.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Workspace {
     pub id: String,
     pub label: String,
 }
 
-/// An error Herdr answered with, e.g. `server_not_running`, `agent_blocked`.
+/// An error Herdr answered with (`server_not_running`, `agent_blocked`),
+/// worded as the bridge says it in a topic.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HerdrError {
-    pub code: String,
-    pub message: String,
-}
-
-impl HerdrError {
-    pub const AGENT_NOT_READY: &str = "agent_not_ready";
-    #[cfg(test)]
-    pub const AGENT_NOT_FOUND: &str = "agent_not_found";
-}
+pub struct HerdrError(pub muxview_core::HerdrError);
 
 impl fmt::Display for HerdrError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "herdr: {} ({})", self.message, self.code)
+        write!(f, "herdr: {} ({})", self.0.message, self.0.code)
     }
 }
 
 impl std::error::Error for HerdrError {}
 
-/// Runs `herdr` with these arguments and returns what it printed, stderr
-/// included (Herdr prints its errors there).
-pub trait Runner: Send + Sync {
-    fn run(&self, args: Vec<String>) -> impl Future<Output = Result<String>> + Send;
+/// The core's error; Herdr's own as [`HerdrError`].
+fn worded(error: AgentError) -> anyhow::Error {
+    match error {
+        AgentError::Herdr(error) => HerdrError(error).into(),
+        other => other.into(),
+    }
 }
 
-/// The real `herdr` on the PATH.
-#[derive(Debug, Clone, Copy)]
-pub struct Cli;
+pub fn is_code(error: &anyhow::Error, code: &str) -> bool {
+    error
+        .downcast_ref::<HerdrError>()
+        .is_some_and(|e| e.0.code == code)
+}
 
-impl Runner for Cli {
-    async fn run(&self, args: Vec<String>) -> Result<String> {
-        let output = tokio::process::Command::new("herdr")
-            .args(&args)
-            .stdin(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .output()
-            .await
-            .context("running herdr (is it installed?)")?;
-        let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
-        text.push_str(&String::from_utf8_lossy(&output.stderr));
-        Ok(text)
+/// Runs one command on `host`, off the async threads: an `AgentHost`
+/// blocks.
+pub async fn run<H: AgentHost + Clone + 'static>(
+    host: &H,
+    command: String,
+    timeout_ms: i64,
+) -> Result<String> {
+    let host = host.clone();
+    let output = tokio::task::spawn_blocking(move || host.exec(&command, timeout_ms))
+        .await
+        .context("running a command")?
+        .map_err(worded)?;
+    Ok(String::from_utf8_lossy(&output).into_owned())
+}
+
+/// The agents in every Herdr session whose server runs (the desk's too),
+/// each with its session's name. herdr-core's terminals are left out: the
+/// bridge reaches its agents through Herdr's sessions only.
+pub async fn all_agents<H: AgentHost + Clone + 'static>(
+    host: &H,
+) -> Result<Vec<(String, HerdrAgent)>> {
+    let output = run(host, HerdrCLI::live_across_sessions(true, false), LIST_MS).await?;
+    match HerdrReply::live_across_sessions(&output).map_err(worded)? {
+        AgentLiveState::Running { agents } => Ok(agents
+            .into_iter()
+            .filter(|agent| !agent.known_by_process())
+            .filter_map(|agent| Some((agent.session.clone()?, agent)))
+            .collect()),
+        AgentLiveState::NotRunning => Ok(Vec::new()),
+        AgentLiveState::NotInstalled => Err(anyhow!("herdr is not installed")),
     }
 }
 
 /// One Herdr session's commands.
-pub struct Herdr<R: Runner = Cli> {
-    session: String,
-    runner: R,
+pub struct Herdr<H> {
+    cli: HerdrCLI,
+    host: H,
 }
 
-/// Herdr's default session: what a plain `herdr` at the desk attaches.
-pub const DEFAULT_SESSION: &str = "default";
-
-impl<R: Runner> Herdr<R> {
-    pub fn with_runner(session: &str, runner: R) -> Self {
+impl<H: AgentHost + Clone + 'static> Herdr<H> {
+    /// `session` as named: the config's `herdr_session` (letters, digits,
+    /// `-` and `_`), or one Herdr listed. `HerdrCLI::new` would lowercase
+    /// it, and so name another session.
+    pub fn new(session: &str, host: H) -> Self {
         Herdr {
-            session: session.to_string(),
-            runner,
+            cli: HerdrCLI {
+                session: session.to_string(),
+            },
+            host,
         }
     }
 
-    fn program_args(&self) -> Vec<String> {
-        if self.session == DEFAULT_SESSION {
-            Vec::new()
-        } else {
-            vec!["--session".into(), self.session.clone()]
+    async fn run(&self, command: String, timeout_ms: i64) -> Result<String> {
+        run(&self.host, command, timeout_ms).await
+    }
+
+    /// The reply's JSON object, or Herdr's error.
+    async fn call(&self, command: String, timeout_ms: i64) -> Result<JsonValObj> {
+        HerdrReply::json_object(&self.run(command, timeout_ms).await?).map_err(worded)
+    }
+
+    async fn check(&self, command: String, timeout_ms: i64) -> Result<()> {
+        HerdrReply::check(&self.run(command, timeout_ms).await?).map_err(worded)
+    }
+
+    pub async fn agents(&self) -> Result<Vec<HerdrAgent>> {
+        HerdrReply::agents(&self.run(self.cli.agent_list(), READ_MS).await?).map_err(worded)
+    }
+
+    /// Whether the session's server answers. Fails where Herdr is not
+    /// installed: no server can start there.
+    pub async fn running(&self) -> Result<bool> {
+        let output = self.run(self.cli.agent_list(), READ_MS).await?;
+        if output
+            .lines()
+            .any(|line| line.trim() == HerdrCLI::NOT_INSTALLED_MARKER)
+        {
+            return Err(anyhow!("herdr is not installed"));
         }
+        Ok(HerdrReply::agents(&output).is_ok())
     }
 
-    async fn raw(&self, args: &[&str]) -> Result<String> {
-        let mut all = self.program_args();
-        all.extend(args.iter().map(|a| a.to_string()));
-        self.runner.run(all).await
-    }
-
-    async fn call(&self, args: &[&str]) -> Result<Value> {
-        reply(&self.raw(args).await?)
-    }
-
-    pub async fn agents(&self) -> Result<Vec<Agent>> {
-        let result = self.call(&["agent", "list"]).await?;
-        Ok(result["agents"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Agent::from_json)
-            .collect())
-    }
-
-    pub async fn agent(&self, target: &str) -> Result<Agent> {
-        let result = self.call(&["agent", "get", target]).await?;
-        Agent::from_json(&result["agent"])
-            .ok_or_else(|| anyhow!("herdr gave no agent for {target}"))
+    pub async fn agent(&self, target: &str) -> Result<HerdrAgent> {
+        HerdrReply::agent(&self.run(self.cli.agent_get(target), READ_MS).await?).map_err(worded)
     }
 
     pub async fn workspaces(&self) -> Result<Vec<Workspace>> {
-        let result = self.call(&["workspace", "list"]).await?;
-        Ok(result["workspaces"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|w| {
+        let reply = self.call(self.cli.workspace_list(), READ_MS).await?;
+        let workspaces = reply
+            .get("result")
+            .and_then(JsonVal::as_obj)
+            .and_then(|result| result.get("workspaces"))
+            .and_then(JsonVal::as_arr)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        Ok(workspaces
+            .iter()
+            .filter_map(JsonVal::as_obj)
+            .filter_map(|workspace| {
                 Some(Workspace {
-                    id: w["workspace_id"].as_str()?.to_string(),
-                    label: w["label"].as_str().unwrap_or_default().to_string(),
+                    id: workspace.get("workspace_id")?.as_str()?.to_string(),
+                    label: workspace
+                        .get("label")
+                        .and_then(JsonVal::as_str)
+                        .unwrap_or_default()
+                        .to_string(),
                 })
             })
             .collect())
     }
 
-    /// A new workspace in `cwd`; returns it and its first pane.
-    pub async fn create_workspace(&self, cwd: &str, label: &str) -> Result<(String, String)> {
-        let result = self
-            .call(&[
-                "workspace",
-                "create",
-                "--cwd",
-                cwd,
-                "--label",
-                label,
-                "--no-focus",
-            ])
-            .await?;
-        let workspace = result["workspace"]["workspace_id"].as_str();
-        let pane = result["root_pane"]["pane_id"].as_str();
-        match (workspace, pane) {
-            (Some(w), Some(p)) => Ok((w.to_string(), p.to_string())),
-            _ => Err(anyhow!(
-                "herdr made a workspace without saying which: {result}"
-            )),
-        }
-    }
-
-    /// A new tab with a shell in `cwd`; returns the tab and its pane.
-    pub async fn create_tab(
+    /// A new shell pane in `cwd`: a tab in `workspace`, or a new workspace
+    /// labelled `label`. Returns the pane.
+    pub async fn create_pane(
         &self,
-        workspace: &str,
+        workspace: Option<&str>,
         cwd: &str,
         label: &str,
-    ) -> Result<(String, String)> {
-        let args = [
-            "tab",
-            "create",
-            "--workspace",
-            workspace,
-            "--cwd",
-            cwd,
-            "--label",
-            label,
-            "--no-focus",
-        ];
-        let result = self.call(&args).await?;
-        let tab = result["tab"]["tab_id"].as_str();
-        let pane = result["root_pane"]["pane_id"].as_str();
-        match (tab, pane) {
-            (Some(t), Some(p)) => Ok((t.to_string(), p.to_string())),
-            _ => Err(anyhow!("herdr made a tab without saying which: {result}")),
-        }
+    ) -> Result<String> {
+        let output = self
+            .run(self.cli.create_pane(workspace, cwd, label), READ_MS)
+            .await?;
+        HerdrReply::root_pane_id(&output).map_err(worded)
     }
 
     /// Starts Claude Code in an idle shell pane and returns it once it is
@@ -283,311 +208,192 @@ impl<R: Runner> Herdr<R> {
         name: &str,
         pane: &str,
         arguments: &[String],
-        timeout_ms: u32,
-    ) -> Result<Agent> {
-        let timeout = timeout_ms.to_string();
-        let mut args = vec![
-            "agent",
-            "start",
-            name,
-            "--kind",
-            "claude",
-            "--pane",
-            pane,
-            "--timeout",
-            &timeout,
-        ];
-        if !arguments.is_empty() {
-            args.push("--");
-            args.extend(arguments.iter().map(String::as_str));
-        }
-        match self.call(&args).await {
-            Ok(result) => Agent::from_json(&result["agent"])
-                .ok_or_else(|| anyhow!("herdr started no agent: {result}")),
-            Err(error) if is_code(&error, HerdrError::AGENT_NOT_READY) => self.agent(name).await,
-            Err(error) => Err(error),
+        timeout_ms: i32,
+    ) -> Result<HerdrAgent> {
+        let command = self
+            .cli
+            .start_agent(name, AgentKind::Claude, pane, arguments, timeout_ms);
+        let output = self.run(command, i64::from(timeout_ms) + START_MS).await?;
+        match HerdrReply::agent(&output).map_err(worded) {
+            Err(error) if is_code(&error, muxview_core::HerdrError::AGENT_NOT_READY) => {
+                self.agent(name).await
+            }
+            started => started,
         }
     }
 
     /// Types `text` into the agent and presses Return. Herdr turns a blocked
     /// agent away by itself.
     pub async fn prompt(&self, target: &str, text: &str) -> Result<()> {
-        // A leading dash would be read as an option; a space in front is not.
-        let safe = if text.starts_with('-') {
-            format!(" {text}")
-        } else {
-            text.to_string()
-        };
-        self.call(&["agent", "prompt", target, &safe])
-            .await
-            .map(drop)
+        self.check(self.cli.prompt(target, text), PROMPT_MS).await
     }
 
     pub async fn send_keys(&self, target: &str, keys: &[&str]) -> Result<()> {
-        let mut args = vec!["agent", "send-keys", target];
-        args.extend_from_slice(keys);
-        self.call(&args).await.map(drop)
+        let keys: Vec<String> = keys.iter().map(|key| key.to_string()).collect();
+        self.check(self.cli.send_keys(target, &keys), READ_MS).await
     }
 
     /// The agent's screen as text; with `ansi`, with its colours, which the
     /// input-box reader needs.
     pub async fn screen(&self, target: &str, ansi: bool) -> Result<String> {
-        let mut args = vec!["agent", "read", target, "--source", "visible"];
-        if ansi {
-            args.extend(["--format", "ansi"]);
-        }
-        let output = self.raw(&args).await?;
-        if output.trim_start().starts_with("{\"error\"") || output.contains("\"error\":{") {
-            reply(&output)?;
+        let read = self.cli.read(target, HerdrReadSource::Visible, None, ansi);
+        let output = self.run(read, READ_MS).await?;
+        // A read prints text; only an error is JSON.
+        if output.starts_with('{') && output.contains("\"error\"") {
+            HerdrReply::check(&output).map_err(worded)?;
         }
         Ok(output)
     }
 
     /// What a pane shows, agent or not: a shell where the agent failed to start.
     pub async fn pane_screen(&self, pane: &str) -> Result<String> {
-        self.raw(&["pane", "read", pane, "--source", "visible"])
-            .await
+        self.run(self.cli.pane_read(pane), READ_MS).await
     }
 
     /// The process group in a pane's foreground: Claude Code's own pid
     /// while it runs there, the shell's once it has quit or is suspended.
     pub async fn foreground_pid(&self, pane: &str) -> Result<Option<u32>> {
-        let result = self.call(&["pane", "process-info", "--pane", pane]).await?;
-        Ok(result["process_info"]["foreground_process_group_id"]
-            .as_u64()
-            .and_then(|pid| u32::try_from(pid).ok()))
+        let reply = self.call(self.cli.pane_process_info(pane), READ_MS).await?;
+        Ok(reply
+            .get("result")
+            .and_then(JsonVal::as_obj)
+            .and_then(|result| result.get("process_info"))
+            .and_then(JsonVal::as_obj)
+            .and_then(|info| info.get("foreground_process_group_id"))
+            .and_then(JsonVal::as_num)
+            .filter(|pid| pid.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(pid))
+            .map(|pid| pid as u32))
     }
 
     pub async fn close_pane(&self, pane: &str) -> Result<()> {
-        self.call(&["pane", "close", pane]).await.map(drop)
+        self.check(self.cli.pane_close(pane), READ_MS).await
     }
 
     /// Tells Herdr which session a pane runs, as Claude Code's Herdr hook
-    /// does. Herdr keeps it in memory; no file is written. It keeps the
-    /// report with the highest sequence, which the hook numbers by the clock
-    /// in nanoseconds, so this one is numbered the same way.
+    /// does. Herdr keeps it in memory; no file is written.
     ///
     /// Unlike Herdr's other commands, this one prints nothing when it works
     /// (the hook must add nothing to the conversation); only a refusal
     /// prints JSON.
     pub async fn report_session(&self, pane: &str, session_id: &str) -> Result<()> {
-        let seconds = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        let seq = format!("{seconds}999999999");
-        let args = [
-            "pane",
-            "report-agent-session",
-            pane,
-            "--source",
-            "herdr:claude",
-            "--agent",
-            "claude",
-            "--agent-session-id",
-            session_id,
-            "--seq",
-            &seq,
-        ];
-        quiet_reply(&self.raw(&args).await?)
+        let report = self
+            .cli
+            .report_session(pane, AgentKind::Claude, session_id, None);
+        let output = self.run(report, READ_MS).await?;
+        if output.trim().is_empty() {
+            return Ok(());
+        }
+        HerdrReply::check(&output).map_err(worded)
+    }
+
+    /// Starts the session's server, as `HerdrCLI::start_server` does. Under
+    /// systemd it runs as a transient unit of its own instead, so
+    /// restarting the bridge does not take the server and every agent in
+    /// it down with it.
+    pub async fn start_server(&self, under_systemd: bool) -> Result<()> {
+        let command = if under_systemd {
+            systemd_server(&self.cli)
+        } else {
+            self.cli.start_server()
+        };
+        self.run(command, START_MS).await.map(drop)
     }
 }
 
-/// The names of the Herdr sessions whose servers run.
-pub async fn running_sessions<R: Runner>(runner: &R) -> Result<Vec<String>> {
-    let output = runner
-        .run(vec!["session".into(), "list".into(), "--json".into()])
-        .await?;
-    let start = output
-        .find('{')
-        .ok_or_else(|| anyhow!("herdr session list printed no JSON"))?;
-    let list: Value = serde_json::from_str(output[start..].trim()).context("herdr session list")?;
-    Ok(list["sessions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|s| s["running"].as_bool() == Some(true))
-        .filter_map(|s| s["name"].as_str().map(str::to_string))
-        .collect())
-}
-
-/// The command that starts `session`'s server: through the login shell, so
-/// its panes get the PATH and settings the person has at the desk. Under
-/// systemd it runs as its own transient unit, so restarting the bridge does
-/// not take the server and every agent in it down with it.
-pub fn server_command(session: &str, under_systemd: bool) -> (String, Vec<String>) {
-    let shell = std::env::var("SHELL")
-        .ok()
-        .filter(|s| s.starts_with('/'))
-        .unwrap_or_else(|| "/bin/sh".into());
-    // The session name is the bridge's own setting, checked to be a plain word.
-    let script = format!("exec herdr --session {session} server");
-    if under_systemd {
-        let unit = format!("--unit=herdr-{session}");
-        let args = [
-            "--user",
-            &unit,
-            "--collect",
-            "--quiet",
-            shell.as_str(),
-            "-lc",
-            &script,
-        ];
-        (
-            "systemd-run".into(),
-            args.iter().map(|a| a.to_string()).collect(),
-        )
-    } else {
-        (shell, vec!["-lc".into(), script])
-    }
-}
-
-/// A name Herdr takes for an agent (`[a-z][a-z0-9_-]{0,31}`), made from
-/// the session id, so a resumed session gets the same name. As the apps'
-/// `HerdrCLI.agentName`.
-pub fn agent_name(session_id: &str) -> String {
-    let clean: String = session_id
-        .to_lowercase()
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect();
-    if clean.chars().count() <= 29 {
-        return format!("xf-{clean}");
-    }
-    // Herdr allows 32 characters: the id's start and end both go in, so ids
-    // that share a beginning do not name the same agent.
-    let tail = &clean[clean.len() - 17..];
-    format!("xf-{}{}", &clean[..12], tail)
+/// `systemd-run` with the session's server in the login shell, so its
+/// panes get the PATH and settings the person has at the desk. The session
+/// name is letters, digits, `-` and `_` (`HerdrCLI::new`): safe unquoted.
+fn systemd_server(cli: &HerdrCLI) -> String {
+    let server = format!("exec {} server", cli.program().join(" "));
+    format!(
+        r#"s=${{SHELL:-/bin/sh}}; case $s in /*) ;; *) s=/bin/sh ;; esac; exec systemd-run --user --unit=herdr-{} --collect --quiet "$s" -lc {}"#,
+        cli.session,
+        AgentShell::quote(&server)
+    )
 }
 
 /// Claude Code's own arguments: a new session with the id the bridge chose,
-/// or a resumed one. `--resume` keeps the session id, so the log and the
-/// topic stay the same.
+/// or a resumed one, and no flags of the bridge's own. `--resume` keeps the
+/// session id, so the log and the topic stay the same.
 pub fn claude_arguments(new_session: Option<&str>, resume: Option<&str>) -> Vec<String> {
-    match (resume, new_session) {
-        (Some(id), _) => vec!["--resume".into(), id.into()],
-        (None, Some(id)) => vec!["--session-id".into(), id.into()],
-        (None, None) => Vec::new(),
-    }
-}
-
-pub fn is_code(error: &anyhow::Error, code: &str) -> bool {
-    error
-        .downcast_ref::<HerdrError>()
-        .is_some_and(|e| e.code == code)
-}
-
-/// What a command that prints nothing on success said: nothing, or its
-/// error.
-fn quiet_reply(output: &str) -> Result<()> {
-    if output.trim().is_empty() {
-        return Ok(());
-    }
-    reply(output).map(drop)
-}
-
-/// The JSON object in Herdr's output, or its error.
-fn reply(output: &str) -> Result<Value> {
-    for line in output.lines().map(str::trim).filter(|l| l.starts_with('{')) {
-        let Ok(object) = serde_json::from_str::<Value>(line) else {
-            continue;
-        };
-        if let Some(error) = object.get("error") {
-            return Err(HerdrError {
-                code: error["code"].as_str().unwrap_or("error").to_string(),
-                message: error["message"].as_str().unwrap_or_default().to_string(),
-            }
-            .into());
-        }
-        if let Some(result) = object.get("result") {
-            return Ok(result.clone());
-        }
-    }
-    let snippet: String = output.chars().take(200).collect();
-    Err(anyhow!("no reply from herdr: {snippet}"))
+    HerdrCLI::agent_arguments(
+        AgentKind::Claude,
+        resume,
+        &AgentStartOptions::default(),
+        new_session,
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
 
     use super::*;
 
     /// Answers each command with the next canned output and records it.
+    #[derive(Clone, Default)]
+    struct Script(Arc<Lines>);
+
     #[derive(Default)]
-    struct Script {
+    struct Lines {
         replies: Mutex<Vec<String>>,
-        calls: Mutex<Vec<Vec<String>>>,
+        calls: Mutex<Vec<String>>,
     }
 
     impl Script {
         fn new(replies: &[&str]) -> Self {
-            Script {
+            Script(Arc::new(Lines {
                 replies: Mutex::new(replies.iter().rev().map(|r| r.to_string()).collect()),
                 ..Default::default()
-            }
+            }))
         }
 
-        fn calls(&self) -> Vec<Vec<String>> {
-            self.calls.lock().unwrap().clone()
+        fn calls(&self) -> Vec<String> {
+            self.0.calls.lock().unwrap().clone()
         }
     }
 
-    impl Runner for &Script {
-        async fn run(&self, args: Vec<String>) -> Result<String> {
-            self.calls.lock().unwrap().push(args);
-            Ok(self.replies.lock().unwrap().pop().unwrap_or_default())
+    impl AgentHost for Script {
+        fn id(&self) -> String {
+            "script".into()
+        }
+
+        fn name(&self) -> String {
+            "script".into()
+        }
+
+        fn uses_herdr(&self) -> bool {
+            true
+        }
+
+        fn exec(&self, command: &str, _timeout_millis: i64) -> muxview_core::Result<Vec<u8>> {
+            self.0.calls.lock().unwrap().push(command.to_string());
+            Ok(self
+                .0
+                .replies
+                .lock()
+                .unwrap()
+                .pop()
+                .unwrap_or_default()
+                .into_bytes())
+        }
+
+        fn with_files(
+            &self,
+            _block: &mut dyn FnMut(&dyn muxview_core::AgentHostFiles) -> muxview_core::Result<()>,
+        ) -> muxview_core::Result<()> {
+            Err(AgentError::other("no files"))
         }
     }
 
     // Replies as Herdr 0.9.5 printed them.
-    const TAB_CREATED: &str = r#"{"id":"cli:tab:create","result":{"root_pane":{"agent_status":"unknown","cwd":"/tmp","focused":false,"pane_id":"w1:p2","tab_id":"w1:t2","workspace_id":"w1"},"tab":{"agent_status":"unknown","focused":false,"label":"t2","number":2,"pane_count":1,"tab_id":"w1:t2","workspace_id":"w1"},"type":"tab_created"}}"#;
     const NOT_FOUND: &str = r#"{"error":{"code":"agent_not_found","message":"agent target nosuch not found"},"id":"cli:agent:prompt"}"#;
-    const AGENTS: &str = r#"{"id":"cli:agent:list","result":{"agents":[
-        {"pane_id":"w1:p2","tab_id":"w1:t2","workspace_id":"w1","name":"xf-abc","agent":"claude","agent_status":"idle","cwd":"/src","terminal_title_stripped":"Fix the build","agent_session":{"kind":"id","value":"ABC"},"focused":false},
-        {"pane_id":"w1:p1","agent":"claude","agent_status":"working","agent_session":{"kind":"path","value":"/x.jsonl"},"focused":true}
-    ],"type":"agent_list"}}"#;
 
     #[tokio::test]
-    async fn a_named_session_goes_on_every_command() {
-        let script = Script::new(&[TAB_CREATED]);
-        let herdr = Herdr::with_runner("flow", &script);
-        let (tab, pane) = herdr.create_tab("w1", "/tmp", "t2").await.unwrap();
-        assert_eq!((tab.as_str(), pane.as_str()), ("w1:t2", "w1:p2"));
-        assert_eq!(
-            script.calls()[0][..4],
-            ["--session", "flow", "tab", "create"]
-        );
-    }
-
-    #[tokio::test]
-    async fn the_default_session_is_plain_herdr() {
+    async fn the_core_builds_each_command_for_the_session() {
         let script = Script::new(&[r#"{"result":{"agents":[]}}"#]);
-        Herdr::with_runner(DEFAULT_SESSION, &script)
-            .agents()
-            .await
-            .unwrap();
-        assert_eq!(script.calls()[0], ["agent", "list"]);
-    }
-
-    #[tokio::test]
-    async fn reads_agents() {
-        let script = Script::new(&[&AGENTS.replace('\n', "")]);
-        let agents = Herdr::with_runner("flow", &script).agents().await.unwrap();
-        assert_eq!(agents.len(), 2);
-        let own = &agents[0];
-        assert!(own.is_own() && own.is_claude());
-        assert_eq!(own.target(), "xf-abc");
-        assert_eq!(own.status, Status::Idle);
-        assert_eq!(own.session_id.as_deref(), Some("ABC"));
-        assert_eq!(own.title.as_deref(), Some("Fix the build"));
-        let desk = &agents[1];
-        assert!(!desk.is_own());
-        assert_eq!(desk.target(), "w1:p1");
-        assert_eq!(
-            (desk.session_id.as_deref(), desk.session_path.as_deref()),
-            (None, Some("/x.jsonl"))
-        );
+        Herdr::new("flow", script.clone()).agents().await.unwrap();
+        assert_eq!(script.calls(), [HerdrCLI::new("flow").agent_list()]);
     }
 
     #[tokio::test]
@@ -596,11 +402,11 @@ mod tests {
         let info = r#"{"id":"cli:pane:process_info","result":{"process_info":{"foreground_process_group_id":108414,"foreground_processes":[{"argv":["claude"],"cmdline":"claude","cwd":"/src","name":"claude","pid":108414},{"argv":["node","mcp"],"cmdline":"node mcp","cwd":"/src","name":"node","pid":108906}],"pane_id":"w7:p1","shell_pid":108068},"type":"pane_process_info"}}"#;
         let gone = r#"{"error":{"code":"pane_not_found","message":"pane w9:p9 not found"},"id":"cli:request"}"#;
         let script = Script::new(&[info, gone]);
-        let herdr = Herdr::with_runner("flow", &script);
+        let herdr = Herdr::new("flow", script.clone());
         assert_eq!(herdr.foreground_pid("w7:p1").await.unwrap(), Some(108414));
         assert_eq!(
-            script.calls()[0][2..],
-            ["pane", "process-info", "--pane", "w7:p1"]
+            script.calls(),
+            [HerdrCLI::new("flow").pane_process_info("w7:p1")]
         );
         assert!(herdr.foreground_pid("w9:p9").await.is_err());
     }
@@ -608,11 +414,15 @@ mod tests {
     #[tokio::test]
     async fn an_error_reply_is_a_herdr_error() {
         let script = Script::new(&[NOT_FOUND]);
-        let error = Herdr::with_runner("flow", &script)
+        let error = Herdr::new("flow", script)
             .prompt("nosuch", "hi")
             .await
             .unwrap_err();
-        assert!(is_code(&error, HerdrError::AGENT_NOT_FOUND));
+        assert!(is_code(&error, "agent_not_found"));
+        assert_eq!(
+            error.to_string(),
+            "herdr: agent target nosuch not found (agent_not_found)"
+        );
     }
 
     #[tokio::test]
@@ -620,20 +430,10 @@ mod tests {
         // As Herdr 0.9.5 answers: silence, or a refusal.
         let gone = r#"{"error":{"code":"pane_not_found","message":"pane w9:p9 not found"},"id":"cli:request"}"#;
         let script = Script::new(&["", gone]);
-        let herdr = Herdr::with_runner("flow", &script);
+        let herdr = Herdr::new("flow", script);
         herdr.report_session("w1:p1", "id-1").await.unwrap();
         let error = herdr.report_session("w9:p9", "id-1").await.unwrap_err();
         assert!(is_code(&error, "pane_not_found"));
-    }
-
-    #[tokio::test]
-    async fn a_leading_dash_is_not_an_option() {
-        let script = Script::new(&[r#"{"result":{"type":"agent_prompted"}}"#]);
-        Herdr::with_runner("flow", &script)
-            .prompt("xf-a", "-v please")
-            .await
-            .unwrap();
-        assert_eq!(script.calls()[0].last().unwrap(), " -v please");
     }
 
     #[tokio::test]
@@ -641,35 +441,49 @@ mod tests {
         let not_ready = r#"{"error":{"code":"agent_not_ready","message":"stopped at a dialog"}}"#;
         let got = r#"{"result":{"agent":{"pane_id":"w1:p2","name":"xf-a","agent":"claude","agent_status":"blocked"}}}"#;
         let script = Script::new(&[not_ready, got]);
-        let herdr = Herdr::with_runner("flow", &script);
+        let herdr = Herdr::new("flow", script.clone());
         let args = claude_arguments(Some("id-1"), None);
         let agent = herdr
             .start_claude("xf-a", "w1:p2", &args, 45_000)
             .await
             .unwrap();
-        assert_eq!(agent.status, Status::Blocked);
-        let start = &script.calls()[0];
-        assert_eq!(start[start.len() - 3..], ["--", "--session-id", "id-1"]);
-        assert_eq!(script.calls()[1][2..], ["agent", "get", "xf-a"]);
-    }
-
-    #[tokio::test]
-    async fn lists_running_sessions() {
-        let list = r#"{"sessions":[{"name":"default","running":true},{"name":"flow","running":true},{"name":"xfiles","running":false}]}"#;
-        let script = Script::new(&[list]);
+        assert_eq!(agent.status, muxview_core::HerdrAgentStatus::Blocked);
+        let cli = HerdrCLI::new("flow");
         assert_eq!(
-            running_sessions(&&script).await.unwrap(),
-            ["default", "flow"]
+            script.calls(),
+            [
+                cli.start_agent("xf-a", AgentKind::Claude, "w1:p2", &args, 45_000),
+                cli.agent_get("xf-a")
+            ]
         );
     }
 
-    #[test]
-    fn names_agents_as_the_apps_do() {
-        assert_eq!(agent_name("abc-DEF"), "xf-abcdef");
-        // A UUID keeps its first 12 and last 17 characters: 32 in all.
-        let name = agent_name("0f8e2c1a-4b5d-4e6f-8a9b-0c1d2e3f4a5b");
-        assert_eq!(name, "xf-0f8e2c1a4b5df8a9b0c1d2e3f4a5b");
-        assert_eq!(name.len(), 32);
+    #[tokio::test]
+    async fn lists_the_agents_of_every_running_session() {
+        let list = [
+            "xf-session default",
+            r#"{"id":"cli:agent:list","result":{"agents":[{"pane_id":"w1:p1","agent":"claude","agent_status":"idle"}]}}"#,
+            "",
+            "xf-session flow",
+            r#"{"id":"cli:agent:list","result":{"agents":[{"pane_id":"w2:p1","name":"xf-abc","agent":"claude","agent_status":"working"}]}}"#,
+            "",
+            "xf-no-hc",
+            "xf-no-rex",
+            "xf-done",
+        ]
+        .join("\n");
+        let script = Script::new(&[&list]);
+        let agents = all_agents(&script).await.unwrap();
+        let found: Vec<(&str, &str)> = agents
+            .iter()
+            .map(|(session, agent)| (session.as_str(), agent.pane_id.as_str()))
+            .collect();
+        assert_eq!(found, [("default", "w1:p1"), ("flow", "w2:p1")]);
+        assert!(agents[1].1.is_own() && agents[1].1.is_claude());
+        assert_eq!(
+            script.calls(),
+            [HerdrCLI::live_across_sessions(true, false)]
+        );
     }
 
     #[test]
@@ -683,12 +497,8 @@ mod tests {
 
     #[test]
     fn the_server_starts_in_a_login_shell() {
-        let (program, args) = server_command("flow", false);
-        assert!(program.starts_with('/'));
-        assert_eq!(args, ["-lc", "exec herdr --session flow server"]);
-        let (program, args) = server_command("flow", true);
-        assert_eq!(program, "systemd-run");
-        assert!(args.contains(&"--unit=herdr-flow".to_string()));
-        assert_eq!(args.last().unwrap(), "exec herdr --session flow server");
+        let systemd = systemd_server(&HerdrCLI::new("flow"));
+        assert!(systemd.contains("exec systemd-run --user --unit=herdr-flow --collect --quiet"));
+        assert!(systemd.ends_with(r#""$s" -lc 'exec herdr --session flow server'"#));
     }
 }

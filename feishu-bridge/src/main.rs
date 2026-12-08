@@ -5,6 +5,7 @@ mod bridge;
 mod claude_home;
 mod config;
 mod herdr;
+mod host;
 mod lark;
 mod router;
 mod setup;

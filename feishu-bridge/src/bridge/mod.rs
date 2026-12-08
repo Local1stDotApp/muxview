@@ -35,13 +35,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Result, anyhow, bail};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 
 use crate::claude_home::{self, ClaudeHome, OpenSession};
-use crate::herdr::{self, Agent, Herdr, Runner, Status};
+use crate::herdr::{self, AgentExt, Herdr};
+use crate::host::LocalHost;
 use crate::lark::api as lark_api;
 use crate::lark::content;
 use crate::lark::event::{self, Event, MessageEvent, Text};
@@ -54,7 +55,8 @@ use crate::state::{
 use crate::transcript::{Entry, EntryKind, READER, Scanner, Transcript};
 use feishu::{Feishu, Threads, mark, post_card, post_markdown, uuid};
 use muxview_core::{
-    AgentScreenText, ClaudeInputBox, ClaudeScreens, ClaudeScreensSideQuestion, ClaudeScreensStep,
+    AgentHost, AgentScreenText, ClaudeInputBox, ClaudeScreens, ClaudeScreensSideQuestion,
+    ClaudeScreensStep, HerdrAgent, HerdrAgentStatus, HerdrCLI,
 };
 use outbox::State as Sending;
 
@@ -138,12 +140,13 @@ struct Tail {
     path: PathBuf,
     offset: u64,
     scanner: Scanner,
-    status: Option<Status>,
+    status: Option<HerdrAgentStatus>,
 }
 
-pub struct Bridge<F: Feishu, R: Runner + Clone> {
+pub struct Bridge<F: Feishu, H: AgentHost + Clone + 'static> {
     feishu: Threads<F>,
-    runner: R,
+    /// Where Herdr and the agents run: this computer.
+    host: H,
     /// The Herdr session the bridge opens its tabs in.
     session: String,
     claude: ClaudeHome,
@@ -166,9 +169,9 @@ pub struct Bridge<F: Feishu, R: Runner + Clone> {
 }
 
 /// Hands Feishu's pushes to the bridge.
-pub struct Pushes<F: Feishu + 'static, R: Runner + Clone + 'static>(pub Arc<Bridge<F, R>>);
+pub struct Pushes<F: Feishu + 'static, H: AgentHost + Clone + 'static>(pub Arc<Bridge<F, H>>);
 
-impl<F: Feishu + 'static, R: Runner + Clone + 'static> Handler for Pushes<F, R> {
+impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Handler for Pushes<F, H> {
     fn handle(&self, payload: &[u8]) -> Option<Value> {
         self.0.push(payload)
     }
@@ -185,12 +188,12 @@ pub struct Settings {
     pub default_dir: Option<String>,
 }
 
-impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
-    pub fn new(feishu: F, runner: R, settings: Settings) -> Result<Arc<Self>> {
+impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
+    pub fn new(feishu: F, host: H, settings: Settings) -> Result<Arc<Self>> {
         let state = settings.store.load()?;
         Ok(Arc::new(Bridge {
             feishu: Threads::new(feishu),
-            runner,
+            host,
             session: settings.session,
             claude: settings.claude,
             store: settings.store,
@@ -207,8 +210,8 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         }))
     }
 
-    fn herdr(&self, session: &str) -> Herdr<R> {
-        Herdr::with_runner(session, self.runner.clone())
+    fn herdr(&self, session: &str) -> Herdr<H> {
+        Herdr::new(session, self.host.clone())
     }
 
     /// Changes the state and writes it out.
@@ -1056,7 +1059,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         let entries = scanner.snapshot().map(|t| t.entries).unwrap_or_default();
         let working = live
             .as_ref()
-            .is_some_and(|(_, a)| a.status == Status::Working);
+            .is_some_and(|(_, a)| a.status == HerdrAgentStatus::Working);
         let upto = history_end(&entries, working);
         let exchanges = Arc::new(render::exchanges(root, &entries[..upto]));
         let card = if exchanges.is_empty() {
@@ -1398,7 +1401,12 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                 .await;
         };
         match self.live_agent(&topic.session_id).await? {
-            Some((session, agent)) if matches!(agent.status, Status::Working | Status::Blocked) => {
+            Some((session, agent))
+                if matches!(
+                    agent.status,
+                    HerdrAgentStatus::Working | HerdrAgentStatus::Blocked
+                ) =>
+            {
                 self.herdr(&session)
                     .send_keys(agent.target(), &["esc"])
                     .await?;
@@ -1477,7 +1485,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
 
     /// Claude Code's `/btw` panel takes every key while it is up, and a
     /// message typed then is lost: Esc closes it first, as at the desk.
-    async fn close_side_panel(&self, herdr: &Herdr<R>, agent: &Agent) {
+    async fn close_side_panel(&self, herdr: &Herdr<H>, agent: &HerdrAgent) {
         let shows = || async {
             herdr
                 .screen(agent.target(), false)
@@ -1485,7 +1493,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                 .ok()
                 .is_some_and(|s| ClaudeScreens::side_question(&s).is_some())
         };
-        if agent.status == Status::Blocked || !shows().await {
+        if agent.status == HerdrAgentStatus::Blocked || !shows().await {
             return;
         }
         if let Err(error) = herdr.send_keys(agent.target(), &["esc"]).await {
@@ -1503,8 +1511,9 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
     /// Types a message into an agent at its prompt and presses Return,
     /// never while a dialog is up: Return would answer it, and the bridge
     /// never answers a dialog on its own.
-    async fn type_in(&self, session: &str, agent: &Agent, text: &str) -> Result<()> {
-        if agent.status == Status::Blocked || self.dialog_on_screen(session, agent).await?.is_some()
+    async fn type_in(&self, session: &str, agent: &HerdrAgent, text: &str) -> Result<()> {
+        if agent.status == HerdrAgentStatus::Blocked
+            || self.dialog_on_screen(session, agent).await?.is_some()
         {
             bail!("Claude Code is waiting at a dialog; answer it, then send the message again.");
         }
@@ -1522,7 +1531,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
     /// yet, nothing showed it never went. While the box still shows the
     /// message, Return is pressed again; never when the screen shows no box
     /// (a dialog or a menu over it) or Herdr calls the agent blocked.
-    async fn see_it_taken(&self, herdr: &Herdr<R>, agent: &Agent, typed: &str) -> Result<()> {
+    async fn see_it_taken(&self, herdr: &Herdr<H>, agent: &HerdrAgent, typed: &str) -> Result<()> {
         let left = || async {
             herdr
                 .screen(agent.target(), true)
@@ -1533,7 +1542,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         };
         for press in 0..=EXTRA_RETURNS {
             if press > 0 {
-                if herdr.agent(agent.target()).await?.status == Status::Blocked {
+                if herdr.agent(agent.target()).await?.status == HerdrAgentStatus::Blocked {
                     return Ok(());
                 }
                 herdr.send_keys(agent.target(), &["enter"]).await?;
@@ -1554,7 +1563,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
     /// it is blocked, or the screen shows a list of choices and no input
     /// box. Herdr does not see every dialog: Claude Code's questions at
     /// startup (the Chrome extension, say) leave it reporting "idle".
-    async fn dialog_on_screen(&self, session: &str, agent: &Agent) -> Result<Option<String>> {
+    async fn dialog_on_screen(&self, session: &str, agent: &HerdrAgent) -> Result<Option<String>> {
         let screen = self.herdr(session).screen(agent.target(), false).await?;
         // The `/btw` panel has no input box either, and the prompts over it
         // start with `❯`: it has a card of its own (`show_side`).
@@ -1565,7 +1574,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         if dialog.trim().is_empty() {
             return Ok(None);
         }
-        let shows = agent.status == Status::Blocked
+        let shows = agent.status == HerdrAgentStatus::Blocked
             || (ClaudeInputBox::parse(&screen).is_none() && has_a_cursor(&dialog));
         Ok(shows.then_some(dialog))
     }
@@ -1574,7 +1583,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
 
     /// The agent running `session_id`, in any running Herdr session (the
     /// desk's too), so a session never runs twice.
-    async fn live_agent(&self, session_id: &str) -> Result<Option<(String, Agent)>> {
+    async fn live_agent(&self, session_id: &str) -> Result<Option<(String, HerdrAgent)>> {
         let agents = self.all_agents().await?;
         if let Some(found) = agents.iter().find(|(_, agent)| runs(agent, session_id)) {
             return Ok(Some(found.clone()));
@@ -1596,10 +1605,10 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
     /// the pane another session.
     async fn desk_agent(
         &self,
-        agents: &[(String, Agent)],
+        agents: &[(String, HerdrAgent)],
         open: &[OpenSession],
         session_id: &str,
-    ) -> Option<(String, Agent)> {
+    ) -> Option<(String, HerdrAgent)> {
         let mut found = None;
         for process in open
             .iter()
@@ -1621,13 +1630,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                         if found.is_some() {
                             return None;
                         }
-                        found = Some((
-                            session.clone(),
-                            Agent {
-                                session_id: Some(process.session_id.clone()),
-                                ..agent.clone()
-                            },
-                        ));
+                        found = Some((session.clone(), agent.running(&process.session_id)));
                     }
                     Ok(_) => {}
                     Err(error) => debug!("what runs in {}: {error:#}", agent.pane_id),
@@ -1637,39 +1640,22 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         found
     }
 
-    async fn all_agents(&self) -> Result<Vec<(String, Agent)>> {
-        let mut all = Vec::new();
-        for session in herdr::running_sessions(&self.runner).await? {
-            match self.herdr(&session).agents().await {
-                Ok(agents) => all.extend(agents.into_iter().map(|a| (session.clone(), a))),
-                Err(error) => debug!("herdr session {session}: {error:#}"),
-            }
-        }
-        Ok(all)
+    async fn all_agents(&self) -> Result<Vec<(String, HerdrAgent)>> {
+        herdr::all_agents(&self.host).await
     }
 
     async fn ensure_server(&self) -> Result<()> {
-        if herdr::running_sessions(&self.runner)
-            .await?
-            .contains(&self.session)
-        {
+        let herdr = self.herdr(&self.session);
+        if herdr.running().await? {
             return Ok(());
         }
-        let (program, args) = herdr::server_command(&self.session, self.systemd);
         info!("starting Herdr session {}", self.session);
-        tokio::process::Command::new(&program)
-            .args(&args)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .with_context(|| format!("starting Herdr's server with {program}"))?;
-        let herdr = self.herdr(&self.session);
+        herdr.start_server(self.systemd).await?;
         for _ in 0..30 {
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            if herdr.agents().await.is_ok() {
+            if herdr.running().await? {
                 return Ok(());
             }
+            tokio::time::sleep(Duration::from_millis(500)).await;
         }
         bail!("Herdr session {} did not start", self.session)
     }
@@ -1684,7 +1670,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         session_id: &str,
         resume: bool,
         prompt: &str,
-    ) -> Result<Agent> {
+    ) -> Result<HerdrAgent> {
         self.ensure_server().await?;
         let herdr = self.herdr(&self.session);
         let workspace = Path::new(cwd)
@@ -1703,8 +1689,8 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
             .into_iter()
             .find(|w| w.label == workspace)
         {
-            Some(existing) => herdr.create_tab(&existing.id, cwd, &label).await?.1,
-            None => herdr.create_workspace(cwd, &workspace).await?.1,
+            Some(existing) => herdr.create_pane(Some(&existing.id), cwd, &label).await?,
+            None => herdr.create_pane(None, cwd, &workspace).await?,
         };
         let mut arguments = if resume {
             herdr::claude_arguments(None, Some(session_id))
@@ -1719,7 +1705,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                 prompt.to_string()
             });
         }
-        let name = herdr::agent_name(session_id);
+        let name = HerdrCLI::agent_name(session_id);
         let mut last = None;
         // A new pane's shell needs a moment to reach its prompt.
         for attempt in 0..4 {
@@ -1766,11 +1752,11 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
     /// start, and that pane is closed: nothing is left running unseen.
     async fn started(
         &self,
-        herdr: &Herdr<R>,
-        agent: Agent,
+        herdr: &Herdr<H>,
+        agent: HerdrAgent,
         session_id: &str,
         pane: &str,
-    ) -> Result<Agent> {
+    ) -> Result<HerdrAgent> {
         if let Some(id) = &agent.session_id
             && !id.eq_ignore_ascii_case(session_id)
         {
@@ -1789,8 +1775,8 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
     /// Herdr types after whatever the input box holds: text typed at the
     /// desk, or the message Claude Code puts back when it is stopped. The
     /// box is emptied first, so only the new message goes. As the apps do.
-    async fn empty_input_box(&self, herdr: &Herdr<R>, agent: &Agent) -> Result<()> {
-        if agent.status == Status::Blocked {
+    async fn empty_input_box(&self, herdr: &Herdr<H>, agent: &HerdrAgent) -> Result<()> {
+        if agent.status == HerdrAgentStatus::Blocked {
             return Ok(());
         }
         let read = || async {
@@ -1804,7 +1790,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
             return Ok(());
         };
         // Keys must never land on a dialog that came up since the last look.
-        if herdr.agent(agent.target()).await?.status == Status::Blocked {
+        if herdr.agent(agent.target()).await?.status == HerdrAgentStatus::Blocked {
             return Ok(());
         }
         for _ in 0..3 {
@@ -1993,9 +1979,9 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                 .find(|o| o.session_id.eq_ignore_ascii_case(&topic.session_id))
                 .map(|o| {
                     if o.busy {
-                        Status::Working
+                        HerdrAgentStatus::Working
                     } else {
-                        Status::Idle
+                        HerdrAgentStatus::Idle
                     }
                 });
             if let Err(error) = self.sweep_topic(&root, &topic, agent, recorded).await {
@@ -2009,8 +1995,8 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         &self,
         root: &str,
         topic: &Topic,
-        agent: Option<&(String, Agent)>,
-        recorded: Option<Status>,
+        agent: Option<&(String, HerdrAgent)>,
+        recorded: Option<HerdrAgentStatus>,
     ) -> Result<()> {
         // Claude Code's `/btw` panel is on its screen only, and Herdr calls
         // the agent working while it is up. Looked for then, while a card
@@ -2023,7 +2009,8 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                 .any(|m| ClaudeScreens::is_side_question(&m.text));
         let screen = match agent {
             Some((session, a))
-                if a.status == Status::Working || (watch && a.status.accepts_prompt()) =>
+                if a.status == HerdrAgentStatus::Working
+                    || (watch && a.status.accepts_prompt()) =>
             {
                 self.herdr(session).screen(a.target(), false).await.ok()
             }
@@ -2036,15 +2023,10 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
             // Only the panel is up: the turn before it ended, and Claude Code
             // waits there as it does at its prompt.
             (Some((session, a)), Some(_), Some(screen))
-                if a.status == Status::Working && ClaudeScreens::activity(screen).is_none() =>
+                if a.status == HerdrAgentStatus::Working
+                    && ClaudeScreens::activity(screen).is_none() =>
             {
-                resting = (
-                    session.clone(),
-                    Agent {
-                        status: Status::Idle,
-                        ..a.clone()
-                    },
-                );
+                resting = (session.clone(), a.with_status(HerdrAgentStatus::Idle));
                 Some(&resting)
             }
             _ => agent,
@@ -2067,8 +2049,8 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                         if !grew
                             && !moved
                             && topic.outbox.is_empty()
-                            && status != Some(Status::Blocked)
-                            && status != Some(Status::Working)
+                            && status != Some(HerdrAgentStatus::Blocked)
+                            && status != Some(HerdrAgentStatus::Working)
                             && topic.live.is_none()
                         {
                             Err(tail.path.clone())
@@ -2081,7 +2063,10 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         };
         // With no card to wait for, a mark stays only while the agent is in
         // a turn.
-        let busy = matches!(status, Some(Status::Working | Status::Blocked));
+        let busy = matches!(
+            status,
+            Some(HerdrAgentStatus::Working | HerdrAgentStatus::Blocked)
+        );
         let transcript = match read {
             None if agent.is_none() && !topic.outbox.is_empty() => {
                 return self.quit_early(root, topic).await;
@@ -2109,7 +2094,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
             self.settle_marks(root, None, busy).await;
             return self.show_dialog(root, agent, true).await;
         };
-        let idle = status.is_none_or(Status::accepts_prompt);
+        let idle = status.is_none_or(HerdrAgentStatus::accepts_prompt);
         // The log reads as other entries since the topic counted what it
         // shows (the shared rules changed): count it again.
         let recounted = if topic.reader == *READER {
@@ -2167,7 +2152,10 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                 topic.from_topic.retain(|&ordinal| ordinal < users);
             }
             // A turn goes on through a dialog: it stays in its one card.
-            let in_turn = matches!(status, Some(Status::Working | Status::Blocked));
+            let in_turn = matches!(
+                status,
+                Some(HerdrAgentStatus::Working | HerdrAgentStatus::Blocked)
+            );
             let (posts, shown) = pieces(&transcript, topic.shown, &topic.from_topic, !in_turn);
             topic.shown = shown;
             topic.shown_at = offset;
@@ -2217,7 +2205,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
                 let mut another_step = false;
                 let (tail, words) = match agent {
                     Some((session, agent)) => {
-                        let dialog = if agent.status == Status::Blocked {
+                        let dialog = if agent.status == HerdrAgentStatus::Blocked {
                             self.dialog_on_screen(session, agent).await?
                         } else {
                             None
@@ -2335,7 +2323,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
     async fn working_lines(
         &self,
         session: &str,
-        agent: &Agent,
+        agent: &HerdrAgent,
     ) -> (Vec<ClaudeScreensStep>, Vec<String>) {
         // With its colours: they tell a step under way from a finished one.
         match self.herdr(session).screen(agent.target(), true).await {
@@ -2838,15 +2826,15 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
     async fn show_dialog(
         &self,
         root: &str,
-        agent: Option<&(String, Agent)>,
+        agent: Option<&(String, HerdrAgent)>,
         look: bool,
     ) -> Result<()> {
         let dialog = match agent {
-            Some((session, agent)) if look || agent.status == Status::Blocked => {
+            Some((session, agent)) if look || agent.status == HerdrAgentStatus::Blocked => {
                 self.dialog_on_screen(session, agent).await?
             }
             // Unread, and Herdr does not see every dialog: as it was.
-            Some((_, agent)) if agent.status != Status::Working => return Ok(()),
+            Some((_, agent)) if agent.status != HerdrAgentStatus::Working => return Ok(()),
             _ => None,
         };
         let Some(dialog) = dialog else {
@@ -2998,7 +2986,7 @@ impl<F: Feishu + 'static, R: Runner + Clone + 'static> Bridge<F, R> {
         &self,
         root: &str,
         topic: &Topic,
-        agent: Option<&(String, Agent)>,
+        agent: Option<&(String, HerdrAgent)>,
         log: &Path,
     ) -> Result<()> {
         let Some((session, agent)) = agent else {
@@ -3156,7 +3144,10 @@ fn ago(age: Duration) -> String {
 }
 
 /// The Claude Code running in `pane`, if Herdr sees one there.
-async fn claude_in<R: Runner + Clone>(herdr: &Herdr<R>, pane: &str) -> Option<Agent> {
+async fn claude_in<H: AgentHost + Clone + 'static>(
+    herdr: &Herdr<H>,
+    pane: &str,
+) -> Option<HerdrAgent> {
     herdr
         .agents()
         .await
@@ -3263,13 +3254,13 @@ fn read_more(tail: &mut Tail) -> Result<bool> {
 /// Whether `agent` runs the Claude Code session `session_id`: Herdr says so,
 /// or, while Herdr knows no session for it, it is the tab the bridge
 /// started for that session.
-fn runs(agent: &Agent, session_id: &str) -> bool {
+fn runs(agent: &HerdrAgent, session_id: &str) -> bool {
     if !agent.is_claude() {
         return false;
     }
     match agent.session_id.as_deref() {
         Some(id) => id.eq_ignore_ascii_case(session_id),
-        None => agent.name.as_deref() == Some(herdr::agent_name(session_id).as_str()),
+        None => agent.name.as_deref() == Some(HerdrCLI::agent_name(session_id).as_str()),
     }
 }
 
@@ -3449,7 +3440,7 @@ pub async fn run(config: crate::config::Config, state_dir: &Path) -> Result<()> 
         systemd,
         default_dir: config.default_dir.clone(),
     };
-    let bridge = Bridge::new(api.clone(), herdr::Cli, settings)?;
+    let bridge = Bridge::new(api.clone(), LocalHost, settings)?;
     info!("bridge running for Herdr session {}", config.herdr_session);
     tokio::spawn(ws::run(api, Arc::new(Pushes(bridge.clone()))));
     loop {

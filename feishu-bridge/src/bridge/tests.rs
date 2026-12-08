@@ -316,8 +316,105 @@ impl Herd {
     }
 }
 
-impl Runner for FakeHerdr {
-    async fn run(&self, args: Vec<String>) -> Result<String> {
+impl Herd {
+    /// What `HerdrCLI::live_across_sessions` prints: the agents of both
+    /// running sessions, and no herdr-core or Rex.
+    fn live_across_sessions(&mut self) -> String {
+        self.calls.push(words(&["session", "list", "--json"]));
+        let mut output = String::new();
+        for session in ["default", "flow"] {
+            let list = if session == "default" {
+                self.handle(words(&["agent", "list"]))
+            } else {
+                self.handle(words(&["--session", session, "agent", "list"]))
+            };
+            output.push_str(&format!("xf-session {session}\n{list}\n\n"));
+        }
+        output + "xf-no-hc\nxf-no-rex\nxf-done\n"
+    }
+}
+
+fn words(list: &[&str]) -> Vec<String> {
+    list.iter().map(|word| word.to_string()).collect()
+}
+
+/// A line split into words as `sh` does: quotes and backslashes taken off.
+/// Each word says whether any of it was quoted.
+fn shell_words(line: &str) -> Vec<(String, bool)> {
+    let mut found = Vec::new();
+    let mut chars = line.chars().peekable();
+    loop {
+        while chars.next_if(|c| c.is_whitespace()).is_some() {}
+        if chars.peek().is_none() {
+            return found;
+        }
+        let (mut word, mut quoted) = (String::new(), false);
+        while let Some(c) = chars.next_if(|c| !c.is_whitespace()) {
+            match c {
+                '\'' | '"' => {
+                    quoted = true;
+                    word.extend(chars.by_ref().take_while(|&d| d != c));
+                }
+                '\\' => {
+                    quoted = true;
+                    word.extend(chars.next());
+                }
+                _ => word.push(c),
+            }
+        }
+        found.push((word, quoted));
+    }
+}
+
+/// The `herdr` words in a command the core built: its login shell's
+/// script, from the quoted `herdr` up to the unquoted `2>&1`.
+fn herdr_words(script: &str) -> Vec<String> {
+    let start = script.find("'herdr'").expect("a herdr command");
+    shell_words(&script[start..])
+        .into_iter()
+        .skip(1)
+        .take_while(|(word, quoted)| *quoted || word != "2>&1")
+        .map(|(word, _)| word)
+        .collect()
+}
+
+/// The script a command runs in the login shell (`AgentShell::login`).
+fn login_script(command: &str) -> String {
+    let parts = shell_words(command);
+    assert_eq!(
+        parts[..3]
+            .iter()
+            .map(|(w, _)| w.as_str())
+            .collect::<Vec<_>>(),
+        ["exec", "${SHELL:-/bin/sh}", "-lc"],
+        "{command}"
+    );
+    parts[3].0.clone()
+}
+
+impl AgentHost for FakeHerdr {
+    fn id(&self) -> String {
+        "pretend".into()
+    }
+
+    fn name(&self) -> String {
+        "pretend".into()
+    }
+
+    fn uses_herdr(&self) -> bool {
+        true
+    }
+
+    fn uses_rex(&self) -> bool {
+        false
+    }
+
+    fn exec(&self, command: &str, _timeout_millis: i64) -> muxview_core::Result<Vec<u8>> {
+        let script = login_script(command);
+        if script.contains("xf-session") {
+            return Ok(self.0.lock().unwrap().live_across_sessions().into_bytes());
+        }
+        let args = herdr_words(&script);
         let gate = {
             let herd = self.0.lock().unwrap();
             let starting =
@@ -330,9 +427,19 @@ impl Runner for FakeHerdr {
         };
         if let Some((reached, release)) = gate {
             reached.notify_one();
-            release.notified().await;
+            // An `AgentHost` blocks: this runs on a thread of its own.
+            tokio::runtime::Handle::current().block_on(release.notified());
         }
-        Ok(self.0.lock().unwrap().handle(args))
+        Ok(self.0.lock().unwrap().handle(args).into_bytes())
+    }
+
+    fn with_files(
+        &self,
+        _block: &mut dyn FnMut(&dyn muxview_core::AgentHostFiles) -> muxview_core::Result<()>,
+    ) -> muxview_core::Result<()> {
+        Err(muxview_core::AgentError::other(
+            "the pretend Herdr has no files",
+        ))
     }
 }
 
@@ -1117,7 +1224,7 @@ async fn a_dialog_before_the_first_log_line_shows_once() {
     w.herdr.0.lock().unwrap().start_status = Some("blocked");
     w.mention("om_root", "list the files").await;
     let session_id = w.bridge.topic("om_root").unwrap().session_id;
-    let name = herdr::agent_name(&session_id);
+    let name = HerdrCLI::agent_name(&session_id);
     w.herdr.set_screen(
         &name,
         "➜  work claude --session-id x 'list the files'\n\n\
@@ -1189,7 +1296,7 @@ async fn a_dialog_herdr_calls_idle_still_shows_and_holds_messages_back() {
     let w = world_with_default();
     w.mention("om_root", "list the files").await;
     let session_id = w.bridge.topic("om_root").unwrap().session_id;
-    let name = herdr::agent_name(&session_id);
+    let name = HerdrCLI::agent_name(&session_id);
     w.herdr.set_screen(&name, CHROME);
     let before = w.feishu.sent.lock().unwrap().len();
     w.bridge.sweep().await.unwrap();
@@ -1831,7 +1938,7 @@ async fn the_topic_shows_the_log_without_echoing_its_own_messages() {
         .await
         .unwrap();
     let session_id = w.bridge.topic("om_root").unwrap().session_id;
-    let name = herdr::agent_name(&session_id);
+    let name = HerdrCLI::agent_name(&session_id);
     w.herdr.set_status(&name, "working");
     w.log(
         &session_id,
@@ -4167,7 +4274,8 @@ async fn a_typed_first_message_never_answers_a_dialog() {
     let w = world_with_default();
     w.mention("om_root", "").await;
     let session_id = w.bridge.topic("om_root").unwrap().session_id;
-    w.herdr.set_screen(&herdr::agent_name(&session_id), CHROME);
+    w.herdr
+        .set_screen(&HerdrCLI::agent_name(&session_id), CHROME);
     w.say_in("om_root", "om_m", "line one\nline two").await;
     assert_eq!(w.herdr.calls("agent", "start").len(), 1);
     assert!(w.herdr.calls("agent", "prompt").is_empty());
@@ -4183,7 +4291,8 @@ async fn a_topic_learns_its_thread_from_any_reply() {
     w.mention("om_root", "fix it").await;
     let session_id = w.bridge.topic("om_root").unwrap().session_id;
     w.log(&session_id, &[user_line("fix it"), answer_line("Fixed.")]);
-    w.herdr.set_status(&herdr::agent_name(&session_id), "idle");
+    w.herdr
+        .set_status(&HerdrCLI::agent_name(&session_id), "idle");
     w.bridge.sweep().await.unwrap();
     assert!(w.feishu.texts().iter().any(|t| t.contains("Fixed.")));
     assert_eq!(
