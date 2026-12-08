@@ -8,3 +8,4 @@ pub mod config;
 pub mod host_keys;
 pub mod java;
 pub mod known_hosts;
+pub mod ssh;
