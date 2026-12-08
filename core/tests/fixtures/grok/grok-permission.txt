@@ -1,0 +1,20 @@
+
+
+
+
+
+
+   ◆ Create hello.txt containing the word hi… 1.2s                                              4.9s ⇣19.7k [↓][stop]
+
+  ┃
+  ┃  ›  Create hello.txt containing the word hi
+  ┃  │ printf 'hi\n' > hello.txt && cat hello.txt
+  ┃  → narrow scope
+  ┃
+  ┃  2 (●) Yes, proceed
+  ┃  3 (○) No, reject (type to add feedback)
+  ┃  4 (○) Never allow: printf
+  ┃    (○) Yes, and don't ask again for anything (always-approve mode)
+  ┃
+
+  2/4:select  │  Tab:next option  │  →:scope  │  Ctrl+c:cancel  │  Esc:scrollback

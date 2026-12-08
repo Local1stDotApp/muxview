@@ -1,0 +1,20 @@
+[package]
+name = "muxview-core"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Muxview's agent core: finds the agents on a server, reads their logs and drives them through Herdr, herdr-core or Rex."
+
+[lib]
+name = "muxview_core"
+
+[dependencies]
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+fancy-regex = "0.21.0"
+flate2 = "1.1.11"
+getrandom = "0.4.4"
+indexmap = "2.14.2"
+regex = "1.13.2"
+unicode-normalization = "0.1.26"
+unicode-segmentation = "1.13.3"
+unicode-width = "0.2.3"

@@ -1,0 +1,60 @@
+/status
+
+  >_ OpenAI Codex (v0.169.0)
+
+  Visit https://chatgpt.com/settings/usage for up-to-date
+  information on rate limits and credits
+
+  Server:              Local background server
+
+  Model:               GPT-6-Luna (reasoning medium)
+  Model provider:      openai
+  Directory:           ~/code/probe
+  Permissions:         Workspace (Ask for approval)
+  Agents.md:           <none>
+  Account:             someone@example.com (Free)
+  ChatGPT workspace:   585ddde4-4509-4ba1-9cef-4df43862dd1d
+  Thread name:         Review diff
+  Collaboration mode:  Default
+  Session:             01a1e1bf-868e-7000-98ee-b4c82c75b980
+
+  Context window:      99% left (14.1K used / 258K)
+  Monthly limit:       [███████████████████░] 96% left (resets 1:46 AM on 15 Dec)
+
+• Current working directory: /Users/Shared/codexlab/code/probe
+
+
+› Run sleep 240 as a background terminal with a short yield, do not wait. Then also run sleep 300 the same way. Then
+  reply with only the word started.
+
+
+• I’ll start both sleep commands as background processes with a short yield and won’t wait for them to finish.
+
+• started
+
+  Worked for 5s • 8:32 AM
+
+/ps
+
+Background terminals
+
+  • sleep 240
+  • sleep 300
+
+/ps
+
+Background terminals
+
+  • No background terminals running.
+
+/ps
+
+Background terminals
+
+  • No background terminals running.
+
+
+› Ask Codex to do anything
+
+  GPT-6-Luna default · ~/code/probe · Review diff
+  ← for agents · ? for shortcuts

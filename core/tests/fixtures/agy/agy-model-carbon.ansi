@@ -1,0 +1,24 @@
+  [0m[38;5;8m/home/dev/project                                                             [0m
+
+[0m[38;5;8m────────────────────────────────────────────────────────────────────────────────[0m
+[0m[38;5;12m>[0m
+[0m[38;5;8m────────────────────────────────────────────────────────────────────────────────[0m
+[0m[1mSwitch Model[0m
+
+  Search: [0m[7m[38;5;7m [0m
+          [0m[38;5;8m────────────────────[0m
+
+  Gemini 4 Neon    [0m[2m (current)[0m
+[0m[38;5;12m> Gemini 4 Carbon  [0m
+  Gemini 4 Hydrogen
+  Orchestrator
+  Claude Opus 5.5
+  Claude Sonnet 5.5
+
+  Effort  [0m[2m◂[0m [0m[38;5;2m       ◉[0m[2m──────────────○──────────────○       [0m [0m[38;5;12m▸[0m
+            [0m[1m[38;5;2m      low      [0m[2m    medium          high      [0m
+            [0m[2m[3mFaster responses, lighter reasoning — great for simpler tasks[0m
+
+[0m[1mKeyboard: [0m[38;5;12m↑/↓[0m [0m[38;5;8mNavigate[0m  [0m[38;5;12m←/→[0m [0m[38;5;8mEffort[0m  [0m[38;5;12menter[0m [0m[38;5;8mSelect[0m  [0m[38;5;12mesc[0m [0m[38;5;8mGo Back[0m
+
+                                                     [0m[38;5;3mauto[0m[2m · Gemini 4 Neon · high[0m

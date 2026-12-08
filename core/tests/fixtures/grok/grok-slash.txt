@@ -1,0 +1,39 @@
+
+  /p/t/c/-/2/scratchpad/agent-probe                                                           19k / 256k │ [Dashboard]
+
+
+     ❯ Run the shell command 'ls -la' here, then reply with one short sentence about what you found.        11:04 PM
+
+
+     I'll list the files in this directory and summarize what is here.                                      11:04 PM
+
+     ◈ Ran list all files in the current directory
+
+     This directory is empty: it only contains the current folder and its parent, with no files.            11:04 PM
+
+     Worked for 24s
+
+
+
+
+
+
+
+
+
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────105─
+    ❯ /new                               Start a new session
+      /quit                              Quit the application
+      /compact                           Compact conversation history
+      /resume                            Resume a previous session by id or name, or pick one
+      /feedback [feedback text]          Send feedback about the current session
+      /plan [description]                Enter plan mode
+      /loop [interval] <prompt>          Run a prompt on a recurring interval
+      /mcps                              Show MCP server status
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ ❯ /                                                                                                              │
+  ╰─────────────────────────────────────────────────────────────────────────────── Grok 4.7 (high) · always-approve ─╯
+
+  Enter:send  │  Shift+Enter/Opt+Enter:newline  │  Shift+Tab:mode  │  Ctrl+x:shortcuts
