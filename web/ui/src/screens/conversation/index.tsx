@@ -70,7 +70,9 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
   // The conversation grows as rows arrive, as a row opens or as the working line changes; the composer as a dialog or a long message comes.
   useEffect(() => {
     const fit = new ResizeObserver(() => c.place());
-    if (composerRef.current) fit.observe(composerRef.current);
+    // Its border box: the safe area at its foot changes its padding alone, as
+    // the keyboard or the browser's edge-to-edge mode comes and goes.
+    if (composerRef.current) fit.observe(composerRef.current, { box: "border-box" });
     const grows = new ResizeObserver(() => c.settle());
     if (mainRef.current) grows.observe(mainRef.current);
     c.place();
