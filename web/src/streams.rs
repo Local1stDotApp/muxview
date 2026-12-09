@@ -1078,10 +1078,15 @@ impl SessionStream {
         let remote = &self.host.remote;
         let mut status = agent.status;
         let mut dialog: Option<String> = None;
+        // Claude Code's dialog sorted for a native card, when it sorts cleanly.
+        let mut layout: Option<JsonVal> = None;
         let mut working: Option<JsonVal> = None;
         let mut side: Option<ClaudeScreensSideQuestion> = None;
         if status == HerdrAgentStatus::Blocked {
-            dialog = remote.dialog(agent).ok();
+            if let Ok(read) = remote.dialog_read(agent) {
+                layout = read.layout.as_ref().map(views::dialog_layout);
+                dialog = Some(read.text);
+            }
         } else if status.accepts_prompt() && (kind == AgentKind::Codex || kind == AgentKind::Grok) {
             // Codex's pickers and questions, Grok's trust question: Herdr
             // reads them as idle.
@@ -1222,6 +1227,7 @@ impl SessionStream {
                     .into_iter()
                     .map(|(label, key)| obj! { "label" => label, "key" => key })
                     .collect::<Vec<_>>(),
+                "layout" => layout,
             }),
             (None, None) => None,
         };

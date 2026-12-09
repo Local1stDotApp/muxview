@@ -114,6 +114,38 @@ export interface Head {
 
 export interface TranscriptEvent { from: number; total: number; reset: boolean; head: Head; items: Item[] }
 
+/** One row of Claude Code's dialog: picked by its place in the list, which the server turns into its keys. */
+export interface DialogChoice {
+  /** The digit that picks it; null for a row the arrows reach (a multi-select question's "Next"). */
+  key: string | null;
+  label: string;
+  note: string | null;
+  /** The key its line names last, "shift+tab" for "(shift+tab)". */
+  hint: string | null;
+  detail: string | null;
+  /** The terminal's marker is on it: Enter picks it. */
+  marked: boolean;
+  /** A multi-select box, ticked or not; null without one. */
+  checked: boolean | null;
+  /** A rule sets it apart from the rows above ("Chat about this"). */
+  setApart: boolean;
+  position: number;
+}
+
+export type DialogPart =
+  | { type: "tabs"; text: string }
+  | { type: "title"; text: string; note: string | null }
+  | { type: "text"; text: string }
+  | { type: "code"; lines: { change: "plain" | "added" | "removed"; text: string }[] }
+  | { type: "question"; text: string };
+
+/** Claude Code's dialog sorted for a native card, as the apps draw it; every line of the terminal's is in one part. */
+export interface DialogLayout {
+  parts: DialogPart[];
+  choices: DialogChoice[];
+  footer: string | null;
+}
+
 export interface Live {
   herdr: "running" | "stopped" | "missing" | "unreachable" | "off";
   error?: string;
@@ -124,7 +156,7 @@ export interface Live {
    * side-question panel (`/btw`) comes as one too, with its answer for the
    * copy key, which the page handles itself.
    */
-  dialog?: { text: string; keys: { label: string; key: string }[]; answer?: string } | null;
+  dialog?: { text: string; keys: { label: string; key: string }[]; answer?: string; layout?: DialogLayout | null } | null;
   working?: Working | null;
   background?: Background | null;
   /** A terminal with no log, nor a session to look for: its screen, as the apps mirror it. */

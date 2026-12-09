@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
-import type { Live, Working } from "../../core/api";
+import type { DialogChoice, DialogLayout, Live, Working } from "../../core/api";
 import { createCompleter } from "../../core/completer";
 import { onDraftsChanged } from "../../core/drafts";
 import { t } from "../../core/l10n";
@@ -266,19 +266,166 @@ function LivePanel({ c, live }: { c: ConversationController; live: Live | null }
   );
 }
 
-/** A dialog the agent waits at, with the keys that answer it, as its terminal shows them. */
+/**
+ * A dialog the agent waits at, with the keys that answer it. Claude Code's
+ * own dialog is drawn natively when it sorts into a layout, its rows picking
+ * the choices, as in the apps; any other dialog shows as its terminal does.
+ */
 function DialogCard({ c, dialog }: { c: ConversationController; dialog: NonNullable<Live["dialog"]> }) {
+  // A side question's panel comes with its answer, and its footer says what its keys do.
+  const side = dialog.answer !== undefined;
+  const layout = side ? null : (dialog.layout ?? null);
+  // The native card's rows pick the choices; Esc and Enter stay.
+  const keys = layout ? dialog.keys.filter((key) => !/^\d+$/.test(key.key)) : dialog.keys;
   return (
-    <div className="ask">
-      <pre className="ask-text" dir="auto">
-        {dialog.text}
-      </pre>
-      <div className="ask-keys">
-        {dialog.keys.map((key, index) => (
-          <KeyButton key={`${index}:${key.key}`} c={c} label={key.label} keyName={key.key} answer={dialog.answer} />
+    <div className={layout ? "ask is-native" : "ask"}>
+      {layout ? (
+        <NativeDialog c={c} layout={layout} text={dialog.text} />
+      ) : (
+        <pre className="ask-text" dir="auto">
+          {dialog.text}
+        </pre>
+      )}
+      {side ? null : (
+        <div className="ask-note" dir="auto">
+          {t(layout ? "agent_dialog_note_native" : "agent_dialog_note", speakerName(c.kind))}
+        </div>
+      )}
+      {keys.length > 0 ? (
+        <div className="ask-keys">
+          {keys.map((key, index) => (
+            <KeyButton key={`${index}:${key.key}`} c={c} label={key.label} keyName={key.key} answer={dialog.answer} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Claude Code's dialog in the page's own pieces: its title, the code or diff
+ * it asks about, its question, and a row for each choice, grouped as the
+ * terminal groups them. A new dialog opens where its question starts, so a
+ * long diff doesn't push the choices out of sight.
+ */
+function NativeDialog({ c, layout, text }: { c: ConversationController; layout: DialogLayout; text: string }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const anchor = useRef<HTMLDivElement>(null);
+  const questionAt = layout.parts.findIndex((part) => part.type === "question");
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    const target = anchor.current;
+    if (!box || !target) return;
+    box.scrollTop = Math.max(0, target.offsetTop - 10);
+  }, [text]);
+  const groups: DialogChoice[][] = [];
+  for (const choice of layout.choices) {
+    if (groups.length === 0 || choice.setApart) groups.push([choice]);
+    else groups[groups.length - 1].push(choice);
+  }
+  return (
+    <div className="dialog" ref={scroller}>
+      {layout.parts.map((part, index) => {
+        const at = index === questionAt ? anchor : undefined;
+        switch (part.type) {
+          case "tabs":
+            return (
+              <div key={index} className="dialog-tabs" dir="auto">
+                {part.text}
+              </div>
+            );
+          case "title":
+            return (
+              <div key={index} className="dialog-title-block">
+                <div className="dialog-title" dir="auto">
+                  {part.text}
+                </div>
+                {part.note ? (
+                  <div className="dialog-title-note" dir="auto">
+                    {part.note}
+                  </div>
+                ) : null}
+              </div>
+            );
+          case "text":
+            return (
+              <div key={index} className="dialog-text" dir="auto">
+                {part.text}
+              </div>
+            );
+          case "code":
+            return (
+              <div key={index} className="dialog-code" dir="ltr">
+                {part.lines.map((line, row) => (
+                  <div key={row} className={`dialog-code-line is-${line.change}`}>
+                    {line.text || "\u00a0"}
+                  </div>
+                ))}
+              </div>
+            );
+          case "question":
+            return (
+              <div key={index} ref={at} className="dialog-question" dir="auto">
+                {part.text}
+              </div>
+            );
+        }
+      })}
+      <div className="dialog-choices" ref={questionAt < 0 ? anchor : undefined}>
+        {groups.map((group, index) => (
+          <div key={index} className="dialog-group">
+            {group.map((choice) => (
+              <ChoiceRow key={choice.position} c={c} choice={choice} />
+            ))}
+          </div>
         ))}
       </div>
+      {layout.footer ? (
+        <div className="dialog-footer" dir="auto">
+          {layout.footer}
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/** One choice: its digit in a disc (or its box), its words, and the key the terminal names for it. The row Enter would pick is tinted. */
+function ChoiceRow({ c, choice }: { c: ConversationController; choice: DialogChoice }) {
+  const [busy, run] = useBusy();
+  const words = [choice.label, choice.note, choice.detail].filter(Boolean).join(", ");
+  const box = choice.checked !== null;
+  return (
+    <button
+      type="button"
+      className={`dialog-choice${choice.marked ? " is-marked" : ""}`}
+      aria-busy={busy || undefined}
+      aria-label={words}
+      disabled={c.answering}
+      {...(box ? { role: "checkbox", "aria-checked": choice.checked ?? false } : {})}
+      {...keepFocus}
+      onClick={() => run(() => c.pickChoice(choice.position))}
+    >
+      {box ? (
+        <span className={choice.checked ? "dialog-box is-checked" : "dialog-box"} aria-hidden="true">
+          {choice.checked ? "✓" : null}
+        </span>
+      ) : (
+        <span className="dialog-badge" aria-hidden="true">
+          {choice.key ?? "›"}
+        </span>
+      )}
+      <span className="dialog-choice-words" aria-hidden="true">
+        <span className="dialog-choice-label" dir="auto">
+          {choice.label}
+        </span>
+        {[choice.note, choice.detail].filter(Boolean).map((under, index) => (
+          <span key={index} className="dialog-choice-under" dir="auto">
+            {under}
+          </span>
+        ))}
+      </span>
+      {busy ? <Spinner size={16} /> : choice.hint ? <span className="dialog-hint" aria-hidden="true">{choice.hint}</span> : null}
+    </button>
   );
 }
 

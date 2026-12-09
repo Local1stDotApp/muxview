@@ -4,10 +4,11 @@
 use indexmap::IndexMap;
 use muxview_core::json::{JsonVal, JsonValObj};
 use muxview_core::{
-    AgentHome, AgentKind, AgentModelName, AgentPath, AgentProject, AgentRestingScreen,
-    AgentSession, AgentSessionScan, AgentStartOptions, CodexModelCatalog, HerdrAgent,
-    HerdrAgentStatus, MarkdownBlock, MarkdownBlockMarker, MarkdownDocument, MarkdownInline,
-    SessionTranscript, SessionTranscriptEntry, SessionTranscriptEntryKind, TranscriptFold, kt,
+    AgentDialogLayout, AgentDialogLayoutCodeLine, AgentDialogLayoutPart, AgentHome, AgentKind,
+    AgentModelName, AgentPath, AgentProject, AgentRestingScreen, AgentSession, AgentSessionScan,
+    AgentStartOptions, CodexModelCatalog, HerdrAgent, HerdrAgentStatus, MarkdownBlock,
+    MarkdownBlockMarker, MarkdownDocument, MarkdownInline, SessionTranscript,
+    SessionTranscriptEntry, SessionTranscriptEntryKind, TranscriptFold, kt,
 };
 
 use crate::config::HostConfig;
@@ -216,6 +217,58 @@ pub fn live_row(agent: Option<&HerdrAgent>, resting: Option<&AgentRestingScreen>
         "live" => status.raw_value(),
         "background" => (at_rest && !asking && background > 0).then_some(background),
     }
+}
+
+/// Claude Code's dialog sorted for a native card, as the apps draw it: its
+/// parts in order, its choices and its key hints. A choice is picked by its
+/// `position`, which the keys call turns into the keys the terminal takes.
+pub fn dialog_layout(layout: &AgentDialogLayout) -> JsonVal {
+    let parts: Vec<JsonVal> = layout
+        .parts
+        .iter()
+        .map(|part| match part {
+            AgentDialogLayoutPart::Tabs { text } => obj! { "type" => "tabs", "text" => text },
+            AgentDialogLayoutPart::Title { text, note } => {
+                obj! { "type" => "title", "text" => text, "note" => note.as_ref() }
+            }
+            AgentDialogLayoutPart::Text { text } => obj! { "type" => "text", "text" => text },
+            AgentDialogLayoutPart::Code { lines } => obj! {
+                "type" => "code",
+                "lines" => lines
+                    .iter()
+                    .map(|line| {
+                        let change = match line {
+                            AgentDialogLayoutCodeLine::Plain { .. } => "plain",
+                            AgentDialogLayoutCodeLine::Added { .. } => "added",
+                            AgentDialogLayoutCodeLine::Removed { .. } => "removed",
+                        };
+                        obj! { "change" => change, "text" => line.text() }
+                    })
+                    .collect::<Vec<_>>(),
+            },
+            AgentDialogLayoutPart::Question { text } => {
+                obj! { "type" => "question", "text" => text }
+            }
+        })
+        .collect();
+    let choices: Vec<JsonVal> = layout
+        .choices
+        .iter()
+        .map(|choice| {
+            obj! {
+                "key" => choice.key.as_ref(),
+                "label" => &choice.label,
+                "note" => choice.note.as_ref(),
+                "hint" => choice.hint.as_ref(),
+                "detail" => choice.detail.as_ref(),
+                "marked" => choice.marked,
+                "checked" => choice.checked,
+                "setApart" => choice.set_apart,
+                "position" => choice.position,
+            }
+        })
+        .collect();
+    obj! { "parts" => parts, "choices" => choices, "footer" => layout.footer.as_ref() }
 }
 
 /// What a new session can start with: the permission modes, models and

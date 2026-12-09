@@ -2720,6 +2720,241 @@ pre.code {
   overflow-wrap: anywhere;
 }
 
+/* What the keys under the card do, as the apps say it. */
+.ask-note {
+  flex: none;
+  margin: 0 2px var(--space-3);
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+/* Claude Code's dialog drawn natively: it holds its choices too, so it may
+   take more of the screen; past that it scrolls, its rows never shrink. */
+.ask.is-native {
+  max-height: 62dvh;
+}
+
+.dialog {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.dialog-tabs,
+.dialog-title-note {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+.dialog-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dialog-title {
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dialog-text {
+  color: var(--text-2);
+  font-size: var(--text-md);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* The question stands a little apart from what it asks about. */
+.dialog-question {
+  margin-top: var(--space-1);
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The lines it asks about as the terminal shows them, wrapped at the card's
+   edge as a terminal wraps, a diff's lines tinted as Claude Code tints them. */
+.dialog-code {
+  flex: none;
+  padding: 7px 0;
+  border-radius: 10px;
+  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.dialog-code-line {
+  padding: 1px 10px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.dialog-code-line.is-added {
+  background: rgba(47, 166, 80, 0.16);
+}
+
+.dialog-code-line.is-removed {
+  background: rgba(229, 72, 61, 0.14);
+}
+
+.dialog-choices {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: var(--space-1);
+}
+
+/* Choices in one rounded group, a hairline between them under the label. */
+.dialog-group {
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--fill);
+}
+
+.dialog-choice {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 12px 11px 14px;
+  color: var(--text);
+  text-align: start;
+  transition: background var(--fast);
+}
+
+.dialog-choice + .dialog-choice::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 50px 0;
+  height: 0.5px;
+  background: var(--separator-strong);
+}
+
+.dialog-choice:not(:disabled):active {
+  background: var(--fill-2);
+}
+
+/* An answer is on its way, or landed while the dialog still shows. */
+.dialog-choice:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dialog-choice.is-marked {
+  background: var(--accent-soft);
+}
+
+.dialog-choice.is-marked:not(:disabled):active {
+  background: rgba(47, 111, 237, 0.2);
+}
+
+.dialog-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  background: var(--fill-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.is-marked .dialog-badge {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.dialog-box {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: 1px;
+  border: 2px solid var(--text-3);
+  border-radius: 6px;
+  color: var(--on-accent);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.dialog-box.is-checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.dialog-choice-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dialog-choice-label {
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}
+
+.is-marked .dialog-choice-label {
+  color: var(--accent-text);
+}
+
+.dialog-choice-under {
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.dialog-hint {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--fill-2);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.dialog-footer {
+  color: var(--text-3);
+  font-size: var(--text-xs);
+}
+
+@media (prefers-color-scheme: dark) {
+  .dialog-code-line.is-added {
+    background: rgba(63, 191, 98, 0.22);
+  }
+
+  .dialog-code-line.is-removed {
+    background: rgba(242, 102, 92, 0.22);
+  }
+
+  .dialog-choice.is-marked:not(:disabled):active {
+    background: rgba(91, 143, 255, 0.3);
+  }
+}
+
 .live-note {
   padding: 2px var(--space-3);
   color: var(--text-2);
@@ -2945,6 +3180,14 @@ pre.code {
 
   .ask-key:not(:disabled):hover {
     background: var(--fill-2);
+  }
+
+  .dialog-choice:not(:disabled):hover {
+    background: var(--fill-hover);
+  }
+
+  .dialog-choice.is-marked:not(:disabled):hover {
+    background: rgba(47, 111, 237, 0.16);
   }
 
   button.earlier:hover {

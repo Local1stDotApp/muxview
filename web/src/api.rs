@@ -1464,6 +1464,14 @@ async fn keys(state: &Arc<WebState>, mut call: Call) -> Reply {
         .and_then(|body| body.get("key"))
         .map(JsonVal::str)
         .unwrap_or_default();
+    // A row of Claude Code's dialog drawn natively: its place in the list.
+    let choice = body
+        .as_ref()
+        .and_then(|body| body.get("choice"))
+        .and_then(|position| match position {
+            JsonVal::Num(position) => Some(*position as i32),
+            _ => None,
+        });
     let kind = home.kind;
     let stream = shown_stream(state, body.as_ref(), &host, kind, &id);
     let sent_at = muxview_core::kt::now_millis();
@@ -1471,6 +1479,29 @@ async fn keys(state: &Arc<WebState>, mut call: Call) -> Reply {
         let (host, id) = (host.clone(), id.clone());
         io(move || {
             let agent = host.agent(kind, &id).ok_or(WebError::NotRunning)?;
+            if let Some(position) = choice {
+                // The keys that choice takes on the dialog as it stands now:
+                // its digit, or the arrows from the marked row and Enter.
+                if agent.status != HerdrAgentStatus::Blocked {
+                    return Err(WebError::NoDialog);
+                }
+                let layout = host
+                    .remote
+                    .dialog_read(&agent)?
+                    .layout
+                    .ok_or(WebError::NoDialog)?;
+                let picked = layout
+                    .choices
+                    .iter()
+                    .find(|it| it.position == position)
+                    .ok_or(WebError::NoDialog)?;
+                let keys = layout.keys(picked);
+                if keys.is_empty() {
+                    return Err(WebError::NoDialog);
+                }
+                host.remote.send_keys(&agent, &keys)?;
+                return Ok(());
+            }
             let screen = if agent.status == HerdrAgentStatus::Blocked {
                 None
             } else {

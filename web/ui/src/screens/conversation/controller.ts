@@ -560,14 +560,22 @@ export class ConversationController {
 
   /** A key of the dialog the agent waits at. Moves (↑ ↓) may follow one another; an answer closes the dialog's keys. */
   pressKey(key: string): Promise<unknown> {
-    const moves = movingKeys.has(key);
+    return this.sendToDialog({ key }, movingKeys.has(key));
+  }
+
+  /** A row of Claude Code's dialog drawn natively: the server sends the keys it takes now. It answers, as a key does. */
+  pickChoice(position: number): Promise<unknown> {
+    return this.sendToDialog({ choice: position }, false);
+  }
+
+  private sendToDialog(body: { key: string } | { choice: number }, moves: boolean): Promise<unknown> {
     if (this.answering) return Promise.resolve();
     if (!moves) {
       this.answering = true;
       this.changed();
     }
     const asked = this.live?.dialog?.text ?? null;
-    return api("POST", `${this.base}/keys`, { key, stream: this.streamId }).then(
+    return api("POST", `${this.base}/keys`, { ...body, stream: this.streamId }).then(
       (result) => {
         if (moves) return result;
         this.answered = asked;

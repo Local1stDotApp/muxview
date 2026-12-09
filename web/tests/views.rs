@@ -3,13 +3,14 @@
 
 use muxview_core::json::{Json, JsonVal};
 use muxview_core::{
+    AgentDialogLayout, AgentDialogLayoutChoice, AgentDialogLayoutCodeLine, AgentDialogLayoutPart,
     AgentRestingScreen, HerdrAgent, HerdrAgentStatus, SessionTranscript, SessionTranscriptAgent,
     SessionTranscriptEntry, SessionTranscriptEntryKind as Kind, SessionTranscriptEntryReply,
     SessionTranscriptRun,
 };
 use muxview_web::streams::first_change;
 use muxview_web::views::{
-    CommandOutput, items, live_row, other_agent, run, runs, with_command_outputs,
+    CommandOutput, dialog_layout, items, live_row, other_agent, run, runs, with_command_outputs,
 };
 
 fn json(value: &JsonVal) -> String {
@@ -272,4 +273,57 @@ fn command_outputs_go_where_they_were_sent() {
         kinds(&items(&shown)).as_slice()
     );
     assert_eq!(log, with_command_outputs(&log, &[]));
+}
+
+/// Claude Code's dialog goes to the page sorted, as the apps draw it: each
+/// part with its type, a diff's lines with their change, and each choice by
+/// the place the keys call picks it with.
+#[test]
+fn a_dialog_goes_to_the_page_sorted_for_its_native_card() {
+    let mut marked = AgentDialogLayoutChoice::new(Some("1"), "Yes", 0);
+    marked.marked = true;
+    let mut accept = AgentDialogLayoutChoice::new(Some("2"), "Yes, allow all edits", 1);
+    accept.hint = Some("shift+tab".into());
+    let mut chat = AgentDialogLayoutChoice::new(None, "Chat about this", 2);
+    chat.set_apart = true;
+    chat.checked = Some(false);
+    let layout = AgentDialogLayout {
+        parts: vec![
+            AgentDialogLayoutPart::Title {
+                text: "Edit file".into(),
+                note: Some("notes.md".into()),
+            },
+            AgentDialogLayoutPart::Code {
+                lines: vec![
+                    AgentDialogLayoutCodeLine::Plain {
+                        text: "1 # Notes".into(),
+                    },
+                    AgentDialogLayoutCodeLine::Removed {
+                        text: "2 - old".into(),
+                    },
+                    AgentDialogLayoutCodeLine::Added {
+                        text: "2 + new".into(),
+                    },
+                ],
+            },
+            AgentDialogLayoutPart::Question {
+                text: "Do you want to make this edit?".into(),
+            },
+        ],
+        choices: vec![marked, accept, chat],
+        footer: Some("Esc to cancel".into()),
+    };
+    assert_eq!(
+        concat!(
+            r#"{"parts":[{"type":"title","text":"Edit file","note":"notes.md"},"#,
+            r#"{"type":"code","lines":[{"change":"plain","text":"1 # Notes"},"#,
+            r#"{"change":"removed","text":"2 - old"},{"change":"added","text":"2 + new"}]},"#,
+            r#"{"type":"question","text":"Do you want to make this edit?"}],"#,
+            r#""choices":[{"key":"1","label":"Yes","note":null,"hint":null,"detail":null,"marked":true,"checked":null,"setApart":false,"position":0},"#,
+            r#"{"key":"2","label":"Yes, allow all edits","note":null,"hint":"shift+tab","detail":null,"marked":false,"checked":null,"setApart":false,"position":1},"#,
+            r#"{"key":null,"label":"Chat about this","note":null,"hint":null,"detail":null,"marked":false,"checked":false,"setApart":true,"position":2}],"#,
+            r#""footer":"Esc to cancel"}"#,
+        ),
+        json(&dialog_layout(&layout))
+    );
 }
