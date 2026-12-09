@@ -14,8 +14,25 @@ android {
         applicationId = "app.local1st.muxview.example"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        // CI numbers its builds, so each APK installs over the one before.
+        val build = (findProperty("buildNumber") as String?)?.toInt()
+        versionCode = build ?: 1
+        versionName = if (build != null) "0.1.$build" else "0.1"
+    }
+
+    // The published APK is signed with Muxview's own key, which CI passes in; without
+    // it a release build stays unsigned.
+    val keystore = System.getenv("MUXVIEW_KEYSTORE")
+    if (keystore != null) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("MUXVIEW_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MUXVIEW_KEY_ALIAS") ?: "muxview"
+                keyPassword = System.getenv("MUXVIEW_KEYSTORE_PASSWORD")
+            }
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
 
     compileOptions {

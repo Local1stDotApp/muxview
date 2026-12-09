@@ -1,0 +1,63 @@
+name: Android example
+
+# Builds the example app as an APK signed with Muxview's own key and publishes
+# it as the prerelease "android-example", replaced each time the Android code
+# on main changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'spec/l10n/**'
+      - '.github/android-example-notes.md'
+      - '.github/workflows/android-example.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-example
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MUXVIEW_KEYSTORE_BASE64 }}
+        run: printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/muxview-example.p12"
+      - name: Build
+        env:
+          MUXVIEW_KEYSTORE: ${{ runner.temp }}/muxview-example.p12
+          MUXVIEW_KEYSTORE_PASSWORD: ${{ secrets.MUXVIEW_KEYSTORE_PASSWORD }}
+        run: ./gradlew :muxview-example:assembleRelease -PbuildNumber=${{ github.run_number }}
+      - name: Check the signature
+        run: |
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          "$apksigner" verify --print-certs example/build/outputs/apk/release/muxview-example-release.apk \
+            | grep -q 'SHA-256 digest: 160d0d30a50dbc96a2e4f9ce2440fb4e2f994555064c3317e36d2ce366a819ae'
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          apk="muxview-example-0.1.${{ github.run_number }}.apk"
+          cp example/build/outputs/apk/release/muxview-example-release.apk "$apk"
+          sed -e "s/{commit}/${GITHUB_SHA::7}/" -e "s/{version}/0.1.${{ github.run_number }}/" \
+            ../.github/android-example-notes.md > "$RUNNER_TEMP/notes.md"
+          gh release delete android-example --cleanup-tag --yes || true
+          gh release create android-example "$apk" --prerelease --target "$GITHUB_SHA" \
+            --title "Muxview for Android (example app)" --notes-file "$RUNNER_TEMP/notes.md"
