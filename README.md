@@ -11,6 +11,15 @@ its dialogs the way you would at the keyboard, and adds nothing to the
 conversation. You can switch between the desk and Muxview at any moment,
 or stop using Muxview, and nothing changes for the agent.
 
+<p align="center">
+  <img src="docs/images/hero.png" width="880" alt="One Claude Code session in three clients: the web page in a desktop browser and the iOS app both show Claude Code's question before an edit to TileCache.swift, and the Android app lists the session under Now as waiting for you.">
+</p>
+
+The screenshots on this page are real captures of the clients on
+[`fixtures/agent-host`](fixtures/agent-host): made-up sessions and a
+stand-in for Claude Code. The three in the image above were taken a few
+minutes apart.
+
 **Status: pre-release.** Every client below is in this repository, and the
 iOS and Android code is in daily use in the agent apps of
 [XFiles](https://xfiles.local1st.app) (see [Built with Muxview](#built-with-muxview)).
@@ -32,6 +41,19 @@ The interfaces for other apps may still change.
 | Android (Jetpack Compose) | `android/` | the core ([`agent-core`](android/agent-core)), the screens ([`agent-ui`](android/agent-ui)), SSH ([`agent-ssh`](android/agent-ssh)) and an [example app](android/example/README.md) |
 | Feishu / Lark bridge | [`feishu-bridge/`](feishu-bridge/README.md) | a Rust service that runs on the Herdr host |
 | Web, in a Docker container | [`web/`](web/README.md) | a Rust server that reaches your hosts over SSH, and a TypeScript page: follow, answer and continue sessions |
+
+<table>
+  <tr>
+    <th>iOS</th>
+    <th>Android</th>
+    <th>Web (Chrome on Android)</th>
+  </tr>
+  <tr>
+    <td><img src="docs/images/ios.png" width="260" alt="The iOS app showing a session as a conversation: the first request, each run of tool calls folded into one line, Claude's replies, a follow-up asking to raise the cache cap to 500 MB and Claude's reply that the cap is now 500 MB."></td>
+    <td><img src="docs/images/android.png" width="260" alt="The Android app showing Claude Code's question before an edit: the diff, three choices and keys for Esc and Enter."></td>
+    <td><img src="docs/images/web.png" width="260" alt="The web page in Chrome on Android listing Claude Code's sessions: under Now, one waiting for you, one working and one ready."></td>
+  </tr>
+</table>
 
 ## Built with Muxview
 
@@ -146,6 +168,11 @@ fixtures/agent-host/start.sh                 # 127.0.0.1:2223, user xfiles, pass
 ```
 
 The Android example app reaches it from an emulator at `10.0.2.2:2223`.
+
+To try the Android example app without building it, install its APK from
+the [`android-example` prerelease](https://github.com/Local1stDotApp/muxview/releases/tag/android-example).
+The APK is signed with the project's own key, rebuilt from `main` when the
+Android code or its strings change, and needs Android 8.0 or later.
 
 ## License
 

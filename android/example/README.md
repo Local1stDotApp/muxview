@@ -26,3 +26,8 @@ app shows the host's key the first time; compare it with
 `docker exec muxview-agent-host ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
 and tap Trust. On Android 17 the app first asks for Nearby devices: without
 it, hosts on your own network never answer.
+
+To skip the build, install the APK from the
+[`android-example` prerelease](https://github.com/Local1stDotApp/muxview/releases/tag/android-example).
+It is signed with the project's own key and rebuilt from `main` when the
+Android code or its strings change.
