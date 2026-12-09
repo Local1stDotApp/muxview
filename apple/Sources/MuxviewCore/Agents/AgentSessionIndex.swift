@@ -132,6 +132,12 @@ public enum AgentSessionScan {
     /// `stat` has no portable format flag, so GNU and BSD are both spelled out.
     /// Plain `sh`: a zsh login shell ends the script when a glob matches
     /// nothing, as in a Codex folder that has no sessions yet.
+    ///
+    /// One `stat` takes all the logs: `xargs` splits a list longer than the
+    /// server takes in one command. Grok and the Antigravity CLI keep each
+    /// session in a folder of its own, and a `stat` for each folder took
+    /// seconds for a thousand sessions on a Mac, against a tenth of a
+    /// second for one `stat`.
     public static func listCommand(home: AgentHome) -> String {
         AgentShell.posix(listScript(home: home))
     }
@@ -141,7 +147,7 @@ public enum AgentSessionScan {
     public static func listScript(home: AgentHome) -> [String] {
         [
             "cd \(AgentShell.quote(home.path)) 2>/dev/null || { echo \(doneMarker); exit 0; }",
-            #"if stat -c %Y . >/dev/null 2>&1; then for d in \#(home.kind.sessionDirGlob); do stat -c "xf-s %Y %s %n" "$d"\#(home.kind.sessionFileGlob) 2>/dev/null; done; else for d in \#(home.kind.sessionDirGlob); do stat -f "xf-s %m %z %N" "$d"\#(home.kind.sessionFileGlob) 2>/dev/null; done; fi"#,
+            #"if stat -c %Y . >/dev/null 2>&1; then printf '%s\0' \#(home.kind.sessionDirGlob)\#(home.kind.sessionFileGlob) | xargs -0 stat -c "xf-s %Y %s %n" 2>/dev/null; else printf '%s\0' \#(home.kind.sessionDirGlob)\#(home.kind.sessionFileGlob) | xargs -0 stat -f "xf-s %m %z %N" 2>/dev/null; fi"#,
             "echo \(doneMarker)",
         ]
     }

@@ -41,6 +41,64 @@ final class AgentSessionIndexTests: XCTestCase {
         print("XFCMD list: \(AgentSessionScan.listCommand(home: home))")
     }
 
+    #if os(macOS)
+    /// The list itself, run by this Mac's shell: every log, from a folder for
+    /// each session (Grok) or many logs in one folder (Claude Code), with
+    /// names the shell must keep whole, and nothing from empty folders.
+    func testTheListRunByTheShellFindsEveryLog() throws {
+        let files = FileManager.default
+        let dir = files.temporaryDirectory.appendingPathComponent("xf it's a list-\(UUID().uuidString)")
+        try files.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: dir) }
+        func run(_ home: AgentHome) throws -> [AgentSession] {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", AgentSessionScan.listCommand(home: home)]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            try process.run()
+            let out = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return try XCTUnwrap(AgentSessionScan.parseList(String(decoding: out, as: UTF8.self), home: home), "a finished list")
+        }
+        func id(_ i: Int) -> String { String(format: "01a0%04x-0000-7000-8000-0000000%05x", i, i) }
+
+        let grok = dir.appendingPathComponent("grok home")
+        for i in 0..<40 {
+            let folder = grok.appendingPathComponent("sessions/%2Fhome%2Fdev%2Fmy app/\(id(i))")
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(repeating: UInt8(ascii: "x"), count: i + 1).write(to: folder.appendingPathComponent("chat_history.jsonl"))
+            try Data("{}\n".utf8).write(to: folder.appendingPathComponent("updates.jsonl"))
+        }
+        // A session folder Grok has not written to yet.
+        try files.createDirectory(at: grok.appendingPathComponent("sessions/%2Fhome%2Fdev%2Fmy app/\(id(99))"), withIntermediateDirectories: true)
+        let sessions = try run(AgentHome(kind: .grok, path: grok.path, binaryInstalled: true))
+        XCTAssertEqual(sessions.map(\.id).sorted(), (0..<40).map(id))
+        XCTAssertEqual(sessions.sorted { $0.id < $1.id }.map(\.size), (0..<40).map { Int64($0 + 1) })
+        XCTAssertTrue(sessions.allSatisfy { $0.cwd == "/home/dev/my app" })
+
+        let claude = dir.appendingPathComponent("claude home")
+        for (name, first, count) in [("-home-dev-it's", 103, 3), ("-home-dev-a b", 110, 2), ("empty", 120, 0)] {
+            let folder = claude.appendingPathComponent("projects/\(name)")
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            for i in first..<(first + count) { try Data("{}\n".utf8).write(to: folder.appendingPathComponent("\(id(i)).jsonl")) }
+            try Data("not a log".utf8).write(to: folder.appendingPathComponent("notes.txt"))
+        }
+        let projects = claude.appendingPathComponent("projects").path
+        XCTAssertEqual(
+            try run(AgentHome(kind: .claude, path: claude.path, binaryInstalled: true)).map(\.path).sorted(),
+            ["-home-dev-a b/\(id(110))", "-home-dev-a b/\(id(111))", "-home-dev-it's/\(id(103))", "-home-dev-it's/\(id(104))", "-home-dev-it's/\(id(105))"]
+                .map { "\(projects)/\($0).jsonl" }
+        )
+
+        // A home without sessions, or without the folder, lists none and still finishes.
+        try files.createDirectory(at: dir.appendingPathComponent("codex home/sessions"), withIntermediateDirectories: true)
+        for name in ["codex home", "nothing here"] {
+            XCTAssertTrue(try run(AgentHome(kind: .codex, path: dir.appendingPathComponent(name).path, binaryInstalled: true)).isEmpty, name)
+        }
+    }
+    #endif
+
     func testListKeepsOneEntryPerSession() throws {
         let output = """
         xf-s 1794470000 217552 projects/-home-dev-code-lighthouse/5e1d0c4b-7a2f-4c3e-9b8a-0f1e2d3c4b5a.jsonl

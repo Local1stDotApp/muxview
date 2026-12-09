@@ -79,6 +79,63 @@ class AgentSessionIndexTest {
         assertEquals(LIST_CODEX, AgentSessionScan.listCommand(codexHome))
     }
 
+    /**
+     * The list itself, run by this machine's shell: every log, from a folder for each session
+     * (Grok) or many logs in one folder (Claude Code), with names the shell must keep whole, and
+     * nothing from empty folders.
+     */
+    @Test
+    fun theListRunByTheShellFindsEveryLog() {
+        val dir = kotlin.io.path.createTempDirectory("xf it's a list").toFile()
+        try {
+            fun run(home: AgentHome): List<AgentSession> {
+                val process = ProcessBuilder("/bin/sh", "-c", AgentSessionScan.listCommand(home)).start()
+                val out = process.inputStream.readBytes()
+                process.waitFor()
+                return requireNotNull(AgentSessionScan.parseList(String(out), home)) { "a finished list" }
+            }
+            fun id(i: Int) = "01a0%04x-0000-7000-8000-0000000%05x".format(i, i)
+
+            val grok = java.io.File(dir, "grok home")
+            for (i in 0 until 40) {
+                val folder = java.io.File(grok, "sessions/%2Fhome%2Fdev%2Fmy app/${id(i)}")
+                folder.mkdirs()
+                java.io.File(folder, "chat_history.jsonl").writeBytes(ByteArray(i + 1) { 'x'.code.toByte() })
+                java.io.File(folder, "updates.jsonl").writeText("{}\n")
+            }
+            // A session folder Grok has not written to yet.
+            java.io.File(grok, "sessions/%2Fhome%2Fdev%2Fmy app/${id(99)}").mkdirs()
+            val grokHome = AgentHome(kind = AgentKind.GROK, path = grok.path, binaryInstalled = true)
+            val sessions = run(grokHome)
+            assertEquals((0 until 40).map { id(it) to it + 1L }, sessions.map { it.id to it.size }.sortedBy { it.first })
+            assertTrue(sessions.all { it.cwd == "/home/dev/my app" })
+
+            val claude = java.io.File(dir, "claude home")
+            for ((name, first, count) in listOf(Triple("-home-dev-it's", 103, 3), Triple("-home-dev-a b", 110, 2), Triple("empty", 120, 0))) {
+                val folder = java.io.File(claude, "projects/$name")
+                folder.mkdirs()
+                for (i in first until first + count) java.io.File(folder, "${id(i)}.jsonl").writeText("{}\n")
+                java.io.File(folder, "notes.txt").writeText("not a log")
+            }
+            val claudeHome = AgentHome(kind = AgentKind.CLAUDE, path = claude.path, binaryInstalled = true)
+            val projects = java.io.File(claude, "projects").path
+            assertEquals(
+                listOf("-home-dev-a b/${id(110)}", "-home-dev-a b/${id(111)}", "-home-dev-it's/${id(103)}", "-home-dev-it's/${id(104)}", "-home-dev-it's/${id(105)}")
+                    .map { "$projects/$it.jsonl" },
+                run(claudeHome).map { it.path }.sorted(),
+            )
+
+            // A home without sessions, or without the folder, lists none and still finishes.
+            java.io.File(dir, "codex home/sessions").mkdirs()
+            for (name in listOf("codex home", "nothing here")) {
+                val empty = AgentHome(kind = AgentKind.CODEX, path = java.io.File(dir, name).path, binaryInstalled = true)
+                assertTrue(name, run(empty).isEmpty())
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test
     fun listKeepsOneEntryPerSession() {
         val output = """
@@ -559,9 +616,9 @@ class AgentSessionIndexTest {
     private companion object {
         // Printed by the Swift tests (`XFCMD …`); both platforms send the same bytes.
         const val LIST_CLAUDE =
-            $$"""exec /bin/sh -c 'cd '\''/home/dev/.claude'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then for d in projects/*/; do stat -c "xf-s %Y %s %n" "$d"*.jsonl 2>/dev/null; done; else for d in projects/*/; do stat -f "xf-s %m %z %N" "$d"*.jsonl 2>/dev/null; done; fi; echo xf-done'"""
+            $$"""exec /bin/sh -c 'cd '\''/home/dev/.claude'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then printf '\''%s\0'\'' projects/*/*.jsonl | xargs -0 stat -c "xf-s %Y %s %n" 2>/dev/null; else printf '\''%s\0'\'' projects/*/*.jsonl | xargs -0 stat -f "xf-s %m %z %N" 2>/dev/null; fi; echo xf-done'"""
         const val LIST_CODEX =
-            $$"""exec /bin/sh -c 'cd '\''/home/dev/.codex'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then for d in sessions/*/*/*/; do stat -c "xf-s %Y %s %n" "$d"*.jsonl 2>/dev/null; done; else for d in sessions/*/*/*/; do stat -f "xf-s %m %z %N" "$d"*.jsonl 2>/dev/null; done; fi; echo xf-done'"""
+            $$"""exec /bin/sh -c 'cd '\''/home/dev/.codex'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then printf '\''%s\0'\'' sessions/*/*/*/*.jsonl | xargs -0 stat -c "xf-s %Y %s %n" 2>/dev/null; else printf '\''%s\0'\'' sessions/*/*/*/*.jsonl | xargs -0 stat -f "xf-s %m %z %N" 2>/dev/null; fi; echo xf-done'"""
         const val DETAIL_CODEX =
             $$"""exec ${SHELL:-/bin/sh} -lc 'export PATH="$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.nix-profile/bin:/home/linuxbrew/.linuxbrew/bin:/snap/bin"; for f in '\''/home/dev/.codex/sessions/2026/11/12/rollout-2026-11-12T16-15-30-019a7c1e-5b2a-7c43-9f0e-3d2b1a4c5e6f.jsonl'\''; do echo "xf-f $f"; head -n 210 "$f" 2>/dev/null | LC_ALL=C grep -E -o -m 1 '\''"type":"(user_message",("client_id":"[^"]*",)?"message"|UserMessage",("[A-Za-z_]+":"[^"]*",)*"content":\[\{"type":"text","text"): ?"(\\.|[^"\\])*"'\'' | sed -E -e '\''s/^.*"(message|text)": ?"/"firstPrompt":"/'\'' -e '\''s/^"firstPrompt":".*## My request( for Codex)?:( |\\n)*/"firstPrompt":"/'\'' | cut -c1-600; LC_ALL=C grep -E -o -m 1 '\''"cwd": ?"(\\.|[^"\\])*"'\'' "$f" 2>/dev/null | cut -c1-1200; done; echo xf-done'"""
         const val FIND_CODEX =

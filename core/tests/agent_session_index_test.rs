@@ -2,6 +2,8 @@
 // android/agent-core/src/test/kotlin/app/local1st/muxview, itself a port of
 // `apple/Tests/MuxviewCoreTests/AgentSessionIndexTests.swift`.
 
+mod temp_dir;
+
 use muxview_core::prelude::*;
 
 fn home() -> AgentHome {
@@ -106,6 +108,98 @@ fn list_sorts_newest_first_and_skips_subagent_logs() {
     // `XFCMD list` in the Swift test, for each kind of agent.
     assert_eq!(AgentSessionScan::list_command(&home()), LIST_CLAUDE);
     assert_eq!(AgentSessionScan::list_command(&codex_home()), LIST_CODEX);
+}
+
+/// The list itself, run by this machine's shell: every log, from a folder
+/// for each session (Grok) or many logs in one folder (Claude Code), with
+/// names the shell must keep whole, and nothing from empty folders.
+#[test]
+fn the_list_run_by_the_shell_finds_every_log() {
+    let dir = temp_dir::TempDir::new("xf it's a list");
+    let run = |home: &AgentHome| -> Vec<AgentSession> {
+        let output = std::process::Command::new("/bin/sh")
+            .arg("-c")
+            .arg(AgentSessionScan::list_command(home))
+            .output()
+            .expect("a shell");
+        AgentSessionScan::parse_list(&String::from_utf8_lossy(&output.stdout), home)
+            .expect("a finished list")
+    };
+    let id = |i: usize| format!("01a0{i:04x}-0000-7000-8000-0000000{i:05x}");
+
+    let grok = dir.path().join("grok home");
+    for i in 0..40 {
+        let folder = grok.join("sessions/%2Fhome%2Fdev%2Fmy app").join(id(i));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("chat_history.jsonl"), vec![b'x'; i + 1]).unwrap();
+        std::fs::write(folder.join("updates.jsonl"), b"{}\n").unwrap();
+    }
+    // A session folder Grok has not written to yet.
+    std::fs::create_dir_all(grok.join("sessions/%2Fhome%2Fdev%2Fmy app").join(id(99))).unwrap();
+    let grok_home = AgentHome {
+        kind: AgentKind::Grok,
+        path: format!("{}/grok home", dir.text()),
+        binary_installed: true,
+    };
+    let sessions = run(&grok_home);
+    let mut found: Vec<(String, i64)> = sessions.iter().map(|s| (s.id.clone(), s.size)).collect();
+    found.sort();
+    assert_eq!(
+        (0..40).map(|i| (id(i), i as i64 + 1)).collect::<Vec<_>>(),
+        found
+    );
+    assert!(
+        sessions
+            .iter()
+            .all(|s| s.cwd.as_deref() == Some("/home/dev/my app"))
+    );
+
+    let claude = dir.path().join("claude home");
+    for (folder, first, count) in [
+        ("-home-dev-it's", 103, 3),
+        ("-home-dev-a b", 110, 2),
+        ("empty", 120, 0),
+    ] {
+        let folder = claude.join("projects").join(folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        for i in first..first + count {
+            std::fs::write(folder.join(format!("{}.jsonl", id(i))), b"{}\n").unwrap();
+        }
+        std::fs::write(folder.join("notes.txt"), b"not a log").unwrap();
+    }
+    let claude_home = AgentHome {
+        kind: AgentKind::Claude,
+        path: claude.to_str().unwrap().into(),
+        binary_installed: true,
+    };
+    let mut paths: Vec<String> = run(&claude_home).into_iter().map(|s| s.path).collect();
+    paths.sort();
+    let projects = claude.join("projects");
+    assert_eq!(
+        vec![
+            projects.join(format!("-home-dev-a b/{}.jsonl", id(110))),
+            projects.join(format!("-home-dev-a b/{}.jsonl", id(111))),
+            projects.join(format!("-home-dev-it's/{}.jsonl", id(103))),
+            projects.join(format!("-home-dev-it's/{}.jsonl", id(104))),
+            projects.join(format!("-home-dev-it's/{}.jsonl", id(105))),
+        ]
+        .into_iter()
+        .map(|path| path.to_str().unwrap().to_string())
+        .collect::<Vec<_>>(),
+        paths
+    );
+
+    // A home without sessions, or without the folder, lists none and still
+    // finishes.
+    std::fs::create_dir_all(dir.path().join("codex home/sessions")).unwrap();
+    for folder in ["codex home", "nothing here"] {
+        let empty = AgentHome {
+            kind: AgentKind::Codex,
+            path: dir.path().join(folder).to_str().unwrap().into(),
+            binary_installed: true,
+        };
+        assert!(run(&empty).is_empty(), "{folder}");
+    }
 }
 
 #[test]
@@ -978,8 +1072,8 @@ fn project_names_and_folders_follow_the_path() {
 }
 
 // Printed by the Swift tests (`XFCMD …`); both platforms send the same bytes.
-const LIST_CLAUDE: &str = r#"exec /bin/sh -c 'cd '\''/home/dev/.claude'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then for d in projects/*/; do stat -c "xf-s %Y %s %n" "$d"*.jsonl 2>/dev/null; done; else for d in projects/*/; do stat -f "xf-s %m %z %N" "$d"*.jsonl 2>/dev/null; done; fi; echo xf-done'"#;
-const LIST_CODEX: &str = r#"exec /bin/sh -c 'cd '\''/home/dev/.codex'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then for d in sessions/*/*/*/; do stat -c "xf-s %Y %s %n" "$d"*.jsonl 2>/dev/null; done; else for d in sessions/*/*/*/; do stat -f "xf-s %m %z %N" "$d"*.jsonl 2>/dev/null; done; fi; echo xf-done'"#;
+const LIST_CLAUDE: &str = r#"exec /bin/sh -c 'cd '\''/home/dev/.claude'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then printf '\''%s\0'\'' projects/*/*.jsonl | xargs -0 stat -c "xf-s %Y %s %n" 2>/dev/null; else printf '\''%s\0'\'' projects/*/*.jsonl | xargs -0 stat -f "xf-s %m %z %N" 2>/dev/null; fi; echo xf-done'"#;
+const LIST_CODEX: &str = r#"exec /bin/sh -c 'cd '\''/home/dev/.codex'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then printf '\''%s\0'\'' sessions/*/*/*/*.jsonl | xargs -0 stat -c "xf-s %Y %s %n" 2>/dev/null; else printf '\''%s\0'\'' sessions/*/*/*/*.jsonl | xargs -0 stat -f "xf-s %m %z %N" 2>/dev/null; fi; echo xf-done'"#;
 const DETAIL_CODEX: &str = r#"exec ${SHELL:-/bin/sh} -lc 'export PATH="$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.nix-profile/bin:/home/linuxbrew/.linuxbrew/bin:/snap/bin"; for f in '\''/home/dev/.codex/sessions/2026/11/12/rollout-2026-11-12T16-15-30-019a7c1e-5b2a-7c43-9f0e-3d2b1a4c5e6f.jsonl'\''; do echo "xf-f $f"; head -n 210 "$f" 2>/dev/null | LC_ALL=C grep -E -o -m 1 '\''"type":"(user_message",("client_id":"[^"]*",)?"message"|UserMessage",("[A-Za-z_]+":"[^"]*",)*"content":\[\{"type":"text","text"): ?"(\\.|[^"\\])*"'\'' | sed -E -e '\''s/^.*"(message|text)": ?"/"firstPrompt":"/'\'' -e '\''s/^"firstPrompt":".*## My request( for Codex)?:( |\\n)*/"firstPrompt":"/'\'' | cut -c1-600; LC_ALL=C grep -E -o -m 1 '\''"cwd": ?"(\\.|[^"\\])*"'\'' "$f" 2>/dev/null | cut -c1-1200; done; echo xf-done'"#;
 const FIND_CODEX: &str = r#"exec /bin/sh -c 'cd '\''/home/dev/.codex'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then stat -c "xf-s %Y %s %n" sessions/*/*/*/rollout-*-f52dbfce-0ad1-4d3e-8917-3f2ca95a152c.jsonl sessions/*/*/*/rollout-*-f52dbfce-0ad1-4d3e-8917-3f2ca95a152c_*.jsonl 2>/dev/null; else stat -f "xf-s %m %z %N" sessions/*/*/*/rollout-*-f52dbfce-0ad1-4d3e-8917-3f2ca95a152c.jsonl sessions/*/*/*/rollout-*-f52dbfce-0ad1-4d3e-8917-3f2ca95a152c_*.jsonl 2>/dev/null; fi; echo xf-done'"#;
 const FIND_UNSAFE: &str = r#"exec /bin/sh -c 'cd '\''/home/dev/.claude'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then stat -c "xf-s %Y %s %n" projects/*/019a7c1e-5b2a-7c43-9f0e-3d2b1a4c5e6frm-rf.jsonl 2>/dev/null; else stat -f "xf-s %m %z %N" projects/*/019a7c1e-5b2a-7c43-9f0e-3d2b1a4c5e6frm-rf.jsonl 2>/dev/null; fi; echo xf-done'"#;

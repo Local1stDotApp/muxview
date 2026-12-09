@@ -339,6 +339,100 @@ final class AgentLogWindowTests: XCTestCase {
         }
     }
 
+    #if os(macOS)
+    /// The script itself, run by this Mac's shell on a log (BSD tools; the
+    /// Kotlin and Rust tests run it on GNU ones): each stretch holds whole
+    /// lines, starts where the stretch before it ended, and leaves out what
+    /// the transcript never shows.
+    func testTheScriptRunByTheShellReadsWholeLines() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("xf log's range-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("a log.jsonl")
+        let base64 = String(repeating: "QUJD", count: 20)
+        let lines: [String] = (0..<48).map { i in
+            switch i % 6 {
+            case 2: return #"{"type":"api-request","n":\#(i)}"#
+            case 4: return #"{"type":"user","n":\#(i),"data":"\#(base64)"}"#
+            case 5: return #"{"type":"assistant","n":\#(i),"text":"\#(String(repeating: "long words ", count: i * 30))"}"#
+            default: return #"{"type":"user","n":\#(i),"text":"line \#(i)"}"#
+            }
+        }
+        let whole = Int64(lines.reduce(0) { $0 + $1.utf8.count + 1 })
+        // A last line the agent is still writing.
+        try Data((lines.map { $0 + "\n" }.joined() + #"{"type":"assistant","n":48,"te"#).utf8).write(to: file)
+        let size = Int64(try XCTUnwrap(FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int))
+        // Where each line starts, and the end of the last whole one.
+        var starts: [Int64] = [0]
+        for line in lines { starts.append(starts[starts.count - 1] + Int64(line.utf8.count) + 1) }
+
+        // What the server sends of the lines between two line starts.
+        func shown(_ from: Int64, _ to: Int64) -> String {
+            zip(lines, starts)
+                .filter { line, at in at >= from && at < to && !line.hasPrefix(#"{"type":"api-request""#) }
+                .map { line, _ in line.replacingOccurrences(of: base64, with: "") + "\n" }
+                .joined()
+        }
+        func run(_ start: AgentLogRange.Start, _ end: Int64?) throws -> AgentLogRange.Stretch {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-c", AgentLogRange.script(path: file.path, start: start, end: end).joined(separator: "\n")]
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            try process.run()
+            let out = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            guard case .stretch(let stretch)? = AgentLogRange.parse(out) else {
+                throw NSError(domain: "range", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(start) \(String(describing: end))"])
+            }
+            return stretch
+        }
+        // The first line start at or after an offset.
+        func lineAt(_ offset: Int64) -> Int64 { starts.first { $0 >= offset } ?? whole }
+
+        let all = try run(.tail(1 << 20), nil)
+        XCTAssertEqual([all.start, all.end, all.size], [0, whole, size], "the line still being written waits")
+        XCTAssertEqual(String(decoding: all.lines, as: UTF8.self), shown(0, whole))
+
+        var offsets: [Int64] = [0, 1, 2, size / 3, size / 2, whole - 1, whole, whole + 3, size]
+        offsets += starts.enumerated().filter { $0.offset % 5 == 0 }.map(\.element)
+        offsets += starts.dropFirst().enumerated().filter { $0.offset % 7 == 0 }.map { $0.element - 1 }
+        for from in offsets {
+            for end in [nil, 0, lineAt(from), lineAt(from + 900), from + 333, size + 9] as [Int64?] {
+                let stretch = try run(.offset(from), end)
+                let last = end.map { min($0, size) } ?? size
+                // From the first line that starts in the stretch to the start
+                // of the last one, which may not be whole; an empty stretch at
+                // its end when no line starts in it.
+                let begin = starts.first { $0 >= from && $0 <= last } ?? last
+                let stop = max(starts.last { $0 <= last } ?? 0, begin)
+                XCTAssertEqual([stretch.start, stretch.end, stretch.size], [begin, stop, size], "\(from) \(String(describing: end))")
+                XCTAssertEqual(String(decoding: stretch.lines, as: UTF8.self), shown(begin, stop), "\(from) \(String(describing: end))")
+            }
+        }
+
+        // Page by page from the end, as a reader scrolling up asks, twice as
+        // long when no line starts in one: the pages join, and together they
+        // are the whole log.
+        let first = try run(.tail(2000), nil)
+        XCTAssertEqual(first.end, whole)
+        var at = first.start
+        var pages = [String(decoding: first.lines, as: UTF8.self)]
+        var bytes: Int64 = 3000
+        while at > 0 {
+            let page = try run(.offset(max(0, at - bytes)), at)
+            XCTAssertEqual(page.end, at)
+            if page.start == at {
+                bytes *= 2
+                continue
+            }
+            at = page.start
+            pages.append(String(decoding: page.lines, as: UTF8.self))
+        }
+        XCTAssertEqual(pages.reversed().joined(), shown(0, whole))
+    }
+    #endif
+
     // MARK: - gzip
 
     func testGzipFromTheServerUnpacks() throws {

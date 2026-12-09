@@ -67,17 +67,19 @@ impl AgentLogRange {
                 + r#" case $s in -*) s=$((e + s)); [ "$s" -lt 0 ] && s=0;; esac;"#
                 + r#" [ "$s" -gt "$e" ] && s=$e;"#
                 + r#" s0=$s; [ "$s" -gt 0 ] && s0=$((s - 1)); n=$((e - s0));"#
-                + r#" raw() { tail -c +$((s0 + 1)) "$f" 2>/dev/null | head -c $n; };"#
+                // `part <offset> <count>` prints those bytes of the log: dd
+                // seeks to the first and reads it, head reads the rest.
+                // macOS's `tail -c +N` copies a byte at a time, a second
+                // for every 4 MB stretch read through it.
+                + r#" part() { { dd bs=1 skip=$1 count=1 2>/dev/null; [ "$2" -gt 1 ] && head -c $(($2 - 1)); } < "$f"; };"#
                 // The byte before the start is read too: a line break there
                 // means the start is a line's start, and only that byte is
                 // skipped.
-                + r#" skip=0; [ "$s" -gt 0 ] && [ "$n" -gt 0 ] && skip=$(raw | head -n 1 | wc -c | tr -d ' ');"#
-                + r#" drop=0; [ "$n" -gt 0 ] && [ "$(raw | tail -c 1 | od -An -tx1 | tr -d ' \n')" != 0a ] && drop=$(raw | tail -n 1 | wc -c | tr -d ' ');"#
+                + r#" skip=0; [ "$s" -gt 0 ] && [ "$n" -gt 0 ] && skip=$(part $s0 $n | head -n 1 | wc -c | tr -d ' ');"#
+                + r#" drop=0; [ "$n" -gt 0 ] && [ "$(part $((e - 1)) 1 | od -An -tx1 | tr -d ' \n')" != 0a ] && drop=$(part $s0 $n | tail -n 1 | wc -c | tr -d ' ');"#
                 + r#" keep=$((n - skip - drop)); [ "$keep" -lt 0 ] && keep=0;"#
                 + r#" echo "xf-range $((s0 + skip)) $((s0 + skip + keep)) $size";"#
-                + &format!(
-                    r#" [ "$keep" -gt 0 ] && raw | tail -c +$((skip + 1)) | head -c $keep | {filter};"#
-                )
+                + &format!(r#" [ "$keep" -gt 0 ] && part $((s0 + skip)) $keep | {filter};"#)
                 + " fi",
         ]
     }

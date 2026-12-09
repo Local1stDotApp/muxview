@@ -4,10 +4,14 @@
 // is `AgentLogRange::script`, checked by hand on BSD, GNU and BusyBox tools;
 // `FakeServer` does what it does, without the filtering.
 
+mod temp_dir;
+
 use muxview_core::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::ops::RangeInclusive;
+use std::process::Command;
+use temp_dir::TempDir;
 
 /// Files by path, as the server has them.
 #[derive(Default)]
@@ -661,6 +665,149 @@ fn the_script_quotes_the_path_and_drops_only_lines_the_transcript_skips() {
             + r#"| LC_ALL=C sed -E -e 's/"(data|signature|base64|encrypted_content)":"[A-Za-z0-9+\/=_-]{64,}"/"\1":""/g' "#
             + r#"-e 's/"image_url":"data:[^"]*"/"image_url":""/g'; fi"#)
     ));
+}
+
+/// The script itself, run by this machine's shell on a log (BSD tools on a
+/// Mac, GNU ones on Linux): each stretch holds whole lines, starts where
+/// the stretch before it ended, and leaves out what the transcript never
+/// shows.
+#[test]
+fn the_script_run_by_the_shell_reads_whole_lines() {
+    let dir = TempDir::new("xf log's range");
+    let path_text = format!("{}/a log.jsonl", dir.text());
+    let path = dir.path().join("a log.jsonl");
+    let base64 = "QUJD".repeat(20);
+    let lines: Vec<String> = (0..48)
+        .map(|i| match i % 6 {
+            2 => format!(r#"{{"type":"api-request","n":{i}}}"#),
+            4 => format!(r#"{{"type":"user","n":{i},"data":"{base64}"}}"#),
+            5 => format!(
+                r#"{{"type":"assistant","n":{i},"text":"{}"}}"#,
+                "long words ".repeat(i * 30)
+            ),
+            _ => format!(r#"{{"type":"user","n":{i},"text":"line {i}"}}"#),
+        })
+        .collect();
+    let mut bytes: Vec<u8> = lines
+        .iter()
+        .flat_map(|line| format!("{line}\n").into_bytes())
+        .collect();
+    let whole = bytes.len() as i64;
+    // A last line the agent is still writing.
+    bytes.extend_from_slice(br#"{"type":"assistant","n":48,"te"#);
+    std::fs::write(path, &bytes).expect("the log");
+    let size = bytes.len() as i64;
+    // Where each line starts, and the end of the last whole one.
+    let mut starts = vec![0i64];
+    for line in &lines {
+        starts.push(starts.last().unwrap() + line.len() as i64 + 1);
+    }
+    // What the server sends of the lines between two line starts.
+    let shown = |from: i64, to: i64| -> Vec<u8> {
+        lines
+            .iter()
+            .zip(&starts)
+            .filter(|(_, at)| **at >= from && **at < to)
+            .filter(|(line, _)| !line.starts_with(r#"{"type":"api-request""#))
+            .flat_map(|(line, _)| format!("{}\n", line.replace(&base64, "")).into_bytes())
+            .collect()
+    };
+    let run = |start: AgentLogRangeStart, end: Option<i64>| -> AgentLogRangeStretch {
+        let script = AgentLogRange::script(&path_text, start, end).join("\n");
+        let output = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(script)
+            .output()
+            .expect("a shell");
+        match AgentLogRange::parse(&output.stdout) {
+            Some(AgentLogRangeReply::Read { stretch }) => stretch,
+            other => panic!("{start:?} {end:?}: {other:?}"),
+        }
+    };
+    // The first line start at or after an offset.
+    let line_at = |offset: i64| *starts.iter().find(|at| **at >= offset).unwrap_or(&whole);
+
+    let all = run(AgentLogRangeStart::Tail { bytes: 1 << 20 }, None);
+    assert_eq!(
+        (0, whole, size),
+        (all.start, all.end, all.size),
+        "the line still being written waits"
+    );
+    assert_eq!(shown(0, whole), all.lines);
+
+    let mut offsets: Vec<i64> = vec![
+        0,
+        1,
+        2,
+        size / 3,
+        size / 2,
+        whole - 1,
+        whole,
+        whole + 3,
+        size,
+    ];
+    offsets.extend(starts.iter().copied().step_by(5));
+    offsets.extend(starts.iter().skip(1).step_by(7).map(|at| at - 1));
+    for &from in &offsets {
+        for end in [
+            None,
+            Some(0),
+            Some(line_at(from)),
+            Some(line_at(from + 900)),
+            Some(from + 333),
+            Some(size + 9),
+        ] {
+            let stretch = run(AgentLogRangeStart::Offset { offset: from }, end);
+            let last = end.map_or(size, |end| end.min(size));
+            // From the first line that starts in the stretch to the start of
+            // the last one, which may not be whole; an empty stretch at its
+            // end when no line starts in it.
+            let begin = starts
+                .iter()
+                .copied()
+                .find(|at| *at >= from && *at <= last)
+                .unwrap_or(last);
+            let stop = starts
+                .iter()
+                .rev()
+                .copied()
+                .find(|at| *at <= last)
+                .unwrap_or(0)
+                .max(begin);
+            assert_eq!(
+                (begin, stop, size),
+                (stretch.start, stretch.end, stretch.size),
+                "{from} {end:?}"
+            );
+            assert_eq!(shown(begin, stop), stretch.lines, "{from} {end:?}");
+        }
+    }
+
+    // Page by page from the end, as a reader scrolling up asks, twice as long
+    // when no line starts in one: the pages join, and together they are the
+    // whole log.
+    let first = run(AgentLogRangeStart::Tail { bytes: 2000 }, None);
+    assert_eq!(whole, first.end);
+    let mut at = first.start;
+    let mut pages: Vec<Vec<u8>> = vec![first.lines];
+    let mut bytes = 3000;
+    while at > 0 {
+        let page = run(
+            AgentLogRangeStart::Offset {
+                offset: (at - bytes).max(0),
+            },
+            Some(at),
+        );
+        assert_eq!(at, page.end);
+        if page.start == at {
+            bytes *= 2;
+            continue;
+        }
+        at = page.start;
+        pages.push(page.lines);
+    }
+    pages.reverse();
+    assert_eq!(shown(0, whole), pages.concat());
 }
 
 // ---- gzip ----

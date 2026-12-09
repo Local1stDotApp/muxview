@@ -188,6 +188,12 @@ impl AgentSessionScan {
     /// portable format flag, so GNU and BSD are both spelled out. Plain `sh`:
     /// a zsh login shell ends the script when a glob matches nothing, as in a
     /// Codex folder that has no sessions yet.
+    ///
+    /// One `stat` takes all the logs: `xargs` splits a list longer than the
+    /// server takes in one command. Grok and the Antigravity CLI keep each
+    /// session in a folder of its own, and a `stat` for each folder took
+    /// seconds for a thousand sessions on a Mac, against a tenth of a
+    /// second for one `stat`.
     pub fn list_command(home: &AgentHome) -> String {
         AgentShell::posix(&Self::list_script(home))
     }
@@ -201,7 +207,7 @@ impl AgentSessionScan {
         vec![
             Self::cd_line(home),
             format!(
-                r#"if stat -c %Y . >/dev/null 2>&1; then for d in {glob}; do stat -c "xf-s %Y %s %n" "$d"{file} 2>/dev/null; done; else for d in {glob}; do stat -f "xf-s %m %z %N" "$d"{file} 2>/dev/null; done; fi"#
+                r#"if stat -c %Y . >/dev/null 2>&1; then printf '%s\0' {glob}{file} | xargs -0 stat -c "xf-s %Y %s %n" 2>/dev/null; else printf '%s\0' {glob}{file} | xargs -0 stat -f "xf-s %m %z %N" 2>/dev/null; fi"#
             ),
             format!("echo {}", Self::DONE_MARKER),
         ]

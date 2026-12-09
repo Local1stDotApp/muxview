@@ -387,6 +387,92 @@ class AgentLogWindowTest {
         )
     }
 
+    /**
+     * The script itself, run by this machine's shell on a log (BSD tools on a Mac, GNU ones on
+     * Linux): each stretch holds whole lines, starts where the stretch before it ended, and leaves
+     * out what the transcript never shows.
+     */
+    @Test
+    fun theScriptRunByTheShellReadsWholeLines() {
+        val dir = kotlin.io.path.createTempDirectory("xf log's range").toFile()
+        try {
+            val file = java.io.File(dir, "a log.jsonl")
+            val base64 = "QUJD".repeat(20)
+            val lines = (0 until 48).map { i ->
+                when (i % 6) {
+                    2 -> """{"type":"api-request","n":$i}"""
+                    4 -> """{"type":"user","n":$i,"data":"$base64"}"""
+                    5 -> """{"type":"assistant","n":$i,"text":"${"long words ".repeat(i * 30)}"}"""
+                    else -> """{"type":"user","n":$i,"text":"line $i"}"""
+                }
+            }
+            val whole = lines.sumOf { it.length + 1 }.toLong()
+            // A last line the agent is still writing.
+            file.writeText(lines.joinToString("") { it + "\n" } + """{"type":"assistant","n":48,"te""")
+            val size = file.length()
+            // Where each line starts, and the end of the last whole one.
+            val starts = lines.runningFold(0L) { at, line -> at + line.length + 1 }
+
+            // What the server sends of the lines between two line starts.
+            fun shown(from: Long, to: Long): String = lines.zip(starts)
+                .filter { (line, at) -> at in from until to && !line.startsWith("""{"type":"api-request"""") }
+                .joinToString("") { (line, _) -> line.replace(base64, "") + "\n" }
+
+            fun run(start: AgentLogRange.Start, end: Long?): AgentLogRange.Stretch {
+                val script = AgentLogRange.script(file.path, start, end).joinToString("\n")
+                val process = ProcessBuilder("/bin/sh", "-c", script).start()
+                val out = process.inputStream.readBytes()
+                process.waitFor()
+                val reply = AgentLogRange.parse(out)
+                return (reply as? AgentLogRange.Reply.Read)?.stretch ?: throw AssertionError("$start $end: $reply")
+            }
+
+            // The first line start at or after an offset.
+            fun lineAt(offset: Long): Long = starts.firstOrNull { it >= offset } ?: whole
+
+            val all = run(AgentLogRange.Start.Tail(1L shl 20), null)
+            assertEquals("the line still being written waits", Triple(0L, whole, size), Triple(all.start, all.end, all.size))
+            assertEquals(shown(0, whole), String(all.lines))
+
+            val offsets = listOf(0L, 1, 2, size / 3, size / 2, whole - 1, whole, whole + 3, size) +
+                starts.filterIndexed { index, _ -> index % 5 == 0 } +
+                starts.drop(1).filterIndexed { index, _ -> index % 7 == 0 }.map { it - 1 }
+            for (from in offsets) {
+                for (end in listOf(null, 0L, lineAt(from), lineAt(from + 900), from + 333, size + 9)) {
+                    val stretch = run(AgentLogRange.Start.Offset(from), end)
+                    val last = if (end == null) size else minOf(end, size)
+                    // From the first line that starts in the stretch to the start of the last one,
+                    // which may not be whole; an empty stretch at its end when no line starts in it.
+                    val begin = starts.firstOrNull { it >= from && it <= last } ?: last
+                    val stop = maxOf(starts.lastOrNull { it <= last } ?: 0L, begin)
+                    assertEquals("$from $end", Triple(begin, stop, size), Triple(stretch.start, stretch.end, stretch.size))
+                    assertEquals("$from $end", shown(begin, stop), String(stretch.lines))
+                }
+            }
+
+            // Page by page from the end, as a reader scrolling up asks, twice as long when no line
+            // starts in one: the pages join, and together they are the whole log.
+            val first = run(AgentLogRange.Start.Tail(2000), null)
+            assertEquals(whole, first.end)
+            var at = first.start
+            val pages = mutableListOf(String(first.lines))
+            var bytes = 3000L
+            while (at > 0) {
+                val page = run(AgentLogRange.Start.Offset(maxOf(0L, at - bytes)), at)
+                assertEquals(at, page.end)
+                if (page.start == at) {
+                    bytes *= 2
+                    continue
+                }
+                at = page.start
+                pages += String(page.lines)
+            }
+            assertEquals(shown(0, whole), pages.reversed().joinToString(""))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     // ---- gzip ----
 
     @Test
