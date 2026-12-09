@@ -5,7 +5,11 @@ package app.local1st.muxview.ui
 
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -28,6 +32,7 @@ import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.unit.dp
 import kotlin.math.exp
+import kotlin.math.ln
 
 /**
  * A page's content as the floating bars over it see it, so they can show it under them through a
@@ -113,6 +118,58 @@ private val BlurStrongAtTop = BlurRadiusSpec.verticalGradient(
     },
 )
 
+/**
+ * How a top bar's blur runs, set by the bar as it moves: [strong] is how much of its rows are in
+ * view (1 shown, 0 gone, the status bar's strip alone), and [reach] how far, in px, the blur
+ * runs on below the bar's foot (or the strip's) over content passing under it.
+ *
+ * Strong blur is only for the bar's words: behind a title the content must not read. The status
+ * bar's strip alone gets a light blur, and both ease in from none over a long run, mostly below
+ * the bar, so nowhere does the content turn from sharp to blurred over a line or two.
+ */
+internal class TopBlur {
+    var strong by mutableFloatStateOf(1f)
+    var reach by mutableIntStateOf(0)
+}
+
+/** Behind the bar's words. */
+private val TopBlurStrong = 16.dp
+
+/** Behind the status bar's strip alone. */
+private val TopBlurLight = 6.dp
+
+/** How far up from the blur's foot it takes to reach its full strength. */
+private val TopBlurRun = 56.dp
+
+/** How far the blur runs on below the bar's foot while content passes under it. */
+internal val TopBlurReach = 16.dp
+
+/** Under this, a blur doesn't show: the ramp below grows by the ratio of the radius to this. */
+private val BlurVisible = 1.dp
+
+/** [TopBlurReach] in px. */
+internal fun topReach(density: Float): Float = TopBlurReach.value * density
+
+/**
+ * A top bar's blur over [height] px: [shape]'s strength at the top, easing to none at the foot
+ * along a curve that grows by ratio, as the eye reads blur, over [TopBlurRun] or the whole height
+ * if that is less.
+ */
+private fun topBlurSpec(shape: TopBlur, height: Float, density: Float): BlurRadiusSpec {
+    val most = TopBlurLight.value + (TopBlurStrong.value - TopBlurLight.value) * shape.strong.coerceIn(0f, 1f)
+    val run = minOf(height, TopBlurRun.value * density)
+    val k = ln(1f + most / BlurVisible.value)
+    fun at(d: Float): Float = most * (exp(k * (d / run).coerceIn(0f, 1f)) - 1f) / (exp(k) - 1f)
+    val stops = ArrayList<BlurStop>(STOPS)
+    val points = if (run < height) STOPS - 1 else STOPS
+    if (run < height) stops += BlurStop(0f, most.dp)
+    for (i in points - 1 downTo 0) {
+        val d = run * i / (points - 1)
+        stops += BlurStop(1f - d / height, at(d).dp)
+    }
+    return BlurRadiusSpec.verticalGradient(stops)
+}
+
 /** None at the top, the bar's inner edge, growing along [ramp] to [EdgeBlur] at the foot. */
 private val BlurStrongAtBottom = BlurRadiusSpec.verticalGradient(
     List(STOPS) { i ->
@@ -126,8 +183,8 @@ private val BlurStrongAtBottom = BlurRadiusSpec.verticalGradient(
  * edge, strongest at the top edge ([strongAtTop]) or the bottom one. The element's own drawing
  * stays sharp on top. Draws nothing without one.
  */
-internal fun Modifier.backdropBlur(backdrop: Backdrop?, strongAtTop: Boolean): Modifier =
-    if (backdrop == null) this else this then BackdropBlurElement(backdrop, strongAtTop)
+internal fun Modifier.backdropBlur(backdrop: Backdrop?, strongAtTop: Boolean, top: TopBlur? = null): Modifier =
+    if (backdrop == null) this else this then BackdropBlurElement(backdrop, strongAtTop, top)
 
 private data class BackdropSourceElement(val backdrop: Backdrop) : ModifierNodeElement<BackdropSourceNode>() {
     override fun create() = BackdropSourceNode(backdrop)
@@ -176,26 +233,35 @@ private class BackdropSourceNode(backdrop: Backdrop) :
     }
 }
 
-private data class BackdropBlurElement(val backdrop: Backdrop, val strongAtTop: Boolean) :
+private data class BackdropBlurElement(val backdrop: Backdrop, val strongAtTop: Boolean, val top: TopBlur?) :
     ModifierNodeElement<BackdropBlurNode>() {
-    override fun create() = BackdropBlurNode(backdrop, strongAtTop)
+    override fun create() = BackdropBlurNode(backdrop, strongAtTop, top)
 
-    override fun update(node: BackdropBlurNode) = node.update(backdrop, strongAtTop)
+    override fun update(node: BackdropBlurNode) = node.update(backdrop, strongAtTop, top)
 }
 
-internal class BackdropBlurNode(private var backdrop: Backdrop, private var strongAtTop: Boolean) :
+internal class BackdropBlurNode(
+    private var backdrop: Backdrop,
+    private var strongAtTop: Boolean,
+    private var top: TopBlur?,
+) :
     Modifier.Node(), DrawModifierNode, LayoutAwareModifierNode, GlobalPositionAwareModifierNode {
 
     /** Holds the content as seen through the blur, which applies to the layer as a whole. */
     private var layer: GraphicsLayer? = null
     private var effectSize = Size.Unspecified
     private var effectDensity = 0f
+    private var effectStrong = -1f
     private var placed: LayoutCoordinates? = null
 
     /** Where the content's corner was in this element when it last drew, or null if it drew none. */
     private var drawnShift: Offset? = null
 
-    fun update(backdrop: Backdrop, strongAtTop: Boolean) {
+    fun update(backdrop: Backdrop, strongAtTop: Boolean, top: TopBlur?) {
+        if (top !== this.top) {
+            this.top = top
+            effectSize = Size.Unspecified
+        }
         if (backdrop !== this.backdrop) {
             if (isAttached) {
                 this.backdrop.bars -= this
@@ -256,10 +322,18 @@ internal class BackdropBlurNode(private var backdrop: Backdrop, private var stro
                 it.clip = true
                 layer = it
             }
-            if (size != effectSize || density != effectDensity) {
+            val top = top
+            // Read while drawing, so a change redraws.
+            val strong = top?.strong ?: -1f
+            if (size != effectSize || density != effectDensity || strong != effectStrong) {
                 effectSize = size
                 effectDensity = density
-                val spec = if (strongAtTop) BlurStrongAtTop else BlurStrongAtBottom
+                effectStrong = strong
+                val spec = when {
+                    top != null -> topBlurSpec(top, size.height, density)
+                    strongAtTop -> BlurStrongAtTop
+                    else -> BlurStrongAtBottom
+                }
                 layer.renderEffect = spec.createRenderEffect(size, this, TileMode.Clamp)
             }
             layer.record { translate(shift.x, shift.y) { drawLayer(backdrop.content) } }

@@ -96,6 +96,9 @@ internal fun rememberFloatingTopBarBehavior(
  */
 internal val TopBarFootPadding = 12.dp
 
+/** How much of a top bar's words must be in view for the blur behind them to be at its strongest. */
+private val WordsInView = 20.dp
+
 /**
  * A page's TopAppBar under [scrollBehavior], laid out by [CollapsingTopBar] so that it leaves the
  * screen whole, its status-bar strip included, and the content runs up under the status bar.
@@ -176,7 +179,8 @@ internal fun CollapsingTopBar(
             },
         )
     }
-    val behind = rememberBarBackdrop(page, atTop = true)
+    val blur = remember { TopBlur() }
+    val behind = rememberBarBackdrop(page, atTop = true, top = blur)
     Layout(
         modifier = modifier,
         content = {
@@ -189,9 +193,15 @@ internal fun CollapsingTopBar(
         state.heightOffsetLimit = -bar.height.toFloat()
         val offset = state.heightOffset.coerceIn(-bar.height.toFloat(), 0f).roundToInt()
         val shown = bar.height + offset
+        // The blur runs on below the bar only while content passes under it, growing as it does.
+        val reach = (topReach(density) * state.overlappedFraction).roundToInt()
+        // Strong as soon as the bar's words are in view, even under the status bar as the bar leaves:
+        // its foot is only space, and the words above it need the content not to read.
+        blur.strong = ((shown - TopBarFootPadding.toPx()) / WordsInView.toPx()).coerceIn(0f, 1f)
+        blur.reach = reach
         // Its own size, also once the bar has gone and reports no height at all: a gradient drawn
         // in no size paints solid black.
-        val behind = measurables[0].measure(Constraints.fixed(bar.width, maxOf(strip, shown, 1)))
+        val behind = measurables[0].measure(Constraints.fixed(bar.width, maxOf(strip, shown, 1) + reach))
         layout(bar.width, shown) {
             behind.place(0, 0)
             bar.place(0, offset)
@@ -240,10 +250,15 @@ internal fun BlurredTopBar(
  * drawn in no size paints solid black.
  */
 @Composable
-internal fun rememberBarBackdrop(page: Color, atTop: Boolean, backdrop: Backdrop? = LocalBackdrop.current): Modifier {
+internal fun rememberBarBackdrop(
+    page: Color,
+    atTop: Boolean,
+    backdrop: Backdrop? = LocalBackdrop.current,
+    top: TopBlur? = null,
+): Modifier {
     val blurred = backdrop != null
     return Modifier
-        .backdropBlur(backdrop, strongAtTop = atTop)
+        .backdropBlur(backdrop, strongAtTop = atTop, top = top)
         .drawBehind { drawRect(tint(page, atTop, blurred)) }
 }
 
