@@ -17,8 +17,7 @@ or stop using Muxview, and nothing changes for the agent.
 
 The screenshots on this page are real captures of the clients on
 [`fixtures/agent-host`](fixtures/agent-host): made-up sessions and a
-stand-in for Claude Code. The three in the image above were taken a few
-minutes apart.
+stand-in for Claude Code.
 
 The recording below is one take of the real Claude Code on a demo project,
 at its own speed: Herdr's pane on the left (its sidebar cropped out) and the
