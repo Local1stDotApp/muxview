@@ -361,12 +361,13 @@ public enum ClaudeScreens {
     }
 
     /// Whether a raw screen line starts with the mark of a step under way: a
-    /// dot, or the spaces a blinking dot leaves, in grey.
+    /// dot (`●`, or `⏺` where Claude Code runs on macOS), or the spaces a
+    /// blinking dot leaves, in grey.
     private static func startsUnderWay(_ raw: String) -> Bool {
         var grey = false
         var scalars = raw.unicodeScalars.makeIterator()
         while let c = scalars.next() {
-            guard c == "\u{1B}" else { return grey && (c == "●" || c == " ") }
+            guard c == "\u{1B}" else { return grey && (c == "●" || c == "⏺" || c == " ") }
             guard scalars.next() == "[" else { return false }
             var parameters = ""
             var final: Unicode.Scalar?
@@ -408,14 +409,14 @@ public enum ClaudeScreens {
         return false
     }
 
-    /// The steps under way a client shows beside the log: all but those
-    /// whose call the log holds with its result. Claude Code keeps such a
-    /// step drawn, its dot still grey, until words or another step follow
-    /// it, and the conversation already shows the call and what came back.
-    /// A step the log holds without its result is still under way and
-    /// shows, with what the screen draws under it. Unsure, a step shows: a
-    /// repeat sooner than a loss. As the Feishu bridge's `is_last_call` and
-    /// `is_logged_fetch`.
+    /// The steps whose call the log does not hold with its result yet. Claude
+    /// Code keeps a call that has come back drawn as a step, its dot still
+    /// grey, until words or another step follow it, and the clients show it
+    /// there as long as the terminal does; this is for a reader that wants only
+    /// what still runs. A step the log holds without its result is still under
+    /// way and stays, with what the screen draws under it. Unsure, a step
+    /// stays: a repeat sooner than a loss. As the Feishu bridge's
+    /// `is_last_call` and `is_logged_fetch`.
     public static func unlogged(_ steps: [Step], beside transcript: SessionTranscript?) -> [Step] {
         guard let transcript, !steps.isEmpty else { return steps }
         let lastUser = transcript.entries.lastIndex { $0.kind == .user }
@@ -454,10 +455,36 @@ public enum ClaudeScreens {
         else { return [] }
         let given = Array(squeezed(titleInput(name: name, text: call.text)))
         guard !given.isEmpty else { return [] }
-        let seen = squeezed(step.title + " " + step.under.joined(separator: " "))
-        let head = String(given.prefix(24))
-        let foot = String(given.suffix(24))
-        return seen.contains(head) || seen.contains(foot) ? [call] : []
+        let seen = Array(squeezed(step.title + " " + step.under.joined(separator: " ")))
+        return showsGiven(seen: seen, given: given) ? [call] : []
+    }
+
+    /// Whether a step shows the call that was `given` (both squeezed): its
+    /// first or last 24 characters are there, and from them the screen goes on
+    /// as the call does until the call's input ends, the screen cuts it short
+    /// (`…`), the step ends, or the screen closes what it shows of it (`)`,
+    /// ` · `). Calls often start alike, as with a `cd` into the same folder,
+    /// and Claude Code writes a call to the log only once it has ended: a step
+    /// that only starts like the log's last call is a later one still running.
+    private static func showsGiven(seen: [Character], given: [Character]) -> Bool {
+        let head = Array(given.prefix(24))
+        let footStart = given.count - min(given.count, 24)
+        let foot = Array(given[footStart...])
+        func starts(of needle: [Character]) -> [Int] {
+            guard needle.count <= seen.count else { return [] }
+            return (0...(seen.count - needle.count)).filter { Array(seen[$0..<($0 + needle.count)]) == needle }
+        }
+        for start in starts(of: head) {
+            var agree = 0
+            while start + agree < seen.count, agree < given.count, seen[start + agree] == given[agree] { agree += 1 }
+            if agree == given.count || start + agree == seen.count || "…)·".contains(seen[start + agree]) { return true }
+        }
+        for start in starts(of: foot) {
+            var agree = 0
+            while agree < start, agree < footStart, seen[start - agree - 1] == given[footStart - agree - 1] { agree += 1 }
+            if agree == footStart || agree == start || "…($".contains(seen[start - agree - 1]) { return true }
+        }
+        return false
     }
 
     /// What a call's line shows of its input: an agent's or a fetch's first

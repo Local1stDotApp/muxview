@@ -96,6 +96,15 @@ fn the_step_under_way_comes_off_the_screen() {
         vec![downloading()],
         ClaudeScreens::steps(&working(&download("  ")))
     );
+    // On macOS the dot is `⏺` (Claude Code 2.1.340), in both blinks.
+    assert_eq!(
+        vec![downloading()],
+        ClaudeScreens::steps(&working(&download(&format!("⏺{RESET} "))))
+    );
+    assert_eq!(
+        vec![downloading()],
+        ClaudeScreens::steps(&working(&download(&format!(" {RESET} "))))
+    );
     // The working line the same screen has is read as before, with the
     // step over it; the plain reading's guess under the nearest call gives way.
     let activity = ClaudeScreens::activity_from_ansi(&working(&download("● "))).unwrap();
@@ -382,6 +391,31 @@ fn a_step_whose_call_has_come_back_shows_only_in_the_conversation() {
     assert_eq!(
         vec![other.clone()],
         ClaudeScreens::unlogged(&[other], Some(&done))
+    );
+    // A call that only starts like the log's last one is a later one, still
+    // running: Claude Code writes it to the log once it has ended, and
+    // commands often start with a `cd` into the same folder.
+    let listed = log(&[
+        ASKED,
+        r#"{"type":"assistant","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"b2","name":"Bash","input":{"command":"cd /home/sam/projects/lighthouse-site/web && grep -rn steps src | head -30","description":"Finding where the page draws the steps"}}]}}"#,
+        r#"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b2","content":"src/a.tsx:3: steps"}]}}"#,
+    ]);
+    let reading = step(
+        "Reading the page's working line",
+        &["⎿ $ cd /home/sam/projects/lighthouse-site/web && sed -n 540,640p src/composer.tsx"],
+    );
+    assert_eq!(
+        vec![reading.clone()],
+        ClaudeScreens::unlogged(&[reading], Some(&listed))
+    );
+    // The screen cutting the call short still shows it.
+    let cut = step(
+        "Finding where the page draws the steps",
+        &["⎿ $ cd /home/sam/projects/lighthouse-site/web && grep -rn st…"],
+    );
+    assert_eq!(
+        Vec::<ClaudeScreensStep>::new(),
+        ClaudeScreens::unlogged(&[cut], Some(&listed))
     );
     // Words after the call: a step under them is a later one.
     let answered = log(&[

@@ -381,14 +381,15 @@ object ClaudeScreens {
 
     /**
      * Whether a raw screen line starts with the mark of a step under way: a
-     * dot, or the spaces a blinking dot leaves, in grey.
+     * dot (`●`, or `⏺` where Claude Code runs on macOS), or the spaces a
+     * blinking dot leaves, in grey.
      */
     private fun startsUnderWay(raw: String): Boolean {
         var grey = false
         var at = 0
         while (at < raw.length) {
             val c = raw[at++]
-            if (c != '\u001B') return grey && (c == '●' || c == ' ')
+            if (c != '\u001B') return grey && (c == '●' || c == '⏺' || c == ' ')
             if (at >= raw.length || raw[at++] != '[') return false
             val start = at
             var final: Char? = null
@@ -426,12 +427,11 @@ object ClaudeScreens {
     }
 
     /**
-     * The steps under way a client shows beside the log: all but those whose
-     * call the log holds with its result. Claude Code keeps such a step
-     * drawn, its dot still grey, until words or another step follow it, and
-     * the conversation already shows the call and what came back. A step the
-     * log holds without its result is still under way and shows, with what
-     * the screen draws under it. Unsure, a step shows: a repeat sooner than a
+     * The steps whose call the log does not hold with its result yet. Claude Code keeps a call
+     * that has come back drawn as a step, its dot still grey, until words or another step follow
+     * it, and the clients show it there as long as the terminal does; this is for a reader that
+     * wants only what still runs. A step the log holds without its result is still under way and
+     * stays, with what the screen draws under it. Unsure, a step stays: a repeat sooner than a
      * loss. As the Feishu bridge's `is_last_call` and `is_logged_fetch`.
      */
     fun unlogged(steps: List<Step>, beside: SessionTranscript?): List<Step> {
@@ -473,7 +473,38 @@ object ClaudeScreens {
         val given = squeezed(titleInput((call.kind as SessionTranscript.Entry.Kind.Tool).name, call.text))
         if (given.isEmpty()) return emptyList()
         val seen = squeezed(step.title + " " + step.under.joinToString(" "))
-        return if (seen.contains(given.take(24)) || seen.contains(given.takeLast(24))) listOf(call) else emptyList()
+        return if (showsGiven(seen, given)) listOf(call) else emptyList()
+    }
+
+    /**
+     * Whether a step shows the call that was [given] (both squeezed): its first or last 24
+     * characters are there, and from them the screen goes on as the call does until the call's
+     * input ends, the screen cuts it short (`…`), the step ends, or the screen closes what it
+     * shows of it (`)`, ` · `). Calls often start alike, as with a `cd` into the same folder, and
+     * Claude Code writes a call to the log only once it has ended: a step that only starts like
+     * the log's last call is a later one still running.
+     */
+    private fun showsGiven(seen: String, given: String): Boolean {
+        val head = given.take(24)
+        val footStart = given.length - minOf(given.length, 24)
+        val foot = given.substring(footStart)
+        var start = seen.indexOf(head)
+        while (start >= 0) {
+            var agree = 0
+            while (start + agree < seen.length && agree < given.length && seen[start + agree] == given[agree]) agree++
+            val next = seen.getOrNull(start + agree)
+            if (agree == given.length || next == null || next in "…)·") return true
+            start = seen.indexOf(head, start + 1)
+        }
+        start = seen.indexOf(foot)
+        while (start >= 0) {
+            var agree = 0
+            while (agree < start && agree < footStart && seen[start - agree - 1] == given[footStart - agree - 1]) agree++
+            val before = seen.getOrNull(start - agree - 1)
+            if (agree == footStart || before == null || before in "…($") return true
+            start = seen.indexOf(foot, start + 1)
+        }
+        return false
     }
 
     /** What a call's line shows of its input: an agent's or a fetch's first line, any other call's whole input. */

@@ -2186,7 +2186,10 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             return .init(
                 label: shown.activity.verb, detail: shown.activity.parenthetical(after: later),
                 separator: " ", notes: shown.activity.notes, progress: endsInCall ? shown.activity.progress : [],
-                steps: ClaudeScreens.unlogged(shown.activity.steps, beside: shownLog),
+                // Every step the terminal draws over its line, as long as it
+                // draws it: a call that has come back stays there until
+                // something follows it, as at the desk.
+                steps: shown.activity.steps,
                 spinner: spinner
             )
         }

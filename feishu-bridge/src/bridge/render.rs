@@ -126,11 +126,56 @@ pub fn is_last_call(run: &[Entry], doing: Option<&str>, step: &Step) -> bool {
     if given.is_empty() {
         return false;
     }
+    let shown: Vec<char> = squeezed(&format!("{} {}", step.title, step.under.join(" ")))
+        .chars()
+        .collect();
+    shows_given(&shown, &given)
+}
+
+/// Whether a step shows the call that was `given` (both squeezed): its first
+/// or last 24 characters are there, and from them the screen goes on as the
+/// call does until the call's input ends, the screen cuts it short (`…`), the
+/// step ends, or the screen closes what it shows of it (`)`, ` · `). Calls
+/// often start alike, as with a `cd` into the same folder, and Claude Code
+/// writes a call to the log only once it has ended: a step that only starts
+/// like the log's last call is a later one still running.
+fn shows_given(seen: &[char], given: &[char]) -> bool {
     const SHOWN: usize = 24;
-    let shown = squeezed(&format!("{} {}", step.title, step.under.join(" ")));
-    let head: String = given.iter().take(SHOWN).collect();
-    let foot: String = given[given.len().saturating_sub(SHOWN)..].iter().collect();
-    shown.contains(&head) || shown.contains(&foot)
+    let head = &given[..given.len().min(SHOWN)];
+    let foot_start = given.len() - given.len().min(SHOWN);
+    let foot = &given[foot_start..];
+    let at = |needle: &[char]| -> Vec<usize> {
+        if needle.len() > seen.len() {
+            return Vec::new();
+        }
+        (0..=seen.len() - needle.len())
+            .filter(|&start| seen[start..].starts_with(needle))
+            .collect()
+    };
+    for start in at(head) {
+        let agree = seen[start..]
+            .iter()
+            .zip(given)
+            .take_while(|(a, b)| a == b)
+            .count();
+        let next = seen.get(start + agree);
+        if agree == given.len() || next.is_none_or(|next| ['…', ')', '·'].contains(next)) {
+            return true;
+        }
+    }
+    for start in at(foot) {
+        let agree = seen[..start]
+            .iter()
+            .rev()
+            .zip(given[..foot_start].iter().rev())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let before = start.checked_sub(agree + 1).map(|index| seen[index]);
+        if agree == foot_start || before.is_none_or(|before| ['…', '(', '$'].contains(&before)) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Whether a step the screen shows is a fetch ("Fetch(https://…)").
@@ -2414,6 +2459,29 @@ mod tests {
         ];
         assert!(is_last_call(&logged, None, &read));
         assert!(!is_last_call(&logged, None, &download));
+        // A call that only starts like the log's last one is a later one,
+        // still running; commands often start with a `cd` into the same
+        // folder.
+        let grepped = vec![
+            tool(
+                "Bash",
+                "cd /home/sam/projects/lighthouse-site/web && grep -rn steps src | head -30",
+            ),
+            entry(
+                EntryKind::ToolResult { failed: false },
+                "src/a.tsx:3: steps",
+            ),
+        ];
+        let reading = step(
+            "Reading the page's working line",
+            &["⎿ $ cd /home/sam/projects/lighthouse-site/web && sed -n 540,640p src/composer.tsx"],
+        );
+        assert!(!is_last_call(&grepped, None, &reading));
+        let cut = step(
+            "Finding where the page draws the steps",
+            &["⎿ $ cd /home/sam/projects/lighthouse-site/web && grep -rn st…"],
+        );
+        assert!(is_last_call(&grepped, None, &cut));
         // A thought after the call is printed after it, as words are:
         // whatever step the screen shows under it came later.
         let mut then_thought = logged.clone();

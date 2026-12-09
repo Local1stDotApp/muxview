@@ -1156,9 +1156,11 @@ impl SessionStream {
                         .is_some_and(|last| {
                             matches!(last.kind, SessionTranscriptEntryKind::Tool { .. })
                         });
-                // The steps the terminal draws as under way, but those whose
-                // call has come back and shows in the conversation.
-                let steps: Vec<JsonVal> = ClaudeScreens::unlogged(&activity.steps, log.as_deref())
+                // Every step the terminal draws over its line, as long as it
+                // draws it: a call that has come back stays there until
+                // something follows it, as at the desk.
+                let steps: Vec<JsonVal> = activity
+                    .steps
                     .iter()
                     .map(|step| obj! { "title" => &step.title, "under" => step.under.clone() })
                     .collect();

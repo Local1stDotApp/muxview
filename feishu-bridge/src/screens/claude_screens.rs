@@ -654,13 +654,14 @@ fn rejoined(lines: impl Iterator<Item = (String, usize)>, columns: usize) -> Vec
 }
 
 /// Whether a raw screen line starts with the mark of a step under way: a
-/// dot, or the spaces a blinking dot leaves, in grey.
+/// dot (`●`, or `⏺` where Claude Code runs on macOS), or the spaces a
+/// blinking dot leaves, in grey.
 fn starts_under_way(raw: &str) -> bool {
     let mut grey = false;
     let mut chars = raw.chars();
     while let Some(c) = chars.next() {
         if c != '\u{1b}' {
-            return grey && matches!(c, '●' | ' ');
+            return grey && matches!(c, '●' | '⏺' | ' ');
         }
         if chars.next() != Some('[') {
             return false;
@@ -1161,6 +1162,15 @@ mod tests {
         assert_eq!(step(&working(&download("● "))), Some(downloading()));
         // The dot blinks: grey spaces stand where it was.
         assert_eq!(step(&working(&download("  "))), Some(downloading()));
+        // On macOS the dot is `⏺` (Claude Code 2.1.340), in both blinks.
+        assert_eq!(
+            step(&working(&download(&format!("⏺{RESET} ")))),
+            Some(downloading())
+        );
+        assert_eq!(
+            step(&working(&download(&format!(" {RESET} ")))),
+            Some(downloading())
+        );
         // The working line the same screen has is read as before.
         assert_eq!(
             activity(&super::super::claude_input_box::ClaudeInputBox::plain_text(

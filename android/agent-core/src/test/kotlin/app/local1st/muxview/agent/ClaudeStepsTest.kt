@@ -60,6 +60,9 @@ class ClaudeStepsTest {
         assertEquals(listOf(downloading), ClaudeScreens.steps(working(download("● "))))
         // The dot blinks: grey spaces stand where it was.
         assertEquals(listOf(downloading), ClaudeScreens.steps(working(download("  "))))
+        // On macOS the dot is `⏺` (Claude Code 2.1.340), in both blinks.
+        assertEquals(listOf(downloading), ClaudeScreens.steps(working(download("⏺$reset "))))
+        assertEquals(listOf(downloading), ClaudeScreens.steps(working(download(" $reset "))))
         // The working line the same screen has is read as before, with the
         // step over it; the plain reading's guess under the nearest call gives way.
         val activity = ClaudeScreens.activityFromAnsi(working(download("● ")))!!
@@ -217,6 +220,22 @@ class ClaudeStepsTest {
         // A step that shows nothing of the call is another one, and shows.
         val other = Step("Listing the shots", listOf("⎿ \$ ls out"))
         assertEquals(listOf(other), ClaudeScreens.unlogged(listOf(other), done))
+        // A call that only starts like the log's last one is a later one, still running: Claude
+        // Code writes it to the log once it has ended, and commands often start with a `cd` into
+        // the same folder.
+        val listed = log(
+            asked,
+            """{"type":"assistant","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"b2","name":"Bash","input":{"command":"cd /home/sam/projects/lighthouse-site/web && grep -rn steps src | head -30","description":"Finding where the page draws the steps"}}]}}""",
+            """{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b2","content":"src/a.tsx:3: steps"}]}}""",
+        )
+        val reading = Step(
+            "Reading the page's working line",
+            listOf("⎿ \$ cd /home/sam/projects/lighthouse-site/web && sed -n 540,640p src/composer.tsx"),
+        )
+        assertEquals(listOf(reading), ClaudeScreens.unlogged(listOf(reading), listed))
+        // The screen cutting the call short still shows it.
+        val cut = Step("Finding where the page draws the steps", listOf("⎿ \$ cd /home/sam/projects/lighthouse-site/web && grep -rn st…"))
+        assertEquals(emptyList<Step>(), ClaudeScreens.unlogged(listOf(cut), listed))
         // Words after the call: a step under them is a later one.
         val answered = log(
             asked, fetchCall, downloadCall, fetched, downloaded,

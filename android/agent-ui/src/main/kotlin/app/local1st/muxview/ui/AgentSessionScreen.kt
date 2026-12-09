@@ -2340,9 +2340,9 @@ internal fun AgentSessionScreen(
         Activity(
             line.verb, line.parenthetical(((now - readAt) / 1000).toInt()), separator = " ", notes = line.notes,
             progress = if (endsInCall) line.progress else emptyList(),
-            // The steps the terminal draws as under way, but those whose call
-            // has come back and shows in the conversation.
-            steps = ClaudeScreens.unlogged(line.steps, transcript), spinner = context.kind,
+            // Every step the terminal draws over its line, as long as it draws it: a call that
+            // has come back stays there until something follows it, as at the desk.
+            steps = line.steps, spinner = context.kind,
         )
     } else {
         Activity(stringResource(R.string.agent_working), elapsed?.let(::elapsedWords), spinner = context.kind)

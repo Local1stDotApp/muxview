@@ -61,6 +61,9 @@ final class ClaudeStepsTests: XCTestCase {
         XCTAssertEqual(ClaudeScreens.steps(screen: working(download("● "))), [downloading])
         // The dot blinks: grey spaces stand where it was.
         XCTAssertEqual(ClaudeScreens.steps(screen: working(download("  "))), [downloading])
+        // On macOS the dot is `⏺` (Claude Code 2.1.340), in both blinks.
+        XCTAssertEqual(ClaudeScreens.steps(screen: working(download("⏺\(reset) "))), [downloading])
+        XCTAssertEqual(ClaudeScreens.steps(screen: working(download(" \(reset) "))), [downloading])
         // The working line the same screen has is read as before, with the
         // step over it; the plain reading's guess under the nearest call gives way.
         let activity = try XCTUnwrap(ClaudeScreens.activity(ansiScreen: working(download("● "))))
@@ -216,6 +219,23 @@ final class ClaudeStepsTests: XCTestCase {
         // A step that shows nothing of the call is another one, and shows.
         let other = ClaudeScreens.Step(title: "Listing the shots", under: ["⎿ $ ls out"])
         XCTAssertEqual(ClaudeScreens.unlogged([other], beside: done), [other])
+        // A call that only starts like the log's last one is a later one,
+        // still running: Claude Code writes it to the log once it has ended,
+        // and commands often start with a `cd` into the same folder.
+        let listed = try log([
+            asked,
+            #"{"type":"assistant","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"b2","name":"Bash","input":{"command":"cd /home/sam/projects/lighthouse-site/web && grep -rn steps src | head -30","description":"Finding where the page draws the steps"}}]}}"#,
+            #"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b2","content":"src/a.tsx:3: steps"}]}}"#,
+        ])
+        let reading = ClaudeScreens.Step(
+            title: "Reading the page's working line",
+            under: ["⎿ $ cd /home/sam/projects/lighthouse-site/web && sed -n 540,640p src/composer.tsx"])
+        XCTAssertEqual(ClaudeScreens.unlogged([reading], beside: listed), [reading])
+        // The screen cutting the call short still shows it.
+        let cut = ClaudeScreens.Step(
+            title: "Finding where the page draws the steps",
+            under: ["⎿ $ cd /home/sam/projects/lighthouse-site/web && grep -rn st…"])
+        XCTAssertEqual(ClaudeScreens.unlogged([cut], beside: listed), [])
         // Words after the call: a step under them is a later one.
         let answered = try log([asked, fetchCall, downloadCall, fetched, downloaded,
                                 #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Got them; checking the sizes."}]}}"#])

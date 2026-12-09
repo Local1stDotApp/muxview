@@ -271,13 +271,14 @@ impl ClaudeScreens {
         steps
     }
 
-    /// The steps under way a client shows beside the log: all but those whose
-    /// call the log holds with its result. Claude Code keeps such a step
-    /// drawn, its dot still grey, until words or another step follow it, and
-    /// the conversation already shows the call and what came back. A step the
-    /// log holds without its result is still under way and shows, with what
-    /// the screen draws under it. Unsure, a step shows: a repeat sooner than a
-    /// loss. As the Feishu bridge's `is_last_call` and `is_logged_fetch`.
+    /// The steps whose call the log does not hold with its result yet. Claude
+    /// Code keeps a call that has come back drawn as a step, its dot still
+    /// grey, until words or another step follow it, and the clients show it
+    /// there as long as the terminal does; this is for a reader that wants only
+    /// what still runs. A step the log holds without its result is still under
+    /// way and stays, with what the screen draws under it. Unsure, a step
+    /// stays: a repeat sooner than a loss. As the Feishu bridge's
+    /// `is_last_call` and `is_logged_fetch`.
     pub fn unlogged(
         steps: &[ClaudeScreensStep],
         beside: Option<&SessionTranscript>,
@@ -365,10 +366,7 @@ impl ClaudeScreens {
         let seen: Vec<u16> = squeezed(&format!("{} {}", step.title, step.under.join(" ")))
             .encode_utf16()
             .collect();
-        // Kotlin's `take(24)` and `takeLast(24)`, which count UTF-16 units.
-        let head = &given[..given.len().min(24)];
-        let tail = &given[given.len() - given.len().min(24)..];
-        if contains_units(&seen, head) || contains_units(&seen, tail) {
+        if shows_given(&seen, &given) {
             vec![call.clone()]
         } else {
             Vec::new()
@@ -1115,7 +1113,8 @@ fn rejoined(lines: &[(&str, i32)], columns: i32) -> Vec<String> {
 }
 
 /// Whether a raw screen line starts with the mark of a step under way: a
-/// dot, or the spaces a blinking dot leaves, in grey.
+/// dot (`●`, or `⏺` where Claude Code runs on macOS), or the spaces a
+/// blinking dot leaves, in grey.
 fn starts_under_way(raw: &str) -> bool {
     let bytes = raw.as_bytes();
     let mut grey = false;
@@ -1123,7 +1122,7 @@ fn starts_under_way(raw: &str) -> bool {
     while at < bytes.len() {
         if bytes[at] != 0x1B {
             let c = raw.get(at..).and_then(|rest| rest.chars().next());
-            return grey && matches!(c, Some('●' | ' '));
+            return grey && matches!(c, Some('●' | '⏺' | ' '));
         }
         at += 1;
         if at >= bytes.len() || bytes[at] != b'[' {
@@ -1198,11 +1197,56 @@ fn squeezed(text: &str) -> String {
 }
 
 /// Kotlin's `contains` on strings, which compares UTF-16 units.
-fn contains_units(haystack: &[u16], needle: &[u16]) -> bool {
-    needle.is_empty()
-        || haystack
-            .windows(needle.len())
-            .any(|window| window == needle)
+/// Whether a step shows the call that was `given` (both squeezed, in UTF-16
+/// units as Kotlin counts them): its first or last 24 units are there, and
+/// from them the screen goes on as the call does until the call's input
+/// ends, the screen cuts it short (`…`), the step ends, or the screen closes
+/// what it shows of it (`)`, ` · `). Calls often start alike, as with a `cd`
+/// into the same folder, and Claude Code writes a call to the log only once
+/// it has ended: a step that only starts like the log's last call is a later
+/// one still running.
+fn shows_given(seen: &[u16], given: &[u16]) -> bool {
+    const SHOWN: usize = 24;
+    let unit = |c: char| c as u16;
+    let head = &given[..given.len().min(SHOWN)];
+    let foot_start = given.len() - given.len().min(SHOWN);
+    let foot = &given[foot_start..];
+    let at = |needle: &[u16]| -> Vec<usize> {
+        if needle.len() > seen.len() {
+            return Vec::new();
+        }
+        (0..=seen.len() - needle.len())
+            .filter(|&start| seen[start..].starts_with(needle))
+            .collect()
+    };
+    for start in at(head) {
+        let agree = seen[start..]
+            .iter()
+            .zip(given)
+            .take_while(|(a, b)| a == b)
+            .count();
+        let next = seen.get(start + agree).copied();
+        if agree == given.len()
+            || next.is_none_or(|next| [unit('…'), unit(')'), unit('·')].contains(&next))
+        {
+            return true;
+        }
+    }
+    for start in at(foot) {
+        let agree = seen[..start]
+            .iter()
+            .rev()
+            .zip(given[..foot_start].iter().rev())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let before = start.checked_sub(agree + 1).map(|index| seen[index]);
+        if agree == foot_start
+            || before.is_none_or(|before| [unit('…'), unit('('), unit('$')].contains(&before))
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// The screen's lines as read, styling and all.
