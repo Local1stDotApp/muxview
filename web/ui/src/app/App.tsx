@@ -4,7 +4,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { I18nProvider } from "react-aria-components";
-import { onSignedOut } from "../core/api";
+import { api, onSignedOut, path } from "../core/api";
+import { connectDrafts, readDrafts } from "../core/drafts";
 import { t } from "../core/l10n";
 import { clearToasts } from "../core/toast";
 import { discardAndLeave, isHome, keepEditing, lastMove, parseRoute, routeKey, sameAgent, useAddress, useLeaving, agentHref } from "./router";
@@ -32,6 +33,26 @@ function sidebarWanted(): boolean {
 export function App({ signedIn: initiallySignedIn }: { signedIn: boolean }) {
   const [signedIn, setSignedIn] = useState(initiallySignedIn);
   useEffect(() => onSignedOut(() => setSignedIn(false)), []);
+  // Drafts are the server's once signed in, so another browser finds them; read again on coming back to the page.
+  useEffect(() => {
+    if (!signedIn) {
+      void connectDrafts(null);
+      return;
+    }
+    void connectDrafts({
+      all: () => api<{ drafts: Record<string, { text: string; at: number }> }>("GET", "/api/drafts").then((answer) => answer.drafts),
+      put: (host, kind, session, text) => api<{ at: number }>("PUT", path("drafts", host, kind, session), { text }).then((answer) => answer.at),
+    });
+    const again = () => {
+      if (!document.hidden) void readDrafts();
+    };
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener("focus", again);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener("focus", again);
+    };
+  }, [signedIn]);
   const address = useAddress();
   const route = useMemo(() => parseRoute(address), [address]);
   const wide = useMedia("(min-width: 1024px)");

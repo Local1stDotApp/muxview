@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, us
 import type { RefObject } from "react";
 import type { Live, Working } from "../../core/api";
 import { createCompleter } from "../../core/completer";
+import { onDraftsChanged } from "../../core/drafts";
 import { t } from "../../core/l10n";
 import { agentName, savedOptions, speakerName, startSummary } from "../../core/options";
 import { relativeTime } from "../../core/time";
@@ -30,6 +31,8 @@ export function Composer({ c, composerRef }: { c: ConversationController; compos
   const field = useRef<HTMLTextAreaElement>(null);
   const [initial] = useState(() => c.initialDraft());
   const [text, setText] = useState(initial);
+  /** The draft the box last matched: one from another browser replaces it only while the box still shows it. */
+  const stored = useRef(initial);
   const enterSends = useMemo(() => window.matchMedia("(hover: hover) and (pointer: fine)").matches, []);
   const typing = c.typing();
   const boxShown = typing && !c.findShowing;
@@ -49,7 +52,22 @@ export function Composer({ c, composerRef }: { c: ConversationController; compos
     if (!box) return;
     grow();
     c.saveDraft(box.value);
+    stored.current = box.value;
     setText(box.value);
+  }, [c, grow]);
+
+  useEffect(() => {
+    const stop = onDraftsChanged(() => {
+      const box = field.current;
+      const next = c.initialDraft();
+      if (!box || next === stored.current || box.value !== stored.current) return;
+      box.value = next;
+      stored.current = next;
+      setText(next);
+      grow();
+    });
+    c.refreshDrafts();
+    return stop;
   }, [c, grow]);
 
   // Commands, files and Claude Code's suggestion; its keys go first.

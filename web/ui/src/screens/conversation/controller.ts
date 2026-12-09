@@ -7,7 +7,7 @@ import { api, ApiError, path } from "../../core/api";
 import type { Head, Item, Live, OutboxEntry, TranscriptEvent } from "../../core/api";
 import type { Completer } from "../../core/completer";
 import { copyText } from "../../core/copy";
-import { draft, moveDraft, setDraft } from "../../core/drafts";
+import { draft, moveDraft, readDrafts, setDraft } from "../../core/drafts";
 import { createFinder } from "../../core/find";
 import type { Finder } from "../../core/find";
 import { takeFirst } from "../../core/handoff";
@@ -239,6 +239,11 @@ export class ConversationController {
   /** The message box's saved draft, when the conversation opens; a session started here with its first message has none yet. */
   initialDraft(): string {
     return draft(this.hostId, this.kind, this.draftId);
+  }
+
+  /** The draft as the server has it, which another browser may have typed since. */
+  refreshDrafts(): void {
+    void readDrafts();
   }
 
   saveDraft(text: string): void {

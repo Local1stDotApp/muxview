@@ -8,6 +8,7 @@ pub mod attachments;
 pub mod auth;
 pub mod completions;
 pub mod config;
+pub mod drafts;
 pub mod header_values;
 pub mod host_keys;
 pub mod hosts;

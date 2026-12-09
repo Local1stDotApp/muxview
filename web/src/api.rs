@@ -14,6 +14,7 @@ use muxview_core::{
 
 use crate::auth::Auth;
 use crate::completions::Completions;
+use crate::drafts::Drafts;
 use crate::hosts::{Host, Hosts, ListLive};
 use crate::http::{self as web, Query, Reply, Request};
 use crate::streams::{SessionStream, SessionStreams, SseEvent};
@@ -27,6 +28,7 @@ pub struct WebState {
     pub streams: SessionStreams,
     pub switches: Arc<Switches>,
     pub completions: Completions,
+    pub drafts: Drafts,
 }
 
 impl WebState {
@@ -37,7 +39,14 @@ impl WebState {
             streams: SessionStreams::default(),
             switches: Arc::default(),
             completions: Completions::default(),
+            drafts: Drafts::new(None),
         }
+    }
+
+    /// The drafts kept in `drafts` instead of for as long as the server runs.
+    pub fn with_drafts(mut self, drafts: Drafts) -> WebState {
+        self.drafts = drafts;
+        self
     }
 }
 
@@ -94,6 +103,8 @@ enum Endpoint {
     Pick,
     ClosePicker,
     Attachments,
+    Drafts,
+    SaveDraft,
 }
 
 /// The routes, as Ktor's routing table holds them. No two routes take the
@@ -299,6 +310,12 @@ static ROUTES: &[(Method, &str, Endpoint)] = &[
         "/api/hosts/{host}/agents/{kind}/attachments",
         Endpoint::Attachments,
     ),
+    (Method::GET, "/api/drafts", Endpoint::Drafts),
+    (
+        Method::PUT,
+        "/api/drafts/{host}/{kind}/{session}",
+        Endpoint::SaveDraft,
+    ),
 ];
 
 /// The path parameters a route matched, by name.
@@ -480,6 +497,8 @@ async fn handle(state: &Arc<WebState>, request: Request) -> Reply {
         Some(Endpoint::Pick) => switching::pick(state, call).await,
         Some(Endpoint::ClosePicker) => switching::close_picker(state, &call).await,
         Some(Endpoint::Attachments) => crate::attachments::attachments(state, call).await,
+        Some(Endpoint::Drafts) => drafts(state, &call),
+        Some(Endpoint::SaveDraft) => save_draft(state, call).await,
         None if statics::built() => page(&call),
         None => Reply::text(
             StatusCode::OK,
@@ -577,6 +596,46 @@ fn hosts(state: &WebState, call: &Call) -> Reply {
         .map(|host| views::host(&host.config))
         .collect();
     Reply::json(StatusCode::OK, &obj! { "hosts" => hosts })
+}
+
+/// What was typed and not sent, in every conversation: every browser finds the same.
+fn drafts(state: &WebState, call: &Call) -> Reply {
+    if let Some(answer) = denied(state, call, false) {
+        return answer;
+    }
+    Reply::json(StatusCode::OK, &obj! { "drafts" => state.drafts.all() })
+}
+
+/// One conversation's draft, as its message box holds it; a blank box keeps none.
+async fn save_draft(state: &WebState, mut call: Call) -> Reply {
+    if let Some(answer) = denied(state, &call, true) {
+        return answer;
+    }
+    let host = call.param("host");
+    if state.hosts.get(&host).is_none() {
+        return Reply::fail(StatusCode::NOT_FOUND, &format!("No host {host}"), None);
+    }
+    let key = Drafts::key(&host, &call.param("kind"), &call.param("session"));
+    if key.len() > Drafts::MAX_KEY {
+        return Reply::fail(
+            StatusCode::BAD_REQUEST,
+            "The session's id is too long",
+            None,
+        );
+    }
+    let body = body(&mut call).await;
+    let Some(text) = body
+        .as_ref()
+        .and_then(|body| body.get("text"))
+        .and_then(JsonVal::as_str)
+    else {
+        return Reply::fail(StatusCode::BAD_REQUEST, "No text", None);
+    };
+    if text.encode_utf16().count() > MAX_MESSAGE {
+        return Reply::fail(StatusCode::PAYLOAD_TOO_LARGE, "The draft is too long", None);
+    }
+    let at = state.drafts.set(&key, text);
+    Reply::json(StatusCode::OK, &obj! { "at" => at })
 }
 
 fn missing_header() -> Reply {

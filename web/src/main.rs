@@ -5,6 +5,7 @@ use std::sync::Arc;
 use muxview_web::api::{self, WebState};
 use muxview_web::auth::Auth;
 use muxview_web::config::WebConfig;
+use muxview_web::drafts::Drafts;
 use muxview_web::hosts::Hosts;
 use muxview_web::http;
 use muxview_web::idle_tabs;
@@ -40,10 +41,10 @@ fn main() {
         config.port,
         ids.join(", ")
     );
-    let state = Arc::new(WebState::new(
-        hosts,
-        Auth::new(&token, Some(data.join("sessions"))),
-    ));
+    let state = Arc::new(
+        WebState::new(hosts, Auth::new(&token, Some(data.join("sessions"))))
+            .with_drafts(Drafts::new(Some(data.join("drafts.json")))),
+    );
     let runtime = match tokio::runtime::Runtime::new() {
         Ok(runtime) => runtime,
         Err(error) => {

@@ -82,9 +82,11 @@ CLIs you use at your desk.
   takes you back. A long log is read from its end; when you scroll to the
   top of what has loaded, the page loads earlier entries by itself and keeps
   your place.
-- Saves unsent text from a session's message box in the browser, as the
-  apps do on the device, so leaving the conversation or reloading the page
-  doesn't lose it. The 40 most recent drafts are kept.
+- Saves unsent text from a session's message box on the server, so it is
+  still there after you leave the conversation, reload the page or open the
+  session in another browser. Each browser keeps a copy too, which holds what
+  you type while the server can't be reached. The server keeps the 40 most
+  recent drafts.
 - Adds images and other files to a message, as the apps do: choose them
   with the paperclip beside the message box (or under the message on the
   New session page), paste them into the box, or drop them on the page.
@@ -213,7 +215,7 @@ MUXVIEW_BIND=127.0.0.1 MUXVIEW_CONFIG=config/muxview.json MUXVIEW_DATA=data ../t
 | `MUXVIEW_TOKEN` | a new one each start, printed | The sign-in token. |
 | `MUXVIEW_BIND` | `0.0.0.0` | The address to listen on. |
 | `MUXVIEW_PORT` | `8080` | |
-| `MUXVIEW_DATA` | `/data` | Where host keys met for the first time (`known_hosts`) and sign-ins (`sessions`) are kept. The server writes nowhere else. |
+| `MUXVIEW_DATA` | `/data` | Where host keys met for the first time (`known_hosts`), sign-ins (`sessions`) and unsent drafts (`drafts.json`) are kept. The server writes nowhere else. |
 
 ## Keep it private
 
@@ -286,4 +288,5 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET …/agents/{kind}/file?path=`, `PUT …/agents/{kind}/file` | One of the agent's text files, whole, with its modification time; writing it back, refused with `file_changed` when the file changed on the host since. Only files in the agent's folder, plus the Antigravity CLI's instructions file beside its folder. |
 | `PUT …/agents/{kind}/settings/{setting}` | Claude Code's `model` or a `plugin`'s switch; Codex's `model`, `approval_policy` or `sandbox_mode`. |
 | `GET`, `PUT …/agents/{kind}/permissions` | Claude Code's default mode and its allow and deny rules. |
+| `GET /api/drafts`, `PUT /api/drafts/{host}/{kind}/{session}` | Every saved draft (unsent text from a message box), each with the time the server saved it; `PUT` saves one session's draft from `{"text": …}` (blank text removes it). |
 | `POST …/agents/{kind}/attachments` | Files for a message, as the file parts of a `multipart/form-data` body (at most 10, 32 MB each). They are written to the host with mode 0600, all of them or none. Returns each file's path (`paths`) and the text to put in the message (`references`). |

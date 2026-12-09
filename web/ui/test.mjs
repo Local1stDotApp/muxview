@@ -43,7 +43,7 @@ console.log(`attachments: ${insertions.length} samples pass`);
 const draftsBundle = await build({ entryPoints: ["src/core/drafts.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
 const kept = new Map();
 globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, String(value)) };
-const { draft, setDraft, moveDraft } = await import("data:text/javascript," + encodeURIComponent(draftsBundle.outputFiles[0].text));
+const { draft, setDraft, moveDraft, connectDrafts, readDrafts, onDraftsChanged } = await import("data:text/javascript," + encodeURIComponent(draftsBundle.outputFiles[0].text));
 let draftChecks = 0;
 const same = (actual, expected, what) => { deepStrictEqual(actual, expected, what); draftChecks++; };
 setDraft("lab", "claude", "AB-12", "half a thought");
@@ -62,6 +62,61 @@ same(draft("lab", "codex", "s2"), "", "so the next oldest goes");
 setDraft("lab", "grok", "agent:w1:p3", "before its id");
 moveDraft("lab", "grok", "agent:w1:p3", "0c11-aa");
 same([draft("lab", "grok", "agent:w1:p3"), draft("lab", "grok", "0c11-aa")], ["", "before its id"], "moves to the session's id");
+// The server keeps them, so another browser finds them; what this browser holds and the server lacks goes to it.
+const held = new Map();
+let clock = 100;
+const puts = [];
+const fakeServer = {
+  all: async () => Object.fromEntries([...held].map(([key, value]) => [key, value])),
+  put: async (host, kind, session, text) => {
+    const key = `${host}/${kind}/${session}`;
+    puts.push(key);
+    clock += 1;
+    if (text.trim()) held.set(key, { text, at: clock }); else held.delete(key);
+    return clock;
+  },
+};
+const settle = () => new Promise((done) => setTimeout(done, 700));
+held.set("lab/claude/far-1", { text: "typed in another browser", at: 50 });
+let heard = 0;
+const stopHearing = onDraftsChanged(() => heard++);
+await connectDrafts(fakeServer);
+await settle();
+same(draft("lab", "claude", "far-1"), "typed in another browser", "another browser's draft shows here");
+same(heard, 1, "and the page hears of it");
+same(held.get("lab/grok/0c11-aa")?.text, "before its id", "one kept here before goes to the server");
+setDraft("lab", "claude", "far-1", "typed here now");
+held.set("lab/claude/far-1", { text: "typed there meanwhile", at: 60 });
+await connectDrafts(fakeServer);
+await settle();
+same([draft("lab", "claude", "far-1"), held.get("lab/claude/far-1")?.text], ["typed here now", "typed here now"], "what was typed here and not sent wins");
+held.set("lab/claude/far-1", { text: "edited there later", at: 500 });
+await connectDrafts(fakeServer);
+same(draft("lab", "claude", "far-1"), "edited there later", "a later edit there replaces one sent from here");
+held.delete("lab/claude/far-1");
+await connectDrafts(fakeServer);
+same(draft("lab", "claude", "far-1"), "", "sent from another browser, it goes here too");
+setDraft("lab", "claude", "near-2", "one");
+setDraft("lab", "claude", "near-2", "one two");
+await settle();
+same([held.get("lab/claude/near-2")?.text, puts.filter((key) => key === "lab/claude/near-2").length], ["one two", 1], "sent once typing pauses");
+setDraft("lab", "claude", "near-2", "");
+await settle();
+same(held.has("lab/claude/near-2"), false, "emptied here, the server's goes too");
+let letThrough = () => {};
+const slowServer = { ...fakeServer, put: (...args) => new Promise((done) => { letThrough = () => done(fakeServer.put(...args)); }) };
+await connectDrafts(slowServer);
+setDraft("lab", "claude", "race-3", "sent as it goes");
+await settle();
+setDraft("lab", "claude", "race-3", "");
+await settle();
+letThrough();
+await settle();
+letThrough();
+await settle();
+same([held.has("lab/claude/race-3"), draft("lab", "claude", "race-3")], [false, ""], "emptied while its text was on the way, the server's goes too");
+await connectDrafts(null);
+stopHearing();
 console.log(`drafts: ${draftChecks} checks pass`);
 
 // The page's language: the browser's first one that Muxview has, with that

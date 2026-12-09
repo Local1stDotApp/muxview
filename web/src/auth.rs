@@ -235,7 +235,7 @@ impl Auth {
 
 /// Writes `.<name>.tmp` beside `path` readable by its owner alone, then moves
 /// it over `path` in one step, as the Kotlin server does.
-fn write_private(path: &std::path::Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_private(path: &std::path::Path, text: &str) -> Result<(), String> {
     let absolute = std::path::absolute(path).map_err(|error| error.to_string())?;
     let folder = absolute.parent().ok_or_else(|| "no folder".to_string())?;
     let name = absolute
