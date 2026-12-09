@@ -86,6 +86,8 @@
     <string name="agent_input_not_empty">В поле ввода Claude Code ещё есть текст, поэтому сообщение не отправлено. Очистите его в терминале и отправьте снова.</string>
     <string name="agent_install">Установить</string>
     <string name="agent_instructions">Инструкции</string>
+    <string name="agent_jump_to_latest">Перейти к последнему сообщению</string>
+    <string name="agent_jump_to_your_message">Перейти к вашему предыдущему сообщению</string>
     <string name="agent_keep_body">Агент останавливается, когда {app} теряет соединение, а в этом списке видно только то, что записано в файлах журнала. Herdr на %s не даёт агентам остановиться, показывает, кто работает, а кто ждёт, и позволяет отвечать прямо отсюда.</string>
     <string name="agent_keep_sessions">Не завершать сессии</string>
     <string name="agent_link_ask_claude">Чтобы показать работающую сессию как разговор, Herdr должен знать, в какой файл она пишет. «Установить» выполнит на %s команду «herdr integration install claude»: она добавит один хук SessionStart в ~/.claude/settings.json и скрипт ~/.claude/hooks/herdr-agent-state.sh. Вне Herdr хук ничего не делает. Уже запущенные сессии будут связаны при следующем запуске или возобновлении. Чтобы отменить, выполните «herdr integration uninstall claude».</string>

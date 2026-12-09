@@ -85,6 +85,8 @@
 "agent_input_not_empty" = "Claude Code’un giriş kutusunda hâlâ metin var, bu yüzden mesaj gönderilmedi. Terminalde temizleyip yeniden gönderin.";
 "agent_install" = "Kur";
 "agent_instructions" = "Talimatlar";
+"agent_jump_to_latest" = "En son mesaja git";
+"agent_jump_to_your_message" = "Önceki mesajınıza git";
 "agent_keep_body" = "{app} bağlantıyı kaybedince ajan durur ve bu liste yalnızca günlük dosyalarına kaydedilenleri gösterir. %@ üzerindeki Herdr ajanları çalışır durumda tutar, hangilerinin çalıştığını veya beklediğini gösterir ve buradan yanıt vermenizi sağlar.";
 "agent_keep_sessions" = "Oturumları açık tut";
 "agent_link_ask_claude" = "Çalışan bir oturumu sohbet olarak göstermek için Herdr’ın oturumun hangi dosyaya yazdığını bilmesi gerekir. Kur, %@ üzerinde “herdr integration install claude” komutunu çalıştırır; bu komut ~/.claude/settings.json dosyasına bir SessionStart kancası ve ~/.claude/hooks/herdr-agent-state.sh betiğini ekler. Kanca, Herdr dışında hiçbir şey yapmaz. Zaten çalışan oturumlar bir sonraki başlatma veya devam ettirmede bağlanır. Geri almak için “herdr integration uninstall claude” komutunu çalıştırın.";

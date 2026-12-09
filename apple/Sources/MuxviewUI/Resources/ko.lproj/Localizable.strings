@@ -85,6 +85,8 @@
 "agent_input_not_empty" = "Claude Code 입력란에 아직 텍스트가 남아 있어 메시지를 보내지 않았습니다. 터미널에서 지운 뒤 다시 보내세요.";
 "agent_install" = "설치";
 "agent_instructions" = "지침";
+"agent_jump_to_latest" = "최신 메시지로 이동";
+"agent_jump_to_your_message" = "내 이전 메시지로 이동";
 "agent_keep_body" = "{app}의 연결이 끊기면 에이전트가 멈추고, 이 목록에는 로그 파일에 기록된 내용만 표시됩니다. %@의 Herdr는 에이전트를 계속 실행하고, 작업 중인지 대기 중인지 보여 주며, 여기서 바로 답할 수 있게 해 줍니다.";
 "agent_keep_sessions" = "세션 유지";
 "agent_link_ask_claude" = "실행 중인 세션을 대화로 보여 주려면 Herdr가 그 세션이 어느 파일에 기록하는지 알아야 합니다. 설치를 누르면 %@에서 “herdr integration install claude”가 실행되어 ~/.claude/settings.json에 SessionStart 훅 하나와 스크립트 ~/.claude/hooks/herdr-agent-state.sh가 추가됩니다. 이 훅은 Herdr 밖에서는 아무 일도 하지 않습니다. 이미 실행 중인 세션은 다음에 시작하거나 재개할 때 연결됩니다. 되돌리려면 “herdr integration uninstall claude”를 실행하세요.";

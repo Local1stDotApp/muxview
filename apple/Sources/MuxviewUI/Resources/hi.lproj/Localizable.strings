@@ -85,6 +85,8 @@
 "agent_input_not_empty" = "Claude Code के अपने इनपुट बॉक्स में अब भी टेक्स्ट है, इसलिए संदेश नहीं भेजा गया। टर्मिनल में उसे साफ़ करें और फिर से भेजें।";
 "agent_install" = "इंस्टॉल करें";
 "agent_instructions" = "निर्देश";
+"agent_jump_to_latest" = "नवीनतम पर जाएँ";
+"agent_jump_to_your_message" = "अपने पिछले संदेश पर जाएँ";
 "agent_keep_body" = "{app} का कनेक्शन टूटते ही एजेंट रुक जाता है, और यह सूची केवल वही दिखाती है जो लॉग फ़ाइलों में दर्ज है। %@ पर Herdr एजेंटों को चालू रखता है, दिखाता है कि कौन काम कर रहा है या इंतज़ार में है, और आपको यहीं से जवाब देने देता है।";
 "agent_keep_sessions" = "सत्र चालू रखें";
 "agent_link_ask_claude" = "चल रहे सत्र को बातचीत के रूप में दिखाने के लिए Herdr को पता होना चाहिए कि वह किस फ़ाइल में लिखता है। इंस्टॉल करने पर %@ पर “herdr integration install claude” चलता है, जो ~/.claude/settings.json में एक SessionStart हुक और स्क्रिप्ट ~/.claude/hooks/herdr-agent-state.sh जोड़ता है। Herdr के बाहर यह हुक कुछ नहीं करता। पहले से चल रहे सत्र अगली बार शुरू या फिर से शुरू होने पर जुड़ जाते हैं। वापस लेने के लिए “herdr integration uninstall claude” चलाएँ।";

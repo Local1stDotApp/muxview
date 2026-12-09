@@ -2854,7 +2854,8 @@ pre.code {
 .jump {
   position: fixed;
   inset-inline-start: calc(var(--main-start) + (100vw - var(--main-start)) / 2 - 22px);
-  bottom: calc(var(--safe-bottom) + 80px);
+  /* Above the composer, as the controller measures it. */
+  bottom: var(--jump-bottom, calc(var(--safe-bottom) + 80px));
   z-index: 14;
   display: grid;
   place-items: center;
@@ -2867,15 +2868,20 @@ pre.code {
   box-shadow: var(--shadow-md), 0 0 0 0.5px var(--separator-strong);
   color: var(--text);
   opacity: 0;
-  transform: translateY(10px) scale(0.9);
+  transform: translateY(calc(10px - var(--lift, 0px))) scale(0.9);
   pointer-events: none;
   transition: opacity 180ms ease-out, transform 240ms var(--ease);
 }
 
 .jump.shown {
   opacity: 1;
-  transform: none;
+  transform: translateY(calc(-1 * var(--lift, 0px)));
   pointer-events: auto;
+}
+
+/* The jump to the end, above the button to the person's previous message while that shows. */
+.jump.lifted {
+  --lift: calc(var(--tap) + 8px);
 }
 
 /* ---- A pointer that hovers ---- */

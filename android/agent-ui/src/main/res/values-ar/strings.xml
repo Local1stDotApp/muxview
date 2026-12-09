@@ -86,6 +86,8 @@
     <string name="agent_input_not_empty">لا يزال مربع الإدخال في Claude Code يحتوي على نص، لذا لم تُرسَل الرسالة. امسحه في الطرفية ثم أرسل مجددًا.</string>
     <string name="agent_install">تثبيت</string>
     <string name="agent_instructions">التعليمات</string>
+    <string name="agent_jump_to_latest">الانتقال إلى الأحدث</string>
+    <string name="agent_jump_to_your_message">الانتقال إلى رسالتك السابقة</string>
     <string name="agent_keep_body">يتوقف الوكيل عندما يفقد {app} الاتصال، وهذه القائمة تعرض فقط ما سجّلته ملفات السجل. Herdr على %s يُبقي الوكلاء قيد التشغيل، ويُظهر أيّهم يعمل أو ينتظر، ويتيح لك الرد من هنا.</string>
     <string name="agent_keep_sessions">إبقاء الجلسات قيد التشغيل</string>
     <string name="agent_link_ask_claude">لعرض جلسة قيد التشغيل كمحادثة، يحتاج Herdr إلى معرفة الملف الذي تكتب فيه. يشغّل التثبيت «⁦herdr integration install claude⁩» على ⁦%s⁩، فيضيف خطّاف SessionStart واحدًا إلى ⁦~/.claude/settings.json⁩ والبرنامج النصي ⁦~/.claude/hooks/herdr-agent-state.sh⁩. لا يفعل الخطّاف شيئًا خارج Herdr. ترتبط الجلسات التي تعمل الآن عند بدئها أو استئنافها في المرة القادمة. للتراجع، شغّل «⁦herdr integration uninstall claude⁩».</string>

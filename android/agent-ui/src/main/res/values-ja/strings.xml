@@ -86,6 +86,8 @@
     <string name="agent_input_not_empty">Claude Code の入力欄にまだテキストが残っているため、メッセージは送信されませんでした。ターミナルで消してから、もう一度送信してください。</string>
     <string name="agent_install">インストール</string>
     <string name="agent_instructions">指示</string>
+    <string name="agent_jump_to_latest">最新へ移動</string>
+    <string name="agent_jump_to_your_message">1つ前の自分のメッセージへ移動</string>
     <string name="agent_keep_body">{app} の接続が切れるとエージェントは止まり、この一覧にはログファイルに記録された内容しか表示されません。%s で Herdr を使うと、エージェントが動き続け、作業中か入力待ちかがわかり、ここから返答できます。</string>
     <string name="agent_keep_sessions">セッションを維持</string>
     <string name="agent_link_ask_claude">実行中のセッションを会話として表示するには、そのセッションがどのファイルに書き込んでいるかを Herdr が知る必要があります。「インストール」をタップすると %s で「herdr integration install claude」が実行され、~/.claude/settings.json に SessionStart フックが 1 つ、スクリプト ~/.claude/hooks/herdr-agent-state.sh が追加されます。フックは Herdr の外では何もしません。実行中のセッションは、次に起動または再開したときに関連付けられます。元に戻すには「herdr integration uninstall claude」を実行します。</string>

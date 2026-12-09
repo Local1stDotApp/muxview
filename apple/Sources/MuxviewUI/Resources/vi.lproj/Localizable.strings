@@ -85,6 +85,8 @@
 "agent_input_not_empty" = "Ô nhập của Claude Code vẫn còn chữ nên tin nhắn chưa được gửi. Hãy xóa nó trong terminal rồi gửi lại.";
 "agent_install" = "Cài đặt";
 "agent_instructions" = "Chỉ dẫn";
+"agent_jump_to_latest" = "Chuyển đến tin nhắn mới nhất";
+"agent_jump_to_your_message" = "Chuyển đến tin nhắn trước đó của bạn";
 "agent_keep_body" = "Tác nhân dừng khi {app} mất kết nối, và danh sách này chỉ hiện những gì tệp nhật ký đã ghi. Herdr trên %@ giữ cho tác nhân tiếp tục chạy, cho biết tác nhân nào đang làm việc hay đang chờ, và cho bạn trả lời ngay tại đây.";
 "agent_keep_sessions" = "Giữ phiên luôn chạy";
 "agent_link_ask_claude" = "Để hiển thị một phiên đang chạy dưới dạng cuộc trò chuyện, Herdr cần biết phiên đó ghi vào tệp nào. Nút “Cài đặt” sẽ chạy “herdr integration install claude” trên %@, thêm một hook SessionStart vào ~/.claude/settings.json và tập lệnh ~/.claude/hooks/herdr-agent-state.sh. Ngoài Herdr, hook này không làm gì cả. Các phiên đang chạy sẽ được liên kết vào lần tới khi chúng khởi động hoặc tiếp tục. Để hoàn tác, chạy “herdr integration uninstall claude”.";

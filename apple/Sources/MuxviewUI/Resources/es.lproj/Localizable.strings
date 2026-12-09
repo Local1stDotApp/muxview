@@ -85,6 +85,8 @@
 "agent_input_not_empty" = "El cuadro de entrada de Claude Code aún contiene texto, así que el mensaje no se envió. Bórralo en el terminal y vuelve a enviarlo.";
 "agent_install" = "Instalar";
 "agent_instructions" = "Instrucciones";
+"agent_jump_to_latest" = "Ir a lo más reciente";
+"agent_jump_to_your_message" = "Ir a tu mensaje anterior";
 "agent_keep_body" = "Un agente se detiene cuando {app} pierde la conexión, y esta lista solo muestra lo que quedó en los archivos de registro. Herdr en %@ mantiene los agentes en marcha, muestra cuáles están trabajando o esperando y te deja responder desde aquí.";
 "agent_keep_sessions" = "Mantener las sesiones activas";
 "agent_link_ask_claude" = "Para mostrar una sesión en curso como conversación, Herdr necesita saber en qué archivo escribe. Instalar ejecuta «herdr integration install claude» en %@, lo que añade un hook SessionStart a ~/.claude/settings.json y el script ~/.claude/hooks/herdr-agent-state.sh. Fuera de Herdr, el hook no hace nada. Las sesiones que ya están en curso se vinculan la próxima vez que se inicien o se reanuden. Para deshacerlo, ejecuta «herdr integration uninstall claude».";

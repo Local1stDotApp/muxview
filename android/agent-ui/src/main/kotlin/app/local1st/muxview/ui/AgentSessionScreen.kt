@@ -91,6 +91,23 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -520,6 +537,13 @@ internal fun AgentSessionScreen(
     // The reader follows the end, as in Messages, until they scroll up themselves;
     // only their own scrolling changes it, and sending a message brings them back.
     var followsEnd by remember { mutableStateOf(true) }
+    // A tap on the button to the person's previous message reads further back
+    // while it looks for one; what each read brought in front is checked once drawn.
+    var seekingMine by remember { mutableStateOf(false) }
+    var mineRead by remember { mutableStateOf<MineRead?>(null) }
+    var mineTick by remember { mutableIntStateOf(0) }
+    // How many entries the last read further back brought in front.
+    val lastEarlierEntries = remember { java.util.concurrent.atomic.AtomicInteger() }
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress to listState.canScrollForward }
             .collect { (scrolling, more) -> if (scrolling) followsEnd = !more }
@@ -1153,6 +1177,7 @@ internal fun AgentSessionScreen(
         firstMessage = text
         setMessage("")
         followsEnd = true
+        seekingMine = false
         startContinuing { started ->
             if (started) return@startContinuing
             // Not reopened: the message goes back in the field.
@@ -1182,6 +1207,7 @@ internal fun AgentSessionScreen(
         if (busy) return
         busy = true
         followsEnd = true
+        seekingMine = false
         completion.dropSuggestion()
         commandRead?.cancel()
         commandRead = null
@@ -1901,6 +1927,7 @@ internal fun AgentSessionScreen(
             }
             loadingEarlier = false
             val earlier = result.getOrNull()
+            lastEarlierEntries.set(0)
             when {
                 result.isFailure -> earlierState = EarlierState.FAILED
                 // Find found nothing further back; the log may still go back.
@@ -1911,6 +1938,7 @@ internal fun AgentSessionScreen(
                     if (read != null && earlier.version > shownVersion) {
                         // What points into the conversation moves down with it.
                         val moved = earlier.entries
+                        lastEarlierEntries.set(moved)
                         if (!followsEnd) restoreAnchor = contentAnchor()
                         outbox = outbox.shifted(earlier.userMessages)
                         takenBack = takenBack?.let { it.copy(index = it.index + moved) }
@@ -2060,6 +2088,101 @@ internal fun AgentSessionScreen(
         } else {
             listState.scrollToItem(at, -offset)
         }
+    }
+
+    // ---- Jumps ----
+
+    // The person's nearest message above what shows: the last row of theirs that
+    // starts above the top of the open part, under the floating bar. An item's
+    // offset counts from there.
+    fun mineAbove(): Int? {
+        val visible = listState.layoutInfo.visibleItemsInfo
+        if (visible.isEmpty()) return null
+        // The first item that starts at or below the top; theirs before it are above.
+        // An item a jump left at the top (offset 0) is not above: only one that starts higher.
+        val firstBelow = visible.firstOrNull { it.offset >= -4 }?.index ?: (visible.last().index + 1)
+        for (item in minOf(firstBelow, headRows + foldedRows.size) - 1 downTo headRows) {
+            val row = foldedRows[item - headRows]
+            if (row is TranscriptFold.Row.Message && row.entry.kind == SessionTranscript.Entry.Kind.User) return item
+        }
+        return null
+    }
+
+    val hasMineAbove by remember(foldedRows, headRows) { derivedStateOf { mineAbove() != null } }
+    val jumpDistance = with(LocalDensity.current) { 120.dp.roundToPx() }
+    // The jump to the end shows once the reader left it and is more than a little way up.
+    val farFromEnd by remember(jumpDistance) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()
+            when {
+                last == null -> false
+                last.index < info.totalItemsCount - 1 -> true
+                else -> last.offset + last.size - (info.viewportEndOffset - info.afterContentPadding) >= jumpDistance
+            }
+        }
+    }
+    val showsMine = showsTranscript && (seekingMine || entries.isNotEmpty() && (earlierState != EarlierState.NONE || hasMineAbove))
+    val showsJump = showsTranscript && !followsEnd && farFromEnd
+    // Room at the end for the button to the person's previous message once there
+    // is a message of theirs or more to read: at rest it covers none of the last
+    // lines, and the end does not move as it comes and goes.
+    val mineRoom = showsTranscript && (earlierState != EarlierState.NONE || entries.any { it.kind == SessionTranscript.Entry.Kind.User })
+
+    fun jumpToEnd() {
+        // A later tap stands over a read still looking for their message.
+        seekingMine = false
+        followsEnd = true
+        scope.launch {
+            val count = listState.layoutInfo.totalItemsCount
+            if (count > 0) listState.scrollToItem(count - 1)
+        }
+    }
+
+    fun seekMine(reads: Int) {
+        loadEarlier { _ ->
+            if (seekingMine) mineRead = MineRead(lastEarlierEntries.get(), reads, ++mineTick)
+        }
+    }
+
+    // Their nearest message above what shows comes to the top. With none in what
+    // was read, earlier stretches are read first, a few at most; then the top of
+    // what was read shows, where the conversation begins or the earlier row says
+    // why it stopped.
+    fun previousMine() {
+        if (seekingMine) return
+        val item = mineAbove()
+        if (item != null) {
+            followsEnd = false
+            scope.launch {
+                listState.scrollToItem(item)
+                // A message in the last screen can't come to the top: the end, followed.
+                followsEnd = !listState.canScrollForward
+            }
+            return
+        }
+        if (earlierState == EarlierState.NONE) return
+        seekingMine = true
+        seekMine(1)
+    }
+
+    // A read for that button ended. The entries it read in front are all above
+    // what shows, and the reader's place is kept first.
+    LaunchedEffect(mineRead) {
+        val read = mineRead ?: return@LaunchedEffect
+        if (!seekingMine) return@LaunchedEffect
+        snapshotFlow { restoreAnchor }.first { it == null }
+        val row = foldedRows.indexOfLast {
+            it is TranscriptFold.Row.Message && it.entry.kind == SessionTranscript.Entry.Kind.User && it.index < read.moved
+        }
+        if (row < 0 && read.moved > 0 && reader.hasEarlier && read.reads < MINE_READS) {
+            seekMine(read.reads + 1)
+            return@LaunchedEffect
+        }
+        seekingMine = false
+        followsEnd = false
+        listState.scrollToItem(if (row >= 0) headRows + row else 0)
+        if (row >= 0) followsEnd = !listState.canScrollForward
     }
 
     // Read on when the reader is within a screen of the top, as a chat app
@@ -2907,7 +3030,7 @@ internal fun AgentSessionScreen(
             when {
                 entries.isNotEmpty() || outgoing.isNotEmpty() -> LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(top = top, bottom = bottom + 8.dp),
+                    contentPadding = PaddingValues(top = top, bottom = bottom + 8.dp + if (mineRoom) 52.dp else 0.dp),
                     modifier = Modifier.fillMaxSize().testTag("xfiles_agent_transcript"),
                 ) {
                     transcript?.title?.let { heading ->
@@ -3015,6 +3138,76 @@ internal fun AgentSessionScreen(
                     modifier = Modifier.align(Alignment.Center).padding(top = top, bottom = bottom).padding(32.dp),
                 )
             }
+            // Over the floating box, centred: the jump to the end, and under it
+            // the button to the person's previous message.
+            Column(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                AnimatedVisibility(showsJump, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    JumpButton(
+                        stringResource(R.string.agent_jump_to_latest), Icons.Filled.ArrowDownward,
+                        modifier = Modifier.padding(bottom = 8.dp).testTag("xfiles_agent_jump_to_latest"),
+                        onClick = ::jumpToEnd,
+                    )
+                }
+                AnimatedVisibility(showsMine, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    JumpButton(
+                        stringResource(R.string.agent_jump_to_your_message), PreviousMessageIcon,
+                        busy = seekingMine,
+                        modifier = Modifier.testTag("xfiles_agent_jump_to_your_message"),
+                        onClick = ::previousMine,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** How many earlier stretches one tap on the button to the person's previous message reads at most. */
+private const val MINE_READS = 8
+
+/** A read for that button: how many entries it brought in front, which read it was, and a tick that tells reads apart. */
+private data class MineRead(val moved: Int, val reads: Int, val tick: Int)
+
+/**
+ * A message bubble with an arrow up in it, as iOS (`arrow.up.message`) and the web page draw
+ * it: an up arrow alone is Send on those.
+ */
+private val PreviousMessageIcon: ImageVector by lazy {
+    ImageVector.Builder("PreviousMessage", 24.dp, 24.dp, 24f, 24f).apply {
+        for (path in listOf(
+            "M12 3.5c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.15-2.9-.4L5 19l.9-3.4C4.4 14.3 3.5 12.5 3.5 10.5c0-3.9 3.8-7 8.5-7z",
+            "M12 14V7.5M9.2 10.3 12 7.5l2.8 2.8",
+        )) {
+            addPath(
+                pathData = addPathNodes(path),
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+    }.build()
+}
+
+/** A round button floating over the conversation, its [label] shown on long-press; [busy] puts a spinner in its icon's place. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun JumpButton(label: String, icon: ImageVector, modifier: Modifier = Modifier, busy: Boolean = false, onClick: () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(label) } },
+        state = rememberTooltipState(),
+    ) {
+        SmallFloatingActionButton(
+            onClick = onClick,
+            shape = CircleShape,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            modifier = modifier.semantics { contentDescription = label },
+        ) {
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(icon, contentDescription = null)
         }
     }
 }

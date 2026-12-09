@@ -85,6 +85,8 @@
 "agent_input_not_empty" = "Claude Code 自己的輸入框裡還有文字，訊息沒有送出。請在終端機裡清空後再傳送。";
 "agent_install" = "安裝";
 "agent_instructions" = "指示";
+"agent_jump_to_latest" = "跳至最新訊息";
+"agent_jump_to_your_message" = "跳至你的上一則訊息";
 "agent_keep_body" = "{app} 一中斷連線，代理就會停止，而且這份清單只顯示記錄檔裡的內容。在 %@ 上使用 Herdr，代理可以持續執行，你能看到哪些在工作、哪些在等你，並直接在這裡回覆。";
 "agent_keep_sessions" = "保持工作階段執行";
 "agent_link_ask_claude" = "要把正在執行的工作階段顯示成對話，Herdr 需要知道它寫入的是哪個檔案。點「安裝」會在 %@ 上執行「herdr integration install claude」：在 ~/.claude/settings.json 中加入一個 SessionStart Hook，並新增指令碼 ~/.claude/hooks/herdr-agent-state.sh。在 Herdr 之外，這個 Hook 不會有任何作用。已在執行的工作階段會在下次啟動或繼續時連結。如需復原，請執行「herdr integration uninstall claude」。";

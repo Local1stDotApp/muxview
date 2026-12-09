@@ -86,6 +86,8 @@
     <string name="agent_input_not_empty">Das Eingabefeld von Claude Code enthält noch Text, deshalb wurde die Nachricht nicht gesendet. Leere es im Terminal und sende erneut.</string>
     <string name="agent_install">Installieren</string>
     <string name="agent_instructions">Anweisungen</string>
+    <string name="agent_jump_to_latest">Zur neuesten Nachricht springen</string>
+    <string name="agent_jump_to_your_message">Zu deiner vorherigen Nachricht springen</string>
     <string name="agent_keep_body">Ein Agent stoppt, wenn {app} die Verbindung verliert, und diese Liste zeigt nur, was in den Protokolldateien steht. Herdr auf %s hält Agenten am Laufen, zeigt, welche arbeiten oder warten, und lässt dich von hier aus antworten.</string>
     <string name="agent_keep_sessions">Sitzungen am Laufen halten</string>
     <string name="agent_link_ask_claude">Damit eine laufende Sitzung als Unterhaltung erscheint, muss Herdr wissen, in welche Datei sie schreibt. „Installieren“ führt auf %s „herdr integration install claude“ aus. Das fügt ~/.claude/settings.json einen SessionStart-Hook hinzu und legt das Skript ~/.claude/hooks/herdr-agent-state.sh an. Außerhalb von Herdr tut der Hook nichts. Bereits laufende Sitzungen werden beim nächsten Start oder Fortsetzen verknüpft. Rückgängig machen: „herdr integration uninstall claude“ ausführen.</string>

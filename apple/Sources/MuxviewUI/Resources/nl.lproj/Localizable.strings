@@ -85,6 +85,8 @@
 "agent_input_not_empty" = "Het invoervak van Claude Code bevat nog tekst, dus het bericht is niet verstuurd. Maak het leeg in de terminal en verstuur het opnieuw.";
 "agent_install" = "Installeer";
 "agent_instructions" = "Instructies";
+"agent_jump_to_latest" = "Naar het nieuwste bericht gaan";
+"agent_jump_to_your_message" = "Naar je vorige bericht gaan";
 "agent_keep_body" = "Een agent stopt als {app} de verbinding verliest, en deze lijst toont alleen wat in de logbestanden staat. Herdr op %@ houdt agents actief, laat zien welke bezig zijn of wachten, en laat je vanaf hier antwoorden.";
 "agent_keep_sessions" = "Sessies actief houden";
 "agent_link_ask_claude" = "Om een lopende sessie als gesprek te tonen, moet Herdr weten naar welk bestand die schrijft. Installeer voert “herdr integration install claude” uit op %@. Dat voegt één SessionStart-hook toe aan ~/.claude/settings.json en het script ~/.claude/hooks/herdr-agent-state.sh. Buiten Herdr doet de hook niets. Sessies die al lopen, worden gekoppeld zodra ze opnieuw starten of worden hervat. Ongedaan maken: voer “herdr integration uninstall claude” uit.";

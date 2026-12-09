@@ -102,6 +102,17 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// held clear by an inset, and blurs where it passes underneath.
     private let floatingBar = UIView()
     private let bottomStack = UIStackView()
+    /// Over the floating controls, centred: the jump to the end, and under
+    /// it the button to the person's previous message. Each shows when it
+    /// has somewhere to go.
+    private let scrollButtons = UIStackView()
+    private let jumpButton = UIButton(type: .system)
+    private let mineButton = UIButton(type: .system)
+    /// A tap on the button to the person's previous message reads further
+    /// back while it looks for one.
+    private var seekingMine = false
+    /// How many earlier stretches one tap on it reads at most.
+    private static let mineReads = 8
     /// The agent's question, its note and the keys, on one glass panel.
     private let questionPanel = FloatingGlassChrome.makeEffectView(cornerRadius: 26, interactive: false)
     private let questionStack = UIStackView()
@@ -364,7 +375,13 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// The conversation runs under the floating controls; its end, the
     /// mirrored screen and the activity line stay clear of them.
     private func updateBottomClearance() {
-        let clearance = floatingBar.isHidden ? 0 : max(0, content.frame.maxY - floatingBar.frame.minY + 14)
+        var clearance = floatingBar.isHidden ? 0 : max(0, content.frame.maxY - floatingBar.frame.minY + 14)
+        if mineRoom {
+            // Room at the end for the button to the person's previous
+            // message, its lowest place, so at rest it covers none of the
+            // last lines.
+            clearance = max(clearance, content.frame.maxY - (scrollButtons.frame.maxY - Self.shellHeight) + 14)
+        }
         bottomClearance = clearance
         screenStackBottom.constant = -max(clearance, content.safeAreaInsets.bottom)
         transcriptView?.bottomClearance = clearance
@@ -478,6 +495,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         bottomStack.spacing = 10
         bottomStack.translatesAutoresizingMaskIntoConstraints = false
         floatingBar.addSubview(bottomStack)
+        buildScrollButtons()
 
         // The agent's own dialog, drawn as its terminal draws it.
         dialogCard.backgroundColor = UIColor(red: 0.11, green: 0.11, blue: 0.118, alpha: 1)
@@ -691,7 +709,108 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             aboveKeyboard,
             // Once the card is in the view: a long question scrolls past 40% of the screen.
             dialogTerminalCap,
+            scrollButtons.centerXAnchor.constraint(equalTo: view.readableContentGuide.centerXAnchor),
+            scrollButtons.bottomAnchor.constraint(equalTo: floatingBar.topAnchor, constant: -10),
         ])
+    }
+
+    // MARK: - Jumps
+
+    private func buildScrollButtons() {
+        let buttons: [(UIButton, String, String, Selector, String)] = [
+            (jumpButton, "arrow.down", "agent_jump_to_latest", #selector(jumpTapped), "agent-jump-to-latest"),
+            // Not the up arrow alone: that is Send's.
+            (mineButton, "arrow.up.message", "agent_jump_to_your_message", #selector(mineTapped), "agent-jump-to-your-message"),
+        ]
+        for (button, symbol, key, action, identifier) in buttons {
+            var look = Self.glassConfiguration()
+            look.image = UIImage(systemName: symbol)
+            look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+            look.baseForegroundColor = .label
+            look.cornerStyle = .capsule
+            look.contentInsets = .zero
+            button.configuration = look
+            button.accessibilityLabel = MuxviewL10n.string(key)
+            button.accessibilityIdentifier = identifier
+            button.showsLargeContentViewer = true
+            button.largeContentTitle = MuxviewL10n.string(key)
+            button.addInteraction(UILargeContentViewerInteraction())
+            button.addTarget(self, action: action, for: .touchUpInside)
+            button.widthAnchor.constraint(equalToConstant: Self.shellHeight).isActive = true
+            button.heightAnchor.constraint(equalToConstant: Self.shellHeight).isActive = true
+            button.isHidden = true
+            button.alpha = 0
+            scrollButtons.addArrangedSubview(button)
+        }
+        scrollButtons.axis = .vertical
+        scrollButtons.spacing = 8
+        scrollButtons.alignment = .center
+        scrollButtons.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(scrollButtons)
+    }
+
+    /// Room is kept at the end for the button to the person's previous
+    /// message once there is a message of theirs, or more to read before
+    /// it: the end does not move as the button comes and goes.
+    private var mineRoom: Bool {
+        guard let transcriptView else { return false }
+        return transcriptView.hasUserMessages || reader.hasEarlier
+    }
+
+    /// Shows each jump that has somewhere to go, from where the reader is.
+    private func updateScrollButtons() {
+        let rows = transcriptView != nil && shownLog?.entries.isEmpty == false
+        let mine = seekingMine || rows && (reader.hasEarlier || transcriptView?.hasUserMessageAbove == true)
+        let jump = transcriptView?.showsJumpToEnd == true
+        if mineButton.configuration?.showsActivityIndicator != seekingMine {
+            mineButton.configuration?.showsActivityIndicator = seekingMine
+        }
+        let changes = [(jumpButton, jump), (mineButton, mine)].filter { $0.0.isHidden == $0.1 }
+        if !changes.isEmpty {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+                for (button, shows) in changes {
+                    button.isHidden = !shows
+                    button.alpha = shows ? 1 : 0
+                }
+                self.scrollButtons.layoutIfNeeded()
+            }
+        }
+        updateBottomClearance()
+    }
+
+    @objc private func jumpTapped() {
+        // A later tap stands over a read still looking for their message.
+        seekingMine = false
+        transcriptView?.scrollToEnd(animated: true)
+        updateScrollButtons()
+    }
+
+    /// Their nearest message above what shows comes to the top. With none in
+    /// what was read, earlier stretches are read first, a few at most; then
+    /// the top of what was read shows, where the conversation begins or the
+    /// row that reads on says why it stopped.
+    @objc private func mineTapped() {
+        guard !seekingMine, let transcriptView else { return }
+        if transcriptView.scrollToUserMessageAbove() { return }
+        guard reader.hasEarlier else { return }
+        seekingMine = true
+        updateScrollButtons()
+        seekMine(reads: 1)
+    }
+
+    private func seekMine(reads: Int) {
+        loadEarlier { [weak self] read in
+            guard let self, self.seekingMine, let transcriptView = self.transcriptView else { return }
+            if !transcriptView.scrollToUserMessageAbove() {
+                if read, self.reader.hasEarlier, reads < Self.mineReads {
+                    self.seekMine(reads: reads + 1)
+                    return
+                }
+                transcriptView.scrollToTop()
+            }
+            self.seekingMine = false
+            self.updateScrollButtons()
+        }
     }
 
     // MARK: - Find
@@ -2313,6 +2432,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             updateMenu()
             made.bottomClearance = bottomClearance
             made.onWantsEarlier = { [weak self] in self?.loadEarlier() }
+            made.onPlaceChanged = { [weak self] in self?.updateScrollButtons() }
             // The title bar and the floating controls blur what scrolls under them.
             setContentScrollView(made.scrollView, for: [.top, .bottom])
             if #available(iOS 26.0, *) {
@@ -2345,7 +2465,10 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// Whether the log goes back further than what was read, for the row
     /// above the conversation.
     private var earlierState: TranscriptView.EarlierState = .none {
-        didSet { transcriptView?.earlier = earlierState }
+        didSet {
+            transcriptView?.earlier = earlierState
+            updateScrollButtons()
+        }
     }
 
     /// Reads the stretch of the log before what is shown; for Find

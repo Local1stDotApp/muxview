@@ -76,6 +76,14 @@ export const ArrowDownIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** A message bubble with an arrow up in it: to the person's previous message (the up arrow alone is Send's). */
+export const PreviousMessageIcon = (p: IconProps) => (
+  <Icon size={20} {...p} strokeWidth={1.9}>
+    <path d="M12 3.5c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.15-2.9-.4L5 19l.9-3.4C4.4 14.3 3.5 12.5 3.5 10.5c0-3.9 3.8-7 8.5-7z" />
+    <path d="M12 14V7.5M9.2 10.3 12 7.5l2.8 2.8" />
+  </Icon>
+);
+
 export const StopIcon = (p: IconProps) => (
   <Icon size={14} {...p} stroke="none" fill="currentColor">
     <rect x="4" y="4" width="16" height="16" rx="3" />

@@ -86,6 +86,8 @@
     <string name="agent_input_not_empty">Kotak input Claude Code masih berisi teks, jadi pesan tidak dikirim. Kosongkan di terminal, lalu kirim lagi.</string>
     <string name="agent_install">Pasang</string>
     <string name="agent_instructions">Instruksi</string>
+    <string name="agent_jump_to_latest">Pindah ke pesan terbaru</string>
+    <string name="agent_jump_to_your_message">Pindah ke pesan Anda sebelumnya</string>
     <string name="agent_keep_body">Agen berhenti saat {app} kehilangan koneksi, dan daftar ini hanya menampilkan yang tercatat di file log. Herdr di %s menjaga agen tetap berjalan, menunjukkan mana yang sedang bekerja atau menunggu, dan memungkinkan Anda menjawab dari sini.</string>
     <string name="agent_keep_sessions">Biarkan sesi tetap berjalan</string>
     <string name="agent_link_ask_claude">Untuk menampilkan sesi yang sedang berjalan sebagai percakapan, Herdr perlu tahu file mana yang ditulisnya. Tombol “Pasang” menjalankan “herdr integration install claude” di %s, yang menambahkan satu hook SessionStart ke ~/.claude/settings.json dan skrip ~/.claude/hooks/herdr-agent-state.sh. Di luar Herdr, hook ini tidak melakukan apa-apa. Sesi yang sudah berjalan terhubung saat berikutnya dimulai atau dilanjutkan. Untuk membatalkan, jalankan “herdr integration uninstall claude”.</string>

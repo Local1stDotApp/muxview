@@ -86,6 +86,8 @@
     <string name="agent_input_not_empty">Claude Code 自己的输入框里还有文字，消息没有发出。请在终端里清空后再发送。</string>
     <string name="agent_install">安装</string>
     <string name="agent_instructions">指令</string>
+    <string name="agent_jump_to_latest">跳到最新</string>
+    <string name="agent_jump_to_your_message">跳到你的上一条消息</string>
     <string name="agent_keep_body">{app} 一断开连接，智能体就会停止，而且这个列表只显示日志文件里记录的内容。在 %s 上用 Herdr，智能体可以一直运行，你能看到哪些在工作、哪些在等你，并直接在这里回复。</string>
     <string name="agent_keep_sessions">保持会话运行</string>
     <string name="agent_link_ask_claude">要把正在运行的会话显示成对话，Herdr 需要知道它写入的是哪个文件。点“安装”会在 %s 上运行“herdr integration install claude”：在 ~/.claude/settings.json 里加一条 SessionStart 钩子，并添加脚本 ~/.claude/hooks/herdr-agent-state.sh。在 Herdr 之外，这个钩子不起任何作用。已经在运行的会话，要等下次启动或恢复时才会关联上。要撤销，运行“herdr integration uninstall claude”。</string>

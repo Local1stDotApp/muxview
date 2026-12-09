@@ -45,8 +45,13 @@ export interface ConversationElements {
   main: HTMLElement | null;
   composer: HTMLElement | null;
   jump: HTMLElement | null;
+  /** The button to the person's previous message, under the jump to the end. */
+  mine: HTMLElement | null;
   title: HTMLElement | null;
 }
+
+/** How many earlier stretches one tap on the button to the person's previous message reads at most. */
+const MINE_READS = 8;
 
 /**
  * iOS (Safari and every other browser there): Safari pans the page under
@@ -101,6 +106,11 @@ export class ConversationController {
   /** Rows and outputs the reader opened, by row key: `r<key>`, `o<key>:<step>`. */
   readonly open = new Set<string>();
   earlierBusy = false;
+  /** A tap on the button to the person's previous message reads further back while it looks for one. */
+  mineBusy = false;
+  private mineReads = 0;
+  /** A read for that button is under way: the next "earlier" answer is its. */
+  private mineWaiting = false;
   /** When the working line was read, so its time counts on from there. */
   workingAt = 0;
   resuming = false;
@@ -127,7 +137,9 @@ export class ConversationController {
   private autoTop = -1;
   /** Rows were read in front: the reader stays where they were, measured from the foot. */
   private keepFromBottom: number | null = null;
-  private el: ConversationElements = { bar: null, rows: null, outgoing: null, main: null, composer: null, jump: null, title: null };
+  private el: ConversationElements = { bar: null, rows: null, outgoing: null, main: null, composer: null, jump: null, mine: null, title: null };
+  /** The conversation's end keeps room for the button to the person's previous message (see mineRoom). */
+  private reserved = false;
 
   private source: EventSource | null = null;
   private closed = false;
@@ -315,6 +327,7 @@ export class ConversationController {
     source.addEventListener("earlier", (event) => {
       const answer = data<{ found: boolean; error?: string | null }>(event);
       this.finder.earlierRead(answer.found, answer.error ?? null);
+      if (this.mineWaiting) this.mineRead(answer.found, answer.error ?? null);
     });
     source.addEventListener("live", (event) => this.applyLive(data<Live>(event)));
     source.addEventListener("missing", () => {
@@ -382,7 +395,9 @@ export class ConversationController {
       this.keepFromBottom = null;
       this.scrollTop(Math.max(0, this.scrollHeight() - fromBottom));
     }
-    this.settle();
+    // The first message of theirs, or the first read further back, makes room at the end for the button to it.
+    if (this.mineRoom() !== this.reserved) this.place();
+    else this.settle();
     this.finder.changed();
     this.finder.redrawn();
     if (this.pendingFind !== null && this.head) {
@@ -429,6 +444,7 @@ export class ConversationController {
     this.onEdited();
     this.completer?.sent();
     this.follow = true;
+    this.stopMine();
     this.changed();
     void this.pump();
   }
@@ -634,7 +650,13 @@ export class ConversationController {
   }
 
   showJump(): void {
-    this.el.jump?.classList.toggle("shown", !this.follow && this.maxTop() - this.top() >= 120);
+    const mine = this.mineShown();
+    this.el.mine?.classList.toggle("shown", mine);
+    const jump = this.el.jump;
+    if (!jump) return;
+    jump.classList.toggle("shown", !this.follow && this.maxTop() - this.top() >= 120);
+    // Above the button to their previous message while that shows.
+    jump.classList.toggle("lifted", mine);
   }
 
   toEnd(): void {
@@ -650,7 +672,121 @@ export class ConversationController {
 
   jumpToEnd(): void {
     this.follow = true;
+    this.stopMine();
     this.toEnd();
+  }
+
+  // ---- The person's previous message ----
+
+  /**
+   * The person's nearest message above what shows: the last row of theirs
+   * that starts above the top of the conversation's open part, under the bar.
+   */
+  private mineAbove(): number | null {
+    const rows = this.el.rows;
+    if (!rows || rows.children.length === 0) return null;
+    // A row a jump left at the top is not above: only one that starts higher.
+    const line = (this.el.bar?.getBoundingClientRect().bottom ?? 0) - 4;
+    // The first row that starts at or below the line; theirs before it are above.
+    let low = 0;
+    let high = rows.children.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (rows.children[middle].getBoundingClientRect().top < line) low = middle + 1;
+      else high = middle;
+    }
+    for (let index = Math.min(low, this.items.length) - 1; index >= 0; index--) {
+      if (this.items[index]?.t === "user") return index;
+    }
+    return null;
+  }
+
+  /** The button shows while a message of theirs is above what shows, or may be further back. */
+  private mineShown(): boolean {
+    if (this.mineBusy) return true;
+    if (this.items.length === 0 || this.mirrorShown()) return false;
+    return Boolean(this.head?.earlier) || this.mineAbove() !== null;
+  }
+
+  /** Room at the end for that button, so at rest it covers none of the last lines; kept once there is a message of theirs, so the end does not move as it comes and goes. */
+  private mineRoom(): boolean {
+    return this.items.length > 0 && (Boolean(this.head?.earlier) || this.items.some((item) => item.t === "user"));
+  }
+
+  /**
+   * The button to the person's previous message: their nearest message above
+   * what shows comes to the top. With none in what was read, earlier
+   * stretches are read first, a few at most; then the top of what was read
+   * shows, where the conversation begins or reads on.
+   */
+  seekMine(): void {
+    if (this.mineBusy) return;
+    const index = this.mineAbove();
+    if (index !== null) {
+      this.toRow(index);
+      return;
+    }
+    if (!this.head?.earlier) return;
+    if (!this.streamId) {
+      toast(t("agent_web_still_connecting"));
+      return;
+    }
+    // The reader wants what came before: the end lets go of them.
+    this.follow = false;
+    this.mineBusy = true;
+    this.mineReads = 0;
+    this.changed();
+    this.readForMine();
+  }
+
+  private readForMine(): void {
+    this.mineReads++;
+    this.mineWaiting = true;
+    api("POST", path("streams", this.streamId!, "earlier")).catch((error: unknown) => {
+      this.mineWaiting = false;
+      if (!this.mineBusy) return;
+      this.mineBusy = false;
+      this.changed();
+      toast(message(error));
+    });
+  }
+
+  /** A read for that button ended, after the rows it read: their message, one more read, or the top. */
+  private mineRead(found: boolean, error: string | null): void {
+    this.mineWaiting = false;
+    // Jumped to the end or sent meanwhile: that tap came later, and stands.
+    if (!this.mineBusy) return;
+    const index = this.mineAbove();
+    if (index === null && found && !error && this.head?.earlier && this.mineReads < MINE_READS) {
+      this.readForMine();
+      return;
+    }
+    this.mineBusy = false;
+    this.changed();
+    if (index !== null) this.toRow(index);
+    else this.toTop();
+  }
+
+  private stopMine(): void {
+    if (!this.mineBusy) return;
+    this.mineBusy = false;
+    this.changed();
+  }
+
+  /** The row at the top of the conversation's open part, under the bar. */
+  private toRow(index: number): void {
+    const row = this.el.rows?.children[index];
+    if (!row) return;
+    this.follow = false;
+    const top = (this.el.bar?.getBoundingClientRect().bottom ?? 0) + 8;
+    this.scrollTop(Math.max(0, this.top() + row.getBoundingClientRect().top - top));
+    this.showJump();
+  }
+
+  private toTop(): void {
+    this.follow = false;
+    this.scrollTop(0);
+    this.showJump();
   }
 
   private onScroll = (): void => {
@@ -683,8 +819,10 @@ export class ConversationController {
     composer.classList.toggle("over-keyboard", covered > 0 || this.keyboardUp());
     composer.style.bottom = covered > 0 ? `${covered}px` : "";
     const room = composer.offsetHeight + covered;
-    if (this.el.main) this.el.main.style.paddingBottom = `${room + 20}px`;
-    if (this.el.jump) this.el.jump.style.bottom = `${room + 12}px`;
+    this.reserved = this.mineRoom();
+    const button = this.reserved ? (this.el.mine?.offsetHeight ?? 44) + 8 : 0;
+    if (this.el.main) this.el.main.style.paddingBottom = `${room + 20 + button}px`;
+    for (const jump of [this.el.jump, this.el.mine]) jump?.style.setProperty("--jump-bottom", `${room + 12}px`);
     // What the browser scrolls into view (a focused link, a key, Find in page) stops clear of the bar and the composer floating over the page.
     const padded = (this.box ?? document.documentElement).style;
     padded.setProperty("scroll-padding-bottom", `${room + 8}px`);

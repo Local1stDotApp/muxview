@@ -61,6 +61,9 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
     /// Asks for the stretch of the log before what is shown: the earlier
     /// row came into view, or was tapped after a failed read.
     var onWantsEarlier: (() -> Void)?
+    /// The reader's place may have changed: a scroll, a reading, the end
+    /// followed or let go. The buttons over the conversation follow it.
+    var onPlaceChanged: (() -> Void)?
     private var transcript: SessionTranscript
     /// Shown after the log's own rows until the log has them.
     private var outgoing: [Outgoing] = []
@@ -258,6 +261,7 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
             reloadKeepingPlace()
         }
         keepAtEnd()
+        onPlaceChanged?()
         return true
     }
 
@@ -294,6 +298,7 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         }
         // A conversation still shorter than the screen reads on by itself.
         askForEarlierIfNear()
+        onPlaceChanged?()
     }
 
     /// The rows above the conversation: its title and the earlier row.
@@ -323,6 +328,7 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         if rows.count < before { heights = heights.filter { $0.key < rows.count } }
         if !findQuery.isEmpty { refindKeepingCurrent() }
         reloadKeepingPlace()
+        onPlaceChanged?()
     }
 
     /// Reloads the rows; a reader up in the conversation stays on what they read.
@@ -349,6 +355,7 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        defer { onPlaceChanged?() }
         // The reader's own drag or fling; a scroll made in code leaves it.
         guard scrollView.isTracking || scrollView.isDecelerating else { return }
         followsEnd = reachesEnd(height: table.bounds.height)
@@ -377,6 +384,69 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         // The rows on the way are measured, which moves the end: once more.
         table.layoutIfNeeded()
         table.scrollToRow(at: end, at: .bottom, animated: animated)
+        onPlaceChanged?()
+    }
+
+    // MARK: - The person's previous message
+
+    /// Whether the jump to the end shows: the reader left it, and is more
+    /// than a little way up from it.
+    var showsJumpToEnd: Bool {
+        guard !followsEnd else { return false }
+        let end = table.contentSize.height - table.bounds.height + table.adjustedContentInset.bottom
+        return end - table.contentOffset.y >= 120
+    }
+
+    /// Whether what was read has a message of the person's at all.
+    var hasUserMessages: Bool { transcript.entries.contains { $0.kind == .user } }
+
+    /// Whether the person has a message above what shows.
+    var hasUserMessageAbove: Bool { userRowAbove() != nil }
+
+    private static func isUserRow(_ row: Row) -> Bool {
+        if case .entry(let entry, _) = row, entry.kind == .user { return true }
+        return false
+    }
+
+    /// The row of the person's nearest message above what shows: the last
+    /// row of theirs that starts above the top of the open part, under the bar.
+    private func userRowAbove() -> Int? {
+        // A row a jump left at the top is not above: only one that starts higher.
+        let line = table.contentOffset.y + table.adjustedContentInset.top - 4
+        let visible = (table.indexPathsForVisibleRows ?? []).filter { $0.section == 0 && $0.row < rows.count }.map(\.row)
+        for row in visible.sorted(by: >) where Self.isUserRow(rows[row])
+            && table.rectForRow(at: IndexPath(row: row, section: 0)).minY < line {
+            return row
+        }
+        return rows[..<min(visible.min() ?? rows.count, rows.count)].lastIndex(where: Self.isUserRow)
+    }
+
+    /// Brings the person's nearest message above what shows to the top,
+    /// under the bar. False when what was read has none there.
+    @discardableResult
+    func scrollToUserMessageAbove() -> Bool {
+        guard let row = userRowAbove() else { return false }
+        let path = IndexPath(row: row, section: 0)
+        table.layoutIfNeeded()
+        table.scrollToRow(at: path, at: .top, animated: false)
+        // The rows on the way are measured, which moves it: once more.
+        table.layoutIfNeeded()
+        table.scrollToRow(at: path, at: .top, animated: false)
+        // A message in the last screen can't come to the top: the end, followed.
+        let end = table.contentSize.height - table.bounds.height + table.adjustedContentInset.bottom
+        followsEnd = table.contentOffset.y >= end - 4
+        onPlaceChanged?()
+        return true
+    }
+
+    /// The top of what was read: where the conversation begins, or the row
+    /// that reads further back.
+    func scrollToTop() {
+        followsEnd = false
+        table.layoutIfNeeded()
+        table.setContentOffset(CGPoint(x: 0, y: -table.adjustedContentInset.top), animated: false)
+        askForEarlierIfNear()
+        onPlaceChanged?()
     }
 
     /// Shows what the agent is doing after the last row, or takes it away.
