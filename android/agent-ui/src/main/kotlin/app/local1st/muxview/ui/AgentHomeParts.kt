@@ -1,14 +1,11 @@
 package app.local1st.muxview.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -21,6 +18,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,10 +37,10 @@ import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,9 +49,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
@@ -160,8 +158,14 @@ internal fun HomeToolbar(tab: HomeTab, onTab: (HomeTab) -> Unit, onNewSession: (
             .padding(top = 16.dp, bottom = gap),
         contentAlignment = Alignment.Center,
     ) {
+        // Every tab keeps its name and the width of the widest, so switching moves nothing:
+        // a bar that resized with the tab shown slid sideways under the finger at each tap.
         val tabs: @Composable RowScope.() -> Unit = {
-            for (each in HomeTab.entries) ToolbarTab(each, selected = each == tab) { onTab(each) }
+            Row(Modifier.width(IntrinsicSize.Max)) {
+                for (each in HomeTab.entries) {
+                    ToolbarTab(each, selected = each == tab, Modifier.weight(1f)) { onTab(each) }
+                }
+            }
         }
         if (onNewSession != null) {
             HorizontalFloatingToolbar(
@@ -190,48 +194,42 @@ internal fun HomeToolbar(tab: HomeTab, onTab: (HomeTab) -> Unit, onNewSession: (
     }
 }
 
-/** The tab shown carries its name; the others are icons that name themselves on a long press. */
+/** A tab: its icon over its name, the one shown marked by a pill behind the icon, as Material's navigation bar does. */
 @Composable
-private fun ToolbarTab(tab: HomeTab, selected: Boolean, onClick: () -> Unit) {
+private fun ToolbarTab(tab: HomeTab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val (label, icon, tag) = when (tab) {
         HomeTab.SESSIONS -> Triple(stringResource(R.string.agent_sessions), Icons.Outlined.ChatBubbleOutline, "xfiles_agent_tab_sessions")
         HomeTab.PROJECTS -> Triple(stringResource(R.string.agent_projects), Icons.Outlined.Folder, "xfiles_agent_tab_projects")
         HomeTab.SETUP -> Triple(stringResource(R.string.agent_setup), Icons.Outlined.Tune, "xfiles_agent_tab_setup")
     }
-    val motion = MaterialTheme.motionScheme
-    AnimatedContent(
-        targetState = selected,
-        transitionSpec = {
-            fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.defaultEffectsSpec()) using
-                SizeTransform(clip = false) { _, _ -> motion.defaultSpatialSpec() }
-        },
+    val colors = MaterialTheme.colorScheme
+    val pill by animateColorAsState(
+        if (selected) colors.secondaryContainer else Color.Transparent,
+        MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "tab $tab",
-    ) { shown ->
-        if (shown) {
-            Surface(
-                onClick = onClick,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.height(48.dp).testTag(tag).semantics { this.selected = true; role = Role.Tab },
-            ) {
-                Row(
-                    Modifier.padding(start = 16.dp, end = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(icon, contentDescription = null)
-                    Text(label, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        } else {
-            TooltipIconButton(
-                label,
-                icon,
-                modifier = Modifier.testTag(tag).semantics { this.selected = false; role = Role.Tab },
-                onClick = onClick,
-            )
+    )
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .testTag(tag)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Box(
+            Modifier.size(width = 52.dp, height = 30.dp).clip(CircleShape).background(pill),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
         }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.SemiBold else null,
+            maxLines = 1,
+        )
     }
 }
 
