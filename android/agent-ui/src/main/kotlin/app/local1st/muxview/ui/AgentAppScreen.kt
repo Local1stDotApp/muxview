@@ -33,7 +33,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -66,11 +67,11 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -124,7 +125,7 @@ import app.local1st.muxview.agent.restingScreens
 import app.local1st.muxview.agent.HerdrAgent
 import app.local1st.muxview.agent.HerdrAgentStatus
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.SpanStyle
@@ -622,8 +623,6 @@ private fun AgentAppScreen(home: AgentHome, remote: AgentRemote, host: AgentAppH
     }
 }
 
-private enum class HomeTab { SESSIONS, PROJECTS, SETUP }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AgentHome(
@@ -700,7 +699,7 @@ private fun AgentHome(
 
     AgentFloatingScaffold(
         topBar = { scrollBehavior ->
-            // The title bar, the tabs and the search field collapse as one, under the status-bar strip.
+            // The bar, the large title and the search field collapse as one, under the status-bar strip.
             CollapsingTopBar(scrollBehavior) {
                 TopAppBar(
                     windowInsets = TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal),
@@ -708,7 +707,8 @@ private fun AgentHome(
                         containerColor = Color.Transparent,
                         scrolledContainerColor = Color.Transparent,
                     ),
-                    title = { Text(context.kind.displayName, modifier = Modifier.testTag("xfiles_agent_title")) },
+                    // The large title follows under the bar.
+                    title = {},
                     navigationIcon = {
                         TooltipIconButton(
                             stringResource(R.string.agent_close),
@@ -718,14 +718,6 @@ private fun AgentHome(
                         )
                     },
                     actions = {
-                        // A server without Herdr or Rex cannot start one; its card says how to install Herdr.
-                        if (context.canStart) {
-                            TooltipIconButton(
-                                stringResource(R.string.agent_new_session),
-                                Icons.Outlined.Edit,
-                                modifier = Modifier.testTag("xfiles_agent_new"),
-                            ) { onNewSession(null) }
-                        }
                         // Only what the app around the screens offers: without a browser or a terminal, no menu.
                         val openTerminal = context.app.openTerminal
                         if (context.canShowFiles || openTerminal != null) {
@@ -747,14 +739,7 @@ private fun AgentHome(
                         }
                     },
                 )
-                PrimaryTabRow(selectedTabIndex = tab.ordinal, containerColor = Color.Transparent) {
-                    Tab(tab == HomeTab.SESSIONS, { onTab(HomeTab.SESSIONS) }, Modifier.testTag("xfiles_agent_tab_sessions"),
-                        text = { Text(stringResource(R.string.agent_sessions)) })
-                    Tab(tab == HomeTab.PROJECTS, { onTab(HomeTab.PROJECTS) }, Modifier.testTag("xfiles_agent_tab_projects"),
-                        text = { Text(stringResource(R.string.agent_projects)) })
-                    Tab(tab == HomeTab.SETUP, { onTab(HomeTab.SETUP) }, Modifier.testTag("xfiles_agent_tab_setup"),
-                        text = { Text(stringResource(R.string.agent_setup)) })
-                }
+                AgentTitle(context.kind, context.hostName)
                 // The search field rides with the bar, so it keeps its focus and words
                 // while the list under it scrolls or turns into results.
                 if (tab == HomeTab.SESSIONS && sessions != null) {
@@ -762,6 +747,8 @@ private fun AgentHome(
                 }
             }
         },
+        // A server without Herdr or Rex cannot start one; its card says how to install Herdr.
+        bottomBar = { HomeToolbar(tab, onTab, onNewSession = if (context.canStart) ({ onNewSession(null) }) else null) },
     ) { padding ->
         when (tab) {
             HomeTab.SESSIONS -> SessionsTab(
@@ -790,11 +777,17 @@ private fun AgentHome(
 @Composable
 private fun SessionSearchField(search: SessionSearch, onSearch: (String) -> Unit) {
     Surface(color = Color.Transparent) {
-        OutlinedTextField(
+        TextField(
             value = search.query,
             onValueChange = onSearch,
             singleLine = true,
-            shape = RoundedCornerShape(28.dp),
+            shape = CircleShape,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
             placeholder = { Text(stringResource(R.string.agent_search_sessions)) },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = if (search.query.isEmpty()) null else {
@@ -807,7 +800,7 @@ private fun SessionSearchField(search: SessionSearch, onSearch: (String) -> Unit
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).testTag("xfiles_agent_search"),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = GroupInset, vertical = 8.dp).testTag("xfiles_agent_search"),
         )
     }
 }
@@ -857,11 +850,12 @@ private fun SearchResults(
     val query = search.query.trim()
     val found = sessions.filter { it.id in search.hits || AgentSessionSearch.titleMatches(it, query) }
     LazyColumn(Modifier.fillMaxSize().testTag("xfiles_agent_results"), contentPadding = listPadding(padding)) {
-        items(found, key = { "result-" + it.id }) { session ->
+        if (found.isNotEmpty()) item(key = "results-top") { Spacer(Modifier.height(8.dp)) }
+        itemsIndexed(found, key = { _, it -> "result-" + it.id }) { index, session ->
             WantDetails(context, session)
             val agent = match.bySession[session.id]
             SessionRow(
-                session, agent, projectName(session), android,
+                session, agent, projectName(session), android, Segment(index, found.size),
                 snippet = search.hits[session.id]?.snippet, query = query,
                 tag = "xfiles_agent_result_" + session.id.take(8),
             ) {
@@ -962,17 +956,22 @@ private fun SessionList(
             }
         }
         if (nowCount > 0) {
-            item(key = "now") { SectionHeader(stringResource(R.string.agent_now)) }
-            items(liveSessions, key = { "live-" + it.id }) { session ->
+            item(key = "now") { GroupHeader(stringResource(R.string.agent_now)) }
+            itemsIndexed(liveSessions, key = { _, it -> "live-" + it.id }) { index, session ->
                 WantDetails(context, session)
                 val agent = match.bySession[session.id]
-                SessionRow(session, agent, projectName(session), android, background = agent?.let { backgrounds[it.id] } ?: 0) {
+                SessionRow(
+                    session, agent, projectName(session), android, Segment(index, nowCount),
+                    background = agent?.let { backgrounds[it.id] } ?: 0,
+                ) {
                     onOpen(AgentPage.Session(session, agent))
                 }
             }
             // Pane ids repeat across Herdr sessions; the id carries the session.
-            items(notListed + match.unmatched, key = { "pane-" + it.id }) { agent ->
-                LiveOnlyRow(agent, background = backgrounds[agent.id] ?: 0) { onOpen(AgentPage.Session(null, agent)) }
+            itemsIndexed(notListed + match.unmatched, key = { _, it -> "pane-" + it.id }) { index, agent ->
+                LiveOnlyRow(agent, Segment(liveSessions.size + index, nowCount), background = backgrounds[agent.id] ?: 0) {
+                    onOpen(AgentPage.Session(null, agent))
+                }
             }
         }
         if (sessions.isEmpty() && nowCount == 0) {
@@ -985,10 +984,10 @@ private fun SessionList(
             }
         }
         days.forEach { (day, list) ->
-            item(key = "day-$day") { SectionHeader(day) }
-            items(list, key = { it.id }) { session ->
+            item(key = "day-$day") { GroupHeader(day) }
+            itemsIndexed(list, key = { _, it -> it.id }) { index, session ->
                 WantDetails(context, session)
-                SessionRow(session, null, projectName(session), android, tag = "xfiles_agent_session_" + session.id.take(8)) {
+                SessionRow(session, null, projectName(session), android, Segment(index, list.size), tag = "xfiles_agent_session_" + session.id.take(8)) {
                     onOpen(AgentPage.Session(session, null))
                 }
             }
@@ -1186,13 +1185,18 @@ private fun statusWords(status: HerdrAgentStatus, background: Int): Pair<String,
     return stringResource(R.string.agent_status_background, label, background) to color
 }
 
-/** `background`: how much the agent still runs in the background, for one that ended its turn. */
+/**
+ * A session in its group: what its agent is doing ahead of its words when it runs, its title, its
+ * state and project under it, and its time at the end. `background`: how much the agent still runs
+ * in the background, for one that ended its turn.
+ */
 @Composable
 private fun SessionRow(
     session: AgentSession,
     agent: HerdrAgent?,
     projectName: String?,
     android: android.content.Context,
+    segment: Segment,
     background: Int = 0,
     /** The words a search found, shown under the row's own line with the match in bold. */
     snippet: String? = null,
@@ -1201,60 +1205,87 @@ private fun SessionRow(
     onClick: () -> Unit,
 ) {
     val time = remember(session.mtime) { DateFormat.getTimeFormat(android).format(java.util.Date((session.mtime * 1000).toLong())) }
-    Column(
-        Modifier.agentRow(onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+    Row(
+        Modifier.segmentRow(segment, MaterialTheme.colorScheme.surfaceContainer, onClick = onClick)
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            // A title not read yet shows as a quiet mark, not as "Untitled".
-            session.displayTitle ?: if (session.needsDetails) "…" else stringResource(R.string.agent_untitled),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            agent?.let {
-                val (label, color) = statusWords(it.status, background)
-                Text(label, style = MaterialTheme.typography.bodySmall, color = color, fontWeight = FontWeight.SemiBold)
-            }
+        agent?.let { StateBadge(it.status) }
+        Column(Modifier.weight(1f)) {
             Text(
-                listOfNotNull(projectName?.takeIf { it.isNotEmpty() }, time).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (snippet != null) {
-            val words = "…$snippet…"
-            val bold = TranscriptSearch.ranges(query, words)
-            Text(
-                buildAnnotatedString {
-                    append(words)
-                    for (range in bold) {
-                        addStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface), range.first, range.last + 1)
-                    }
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
+                // A title not read yet shows as a quiet mark, not as "Untitled".
+                session.displayTitle ?: if (session.needsDetails) "…" else stringResource(R.string.agent_untitled),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
             )
+            val project = projectName?.takeIf { it.isNotEmpty() }
+            if (agent != null || project != null) {
+                StatusLine(agent?.let { statusWords(it.status, background) }, project)
+            }
+            if (snippet != null) {
+                val words = "…$snippet…"
+                val bold = TranscriptSearch.ranges(query, words)
+                Text(
+                    buildAnnotatedString {
+                        append(words)
+                        for (range in bold) {
+                            addStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface), range.first, range.last + 1)
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
+        Text(time, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun LiveOnlyRow(agent: HerdrAgent, background: Int = 0, onClick: () -> Unit) {
+private fun LiveOnlyRow(agent: HerdrAgent, segment: Segment, background: Int = 0, onClick: () -> Unit) {
     val (label, color) = statusWords(agent.status, background)
-    Column(Modifier.agentRow(onClick).padding(horizontal = 8.dp, vertical = 10.dp)) {
-        Text(agent.sessionTitle ?: stringResource(R.string.agent_untitled), style = MaterialTheme.typography.bodyLarge, maxLines = 2)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = color, fontWeight = FontWeight.SemiBold)
-            agent.cwd?.let {
-                Text(AgentPath.lastComponent(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    Row(
+        Modifier.segmentRow(segment, MaterialTheme.colorScheme.surfaceContainer, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        StateBadge(agent.status)
+        Column(Modifier.weight(1f)) {
+            Text(
+                agent.sessionTitle ?: stringResource(R.string.agent_untitled),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            StatusLine(label to color, agent.cwd?.let(AgentPath::lastComponent))
         }
     }
+}
+
+/** A row's second line: what its agent is doing, in the state's colour, then its project. */
+@Composable
+private fun StatusLine(status: Pair<String, Color>?, project: String?) {
+    Text(
+        buildAnnotatedString {
+            status?.let { (label, color) ->
+                withStyle(SpanStyle(color = color, fontWeight = FontWeight.SemiBold)) { append(label) }
+            }
+            if (project != null) {
+                if (status != null) append(" · ")
+                append(project)
+            }
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -1265,17 +1296,27 @@ private fun ProjectsTab(context: AgentContext, sessions: List<AgentSession>?, pa
             item {
                 Text(stringResource(R.string.agent_no_sessions), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        } else {
+            item(key = "top") { Spacer(Modifier.height(8.dp)) }
         }
-        items(projects, key = { it.key }) { project ->
+        itemsIndexed(projects, key = { _, it -> it.key }) { index, project ->
             // The project's name and folder come from its newest log.
             project.sessions.firstOrNull()?.let { WantDetails(context, it) }
-            NavRow(
-                icon = Icons.Outlined.Folder,
-                title = project.name,
-                detail = project.cwd?.let(AgentDisplay::path),
-                value = project.sessions.size.toString(),
-                onClick = { onOpen(AgentPage.Project(project.key)) },
-            )
+            Row(
+                Modifier.segmentRow(Segment(index, projects.size), MaterialTheme.colorScheme.surfaceContainer) { onOpen(AgentPage.Project(project.key)) }
+                    .padding(start = 16.dp, end = 20.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                FolderBadge()
+                Column(Modifier.weight(1f)) {
+                    Text(project.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    project.cwd?.let(AgentDisplay::path)?.let {
+                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Text(project.sessions.size.toString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -1292,16 +1333,23 @@ internal fun NavRow(
     busy: Boolean = false,
     destructive: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
+    /** In a group (the home's Setup and a project's page): its icon in a circle, on the group's tone. */
+    segment: Segment? = null,
     onClick: () -> Unit,
 ) {
     val tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.agentRow(onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+        (if (segment != null) {
+            Modifier.segmentRow(segment, MaterialTheme.colorScheme.surfaceContainer, onClick = onClick).padding(start = 16.dp, end = 20.dp, top = 8.dp, bottom = 8.dp)
+        } else {
+            Modifier.agentRow(onClick).padding(horizontal = 8.dp, vertical = 12.dp)
+        }).then(if (tag != null) Modifier.testTag(tag) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (segment != null) 16.dp else 14.dp),
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, tint = tint)
+        if (icon != null) {
+            if (segment != null) IconBadge(icon, destructive) else Icon(icon, contentDescription = null, tint = tint)
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 title,
@@ -1357,90 +1405,81 @@ private fun SetupTab(context: AgentContext, setup: AgentSetupSummary?, padding: 
         else onOpen(AgentPage.CodexChoice(key))
     }
 
-    LazyColumn(Modifier.fillMaxSize().testTag("xfiles_agent_setup"), contentPadding = listPadding(padding)) {
-        item { SectionHeader(stringResource(R.string.agent_instructions)) }
-        item {
+    // Each group's rows, each drawn once it knows where it sits in its group.
+    val instructionRows = buildList<@Composable (Segment) -> Unit> {
+        add { s ->
             NavRow(
                 Icons.AutoMirrored.Outlined.InsertDriveFile,
                 stringResource(R.string.agent_global_instructions),
                 value = instructionsShown,
                 tag = "xfiles_agent_setup_instructions",
+                segment = s,
             ) { context.openFile(instructionsPath) }
         }
-        if (kind == AgentKind.CLAUDE) {
-            item {
-                NavRow(
-                    Icons.Outlined.Psychology,
-                    stringResource(R.string.agent_memory),
-                    value = count(AgentDocumentKind.MEMORY)?.let { pluralStringResource(R.plurals.agent_notes_count, it, it) },
-                    tag = "xfiles_agent_setup_memory",
-                ) { onOpen(AgentPage.Documents(AgentDocumentKind.MEMORY)) }
+        val memory: @Composable (Segment) -> Unit = { s ->
+            NavRow(
+                Icons.Outlined.Psychology,
+                stringResource(R.string.agent_memory),
+                value = count(AgentDocumentKind.MEMORY)?.let { pluralStringResource(R.plurals.agent_notes_count, it, it) },
+                tag = "xfiles_agent_setup_memory",
+                segment = s,
+            ) { onOpen(AgentPage.Documents(AgentDocumentKind.MEMORY)) }
+        }
+        val rules: @Composable (Segment) -> Unit = { s ->
+            NavRow(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.agent_rules), value = count(AgentDocumentKind.RULE)?.toString(),
+                tag = "xfiles_agent_setup_rule", segment = s) { onOpen(AgentPage.Documents(AgentDocumentKind.RULE)) }
+        }
+        when (kind) {
+            AgentKind.CLAUDE -> {
+                add(memory)
+                if ((count(AgentDocumentKind.RULE) ?: 0) > 0) add(rules)
             }
-            if ((count(AgentDocumentKind.RULE) ?: 0) > 0) {
-                item {
-                    NavRow(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.agent_rules), value = count(AgentDocumentKind.RULE)?.toString(),
-                        tag = "xfiles_agent_setup_rule") { onOpen(AgentPage.Documents(AgentDocumentKind.RULE)) }
-                }
-            }
-        } else if (kind == AgentKind.GROK) {
             // Grok Build reads rules as Claude Code does; the row shows once there are some.
-            if ((count(AgentDocumentKind.RULE) ?: 0) > 0) {
-                item {
-                    NavRow(Icons.AutoMirrored.Outlined.ListAlt, stringResource(R.string.agent_rules), value = count(AgentDocumentKind.RULE)?.toString(),
-                        tag = "xfiles_agent_setup_rule") { onOpen(AgentPage.Documents(AgentDocumentKind.RULE)) }
-                }
-            }
-        } else if (kind == AgentKind.CODEX && (count(AgentDocumentKind.MEMORY) ?: 0) > 0) {
+            AgentKind.GROK -> if ((count(AgentDocumentKind.RULE) ?: 0) > 0) add(rules)
             // Codex writes memories only where the feature is on; the row shows once there are some.
-            item {
-                NavRow(
-                    Icons.Outlined.Psychology,
-                    stringResource(R.string.agent_memory),
-                    value = count(AgentDocumentKind.MEMORY)?.let { pluralStringResource(R.plurals.agent_notes_count, it, it) },
-                    tag = "xfiles_agent_setup_memory",
-                ) { onOpen(AgentPage.Documents(AgentDocumentKind.MEMORY)) }
-            }
+            AgentKind.CODEX -> if ((count(AgentDocumentKind.MEMORY) ?: 0) > 0) add(memory)
+            AgentKind.AGY -> {}
         }
-        item { SectionHeader(stringResource(R.string.agent_extend)) }
-        item {
+    }
+    val extendRows = buildList<@Composable (Segment) -> Unit> {
+        add { s ->
             NavRow(Icons.Outlined.AutoAwesome, stringResource(R.string.agent_skills), value = count(AgentDocumentKind.SKILL)?.toString(),
-                tag = "xfiles_agent_setup_skill") { onOpen(AgentPage.Documents(AgentDocumentKind.SKILL)) }
+                tag = "xfiles_agent_setup_skill", segment = s) { onOpen(AgentPage.Documents(AgentDocumentKind.SKILL)) }
         }
-        if (kind == AgentKind.CLAUDE) {
-            item {
-                NavRow(Icons.Outlined.Groups, stringResource(R.string.agent_subagents), value = count(AgentDocumentKind.SUBAGENT)?.toString(),
-                    tag = "xfiles_agent_setup_subagent") { onOpen(AgentPage.Documents(AgentDocumentKind.SUBAGENT)) }
-            }
-            // Commands became skills; the row shows while there are some.
-            if ((count(AgentDocumentKind.COMMAND) ?: 0) > 0) {
-                item {
-                    NavRow(Icons.Outlined.Terminal, stringResource(R.string.agent_commands), value = count(AgentDocumentKind.COMMAND)?.toString(),
-                        tag = "xfiles_agent_setup_command") { onOpen(AgentPage.Documents(AgentDocumentKind.COMMAND)) }
+        val subagents: @Composable (Segment) -> Unit = { s ->
+            NavRow(Icons.Outlined.Groups, stringResource(R.string.agent_subagents), value = count(AgentDocumentKind.SUBAGENT)?.toString(),
+                tag = "xfiles_agent_setup_subagent", segment = s) { onOpen(AgentPage.Documents(AgentDocumentKind.SUBAGENT)) }
+        }
+        when (kind) {
+            AgentKind.CLAUDE -> {
+                add(subagents)
+                // Commands became skills; the row shows while there are some.
+                if ((count(AgentDocumentKind.COMMAND) ?: 0) > 0) {
+                    add { s ->
+                        NavRow(Icons.Outlined.Terminal, stringResource(R.string.agent_commands), value = count(AgentDocumentKind.COMMAND)?.toString(),
+                            tag = "xfiles_agent_setup_command", segment = s) { onOpen(AgentPage.Documents(AgentDocumentKind.COMMAND)) }
+                    }
+                }
+                if (plugins.isNotEmpty()) {
+                    add { s ->
+                        NavRow(Icons.Outlined.Extension, stringResource(R.string.agent_plugins), value = plugins.size.toString(),
+                            tag = "xfiles_agent_setup_plugins", segment = s) { onOpen(AgentPage.Plugins) }
+                    }
                 }
             }
-            if (plugins.isNotEmpty()) {
-                item {
-                    NavRow(Icons.Outlined.Extension, stringResource(R.string.agent_plugins), value = plugins.size.toString(),
-                        tag = "xfiles_agent_setup_plugins") { onOpen(AgentPage.Plugins) }
+            AgentKind.GROK -> if ((count(AgentDocumentKind.SUBAGENT) ?: 0) > 0) add(subagents)
+            else -> if (!setup?.codexPlugins.isNullOrEmpty()) {
+                add { s ->
+                    NavRow(Icons.Outlined.Extension, stringResource(R.string.agent_plugins), value = setup?.codexPlugins?.size?.toString(),
+                        tag = "xfiles_agent_setup_plugins", segment = s) { onOpen(AgentPage.Plugins) }
                 }
-            }
-        } else if (kind == AgentKind.GROK) {
-            if ((count(AgentDocumentKind.SUBAGENT) ?: 0) > 0) {
-                item {
-                    NavRow(Icons.Outlined.Groups, stringResource(R.string.agent_subagents), value = count(AgentDocumentKind.SUBAGENT)?.toString(),
-                        tag = "xfiles_agent_setup_subagent") { onOpen(AgentPage.Documents(AgentDocumentKind.SUBAGENT)) }
-                }
-            }
-        } else if (!setup?.codexPlugins.isNullOrEmpty()) {
-            item {
-                NavRow(Icons.Outlined.Extension, stringResource(R.string.agent_plugins), value = setup?.codexPlugins?.size?.toString(),
-                    tag = "xfiles_agent_setup_plugins") { onOpen(AgentPage.Plugins) }
             }
         }
-        item { SectionHeader(stringResource(R.string.agent_settings)) }
-        // Grok's and the Antigravity CLI's settings are their files as they are; XFiles has no forms for them.
+    }
+    val settingsRows = buildList<@Composable (Segment) -> Unit> {
+        // Grok's and the Antigravity CLI's settings are their files as they are; there are no forms for them.
         if (kind == AgentKind.CLAUDE || kind == AgentKind.CODEX) {
-            item {
+            add { s ->
                 NavRow(
                     Icons.Outlined.Memory,
                     stringResource(R.string.agent_model),
@@ -1450,51 +1489,76 @@ private fun SetupTab(context: AgentContext, setup: AgentSetupSummary?, padding: 
                         else -> modelTitle(config?.let { CodexConfigToml.value(CodexConfigToml.MODEL, it) }, kind, context.codexModels)
                     },
                     tag = "xfiles_agent_setup_model",
+                    segment = s,
                 ) { onOpen(AgentPage.Model) }
             }
         }
         if (kind == AgentKind.CLAUDE) {
-            item {
+            add { s ->
                 NavRow(
                     Icons.Outlined.PanTool,
                     stringResource(R.string.agent_permissions),
                     value = if (setup == null) null else AgentSettingsCopy.modeTitle(claude?.permissionMode),
                     tag = "xfiles_agent_permissions_row",
+                    segment = s,
                 ) { onOpen(AgentPage.Permissions) }
             }
         } else if (kind == AgentKind.CODEX) {
-            item {
+            add { s ->
                 NavRow(Icons.Outlined.VerifiedUser, stringResource(R.string.agent_approvals), value = codexValue(CodexConfigToml.APPROVAL_POLICY),
-                    tag = "xfiles_agent_setup_approvals") { openCodex(CodexConfigToml.APPROVAL_POLICY) }
+                    tag = "xfiles_agent_setup_approvals", segment = s) { openCodex(CodexConfigToml.APPROVAL_POLICY) }
             }
-            item {
+            add { s ->
                 NavRow(Icons.Outlined.Inventory2, stringResource(R.string.agent_sandbox), value = codexValue(CodexConfigToml.SANDBOX_MODE),
-                    tag = "xfiles_agent_setup_sandbox") { openCodex(CodexConfigToml.SANDBOX_MODE) }
+                    tag = "xfiles_agent_setup_sandbox", segment = s) { openCodex(CodexConfigToml.SANDBOX_MODE) }
             }
         }
         context.app.keepSessions?.let { keep ->
-            item {
+            add { s ->
                 NavRow(
                     icon = Icons.Outlined.Terminal,
                     title = stringResource(R.string.agent_keep_sessions),
                     value = keep.value,
                     tag = "xfiles_agent_keep_sessions",
+                    segment = s,
                     onClick = keep.open,
                 )
             }
         }
-        item {
-            NavRow(Icons.AutoMirrored.Outlined.InsertDriveFile, kind.settingsFileName, tag = "xfiles_agent_setup_settings_file") {
+        add { s ->
+            NavRow(Icons.AutoMirrored.Outlined.InsertDriveFile, kind.settingsFileName, tag = "xfiles_agent_setup_settings_file", segment = s) {
                 context.openFile(file(kind.settingsFileName))
             }
         }
-        item { Footnote(stringResource(R.string.agent_saved_to, AgentDisplay.path("~/${kind.folderName}"), context.hostName)) }
+    }
+
+    LazyColumn(Modifier.fillMaxSize().testTag("xfiles_agent_setup"), contentPadding = listPadding(padding)) {
+        rowGroup("instructions", R.string.agent_instructions, instructionRows)
+        rowGroup("extend", R.string.agent_extend, extendRows)
+        rowGroup("settings", R.string.agent_settings, settingsRows)
+        item(key = "saved-to") {
+            Text(
+                stringResource(R.string.agent_saved_to, AgentDisplay.path("~/${kind.folderName}"), context.hostName),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = GroupInset + 16.dp, end = GroupInset + 16.dp, top = 12.dp, bottom = 8.dp),
+            )
+        }
         if (context.canShowFiles) {
-            item {
-                NavRow(Icons.Outlined.Folder, stringResource(R.string.agent_show_files), AgentDisplay.path("~/${kind.folderName}")) { context.showFiles(home) }
+            item(key = "show-files") {
+                NavRow(Icons.Outlined.Folder, stringResource(R.string.agent_show_files), AgentDisplay.path("~/${kind.folderName}"), segment = Segment(0, 1)) {
+                    context.showFiles(home)
+                }
             }
         }
     }
+}
+
+/** A group of rows under its heading; nothing when it has none. */
+private fun LazyListScope.rowGroup(key: String, title: Int, rows: List<@Composable (Segment) -> Unit>) {
+    if (rows.isEmpty()) return
+    item(key = "$key-head") { GroupHeader(stringResource(title)) }
+    itemsIndexed(rows, key = { index, _ -> "$key-$index" }) { index, row -> row(Segment(index, rows.size)) }
 }
 
 /** The model picker: Claude Code's aliases in settings.json, or Codex's model in config.toml. */
@@ -1568,29 +1632,35 @@ private fun AgentProjectScreen(
         },
     ) { padding ->
         if (project == null) return@AgentFloatingScaffold
-        LazyColumn(Modifier.fillMaxSize().testTag("xfiles_agent_project"), contentPadding = listPadding(padding)) {
+        val actions = buildList<@Composable (Segment) -> Unit> {
             project.cwd?.let { cwd ->
                 if (context.canShowFiles) {
-                    item {
-                        NavRow(Icons.Outlined.Folder, stringResource(R.string.agent_show_in_files), AgentDisplay.path(cwd), tag = "xfiles_agent_show_folder") {
+                    add { s ->
+                        NavRow(Icons.Outlined.Folder, stringResource(R.string.agent_show_in_files), AgentDisplay.path(cwd), tag = "xfiles_agent_show_folder", segment = s) {
                             context.showFiles(cwd)
                         }
                     }
                 }
                 if (context.canStart) {
-                    item {
-                        NavRow(Icons.Outlined.Edit, stringResource(R.string.agent_new_session), tag = "xfiles_agent_project_new") {
+                    add { s ->
+                        NavRow(Icons.Outlined.Edit, stringResource(R.string.agent_new_session), tag = "xfiles_agent_project_new", segment = s) {
                             onNewSession(project)
                         }
                     }
                 }
             }
-            item {
-                SectionHeader(pluralStringResource(R.plurals.agent_session_count, project.sessions.size, project.sessions.size))
+        }
+        LazyColumn(Modifier.fillMaxSize().testTag("xfiles_agent_project"), contentPadding = listPadding(padding)) {
+            if (actions.isNotEmpty()) {
+                item(key = "top") { Spacer(Modifier.height(8.dp)) }
+                itemsIndexed(actions, key = { index, _ -> "action-$index" }) { index, row -> row(Segment(index, actions.size)) }
             }
-            items(project.sessions, key = { it.id }) { session ->
+            item(key = "count") {
+                GroupHeader(pluralStringResource(R.plurals.agent_session_count, project.sessions.size, project.sessions.size))
+            }
+            itemsIndexed(project.sessions, key = { _, it -> it.id }) { index, session ->
                 WantDetails(context, session)
-                SessionRow(session, null, null, android) { onOpen(AgentPage.Session(session, null)) }
+                SessionRow(session, null, null, android, Segment(index, project.sessions.size)) { onOpen(AgentPage.Session(session, null)) }
             }
         }
     }
