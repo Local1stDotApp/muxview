@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark in one colour, for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M27.5,36.5h7v35h-7z M55.5,36.5h7v35h-7z M33.5,43.5h8v7h-8z M48.5,43.5h8v7h-8z M40.5,49.5h9v8h-9z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M69.5,67h11v4.5h-11z" />
+</vector>
