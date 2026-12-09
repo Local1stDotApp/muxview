@@ -1,5 +1,6 @@
 package app.local1st.muxview.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -37,6 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicatorDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
@@ -46,8 +48,12 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +65,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -68,6 +75,7 @@ import androidx.graphics.shapes.RoundedPolygon
 import app.local1st.muxview.agent.AgentDisplay
 import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.HerdrAgentStatus
+import kotlinx.coroutines.delay
 
 // The home's lists are Material 3 Expressive's segmented lists: each group's rows sit on their
 // own tone with a hair of space between them, the group rounded at its ends, like Android's own
@@ -289,6 +297,47 @@ private fun RowScope.ToolbarTab(tab: HomeTab, selected: Boolean, open: Dp, onCli
     }
 }
 
+/** How often the working badge moves. */
+private const val WorkingTickMillis = 50L
+
+/** One round through the badge's shapes, at Material's pace of one shape each 650 ms. */
+private const val WorkingRoundMillis = 650L * 7
+
+/** Material's shapes for a loading indicator, back to the first, so each round ends where it began. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val WorkingShapes = LoadingIndicatorDefaults.IndeterminateIndicatorPolygons.let { it + it.first() }
+
+/**
+ * Material's loading indicator, moved 20 times a second instead of every frame, the way the CLI's
+ * own spinner steps. Any animation on screen makes the whole window draw again: Material's runs at
+ * the display's rate for as long as a session works, and on a 90 Hz phone with a large screen that
+ * kept the render thread busy enough to warm the phone. Every badge steps on the same ticks of the
+ * clock, so several working rows draw in the same frames, and none steps while nothing draws, as in
+ * the background.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun WorkingBadge() {
+    var round by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameMillis { }
+            val now = SystemClock.uptimeMillis()
+            round = (now % WorkingRoundMillis) / WorkingRoundMillis.toFloat()
+            delay(WorkingTickMillis - now % WorkingTickMillis)
+        }
+    }
+    // Material's own runs clockwise; this one, driven by its progress, counterclockwise.
+    // Decoration: the row's words say it works.
+    Box(Modifier.clearAndSetSemantics { }) {
+        ContainedLoadingIndicator(
+            progress = { round },
+            modifier = Modifier.size(BadgeSize).graphicsLayer { scaleX = -1f },
+            polygons = WorkingShapes,
+        )
+    }
+}
+
 /**
  * What a running session is doing, ahead of its words: Material's loading indicator while it
  * works, a clover while it waits for an answer, a check once its turn is done, a keyboard while it
@@ -299,7 +348,7 @@ private fun RowScope.ToolbarTab(tab: HomeTab, selected: Boolean, open: Dp, onCli
 internal fun StateBadge(status: HerdrAgentStatus) {
     val colors = MaterialTheme.colorScheme
     when (status) {
-        HerdrAgentStatus.WORKING -> ContainedLoadingIndicator(Modifier.size(BadgeSize))
+        HerdrAgentStatus.WORKING -> WorkingBadge()
         HerdrAgentStatus.BLOCKED -> ShapedBadge(MaterialShapes.Clover4Leaf, colors.tertiaryContainer) {
             Icon(Icons.Outlined.QuestionMark, contentDescription = null, tint = colors.onTertiaryContainer, modifier = Modifier.size(20.dp))
         }

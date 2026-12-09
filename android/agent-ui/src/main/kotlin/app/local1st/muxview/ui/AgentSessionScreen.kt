@@ -74,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -3578,6 +3579,8 @@ private fun RowScope.SpinnerMark(kind: AgentKind, words: TextStyle) {
         }
         while (true) {
             delay(interval)
+            // None while nothing draws, as in the background.
+            withFrameMillis { }
             frame++
         }
     }
