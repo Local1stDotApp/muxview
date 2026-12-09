@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -184,6 +185,7 @@ internal fun HomeToolbar(tab: HomeTab, onTab: (HomeTab) -> Unit, onNewSession: (
         if (onNewSession != null) {
             HorizontalFloatingToolbar(
                 expanded = true,
+                modifier = Modifier.trimToBar(),
                 floatingActionButton = {
                     FloatingToolbarDefaults.StandardFloatingActionButton(
                         onClick = onNewSession,
@@ -206,6 +208,18 @@ internal fun HomeToolbar(tab: HomeTab, onTab: (HomeTab) -> Unit, onNewSession: (
             )
         }
     }
+}
+
+/**
+ * With a button beside it, Material's toolbar is as tall as the button's large size, for when it
+ * folds, and centres its 64 dp bar in that: 8 dp under the bar was empty, so its edge sat that much
+ * more than one safe area above the screen's foot. This lays it out as tall as the bar.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun Modifier.trimToBar(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val bar = FloatingToolbarDefaults.ContainerSize.roundToPx().coerceAtMost(placeable.height)
+    layout(placeable.width, bar) { placeable.place(0, -(placeable.height - bar) / 2) }
 }
 
 private data class TabLook(val label: String, val icon: ImageVector, val tag: String)
