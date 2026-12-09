@@ -2704,9 +2704,15 @@ pre.code {
   transition: background var(--fast), transform var(--fast);
 }
 
-.ask-key:active {
+.ask-key:not(:disabled):active {
   background: var(--fill-2);
   transform: scale(0.99);
+}
+
+/* An answer is on its way, or landed while the dialog still shows. */
+.ask-key:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .ask-key-label {
@@ -2937,7 +2943,7 @@ pre.code {
     color: var(--text);
   }
 
-  .ask-key:hover {
+  .ask-key:not(:disabled):hover {
     background: var(--fill-2);
   }
 

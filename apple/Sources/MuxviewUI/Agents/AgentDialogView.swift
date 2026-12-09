@@ -378,7 +378,16 @@ private final class DialogChoiceRow: UIControl {
     }
 
     override var isEnabled: Bool {
-        didSet { content.alpha = isEnabled ? 1 : 0.45 }
+        didSet {
+            content.alpha = isEnabled ? 1 : 0.45
+            // The traits are set by hand, so UIKit doesn't add this one itself:
+            // VoiceOver says a held choice is dimmed.
+            if isEnabled {
+                accessibilityTraits.remove(.notEnabled)
+            } else {
+                accessibilityTraits.insert(.notEnabled)
+            }
+        }
     }
 
     /// The choice's digit in a disc, or its box in a multi-select list; an

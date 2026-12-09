@@ -292,6 +292,7 @@ function KeyButton({ c, label, keyName, answer }: { c: ConversationController; l
       type="button"
       className={busy ? "ask-key is-busy" : "ask-key"}
       aria-busy={busy || undefined}
+      disabled={c.answering && keyName !== "copy"}
       {...keepFocus}
       onClick={() => {
         // Claude Code's `c` copies to the clipboard of the computer it runs on; from here it goes to this one's, with ✓ on the key for a moment, as the apps do.

@@ -72,6 +72,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameMillis
@@ -423,6 +424,11 @@ internal fun AgentSessionScreen(
     // A file still uploading has no mention in the message yet.
     var attaching by remember { mutableStateOf(false) }
     var answerQueued by remember { mutableStateOf(false) }
+    // The answer reached the terminal: the question stays dimmed until a look
+    // taken since shows what the agent does next, so it never reads as
+    // unanswered for the moment in between.
+    var answerLanded by remember { mutableStateOf(false) }
+    var answerLandedAt by remember { mutableLongStateOf(0L) }
     var error by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     // The menu shows one start option's choices in place of its own items.
@@ -605,6 +611,7 @@ internal fun AgentSessionScreen(
 
     suspend fun poll() = pollMutex.withLock {
         if (followingClear) return@withLock
+        val lookedAt = System.nanoTime()
         val remote = context.remote
         val wantedId = session?.id ?: agent?.sessionId?.lowercase()?.takeIf { it != cleared } ?: followedId ?: discoveredId
         // A resting Codex's screen: a picker Herdr reads as idle, work in the
@@ -887,6 +894,10 @@ internal fun AgentSessionScreen(
                 if (found != null) missedOnce.set(false)
                 dialogText = dialog
                 dialogLayout = layout
+                if (answerLanded && lookedAt > answerLandedAt) {
+                    answerLanded = false
+                    answerQueued = false
+                }
                 if (found != null || agent == null) sideQuestion = side
                 if (side != null) sideAskedAt = null
             }
@@ -929,6 +940,14 @@ internal fun AgentSessionScreen(
             runCatching { poll() }
             delay(2_000)
         }
+    }
+
+    // Looks that keep failing don't hold the question dimmed for good.
+    LaunchedEffect(answerLanded) {
+        if (!answerLanded) return@LaunchedEffect
+        delay(5_000)
+        answerLanded = false
+        answerQueued = false
     }
 
     // Model names as Codex's list has them, and its models for Continue.
@@ -1008,7 +1027,12 @@ internal fun AgentSessionScreen(
             } while (failure == null && pendingKeys.isNotEmpty())
             pendingKeys.clear()
             sendingKeys = false
-            answerQueued = false
+            if (failure == null && answerQueued) {
+                answerLandedAt = System.nanoTime()
+                answerLanded = true
+            } else {
+                answerQueued = false
+            }
             failure?.let { error = it.message }
             if (failure == null && startsFresh) {
                 onReplace(AgentPage.Session(null, live.withoutSession(), clearedFrom = oldId, newConversationAtMs = sentAt))

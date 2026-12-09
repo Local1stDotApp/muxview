@@ -65,6 +65,9 @@ export function followsViewport(): boolean {
   return ios && Boolean(window.visualViewport);
 }
 
+/** Keys that move within a dialog's choices rather than answer it. */
+const movingKeys = new Set(["up", "down", "shift+left", "shift+right"]);
+
 export class ConversationController {
   readonly base: string;
   readonly hostId: string;
@@ -417,6 +420,7 @@ export class ConversationController {
   private applyLive(next: Live): void {
     const previous = this.live;
     this.live = next;
+    if (this.answering && this.answered !== null && next.dialog?.text !== this.answered) this.answerSettled();
     this.workingAt = performance.now();
     const running = this.running();
     if (this.first && running && (next.status === "idle" || next.status === "done") && !next.dialog) {
@@ -545,9 +549,47 @@ export class ConversationController {
       });
   }
 
-  /** A key of the dialog the agent waits at. */
+  /**
+   * An answer to the dialog is on its way, or has landed and the dialog shown
+   * is still the one it answered: the dialog's keys wait, so it never reads as
+   * unanswered meanwhile and a second tap can't land on what the agent asks next.
+   */
+  answering = false;
+  private answered: string | null = null;
+  private answerTimer = 0;
+
+  /** A key of the dialog the agent waits at. Moves (↑ ↓) may follow one another; an answer closes the dialog's keys. */
   pressKey(key: string): Promise<unknown> {
-    return api("POST", `${this.base}/keys`, { key, stream: this.streamId });
+    const moves = movingKeys.has(key);
+    if (this.answering) return Promise.resolve();
+    if (!moves) {
+      this.answering = true;
+      this.changed();
+    }
+    const asked = this.live?.dialog?.text ?? null;
+    return api("POST", `${this.base}/keys`, { key, stream: this.streamId }).then(
+      (result) => {
+        if (moves) return result;
+        this.answered = asked;
+        // Looks that keep failing don't hold the dialog's keys for good.
+        window.clearTimeout(this.answerTimer);
+        this.answerTimer = window.setTimeout(() => this.answerSettled(), 5000);
+        if (this.live?.dialog?.text !== asked) this.answerSettled();
+        return result;
+      },
+      (error: unknown) => {
+        if (!moves) this.answerSettled();
+        throw error;
+      },
+    );
+  }
+
+  private answerSettled(): void {
+    window.clearTimeout(this.answerTimer);
+    this.answered = null;
+    if (!this.answering) return;
+    this.answering = false;
+    this.changed();
   }
 
   /** Copies a side answer here: Claude Code's `c` copies on the computer it runs on. */

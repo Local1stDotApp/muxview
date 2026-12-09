@@ -88,6 +88,10 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private var sendingKeys = false
     /// An answering key (anything but a move) is on its way.
     private var answerQueued = false
+    /// When the answer reached the terminal: the question stays dimmed until a
+    /// look taken since shows what the agent does next, so it never reads as
+    /// unanswered for the moment in between.
+    private var answerLandedAt: Date?
     private static let movingKeys: Set<String> = ["up", "down", "shift+left", "shift+right"]
     /// Polls in a row that did not list this session's agent.
     private var missedPolls = 0
@@ -2537,6 +2541,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private func poll() {
         guard !polling, !followingClear, let remote = context.remote else { return }
         polling = true
+        let lookedAt = Date()
         let home = context.home
         let kind = context.kind
         let wantedId = sessionId
@@ -2780,6 +2785,10 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
 
             guard let self else { return }
             self.polling = false
+            // Taken before the answer landed: one more look, at once.
+            if let landed = self.answerLandedAt, lookedAt <= landed {
+                DispatchQueue.main.async { [weak self] in self?.poll() }
+            }
             if let movedTo, let found {
                 self.show(conversation: movedTo, in: found)
                 return
@@ -2836,6 +2845,10 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
                     self.agent = found
                     self.dialogText = dialog
                     self.dialogLayout = layout
+                    if let landed = self.answerLandedAt, lookedAt > landed {
+                        self.answerLandedAt = nil
+                        self.answerQueued = false
+                    }
                     self.sideQuestion = found == nil ? nil : side
                     if side != nil { self.sideAskedAt = nil }
                     if let working {
@@ -3410,7 +3423,19 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             guard let self else { return }
             self.pendingKeys = []
             self.sendingKeys = false
-            self.answerQueued = false
+            if failure == nil, self.answerQueued {
+                let landed = Date()
+                self.answerLandedAt = landed
+                // Looks that keep failing don't hold the question dimmed for good.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+                    guard let self, self.answerLandedAt == landed else { return }
+                    self.answerLandedAt = nil
+                    self.answerQueued = false
+                    self.updateBottom()
+                }
+            } else {
+                self.answerQueued = false
+            }
             if let failure { self.report(failure) }
             if failure == nil, startsFresh, let answered {
                 self.showNewCodexConversation(in: answered, since: sentAt)
