@@ -70,8 +70,8 @@ html.vv-lock body {
   inset-inline-start: 0;
 }
 
-.screen.vv .jump {
-  inset-inline-start: calc(50% - 22px);
+.screen.vv .jumps {
+  --jumps-start: 0px;
 }
 
 .page-column {
@@ -3098,44 +3098,74 @@ pre.code {
   height: 40px;
 }
 
-.jump {
+/* The jumps: one glass capsule over the composer at its trailing edge, their previous message then the end; each half shows when it has somewhere to go, so it is mostly a circle. */
+.jumps {
   position: fixed;
-  inset-inline-start: calc(var(--main-start) + (100vw - var(--main-start)) / 2 - 22px);
+  /* The composer's trailing edge: its column centred in the main area, or its padding where the area is narrower. */
+  inset-inline-end: max(
+    var(--space-2),
+    var(--safe-right),
+    var(--safe-left),
+    calc((100vw - var(--jumps-start, var(--main-start)) - (var(--column) - var(--space-4))) / 2)
+  );
   /* Above the composer, as the controller measures it. */
   bottom: var(--jump-bottom, calc(var(--safe-bottom) + 80px));
   z-index: 14;
-  display: grid;
-  place-items: center;
-  width: var(--tap);
+  display: flex;
+  align-items: center;
   height: var(--tap);
-  border-radius: 50%;
+  border-radius: calc(var(--tap) / 2);
   background: var(--glass-strong);
-  -webkit-backdrop-filter: blur(20px) saturate(1.8);
-  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
   box-shadow: var(--shadow-md), 0 0 0 0.5px var(--separator-strong);
-  color: var(--text);
   opacity: 0;
-  transform: translateY(calc(10px - var(--lift, 0px))) scale(0.9);
+  transform: translateY(10px) scale(0.9);
   pointer-events: none;
   transition: opacity 180ms ease-out, transform 240ms var(--ease);
 }
 
-.jump.shown {
+.jumps.shown {
   opacity: 1;
-  transform: translateY(calc(-1 * var(--lift, 0px)));
+  transform: none;
   pointer-events: auto;
 }
 
-/* The jump to the end, above the button to the person's previous message while that shows. */
-.jump.lifted {
-  --lift: calc(var(--tap) + 8px);
+.jump {
+  position: relative;
+  display: none;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.jump.shown {
+  display: grid;
+}
+
+/* The hairline between the halves while both show. */
+.jump.shown + .jump.shown::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 11px;
+  bottom: 11px;
+  width: 0.5px;
+  background: var(--separator-strong);
 }
 
 /* ---- A pointer that hovers ---- */
 
 @media (hover: hover) and (pointer: fine) {
   .icon-btn:hover:not(:disabled):not([data-disabled]),
-  .bar-title-btn:hover {
+  .bar-title-btn:hover,
+  .jump:hover {
     background: var(--fill-hover);
   }
 

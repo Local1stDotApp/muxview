@@ -106,10 +106,14 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// held clear by an inset, and blurs where it passes underneath.
     private let floatingBar = UIView()
     private let bottomStack = UIStackView()
-    /// Over the floating controls, centred: the jump to the end, and under
-    /// it the button to the person's previous message. Each shows when it
-    /// has somewhere to go.
+    /// Over the floating controls at their trailing edge, one glass capsule:
+    /// the button to the person's previous message, then the jump to the end.
+    /// Each half shows when it has somewhere to go, so it is mostly a circle.
+    private let jumpCapsule = UIView()
+    private let jumpGlass = FloatingGlassChrome.makeEffectView(cornerRadius: AgentSessionViewController.shellHeight / 2)
     private let scrollButtons = UIStackView()
+    /// The hairline between the two halves while both show.
+    private let jumpRule = UIView()
     private let jumpButton = UIButton(type: .system)
     private let mineButton = UIButton(type: .system)
     /// A tap on the button to the person's previous message reads further
@@ -381,10 +385,10 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private func updateBottomClearance() {
         var clearance = floatingBar.isHidden ? 0 : max(0, content.frame.maxY - floatingBar.frame.minY + 14)
         if mineRoom {
-            // Room at the end for the button to the person's previous
-            // message, its lowest place, so at rest it covers none of the
+            // Room at the end for the capsule with the button to the
+            // person's previous message, so at rest it covers none of the
             // last lines.
-            clearance = max(clearance, content.frame.maxY - (scrollButtons.frame.maxY - Self.shellHeight) + 14)
+            clearance = max(clearance, content.frame.maxY - jumpCapsule.frame.minY + 14)
         }
         bottomClearance = clearance
         screenStackBottom.constant = -max(clearance, content.safeAreaInsets.bottom)
@@ -713,8 +717,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             aboveKeyboard,
             // Once the card is in the view: a long question scrolls past 40% of the screen.
             dialogTerminalCap,
-            scrollButtons.centerXAnchor.constraint(equalTo: view.readableContentGuide.centerXAnchor),
-            scrollButtons.bottomAnchor.constraint(equalTo: floatingBar.topAnchor, constant: -10),
+            jumpCapsule.trailingAnchor.constraint(equalTo: bottomStack.trailingAnchor),
+            jumpCapsule.bottomAnchor.constraint(equalTo: floatingBar.topAnchor, constant: -10),
         ])
     }
 
@@ -722,12 +726,19 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
 
     private func buildScrollButtons() {
         let buttons: [(UIButton, String, String, Selector, String)] = [
-            (jumpButton, "arrow.down", "agent_jump_to_latest", #selector(jumpTapped), "agent-jump-to-latest"),
             // Not the up arrow alone: that is Send's.
             (mineButton, "arrow.up.message", "agent_jump_to_your_message", #selector(mineTapped), "agent-jump-to-your-message"),
+            (jumpButton, "arrow.down", "agent_jump_to_latest", #selector(jumpTapped), "agent-jump-to-latest"),
         ]
-        for (button, symbol, key, action, identifier) in buttons {
-            var look = Self.glassConfiguration()
+        for (index, (button, symbol, key, action, identifier)) in buttons.enumerated() {
+            if index == 1 {
+                jumpRule.backgroundColor = .separator
+                jumpRule.isHidden = true
+                jumpRule.widthAnchor.constraint(equalToConstant: 1 / max(1, view.traitCollection.displayScale)).isActive = true
+                jumpRule.heightAnchor.constraint(equalToConstant: 22).isActive = true
+                scrollButtons.addArrangedSubview(jumpRule)
+            }
+            var look = UIButton.Configuration.plain()
             look.image = UIImage(systemName: symbol)
             look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
             look.baseForegroundColor = .label
@@ -746,11 +757,27 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             button.alpha = 0
             scrollButtons.addArrangedSubview(button)
         }
-        scrollButtons.axis = .vertical
-        scrollButtons.spacing = 8
+        scrollButtons.axis = .horizontal
+        scrollButtons.spacing = 0
         scrollButtons.alignment = .center
         scrollButtons.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(scrollButtons)
+        jumpCapsule.translatesAutoresizingMaskIntoConstraints = false
+        jumpCapsule.isHidden = true
+        jumpCapsule.alpha = 0
+        FloatingGlassChrome.applyLegacyShadowIfNeeded(to: jumpCapsule.layer)
+        jumpCapsule.addSubview(jumpGlass)
+        jumpGlass.contentView.addSubview(scrollButtons)
+        view.addSubview(jumpCapsule)
+        NSLayoutConstraint.activate([
+            jumpGlass.topAnchor.constraint(equalTo: jumpCapsule.topAnchor),
+            jumpGlass.bottomAnchor.constraint(equalTo: jumpCapsule.bottomAnchor),
+            jumpGlass.leadingAnchor.constraint(equalTo: jumpCapsule.leadingAnchor),
+            jumpGlass.trailingAnchor.constraint(equalTo: jumpCapsule.trailingAnchor),
+            scrollButtons.topAnchor.constraint(equalTo: jumpGlass.contentView.topAnchor),
+            scrollButtons.bottomAnchor.constraint(equalTo: jumpGlass.contentView.bottomAnchor),
+            scrollButtons.leadingAnchor.constraint(equalTo: jumpGlass.contentView.leadingAnchor),
+            scrollButtons.trailingAnchor.constraint(equalTo: jumpGlass.contentView.trailingAnchor),
+        ])
     }
 
     /// Room is kept at the end for the button to the person's previous
@@ -769,14 +796,15 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         if mineButton.configuration?.showsActivityIndicator != seekingMine {
             mineButton.configuration?.showsActivityIndicator = seekingMine
         }
-        let changes = [(jumpButton, jump), (mineButton, mine)].filter { $0.0.isHidden == $0.1 }
+        let changes: [(UIView, Bool)] = [(jumpButton, jump), (mineButton, mine), (jumpRule, jump && mine), (jumpCapsule, jump || mine)]
+            .filter { $0.0.isHidden == $0.1 }
         if !changes.isEmpty {
             UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-                for (button, shows) in changes {
-                    button.isHidden = !shows
-                    button.alpha = shows ? 1 : 0
+                for (part, shows) in changes {
+                    part.isHidden = !shows
+                    part.alpha = shows ? 1 : 0
                 }
-                self.scrollButtons.layoutIfNeeded()
+                self.view.layoutIfNeeded()
             }
         }
         updateBottomClearance()

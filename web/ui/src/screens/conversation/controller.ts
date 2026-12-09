@@ -45,7 +45,9 @@ export interface ConversationElements {
   main: HTMLElement | null;
   composer: HTMLElement | null;
   jump: HTMLElement | null;
-  /** The button to the person's previous message, under the jump to the end. */
+  /** The capsule holding the two jumps, placed over the composer at its trailing edge. */
+  jumps: HTMLElement | null;
+  /** The button to the person's previous message, before the jump to the end. */
   mine: HTMLElement | null;
   title: HTMLElement | null;
 }
@@ -142,7 +144,7 @@ export class ConversationController {
   private autoTop = -1;
   /** Rows were read in front: the reader stays where they were, measured from the foot. */
   private keepFromBottom: number | null = null;
-  private el: ConversationElements = { bar: null, rows: null, outgoing: null, main: null, composer: null, jump: null, mine: null, title: null };
+  private el: ConversationElements = { bar: null, rows: null, outgoing: null, main: null, composer: null, jump: null, jumps: null, mine: null, title: null };
   /** The conversation's end keeps room for the button to the person's previous message (see mineRoom). */
   private reserved = false;
 
@@ -712,12 +714,10 @@ export class ConversationController {
 
   showJump(): void {
     const mine = this.mineShown();
+    const far = !this.follow && this.maxTop() - this.top() >= 120;
     this.el.mine?.classList.toggle("shown", mine);
-    const jump = this.el.jump;
-    if (!jump) return;
-    jump.classList.toggle("shown", !this.follow && this.maxTop() - this.top() >= 120);
-    // Above the button to their previous message while that shows.
-    jump.classList.toggle("lifted", mine);
+    this.el.jump?.classList.toggle("shown", far);
+    this.el.jumps?.classList.toggle("shown", mine || far);
   }
 
   toEnd(): void {
@@ -881,9 +881,9 @@ export class ConversationController {
     composer.style.bottom = covered > 0 ? `${covered}px` : "";
     const room = composer.offsetHeight + covered;
     this.reserved = this.mineRoom();
-    const button = this.reserved ? (this.el.mine?.offsetHeight ?? 44) + 8 : 0;
+    const button = this.reserved ? (this.el.jumps?.offsetHeight ?? 44) + 8 : 0;
     if (this.el.main) this.el.main.style.paddingBottom = `${room + 20 + button}px`;
-    for (const jump of [this.el.jump, this.el.mine]) jump?.style.setProperty("--jump-bottom", `${room + 12}px`);
+    this.el.jumps?.style.setProperty("--jump-bottom", `${room + 12}px`);
     // What the browser scrolls into view (a focused link, a key, Find in page) stops clear of the bar and the composer floating over the page.
     const padded = (this.box ?? document.documentElement).style;
     padded.setProperty("scroll-padding-bottom", `${room + 8}px`);

@@ -21,6 +21,7 @@ import app.local1st.muxview.agent.AgentAttachments
 import app.local1st.muxview.agent.transcript.TranscriptFold
 import android.text.format.DateFormat
 import android.text.format.DateUtils
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,11 +97,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
@@ -146,6 +151,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -3055,7 +3061,7 @@ internal fun AgentSessionScreen(
             when {
                 entries.isNotEmpty() || outgoing.isNotEmpty() -> LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(top = top, bottom = bottom + 8.dp + if (mineRoom) 52.dp else 0.dp),
+                    contentPadding = PaddingValues(top = top, bottom = bottom + 8.dp + if (mineRoom) 48.dp else 0.dp),
                     modifier = Modifier.fillMaxSize().testTag("xfiles_agent_transcript"),
                 ) {
                     transcript?.title?.let { heading ->
@@ -3163,26 +3169,51 @@ internal fun AgentSessionScreen(
                     modifier = Modifier.align(Alignment.Center).padding(top = top, bottom = bottom).padding(32.dp),
                 )
             }
-            // Over the floating box, centred: the jump to the end, and under it
-            // the button to the person's previous message.
-            Column(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            // Over the floating box at its trailing edge, one capsule: the button to the
+            // person's previous message, then the jump to the end. Each half shows when it has
+            // somewhere to go, so it is mostly a circle.
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    // The bar keeps 12 dp over its box: the capsule rests on that.
+                    .padding(start = 12.dp, end = 12.dp, bottom = bottom)
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.CenterEnd,
             ) {
-                AnimatedVisibility(showsJump, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                    JumpButton(
-                        stringResource(R.string.agent_jump_to_latest), Icons.Filled.ArrowDownward,
-                        modifier = Modifier.padding(bottom = 8.dp).testTag("xfiles_agent_jump_to_latest"),
-                        onClick = ::jumpToEnd,
-                    )
-                }
-                AnimatedVisibility(showsMine, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                    JumpButton(
-                        stringResource(R.string.agent_jump_to_your_message), PreviousMessageIcon,
-                        busy = seekingMine,
-                        modifier = Modifier.testTag("xfiles_agent_jump_to_your_message"),
-                        onClick = ::previousMine,
-                    )
+                AnimatedVisibility(
+                    showsMine || showsJump,
+                    enter = fadeIn() + scaleIn(initialScale = 0.9f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.9f),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shadowElevation = 6.dp,
+                        // Its edge, for the dark theme, where the shadow does not show.
+                        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AnimatedVisibility(showsMine, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                                JumpButton(
+                                    stringResource(R.string.agent_jump_to_your_message), PreviousMessageIcon,
+                                    busy = seekingMine,
+                                    modifier = Modifier.testTag("xfiles_agent_jump_to_your_message"),
+                                    onClick = ::previousMine,
+                                )
+                            }
+                            AnimatedVisibility(showsMine && showsJump, enter = fadeIn(), exit = fadeOut()) {
+                                VerticalDivider(Modifier.height(22.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                            AnimatedVisibility(showsJump, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                                JumpButton(
+                                    stringResource(R.string.agent_jump_to_latest), Icons.Filled.ArrowDownward,
+                                    modifier = Modifier.testTag("xfiles_agent_jump_to_latest"),
+                                    onClick = ::jumpToEnd,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -3216,7 +3247,7 @@ private val PreviousMessageIcon: ImageVector by lazy {
     }.build()
 }
 
-/** A round button floating over the conversation, its [label] shown on long-press; [busy] puts a spinner in its icon's place. */
+/** One half of the jumps' capsule, its [label] shown on long-press; [busy] puts a spinner in its icon's place. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun JumpButton(label: String, icon: ImageVector, modifier: Modifier = Modifier, busy: Boolean = false, onClick: () -> Unit) {
@@ -3225,12 +3256,10 @@ private fun JumpButton(label: String, icon: ImageVector, modifier: Modifier = Mo
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
     ) {
-        SmallFloatingActionButton(
+        IconButton(
             onClick = onClick,
-            shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = modifier.semantics { contentDescription = label },
+            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            modifier = modifier.size(48.dp).semantics { contentDescription = label },
         ) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(icon, contentDescription = null)
         }

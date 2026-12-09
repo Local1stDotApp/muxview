@@ -39,6 +39,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
   const mainRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
   const jumpRef = useRef<HTMLButtonElement>(null);
+  const jumpsRef = useRef<HTMLDivElement>(null);
   const mineRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
   const earlierRef = useRef<HTMLElement>(null);
@@ -60,7 +61,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
 
   useLayoutEffect(() => {
     barRef.current = mainRef.current?.closest(".screen")?.querySelector<HTMLElement>(".bar") ?? null;
-    c.attach({ bar: barRef.current, rows: rowsRef.current, outgoing: outgoingRef.current, main: mainRef.current, composer: composerRef.current, jump: jumpRef.current, mine: mineRef.current, title: titleRef.current });
+    c.attach({ bar: barRef.current, rows: rowsRef.current, outgoing: outgoingRef.current, main: mainRef.current, composer: composerRef.current, jump: jumpRef.current, jumps: jumpsRef.current, mine: mineRef.current, title: titleRef.current });
   });
 
   // After every drawing: the reader's place, and Find's marks.
@@ -171,22 +172,24 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
       }
       after={
         <>
-          <button type="button" ref={jumpRef} className="jump" aria-label={t("agent_jump_to_latest")} title={t("agent_jump_to_latest")} {...keepFocus} onClick={() => c.jumpToEnd()}>
-            <ArrowDownIcon />
-          </button>
-          {/* Its class stays as drawn: the controller shows it and places it. */}
-          <button
-            type="button"
-            ref={mineRef}
-            className="jump"
-            aria-label={t("agent_jump_to_your_message")}
-            title={t("agent_jump_to_your_message")}
-            aria-busy={c.mineBusy || undefined}
-            {...keepFocus}
-            onClick={() => c.seekMine()}
-          >
-            {c.mineBusy ? <Spinner size={18} /> : <PreviousMessageIcon />}
-          </button>
+          {/* One capsule at the composer's trailing edge: their previous message, then the end. Classes stay as drawn: the controller shows each half and places the capsule. */}
+          <div className="jumps" ref={jumpsRef}>
+            <button
+              type="button"
+              ref={mineRef}
+              className="jump"
+              aria-label={t("agent_jump_to_your_message")}
+              title={t("agent_jump_to_your_message")}
+              aria-busy={c.mineBusy || undefined}
+              {...keepFocus}
+              onClick={() => c.seekMine()}
+            >
+              {c.mineBusy ? <Spinner size={18} /> : <PreviousMessageIcon />}
+            </button>
+            <button type="button" ref={jumpRef} className="jump" aria-label={t("agent_jump_to_latest")} title={t("agent_jump_to_latest")} {...keepFocus} onClick={() => c.jumpToEnd()}>
+              <ArrowDownIcon />
+            </button>
+          </div>
           <Composer c={c} composerRef={composerRef} />
           <SwitchDialogs dialog={switchState.dialog} />
         </>
