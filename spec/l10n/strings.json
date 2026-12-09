@@ -4800,26 +4800,6 @@
       "zh-Hans": "仅历史记录",
       "zh-Hant": "僅顯示歷史記錄"
     },
-    "agent_web_load_earlier": {
-      "en": "Load earlier messages",
-      "ar": "تحميل الرسائل السابقة",
-      "de": "Frühere Nachrichten laden",
-      "es": "Cargar mensajes anteriores",
-      "fr": "Charger les messages précédents",
-      "hi": "पिछले संदेश लोड करें",
-      "id": "Muat pesan sebelumnya",
-      "it": "Carica messaggi precedenti",
-      "ja": "以前のメッセージを読み込む",
-      "ko": "이전 메시지 불러오기",
-      "nl": "Eerdere berichten laden",
-      "pl": "Wczytaj wcześniejsze wiadomości",
-      "pt-BR": "Carregar mensagens anteriores",
-      "ru": "Загрузить предыдущие сообщения",
-      "tr": "Önceki mesajları yükle",
-      "vi": "Tải tin nhắn trước",
-      "zh-Hans": "加载更早的消息",
-      "zh-Hant": "載入較早的訊息"
-    },
     "agent_web_loading_hosts": {
       "en": "Loading hosts…",
       "ar": "جارٍ تحميل المضيفين…",

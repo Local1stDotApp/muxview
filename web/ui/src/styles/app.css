@@ -2022,6 +2022,12 @@ textarea.field {
   font-weight: 500;
 }
 
+/* While it reads: a spinner and words, as in the apps; only the row to try again is a button. */
+div.earlier {
+  background: none;
+  font-weight: 400;
+}
+
 /* What was typed: a bubble at the end of the line, as in a messages app. */
 .row.user {
   display: flex;
@@ -2935,7 +2941,7 @@ pre.code {
     background: var(--fill-2);
   }
 
-  .earlier:hover {
+  button.earlier:hover {
     background: var(--fill-2);
   }
 

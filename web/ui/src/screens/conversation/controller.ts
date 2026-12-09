@@ -106,6 +106,8 @@ export class ConversationController {
   /** Rows and outputs the reader opened, by row key: `r<key>`, `o<key>:<step>`. */
   readonly open = new Set<string>();
   earlierBusy = false;
+  /** The last read of earlier text failed: the row offers to try again instead of reading by itself. */
+  earlierFailed = false;
   /** A tap on the button to the person's previous message reads further back while it looks for one. */
   mineBusy = false;
   private mineReads = 0;
@@ -569,9 +571,13 @@ export class ConversationController {
     // The reader wants what came before: the end lets go of them.
     if (asked) this.follow = false;
     this.earlierBusy = true;
+    this.earlierFailed = false;
     this.changed();
     api("POST", path("streams", this.streamId, "earlier"))
-      .catch((error: unknown) => toast(message(error)))
+      .catch((error: unknown) => {
+        this.earlierFailed = true;
+        toast(message(error));
+      })
       .finally(() => {
         this.earlierBusy = false;
         this.changed();
@@ -592,7 +598,7 @@ export class ConversationController {
     window.clearTimeout(this.earlierTimer);
     if (!this.earlierInView) return;
     this.earlierTimer = window.setTimeout(() => {
-      if (this.earlierInView && this.head?.earlier && !this.earlierBusy && this.streamId) this.loadEarlier(false);
+      if (this.earlierInView && this.head?.earlier && !this.earlierBusy && !this.earlierFailed && this.streamId) this.loadEarlier(false);
     }, 350);
   }
 

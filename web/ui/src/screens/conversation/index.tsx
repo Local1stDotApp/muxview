@@ -2,7 +2,7 @@
 // its way, the agent at work, and the composer floating over the foot.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode, Ref, RefObject } from "react";
 import { DialogTrigger, Button as AriaButton, Dialog, Popover } from "react-aria-components";
 import { api } from "../../core/api";
 import { t } from "../../core/l10n";
@@ -41,7 +41,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
   const jumpRef = useRef<HTMLButtonElement>(null);
   const mineRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLSpanElement>(null);
-  const earlierRef = useRef<HTMLButtonElement>(null);
+  const earlierRef = useRef<HTMLElement>(null);
   const follows = useMemo(followsViewport, []);
 
   useEffect(() => {
@@ -94,7 +94,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
       watch.disconnect();
       c.setEarlierInView(false);
     };
-  }, [c, hasEarlier]);
+  }, [c, hasEarlier, c.earlierFailed]);
 
   const live = c.live;
   const running = c.running();
@@ -195,10 +195,17 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
       <div className="conversation" ref={mainRef}>
         <div className="conversation-column">
           {hasEarlier ? (
-            <button type="button" ref={earlierRef} className={c.earlierBusy ? "earlier is-busy" : "earlier"} aria-busy={c.earlierBusy || undefined} onClick={() => c.loadEarlier(true)}>
-              {c.earlierBusy ? <Spinner size={14} /> : null}
-              <span>{t("agent_web_load_earlier")}</span>
-            </button>
+            c.earlierFailed ? (
+              <button type="button" ref={earlierRef as Ref<HTMLButtonElement>} className="earlier" onClick={() => c.loadEarlier(true)}>
+                <span>{t("agent_transcript_earlier_failed")}</span>
+              </button>
+            ) : (
+              // It reads as it comes into view, as in the apps, so it says so from the start.
+              <div ref={earlierRef as Ref<HTMLDivElement>} className="earlier" role="status">
+                <Spinner size={14} />
+                <span>{t("agent_transcript_loading_earlier")}</span>
+              </div>
+            )
           ) : null}
           <div className="rows" ref={rowsRef}>
             {c.items.map((item, index) => {
