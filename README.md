@@ -20,6 +20,17 @@ The screenshots on this page are real captures of the clients on
 stand-in for Claude Code. The three in the image above were taken a few
 minutes apart.
 
+The recording below is one take of the real Claude Code on a demo project,
+at its own speed: Herdr's pane on the left (its sidebar cropped out) and the
+Android app on the right, on the same session. A message goes out from the
+phone, Claude Code asks before an edit, the phone answers Yes, and the
+terminal keeps working. The circle marks the tap, since Android leaves its
+touch indicators out of screen recordings.
+
+<p align="center">
+  <img src="docs/images/desk-and-phone.webp" width="880" alt="Claude Code in a terminal beside the Android app on the same session. A message sent from the phone appears in the terminal, Claude Code asks on both screens whether to make an edit to preferences.ts, the phone answers Yes, and the terminal applies the edit before Claude Code's reply appears on both screens.">
+</p>
+
 **Status: pre-release.** Every client below is in this repository, and the
 iOS and Android code is in daily use in the agent apps of
 [XFiles](https://xfiles.local1st.app) (see [Built with Muxview](#built-with-muxview)).
