@@ -1,11 +1,11 @@
 package app.local1st.muxview.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,27 +32,36 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.QuestionMark
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.RoundedPolygon
 import app.local1st.muxview.agent.AgentDisplay
@@ -158,13 +168,17 @@ internal fun HomeToolbar(tab: HomeTab, onTab: (HomeTab) -> Unit, onNewSession: (
             .padding(top = 16.dp, bottom = gap),
         contentAlignment = Alignment.Center,
     ) {
-        // Every tab keeps its name and the width of the widest, so switching moves nothing:
-        // a bar that resized with the tab shown slid sideways under the finger at each tap.
+        // The tab shown opens into a pill with its name, the others are icons. The open pill is as
+        // wide as the longest name needs, whichever tab it is, so each switch only trades width
+        // between two tabs: the toolbar keeps its size and New session stays put. A toolbar that
+        // grew and shrank with the name shown slid sideways under the finger at each tap.
+        val style = MaterialTheme.typography.labelLarge
+        val measurer = rememberTextMeasurer()
+        val names = HomeTab.entries.map { tabLook(it).label }
+        val open = with(LocalDensity.current) { names.maxOf { measurer.measure(it, style).size.width }.toDp() } + TabOpenPadding
         val tabs: @Composable RowScope.() -> Unit = {
-            Row(Modifier.width(IntrinsicSize.Max)) {
-                for (each in HomeTab.entries) {
-                    ToolbarTab(each, selected = each == tab, Modifier.weight(1f)) { onTab(each) }
-                }
+            Row(Modifier.width(open + TabClosed * (HomeTab.entries.size - 1))) {
+                for (each in HomeTab.entries) ToolbarTab(each, selected = each == tab, open) { onTab(each) }
             }
         }
         if (onNewSession != null) {
@@ -194,42 +208,70 @@ internal fun HomeToolbar(tab: HomeTab, onTab: (HomeTab) -> Unit, onNewSession: (
     }
 }
 
-/** A tab: its icon over its name, the one shown marked by a pill behind the icon, as Material's navigation bar does. */
+private data class TabLook(val label: String, val icon: ImageVector, val tag: String)
+
 @Composable
-private fun ToolbarTab(tab: HomeTab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val (label, icon, tag) = when (tab) {
-        HomeTab.SESSIONS -> Triple(stringResource(R.string.agent_sessions), Icons.Outlined.ChatBubbleOutline, "xfiles_agent_tab_sessions")
-        HomeTab.PROJECTS -> Triple(stringResource(R.string.agent_projects), Icons.Outlined.Folder, "xfiles_agent_tab_projects")
-        HomeTab.SETUP -> Triple(stringResource(R.string.agent_setup), Icons.Outlined.Tune, "xfiles_agent_tab_setup")
-    }
+private fun tabLook(tab: HomeTab): TabLook = when (tab) {
+    HomeTab.SESSIONS -> TabLook(stringResource(R.string.agent_sessions), Icons.Outlined.ChatBubbleOutline, "xfiles_agent_tab_sessions")
+    HomeTab.PROJECTS -> TabLook(stringResource(R.string.agent_projects), Icons.Outlined.Folder, "xfiles_agent_tab_projects")
+    HomeTab.SETUP -> TabLook(stringResource(R.string.agent_setup), Icons.Outlined.Tune, "xfiles_agent_tab_setup")
+}
+
+/** A tab that isn't shown: its icon alone. */
+private val TabClosed = 48.dp
+
+/** Around the name in the open pill: the icon and its padding, the gap, the end padding. */
+private val TabOpenPadding = 16.dp + 24.dp + 8.dp + 20.dp
+
+/**
+ * A tab: a pill with its icon and name while shown, its icon alone otherwise, naming itself on a
+ * long press. One element in both states that grows and shrinks, so a switch never draws two.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RowScope.ToolbarTab(tab: HomeTab, selected: Boolean, open: Dp, onClick: () -> Unit) {
+    val look = tabLook(tab)
+    val motion = MaterialTheme.motionScheme
     val colors = MaterialTheme.colorScheme
-    val pill by animateColorAsState(
-        if (selected) colors.secondaryContainer else Color.Transparent,
-        MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "tab $tab",
-    )
-    Column(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .testTag(tag)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Box(
-            Modifier.size(width = 52.dp, height = 30.dp).clip(CircleShape).background(pill),
-            contentAlignment = Alignment.Center,
+    val shown by animateFloatAsState(if (selected) 1f else 0f, motion.defaultSpatialSpec(), label = "tab $tab")
+    val container by animateColorAsState(if (selected) colors.primary else Color.Transparent, motion.defaultEffectsSpec(), label = "tab $tab colour")
+    val content by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, motion.defaultEffectsSpec(), label = "tab $tab words")
+    // Weighted by how far it has opened: the row keeps its width, the two tabs trading share.
+    Box(Modifier.weight((TabClosed + (open - TabClosed) * shown).value.coerceAtLeast(1f))) {
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+            tooltip = { PlainTooltip { Text(look.label) } },
+            state = rememberTooltipState(),
+            enableUserInput = !selected,
         ) {
-            Icon(icon, contentDescription = null, tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(CircleShape)
+                    .background(container)
+                    .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                    .testTag(look.tag),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(
+                    Modifier
+                        .wrapContentWidth(Alignment.Start, unbounded = true)
+                        .padding(start = 12.dp + 4.dp * shown),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(look.icon, contentDescription = null, tint = content)
+                    Text(
+                        look.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = content,
+                        maxLines = 1,
+                        modifier = Modifier.graphicsLayer { alpha = shown },
+                    )
+                }
+            }
         }
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
-            fontWeight = if (selected) FontWeight.SemiBold else null,
-            maxLines = 1,
-        )
     }
 }
 
