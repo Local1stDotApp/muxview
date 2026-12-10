@@ -44,20 +44,59 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
   const titleRef = useRef<HTMLSpanElement>(null);
   const earlierRef = useRef<HTMLElement>(null);
   const follows = useMemo(followsViewport, []);
+  // iOS: a field of this screen has the keyboard, so the screen follows the visual viewport.
+  const [typing, setTyping] = useState(false);
 
   useEffect(() => {
     c.start();
     return () => c.close();
   }, [c]);
 
-  // iOS: the page holds still while the conversation scrolls inside its screen. Let go before the next page restores its place.
-  useLayoutEffect(() => {
+  // iOS: while a field of the conversation has the keyboard, the page holds still and the conversation scrolls inside its screen.
+  useEffect(() => {
     if (!follows) return;
+    const screen = (): Element | null => mainRef.current?.closest(".screen") ?? null;
+    const isField = (element: EventTarget | null): element is HTMLElement =>
+      element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset", "file", "range", "color"].includes(element.type));
+    const ours = (element: EventTarget | null): boolean => isField(element) && Boolean(screen()?.contains(element));
+    let waiting: (() => void) | null = null;
+    const focused = (event: FocusEvent): void => {
+      if (!ours(event.target)) return;
+      waiting?.();
+      waiting = null;
+      c.willType();
+      setTyping(true);
+    };
+    const left = (event: FocusEvent): void => {
+      // From one of its fields to another, it stays.
+      if (!ours(event.target) || ours(event.relatedTarget)) return;
+      waiting?.();
+      waiting = c.afterKeyboard(() => {
+        waiting = null;
+        c.willStopTyping();
+        setTyping(false);
+      });
+    };
+    document.addEventListener("focusin", focused);
+    document.addEventListener("focusout", left);
+    return () => {
+      waiting?.();
+      document.removeEventListener("focusin", focused);
+      document.removeEventListener("focusout", left);
+    };
+  }, [c, follows]);
+
+  // The class is on the screen now: carry the conversation's place across. Let go before the next page restores its place.
+  useLayoutEffect(() => {
+    if (!typing) return;
     const html = document.documentElement;
     html.classList.add("vv-lock");
-    window.scrollTo(0, 0);
-    return () => html.classList.remove("vv-lock");
-  }, [follows]);
+    c.followKeyboard(true, mainRef.current?.closest<HTMLElement>(".screen") ?? null);
+    return () => {
+      html.classList.remove("vv-lock");
+      c.followKeyboard(false, null);
+    };
+  }, [c, typing]);
 
   useLayoutEffect(() => {
     barRef.current = mainRef.current?.closest(".screen")?.querySelector<HTMLElement>(".bar") ?? null;
@@ -149,7 +188,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
 
   return (
     <Screen
-      className={follows ? "conversation-screen vv" : "conversation-screen"}
+      className={typing ? "conversation-screen vv" : "conversation-screen"}
       bar={
         <Bar
           start={<BackButton href={back} />}

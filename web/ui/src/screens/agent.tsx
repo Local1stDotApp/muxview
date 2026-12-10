@@ -126,15 +126,14 @@ export function AgentHomeScreen({ route }: { route: Extract<Route, { page: "sess
               </IconLink>
             ) : null
           }
-          below={
-            <div className="bar-below">
-              <Tabs host={route.host} kind={route.kind} current={tab} />
-            </div>
-          }
         />
       }
     >
       <div className="page-column">
+        {/* Part of the page: they go up with it, under the bar. */}
+        <div className="page-tabs">
+          <Tabs host={route.host} kind={route.kind} current={tab} />
+        </div>
         <TabBody route={route} tab={tab} onInfo={setInfo} embedded={false} />
       </div>
     </Screen>

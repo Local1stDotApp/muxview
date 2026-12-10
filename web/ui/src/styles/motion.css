@@ -21,12 +21,12 @@
 /* ---- Moves between pages ---- */
 
 /*
- * The bar stays where it is while the page under it moves: its words
- * cross-fade. The sidebar holds still. Named only while a move is drawn: a
- * named element is a backdrop root, so at rest the name would take the
- * page out of the glass's blur.
+ * A bar in sight stays where it is while the page under it moves: its words
+ * cross-fade (motion.ts says which). The sidebar holds still. Named only
+ * while a move is drawn: a named element is a backdrop root, so at rest the
+ * name would take the page out of the glass's blur.
  */
-html[data-move] .bar-layer {
+html[data-move][data-move-bar] .bar {
   view-transition-name: bar;
 }
 

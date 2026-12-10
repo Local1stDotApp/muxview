@@ -8,6 +8,7 @@ import { cameFrom } from "../core/nav";
 import { markOf } from "../core/marks";
 import { message, toast } from "../core/toast";
 import { BackIcon, ChevronIcon, SidebarIcon } from "./icons";
+import { BarFollower } from "./bar-follow";
 
 // ---- Where a screen shows ----
 
@@ -162,11 +163,12 @@ export function SidebarToggle() {
 // ---- Bars ----
 
 /**
- * A floating bar: Back and the page's actions at the ends, the title in the
+ * A page's bar: Back and the page's actions at the ends, the title in the
  * middle of the window however wide each end is (both ends take the width
- * of the wider one), truncated, with a line under it.
+ * of the wider one), truncated. Each part floats over the page as glass of
+ * its own, and the page shows between them (see bar-follow.ts).
  */
-export function Bar({ start, title, subtitle, end, below, className }: { start?: ReactNode; title: ReactNode; subtitle?: ReactNode; end?: ReactNode; below?: ReactNode; className?: string }) {
+export function Bar({ start, title, subtitle, end, className }: { start?: ReactNode; title: ReactNode; subtitle?: ReactNode; end?: ReactNode; className?: string }) {
   const startRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -181,6 +183,7 @@ export function Bar({ start, title, subtitle, end, below, className }: { start?:
     if (endRef.current) observer.observe(endRef.current);
     return () => observer.disconnect();
   }, []);
+  const titled = (title !== "" && title !== null && title !== undefined) || Boolean(subtitle);
   return (
     <header className={className ? `bar ${className}` : "bar"}>
       <div className="bar-row" ref={rowRef}>
@@ -190,47 +193,70 @@ export function Bar({ start, title, subtitle, end, below, className }: { start?:
             {start}
           </div>
         </div>
-        <div className="bar-titles">
-          {typeof title === "string" ? (
-            <h1 className="bar-title" dir="auto">
-              {title}
-            </h1>
-          ) : (
-            title
-          )}
-          {subtitle ? <div className="bar-subtitle">{subtitle}</div> : null}
-        </div>
+        {titled ? (
+          <div className="bar-titles">
+            {typeof title === "string" ? (
+              <h1 className="bar-title" dir="auto">
+                {title}
+              </h1>
+            ) : (
+              title
+            )}
+            {subtitle ? <div className="bar-subtitle">{subtitle}</div> : null}
+          </div>
+        ) : (
+          <div />
+        )}
         <div className="bar-side bar-end">
           <div className="bar-side-inner" ref={endRef}>
             {end}
           </div>
         </div>
       </div>
-      {below}
     </header>
   );
 }
 
 /**
- * A page under a floating bar: the content starts under the bar, however
- * tall it is, and runs under it as it scrolls.
+ * A page under its bar: the page starts under the bar, however tall the bar
+ * is, and runs under it as it scrolls. The bar goes away with the page and
+ * comes back as the reader scrolls up (see bar-follow.ts).
  */
 export function Screen({ bar, children, className, after }: { bar: ReactNode; children: ReactNode; className?: string; after?: ReactNode }) {
   const screenRef = useRef<HTMLDivElement>(null);
-  const barRef = useRef<HTMLDivElement>(null);
+  const spanRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    const screen = screenRef.current;
+    const span = spanRef.current;
+    const layer = layerRef.current;
+    if (!screen || !span || !layer) return;
+    let height = -1;
+    let width = -1;
     const measure = (): void => {
-      const height = barRef.current?.offsetHeight ?? 0;
-      screenRef.current?.style.setProperty("--bar-height", `${height}px`);
+      const nowHeight = (layer.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+      const nowWidth = span.offsetWidth;
+      if (nowHeight !== height) screen.style.setProperty("--bar-height", `${nowHeight}px`);
+      // The bar spans the screen from a layer with no width. The span has no height, so the bar's height, which moves the page, never measures it again.
+      if (nowWidth !== width) screen.style.setProperty("--screen-w", `${nowWidth}px`);
+      height = nowHeight;
+      width = nowWidth;
     };
     measure();
     const observer = new ResizeObserver(measure);
-    if (barRef.current) observer.observe(barRef.current);
-    return () => observer.disconnect();
+    observer.observe(span);
+    if (layer.firstElementChild) observer.observe(layer.firstElementChild);
+    const follower = new BarFollower(layer);
+    follower.start();
+    return () => {
+      observer.disconnect();
+      follower.stop();
+    };
   }, []);
   return (
     <div className={className ? `screen ${className}` : "screen"} ref={screenRef}>
-      <div className="bar-layer" ref={barRef}>
+      <div className="screen-span" ref={spanRef} />
+      <div className="bar-layer" ref={layerRef}>
         {bar}
       </div>
       <main className="screen-body">{children}</main>

@@ -18,6 +18,7 @@ import { createSwitcher } from "../../core/switcher";
 import type { Switcher } from "../../core/switcher";
 import { message, toast } from "../../core/toast";
 import { agentHref } from "../../app/router";
+import { holdBar, pageScrolls } from "../../ui/bar-follow";
 
 /** A message typed here, and not yet in the stream's outbox. */
 export interface Typed {
@@ -57,10 +58,12 @@ const MINE_READS = 8;
 
 /**
  * iOS (Safari and every other browser there): Safari pans the page under
- * the keyboard and doesn't keep fixed boxes on the part you see, so the
- * conversation's screen follows the visual viewport and scrolls inside
- * itself, keeping the composer above the keyboard. Elsewhere the page
- * scrolls as before.
+ * the keyboard and doesn't keep fixed boxes on the part you see, so while a
+ * field of the conversation has the keyboard, its screen follows the visual
+ * viewport and scrolls inside itself, keeping the composer above the
+ * keyboard. The rest of the time the page scrolls, as any web page does:
+ * Safari can then fold its toolbar and show the page under the status bar.
+ * Elsewhere the page always scrolls.
  */
 export function followsViewport(): boolean {
   const ios = /iPhone|iPad|iPod/.test(navigator.platform) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -157,9 +160,13 @@ export class ConversationController {
   private readonly cleanups: (() => void)[] = [];
   private earlierInView = false;
   private earlierTimer = 0;
-  /** On iOS: the conversation's screen, which follows the visual viewport, and the box it scrolls in (see followsViewport). Elsewhere the page scrolls. */
+  /** On iOS, while a field has the keyboard: the conversation's screen, which follows the visual viewport, and the box it scrolls in (see followsViewport). Otherwise the page scrolls. */
   private root: HTMLElement | null = null;
   private box: HTMLElement | null = null;
+  /** How far the conversation was scrolled as the keyboard came or went, carried to the other way of scrolling. */
+  private carried = 0;
+  /** How tall the part you see was before the keyboard came. */
+  private fullHeight = 0;
 
   constructor(hostId: string, kind: string, sessionId: string, findOnOpen: string | null) {
     this.hostId = hostId;
@@ -718,8 +725,20 @@ export class ConversationController {
   }
 
   private scrollTop(top: number): void {
-    if (this.box) this.box.scrollTop = top;
-    else window.scrollTo(0, top);
+    if (this.box) {
+      this.box.scrollTop = top;
+      return;
+    }
+    // The page's own scroll: the bar stays as it is.
+    pageScrolls();
+    window.scrollTo(0, top);
+  }
+
+  /** Where the conversation's open part starts: under the bar while it shows, else under the status bar. */
+  private underBar(): number {
+    const bar = this.el.bar;
+    if (!bar) return 0;
+    return Math.max(bar.getBoundingClientRect().bottom, parseFloat(getComputedStyle(bar).paddingTop) || 0);
   }
 
   private scrollHeight(): number {
@@ -824,7 +843,7 @@ export class ConversationController {
     const rows = this.el.rows;
     if (!rows || rows.children.length === 0) return null;
     // A row a jump left at the top is not above: only one that starts higher.
-    const line = (this.el.bar?.getBoundingClientRect().bottom ?? 0) - 4;
+    const line = this.underBar() - 4;
     // The first row that starts at or below the line; theirs before it are above.
     let low = 0;
     let high = rows.children.length;
@@ -919,7 +938,7 @@ export class ConversationController {
     const row = this.el.rows?.children[index];
     if (!row) return;
     this.follow = false;
-    const top = (this.el.bar?.getBoundingClientRect().bottom ?? 0) + 8;
+    const top = this.underBar() + 8;
     this.glide(Math.max(0, this.top() + row.getBoundingClientRect().top - top));
   }
 
@@ -969,10 +988,10 @@ export class ConversationController {
   };
 
   /**
-   * iOS: the screen covers what you see of the page and ends at the
-   * keyboard, however Safari pans or shrinks the view, so the bar stays at
-   * its top and the composer on its foot. Set in the same frame as the
-   * viewport's event.
+   * iOS, while typing: the screen covers what you see of the page and ends
+   * at the keyboard, however Safari pans or shrinks the view, so the bar
+   * stays at its top and the composer on its foot. Set in the same frame as
+   * the viewport's event.
    */
   private fit = (): void => {
     const root = this.root;
@@ -994,7 +1013,7 @@ export class ConversationController {
     const rows = this.el.rows;
     if (!rows) return null;
     // The first row whose foot is below the bar.
-    const top = this.el.bar?.getBoundingClientRect().bottom ?? 0;
+    const top = this.underBar();
     let low = 0;
     let high = rows.children.length - 1;
     let found: number | null = null;
@@ -1012,10 +1031,83 @@ export class ConversationController {
 
   private scrollToRect(rect: DOMRect): void {
     this.follow = false;
-    const top = (this.el.bar?.getBoundingClientRect().bottom ?? 0) + 8;
+    const top = this.underBar() + 8;
     const bottom = (this.el.composer?.getBoundingClientRect().top ?? window.innerHeight) - 8;
     if (rect.top < top || rect.bottom > bottom) this.scrollTop(Math.max(0, this.top() + rect.top - (top + (bottom - top) * 0.35)));
     this.showJump();
+  }
+
+  /** iOS: a field is about to take the keyboard; the page still scrolls. Its place goes to the screen's box, and the bar holds. */
+  willType(): void {
+    if (this.root) return;
+    this.stopGlide();
+    this.carried = window.scrollY;
+    this.fullHeight = window.visualViewport?.height ?? 0;
+    holdBar(true);
+  }
+
+  /**
+   * iOS: calls [done] once the keyboard has gone, at once if none is up,
+   * and returns what cancels it. As the keyboard goes, Safari puts the page
+   * back where it was before it came; the page scrolls again only after
+   * that, or the two fight over where it is.
+   */
+  afterKeyboard(done: () => void): () => void {
+    const viewport = window.visualViewport;
+    if (!viewport || !this.root || viewport.height >= this.fullHeight - 1) {
+      done();
+      return () => undefined;
+    }
+    const from = viewport.height;
+    const cancel = (): void => {
+      viewport.removeEventListener("resize", resized);
+      clearTimeout(timer);
+    };
+    const finish = (): void => {
+      cancel();
+      done();
+    };
+    const resized = (): void => {
+      if (viewport.height > from + 100) finish();
+    };
+    viewport.addEventListener("resize", resized);
+    // A keyboard that stays (for a field outside the conversation) lets go too.
+    const timer = window.setTimeout(finish, 1200);
+    return cancel;
+  }
+
+  /** iOS: the keyboard is going; the screen's box still scrolls. Its place goes back to the page. */
+  willStopTyping(): void {
+    if (!this.box) return;
+    this.stopGlide();
+    this.carried = this.box.scrollTop;
+  }
+
+  /**
+   * iOS: the screen now follows the visual viewport while a field has the
+   * keyboard ([screen] has its class), or the page scrolls again; either
+   * way the conversation shows where it was.
+   */
+  followKeyboard(on: boolean, screen: HTMLElement | null): void {
+    if (on) {
+      const box = screen?.querySelector<HTMLElement>(":scope > .screen-body") ?? null;
+      if (this.root || !screen || !box || !window.visualViewport) return;
+      this.root = screen;
+      this.box = box;
+      box.scrollTop = this.carried;
+      window.scrollTo(0, 0);
+      this.fit();
+    } else {
+      if (!this.root) return;
+      this.root.style.height = "";
+      this.root.style.transform = "";
+      this.root = null;
+      this.box = null;
+      pageScrolls();
+      window.scrollTo(0, this.carried);
+      holdBar(false);
+    }
+    this.place();
   }
 
   /** Starts following: the stream, the scroll, the keyboard. */
@@ -1028,35 +1120,35 @@ export class ConversationController {
     }
     this.connect();
     const viewport = window.visualViewport;
-    const root = followsViewport() ? this.el.main?.closest<HTMLElement>(".screen.vv") ?? null : null;
-    const box = root?.querySelector<HTMLElement>(":scope > .screen-body") ?? null;
-    if (root && box && viewport) {
-      this.root = root;
-      this.box = box;
-      this.fit();
-    }
-    const scroller: HTMLElement | Window = this.box ?? window;
     const onViewport = (): void => {
       this.fit();
       this.place();
     };
-    scroller.addEventListener("scroll", this.onScroll, { passive: true });
-    scroller.addEventListener("wheel", this.onWheel as EventListener, { passive: true });
-    scroller.addEventListener("touchstart", this.stopGlide, { passive: true });
-    scroller.addEventListener("mousedown", this.stopGlide, { passive: true });
+    // The page scrolls, or on iOS while typing the screen's own box (see followKeyboard).
+    const box = followsViewport() ? (this.el.main?.closest(".screen")?.querySelector<HTMLElement>(":scope > .screen-body") ?? null) : null;
+    const scrollers: (HTMLElement | Window)[] = box ? [window, box] : [window];
+    for (const scroller of scrollers) {
+      scroller.addEventListener("scroll", this.onScroll, { passive: true });
+      scroller.addEventListener("wheel", this.onWheel as EventListener, { passive: true });
+      scroller.addEventListener("touchstart", this.stopGlide, { passive: true });
+      scroller.addEventListener("mousedown", this.stopGlide, { passive: true });
+    }
     viewport?.addEventListener("resize", onViewport);
     viewport?.addEventListener("scroll", onViewport);
     this.cleanups.push(() => {
-      scroller.removeEventListener("scroll", this.onScroll);
-      scroller.removeEventListener("wheel", this.onWheel as EventListener);
-      scroller.removeEventListener("touchstart", this.stopGlide);
-      scroller.removeEventListener("mousedown", this.stopGlide);
+      for (const scroller of scrollers) {
+        scroller.removeEventListener("scroll", this.onScroll);
+        scroller.removeEventListener("wheel", this.onWheel as EventListener);
+        scroller.removeEventListener("touchstart", this.stopGlide);
+        scroller.removeEventListener("mousedown", this.stopGlide);
+      }
       this.stopGlide();
       viewport?.removeEventListener("resize", onViewport);
       viewport?.removeEventListener("scroll", onViewport);
       if (this.root) {
         this.root.style.height = "";
         this.root.style.transform = "";
+        holdBar(false);
       }
       this.root = null;
       this.box = null;

@@ -253,16 +253,20 @@ function LivePanel({ c, live }: { c: ConversationController; live: Live | null }
   return (
     <div className="live-panel">
       {live.dialog ? <DialogCard c={c} dialog={live.dialog} /> : null}
-      {notes.map((note, index) => (
-        <div key={`n${index}`} className="live-note" dir="auto">
-          {note}
+      {notes.length > 0 || continueNotes.length > 0 ? (
+        <div className="live-notes">
+          {notes.map((note, index) => (
+            <div key={`n${index}`} className="live-note" dir="auto">
+              {note}
+            </div>
+          ))}
+          {continueNotes.map((note, index) => (
+            <div key={`c${index}`} className="live-note">
+              {note}
+            </div>
+          ))}
         </div>
-      ))}
-      {continueNotes.map((note, index) => (
-        <div key={`c${index}`} className="live-note">
-          {note}
-        </div>
-      ))}
+      ) : null}
     </div>
   );
 }

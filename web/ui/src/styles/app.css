@@ -24,6 +24,12 @@
   flex-direction: column;
 }
 
+/* The screen's width, measured for the bar (kit.tsx). */
+.screen-span {
+  flex: none;
+  height: 0;
+}
+
 .screen-body {
   flex: 1;
   display: flex;
@@ -35,11 +41,11 @@
 
 /*
  * iOS: Safari pans the page under the keyboard and doesn't keep fixed boxes
- * on the part you see, so there the conversation's screen follows the
- * visual viewport (the controller sets its height and offset) and the
- * conversation scrolls inside it. The bar, the composer and the jump button
- * are placed in the screen, which their fixed position now refers to, and
- * the page itself doesn't scroll.
+ * on the part you see, so while a field of the conversation has the
+ * keyboard, its screen follows the visual viewport (the controller sets its
+ * height and offset) and the conversation scrolls inside it. The bar, the
+ * composer and the jump button are placed in the screen, which their fixed
+ * position now refers to, and the page itself doesn't scroll.
  */
 html.vv-lock,
 html.vv-lock body {
@@ -97,19 +103,16 @@ html.vv-lock body {
 /* ---- Floating glass ---- */
 
 /*
- * Bars and the composer float over the content, which runs under them
- * blurred, and fades out of the blur at their edge rather than stopping
- * at a line.
+ * The sidebar's top and its search float over its list, which runs under
+ * them blurred, and fades out of the blur at their edge rather than
+ * stopping at a line. The page's bar and composer float as glass parts of
+ * their own (see Bars), with the page between them.
  */
-.bar,
-.composer,
 .side-top,
 .search.sticky {
   isolation: isolate;
 }
 
-.bar::before,
-.composer::before,
 .side-top::before,
 .search.sticky::before {
   content: "";
@@ -118,51 +121,93 @@ html.vv-lock body {
   pointer-events: none;
   -webkit-backdrop-filter: blur(20px) saturate(1.7);
   backdrop-filter: blur(20px) saturate(1.7);
-}
-
-.bar::before,
-.side-top::before,
-.search.sticky::before {
   inset: 0 0 -18px;
   background: linear-gradient(to bottom, var(--glass) 0, var(--glass) calc(100% - 18px), transparent);
   -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), transparent);
   mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), transparent);
 }
 
-.composer::before {
-  inset: -22px 0 0;
-  background: linear-gradient(to top, var(--glass) 0, var(--glass) calc(100% - 22px), transparent);
-  -webkit-mask-image: linear-gradient(to top, #000 0, #000 calc(100% - 22px), transparent);
-  mask-image: linear-gradient(to top, #000 0, #000 calc(100% - 22px), transparent);
+/*
+ * Under the bar's parts the page fades as under iOS's scroll edge effect:
+ * blurred and faded the more, the nearer the window's top, with no line.
+ * It takes no tap, and it sits in the bar's layer, which Safari doesn't
+ * paint the status bar for (see bar-follow.ts). The composer has no such
+ * layer: Safari would paint the place of its toolbar in its colour, so the
+ * page runs under its toolbar as under any web page's, and only the
+ * composer's capsule is glass.
+ */
+.bar {
+  isolation: isolate;
+}
+
+.bar::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -22px;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  backdrop-filter: blur(14px) saturate(1.6);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 82%, transparent), color-mix(in srgb, var(--bg) 62%, transparent) 55%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 50%, transparent);
+  mask-image: linear-gradient(to bottom, #000 0, #000 50%, transparent);
+}
+
+/* A glass part floating over the page, as the jump button is: the bar's ends and its title. */
+.bar-side-inner:not(:empty),
+.bar-titles {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: var(--shadow-md), 0 0 0 0.5px var(--separator-strong);
 }
 
 /* ---- Bars ---- */
 
+/*
+ * The bar's layer is a box with no size at the page's start edge: pinned at
+ * the window's top it is too narrow for Safari 26 and later to paint the
+ * status bar in its colour, so the page shows there as in any web page.
+ * bar-follow.ts moves it: in the page at --bar-y, it goes away and comes
+ * back with the page; "away" only while the page is held.
+ */
 .bar-layer {
   position: fixed;
   top: 0;
   inset-inline-start: var(--main-start);
-  inset-inline-end: 0;
+  width: 0;
+  height: 0;
   z-index: 20;
-  pointer-events: none;
 }
 
+.bar-layer[data-bar="page"] {
+  position: absolute;
+  top: var(--bar-y, 0px);
+}
+
+.bar-layer[data-bar="away"] .bar {
+  transform: translateY(-100%);
+}
+
+/* The bar spans the screen and is clear: only its parts take a tap. */
 .bar {
-  position: relative;
-  pointer-events: auto;
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  width: var(--screen-w, calc(100vw - var(--main-start)));
   padding-top: var(--safe-top);
+  pointer-events: none;
 }
 
 .bar-row {
   display: grid;
   grid-template-columns: var(--bar-side, 44px) minmax(0, 1fr) var(--bar-side, 44px);
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-height: 52px;
-  /* The glass stays near-opaque a little past the status line before it fades; the page starts under the bar, so rows at rest keep clear of the fade. */
-  padding-block: var(--space-1) calc(var(--space-1) + 4px);
-  padding-left: max(var(--space-1), var(--safe-left));
-  padding-right: max(var(--space-1), var(--safe-right));
+  padding-block: var(--space-1);
+  padding-left: max(var(--space-2), var(--safe-left));
+  padding-right: max(var(--space-2), var(--safe-right));
 }
 
 .bar-side {
@@ -179,21 +224,40 @@ html.vv-lock body {
   display: flex;
   align-items: center;
   gap: 2px;
+  border-radius: calc(var(--tap) / 2);
+}
+
+.bar-side-inner:not(:empty) {
+  pointer-events: auto;
+}
+
+/* A page's one main action stands on its own, filled, with no glass around it. */
+.bar-side-inner:has(> .btn-primary:only-child) {
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
 }
 
 .bar-titles {
+  justify-self: center;
+  max-width: 100%;
   min-width: 0;
+  min-height: var(--tap);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding: 2px 16px;
+  border-radius: calc(var(--tap) / 2);
   text-align: center;
+  pointer-events: auto;
 }
 
 .bar-title {
   max-width: 100%;
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.3;
   letter-spacing: -0.01em;
@@ -277,18 +341,23 @@ html.vv-lock body {
   color: var(--text-3);
 }
 
-.bar-below {
-  padding: 0 max(var(--space-4), var(--safe-right)) var(--space-3) max(var(--space-4), var(--safe-left));
+/* An agent's tabs, at the top of its page. */
+.page-tabs {
+  padding: var(--space-1) 0 var(--space-3);
 }
 
 .bar-text-btn.btn {
   min-height: var(--tap);
-  padding-inline: var(--space-2);
+  padding-inline: 14px;
+  border-radius: calc(var(--tap) / 2);
   font-weight: 500;
 }
 
+/* As tall as the glass beside it. */
 .bar-action.btn {
-  margin-inline: var(--space-1);
+  min-height: var(--tap);
+  padding-inline: 18px;
+  box-shadow: var(--shadow-md);
 }
 
 /* ---- Segmented tabs ---- */
@@ -3009,8 +3078,21 @@ pre.code {
   }
 }
 
+/* Words floating over the page, as the capsule does: on glass of their own. */
+.live-notes,
+.find-note {
+  align-self: center;
+  max-width: 100%;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: var(--shadow-md), 0 0 0 0.5px var(--separator-strong);
+}
+
 .live-note {
-  padding: 2px var(--space-3);
+  padding: 2px 0;
   color: var(--text-2);
   font-size: var(--text-sm);
   text-align: center;

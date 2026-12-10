@@ -39,6 +39,9 @@ export function movePage(move: Move, changesPage: boolean, update: () => void): 
   }
   html.dataset.move = move === "replace" ? "fade" : move === "pop" ? "back" : "forward";
   html.dataset.moveStyle = wide.matches ? "pane" : "slide";
+  // A bar in sight stays in place while its words cross-fade; one that went away with its page goes with it.
+  if ((document.querySelector(".screen .bar")?.getBoundingClientRect().bottom ?? 0) > 0) html.dataset.moveBar = "";
+  else delete html.dataset.moveBar;
   const transition = document.startViewTransition(() => flushSync(update));
   running = transition;
   void transition.finished.finally(() => {
@@ -46,5 +49,6 @@ export function movePage(move: Move, changesPage: boolean, update: () => void): 
     running = null;
     delete html.dataset.move;
     delete html.dataset.moveStyle;
+    delete html.dataset.moveBar;
   });
 }
