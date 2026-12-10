@@ -179,42 +179,60 @@ view.
 
 ### With the installer
 
-On the computer where your agents run, macOS or Linux:
+On the computer where your agents run, macOS or Linux (it needs curl; on a
+Debian or Ubuntu without it, `sudo apt install curl` first):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/install.sh | sh
 ```
 
 It runs the published image, `ghcr.io/local1stdotapp/muxview-web` (amd64
-and arm64), with Docker, so nothing is built, and sets it up for this
-computer:
+and arm64), with Docker, so nothing is built, and sets up this computer so
+that you only sign in to the agents:
 
 1. Docker: on Linux it offers to install it with Docker's own script
    (get.docker.com); on a Mac, install and start OrbStack or Docker Desktop
    first.
 2. SSH: the server reaches this computer over SSH. If no SSH server
    answers, it opens Remote Login in System Settings on a Mac; on Linux it
-   offers to start OpenSSH's server, or to install it with apt-get or dnf.
-3. A key: it makes one for Muxview in `~/.muxview/config`, then asks before
+   offers to start OpenSSH's server, now and at every boot, or to install
+   it with apt-get or dnf.
+3. Herdr and the agents, which run on this computer itself, as you, not in
+   Docker: if no Herdr (or herdr-core, or Rex) is here, it offers to install
+   Herdr, and if no coding agent is, it asks which to install: Claude Code,
+   Codex, Grok Build or the Antigravity CLI. Each comes from its own
+   installer, as its documentation gives it; Grok Build's and the
+   Antigravity CLI's also add lines to your shell's startup files. If your
+   terminal doesn't search `~/.local/bin`, where their commands go, it
+   shows the two lines that add it to your PATH and asks first.
+4. A key: it makes one for Muxview in `~/.muxview/config`, then asks before
    adding it to `~/.ssh/authorized_keys` with `restrict`, which allows
    commands and file transfers but no terminal and no forwarding.
-4. It writes the hosts file for this computer, pinned to its host key, a
+5. It writes the hosts file for this computer, pinned to its host key, a
    sign-in token and `compose.yaml` to `~/.muxview`, starts the container,
-   checks that the server can sign in to this computer, and prints the
-   address and the token. At the computer's own screen it also opens the
-   page, and on a Mac puts the token on the clipboard.
+   and checks that the server can sign in to this computer.
+6. On a Mac where Herdr is installed but isn't running, it asks to start
+   Herdr in your login session, now and at every login, with a LaunchAgent
+   (`~/Library/LaunchAgents/app.local1st.muxview.herdr.plist`). Otherwise
+   the page starts Herdr over SSH, and agents in a Herdr started that way
+   can't reach the sign-ins kept in your keychain, such as Claude Code's.
+7. It prints the address and the token. At the computer's own screen it
+   also opens the page, and on a Mac puts the token on the clipboard.
 
-The page is then on this computer only; to open it from your phone, see
-[Use it from elsewhere](#use-it-from-elsewhere). Following, answering and
-starting sessions needs Herdr or herdr-core on the computer; without either,
-the page shows the agents' history.
+Then sign in to each agent once, in a new terminal (`claude`, `codex`,
+`grok`, `agy`). The page lists an agent once its folder is there; the
+Antigravity CLI makes its folder on its first run. Without Herdr, the page
+shows the agents' history only. The page is on this computer only; to open
+it from your phone, see [Use it from elsewhere](#use-it-from-elsewhere).
 
 Run the installer again to update to the newest image, or to apply changes
 to the hosts file; it keeps the token, the ports and the hosts.
 `--uninstall` removes what it set up: the container and its image, the
-key's line in `authorized_keys`, and its folders in `~/.muxview`, with the
-hosts file and any keys you put in `config`. Through a pipe, options go
-after `sh -s --` and variables before `sh`:
+key's line in `authorized_keys`, the Mac's LaunchAgent, and its folders in
+`~/.muxview`, with the hosts file and any keys you put in `config`. Docker,
+the SSH server, Herdr, the agents and the lines in your shell's startup
+files stay. Through a pipe, options go after `sh -s --` and variables
+before `sh`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/install.sh | sh -s -- --uninstall
@@ -223,7 +241,7 @@ curl -fsSL https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/ins
 
 | Option | |
 | --- | --- |
-| `--yes` | Answers yes to the installer's questions; `sudo` may still ask for your password. |
+| `--yes` | Answers yes to the installer's questions, and installs Claude Code if no agent is here (set `MUXVIEW_AGENTS` for others); `sudo` may still ask for your password. |
 | `--uninstall` | Removes what the installer set up. |
 
 | Variable | |
@@ -231,6 +249,7 @@ curl -fsSL https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/ins
 | `MUXVIEW_DIR` | Where its files go; `~/.muxview` if not set. Give it again on every run. |
 | `MUXVIEW_PORT` | The port on this computer; 8080, or the next free one. Kept for later runs. |
 | `MUXVIEW_SSH_PORT` | This computer's SSH port; 22 if not set. Kept for later runs. |
+| `MUXVIEW_AGENTS` | Agents to install without asking, such as `claude,codex`: any of `claude`, `codex`, `grok` and `agy`, or `all`, or `none`. |
 
 To reach more hosts, add them to `~/.muxview/config/muxview.json` (the
 fields are below) and run the installer again. To change the token, delete
@@ -251,7 +270,7 @@ In a clone of this repository, in its `web/` folder:
    | `address`, `port` | Where SSH listens (port 22 if left out). For the computer Docker runs on, `host.docker.internal`. |
    | `user` | The account the agents run as. |
    | `privateKey` | A key file as the server sees it (`/config/…` in the container), OpenSSH or PEM; `passphrase` if it has one. Or `password`. |
-   | `hostKey` | The host key's `SHA256:…` fingerprint, as `ssh-keyscan -t ed25519 <address> \| ssh-keygen -lf -` prints it (with `-p` for another port, and `127.0.0.1` for `host.docker.internal`). Without it, the first key seen is kept and a different one later is refused. |
+   | `hostKey` | The host key's `SHA256:…` fingerprint: the second field of what `ssh-keyscan -t ed25519 <address> \| ssh-keygen -lf -` prints (with `-p` for another port, and `127.0.0.1` for `host.docker.internal`). Without it, the first key seen is kept and a different one later is refused. |
    | `herdr` | `false` for a host without a multiplexer: history only. |
 
 2. Start it. It downloads the published image;
@@ -267,8 +286,8 @@ In a clone of this repository, in its `web/` folder:
 
 3. Open <http://127.0.0.1:8080> and sign in with the token.
 
-Without Docker, with the hosts file's key paths as this computer sees
-them:
+Without Docker, with `127.0.0.1` as this computer's address in the hosts
+file, and its key paths as this computer sees them:
 
 ```bash
 (cd ui && npm ci && npm run build)            # Node 20.19+ or 22.12+

@@ -31,7 +31,7 @@ Muxview 把编程 agent 的会话显示成对话，你可以在手机、浏览�
 curl -fsSL https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/install.sh | sh
 ```
 
-安装脚本直接运行已发布的镜像，不用自己编译。它会为这台电脑配好 Muxview，最后给出页面地址和登录令牌。它的文件都放在 `~/.muxview` 里；安装 Docker 或 SSH 服务、把它的密钥加进 `~/.ssh/authorized_keys` 之前，都会先问你。安装的每一步、手动配置的方法，以及怎样用 Tailscale [在手机上打开页面](web/README.md#use-it-from-elsewhere)，见 [`web/README.md`](web/README.md#run-it)（英文）。
+安装脚本直接运行已发布的镜像，不用自己编译。它会为这台电脑配好 Muxview，最后给出页面地址和登录令牌。如果这台电脑上还没有 Herdr，它会问你要不要装；如果还没有任何编程 agent，它会让你选要装哪些（Claude Code、Codex、Grok Build、Antigravity CLI）。它们直接装在这台电脑上（不在 Docker 里），各用各自的官方安装脚本，装好后你只需登录各个 agent。它自己的文件都放在 `~/.muxview` 里，每一步之前都会先问你；agent 的安装脚本可能还会在你的 shell 启动文件里加几行。安装的每一步、手动配置的方法，以及怎样用 Tailscale [在手机上打开页面](web/README.md#use-it-from-elsewhere)，见 [`web/README.md`](web/README.md#run-it)（英文）。
 
 ## 用 Muxview 做的应用
 

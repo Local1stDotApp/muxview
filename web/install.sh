@@ -5,9 +5,13 @@
 #
 # It runs the published image (ghcr.io/local1stdotapp/muxview-web) with
 # Docker, and lets it sign in to this computer over SSH with a key of its
-# own. Everything it writes is in ~/.muxview, except one line it asks to add
-# to ~/.ssh/authorized_keys. To open the page from your phone, see "Use it
-# from elsewhere" in web/README.md.
+# own. If they're missing, it offers to install Herdr and the coding agents
+# on this computer itself (not in Docker), each with its own installer.
+# Everything it writes is in ~/.muxview, except what it asks about first: a
+# line in ~/.ssh/authorized_keys, a PATH line, and on a Mac a LaunchAgent
+# that starts Herdr at login. The agents' installers write where they always
+# do, and some add lines to your shell's startup files. To open the page
+# from your phone, see "Use it from elsewhere" in web/README.md.
 #
 # Run it again to update, or to apply changes to the hosts file. Options
 # (after `sh -s --` when piped):
@@ -15,8 +19,9 @@
 #   --yes         answer yes to the script's questions
 # Environment (before `sh` when piped: ... | MUXVIEW_PORT=9090 sh):
 # MUXVIEW_DIR (default ~/.muxview), MUXVIEW_PORT (default 8080, or the next
-# free one), MUXVIEW_SSH_PORT (default 22), MUXVIEW_IMAGE. The port, SSH port
-# and image are remembered; give MUXVIEW_DIR again on every run.
+# free one), MUXVIEW_SSH_PORT (default 22), MUXVIEW_AGENTS (agents to install
+# without asking, such as claude,codex; or all, or none), MUXVIEW_IMAGE. The port,
+# SSH port and image are remembered; give MUXVIEW_DIR again on every run.
 
 set -eu
 
@@ -24,6 +29,10 @@ IMAGE_DEFAULT=ghcr.io/local1stdotapp/muxview-web:latest
 INSTALL_URL=https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/install.sh
 GUIDE=https://github.com/Local1stDotApp/muxview/blob/main/web/README.md#use-it-from-elsewhere
 KEY_COMMENT=muxview-web
+HERDR_INSTALLER='curl -fsSL https://herdr.dev/install.sh | sh'
+AGENTS='claude codex grok agy'
+PATH_MARK="# Added by Muxview's installer: where Herdr and the agents are installed."
+HERDR_LABEL=app.local1st.muxview.herdr
 # The first line of the installer's .env, which marks a folder as its own.
 ENV_HEADER="# Muxview web's settings, written by its installer."
 
@@ -51,9 +60,7 @@ ask() {
     if [ "$YES" = 1 ]; then
         return 0
     fi
-    if ! (: </dev/tty) 2>/dev/null; then
-        fail "This needs an answer, but there is no terminal to ask on. Run it in a terminal, or with --yes (sh -s -- --yes through a pipe)."
-    fi
+    need_tty
     if [ "$2" = y ]; then hint='[Y/n]'; else hint='[y/N]'; fi
     printf '%s %s ' "$1" "$hint"
     read -r answer </dev/tty || answer=
@@ -63,6 +70,11 @@ ask() {
         '') [ "$2" = y ] ;;
         *) return 1 ;;
     esac
+}
+
+need_tty() {
+    (: </dev/tty) 2>/dev/null ||
+        fail "This needs an answer, but there is no terminal to ask on. Run it in a terminal, or with --yes (sh -s -- --yes through a pipe)."
 }
 
 # Whether this runs at the computer's own screen, where it may open a page,
@@ -103,6 +115,282 @@ env_value() {
 # The first "key":"value" in the JSON read from stdin.
 json_string() {
     tr ',' '\n' | sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" | head -n 1
+}
+
+# Where a command is, looking where Muxview looks for it over SSH (its
+# AgentShell's PATH): a command found here is one the page can start.
+found() {
+    (
+        PATH="$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.nix-profile/bin:/home/linuxbrew/.linuxbrew/bin:/snap/bin"
+        command -v "$1"
+    ) 2>/dev/null || true
+}
+
+agent_name() {
+    case $1 in
+        claude) printf 'Claude Code' ;;
+        codex) printf 'Codex' ;;
+        grok) printf 'Grok Build' ;;
+        agy) printf 'Antigravity CLI' ;;
+    esac
+}
+
+# ", a, b, c" as "a, b and c".
+and_list() {
+    list=${1#, }
+    case $list in
+        *", "*) printf '%s and %s' "${list%, *}" "${list##*, }" ;;
+        *) printf '%s' "$list" ;;
+    esac
+}
+
+# Each agent's own installer, as its documentation gives it.
+agent_installer() {
+    case $1 in
+        claude) printf '%s' 'curl -fsSL https://claude.ai/install.sh | bash' ;;
+        codex) printf '%s' 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' ;;
+        grok) printf '%s' 'curl -fsSL https://x.ai/cli/install.sh | bash' ;;
+        agy) printf '%s' 'curl -fsSL https://antigravity.google/cli/install.sh | bash' ;;
+    esac
+}
+
+# Runs an installer as you. With ~/.local/bin on its PATH, each puts its
+# command there, beside the others, where Muxview looks; Codex's asks
+# nothing (it would offer to start Codex). Its input is not this script's:
+# through curl | sh, that is the rest of this script.
+run_installer() {
+    say "${DIM}\$ $1${PLAIN}"
+    mkdir -p "$HOME/.local/bin"
+    env PATH="$HOME/.local/bin:$PATH" CODEX_NON_INTERACTIVE=1 sh -c "$1" </dev/null || true
+}
+
+# Which agents to install: MUXVIEW_AGENTS when set; otherwise, when none is
+# here yet, asked (Return takes Claude Code).
+choose_agents() {
+    WANTED=
+    if [ -n "${MUXVIEW_AGENTS:-}" ]; then
+        picks=$MUXVIEW_AGENTS
+    elif [ -n "$HAVE_AGENT" ]; then
+        return 0
+    elif [ "$YES" = 1 ]; then
+        picks=claude
+    else
+        need_tty
+        say ""
+        say "No coding agent is installed here yet. Which should this install? Each one"
+        say "comes from its own installer and runs on this computer, as you. Some of"
+        say "those installers also add lines to your shell's startup files."
+        say "  1  Claude Code    2  Codex    3  Grok Build    4  Antigravity CLI"
+        printf '%s' "Numbers, separated by spaces, or 0 for none [1]: "
+        read -r picks </dev/tty || picks=
+        picks=${picks:-1}
+    fi
+    for pick in $(printf '%s' "$picks" | tr ',' ' '); do
+        case $pick in
+            all) ids=$AGENTS ;;
+            1 | claude) ids=claude ;;
+            2 | codex) ids=codex ;;
+            3 | grok) ids=grok ;;
+            4 | agy) ids=agy ;;
+            *) ids= ;;
+        esac
+        for id in $ids; do
+            case " $WANTED " in *" $id "*) continue ;; esac
+            if [ -z "$(found "$id")" ]; then
+                WANTED="$WANTED $id"
+            fi
+        done
+    done
+}
+
+# The file a new terminal reads for PATH, split by shell as Homebrew's and
+# Codex's installers split it.
+profile_file() {
+    case "$OS:${SHELL##*/}" in
+        Darwin:zsh) printf '%s' "$HOME/.zprofile" ;;
+        Darwin:bash) printf '%s' "$HOME/.bash_profile" ;;
+        Linux:zsh) printf '%s' "$HOME/.zshrc" ;;
+        Linux:bash) printf '%s' "$HOME/.bashrc" ;;
+        *) printf '%s' "$HOME/.profile" ;;
+    esac
+}
+
+# Whether the profile already puts ~/.local/bin on the PATH: this
+# installer's line, yours, or an agent installer's.
+path_in_profile() {
+    grep -Eqs "^[^#]*PATH=.*(\\\$HOME|\\\$\\{HOME\\}|~|$HOME)/\\.local/bin" "$(profile_file)"
+}
+
+# How a new terminal runs a command: by its name when its folder is on the
+# PATH there, else by its path.
+command_word() {
+    where=$(found "$1")
+    case ":$ORIG_PATH:" in
+        *":${where%/*}:"*)
+            printf '%s' "$1"
+            return 0
+            ;;
+    esac
+    if [ "${where%/*}" = "$HOME/.local/bin" ] && path_in_profile; then
+        printf '%s' "$1"
+        return 0
+    fi
+    case $where in
+        "$HOME"/*) printf '%s' "~${where#"$HOME"}" ;;
+        *) printf '%s' "$where" ;;
+    esac
+}
+
+# A terminal finds what the installers put in ~/.local/bin only if that
+# folder is on its PATH; Muxview looks there either way.
+add_path_line() {
+    case ":$ORIG_PATH:" in *":$HOME/.local/bin:"*) return 0 ;; esac
+    there=
+    for command in herdr $AGENTS; do
+        if [ -e "$HOME/.local/bin/$command" ]; then there="$there, $command"; fi
+    done
+    [ -n "$there" ] || return 0
+    profile=$(profile_file)
+    if path_in_profile; then return 0; fi
+    say ""
+    say "Your terminal doesn't search ~/.local/bin, which holds ${there#, }."
+    say "For new terminals to find them, this adds two lines to $profile:"
+    say "  $PATH_MARK"
+    # Shown as written: the terminal expands it.
+    # shellcheck disable=SC2016
+    say '  export PATH="$HOME/.local/bin:$PATH"'
+    say "To undo it, delete those lines; --uninstall leaves them."
+    if ask "Add them?" y; then
+        if [ -s "$profile" ] && [ -n "$(tail -c 1 "$profile")" ]; then
+            printf '\n' >>"$profile"
+        fi
+        # Written as it is: the terminal expands it.
+        # shellcheck disable=SC2016
+        printf '%s\n%s\n' "$PATH_MARK" 'export PATH="$HOME/.local/bin:$PATH"' >>"$profile"
+        done_ "Added ~/.local/bin to your PATH in $profile"
+    fi
+}
+
+# Herdr and the agents' CLIs run on this computer itself, as you, where the
+# page reaches them over SSH; not in Docker.
+find_tools() {
+    MUX=
+    if [ -n "$(found herdr)" ]; then
+        MUX=Herdr
+    elif [ -n "$(found hc)" ]; then
+        MUX='herdr-core'
+    elif [ -n "$(found rex)" ] || [ -d /Applications/Rex.app ]; then
+        MUX=Rex
+    fi
+    if [ -n "$MUX" ]; then
+        done_ "$MUX"
+    else
+        say ""
+        say "The agents run in Herdr, a terminal that keeps them going between your desk"
+        say "and the page. Without it the page shows their history only."
+        if ask "Install Herdr with its own installer ($HERDR_INSTALLER)?" y; then
+            run_installer "$HERDR_INSTALLER"
+            if [ -n "$(found herdr)" ]; then
+                MUX=Herdr
+                done_ "Installed Herdr"
+            else
+                say "${RED}Herdr didn't install; its installer's words are above.${PLAIN}"
+            fi
+        fi
+    fi
+    HAVE_AGENT=
+    for id in $AGENTS; do
+        if [ -n "$(found "$id")" ]; then
+            HAVE_AGENT=1
+            done_ "$(agent_name "$id")"
+        fi
+    done
+    choose_agents
+    NEW_AGENTS=
+    for id in $WANTED; do
+        installer=$(agent_installer "$id")
+        say ""
+        step "Installing $(agent_name "$id")…"
+        case $installer in
+            *'| bash')
+                if ! command -v bash >/dev/null 2>&1; then
+                    say "${RED}Its installer needs bash, which isn't here.${PLAIN}"
+                    continue
+                fi
+                ;;
+        esac
+        run_installer "$installer"
+        if [ -n "$(found "$id")" ]; then
+            NEW_AGENTS="$NEW_AGENTS $id"
+            done_ "Installed $(agent_name "$id")"
+        else
+            say "${RED}$(agent_name "$id") didn't install; its installer's words are above.${PLAIN}"
+        fi
+    done
+    add_path_line
+}
+
+# On a Mac an agent reaches the sign-ins kept in the keychain (Claude Code
+# keeps its there) only in your login session, and a Herdr the page starts
+# runs over SSH, outside it: its agents are asked to sign in again. A
+# LaunchAgent starts Herdr in your session, now and at every login.
+herdr_at_login() {
+    if [ "$OS" != Darwin ] || [ "${HERDR:-}" != stopped ]; then
+        return 0
+    fi
+    herdr=$(found herdr)
+    plist="$HOME/Library/LaunchAgents/$HERDR_LABEL.plist"
+    if [ -z "$herdr" ] || [ -e "$plist" ]; then
+        return 0
+    fi
+    say ""
+    say "On a Mac, agents reach the sign-ins in your keychain, such as Claude Code's,"
+    say "only when Herdr started in your login session; the page starts it over SSH,"
+    say "outside it. To start Herdr in your session now and at every login, this adds"
+    say "$plist, which runs \`herdr server\`."
+    say "To undo it, run this installer with --uninstall, or delete that file."
+    ask "Start Herdr at login?" y || return 0
+    login_shell=$(dscl . -read "/Users/$USER_NAME" UserShell 2>/dev/null | awk '{print $2}')
+    login_shell=${login_shell:-/bin/zsh}
+    # The login shell gives the server, and so its terminals, your PATH, as
+    # at your desk; a running server is left alone.
+    script=$(printf '%s' "export PATH=\"\$HOME/bin:/opt/homebrew/bin:/usr/local/bin:\$PATH:\$HOME/.local/bin\"; '$herdr' agent list >/dev/null 2>&1 || exec '$herdr' server" |
+        sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')
+    mkdir -p "$HOME/Library/LaunchAgents"
+    cat >"$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>$HERDR_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$login_shell</string>
+    <string>-lc</string>
+    <string>$script</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+</dict>
+</plist>
+EOF
+    if launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null; then
+        tries=0
+        while [ "$tries" -lt 20 ]; do
+            check_host quiet
+            [ "${HERDR:-}" = running ] && break
+            tries=$((tries + 1))
+            sleep 0.5
+        done
+        if [ "${HERDR:-}" = running ]; then
+            done_ "Herdr runs in your login session, and starts at every login"
+        else
+            done_ "Herdr starts at every login; it didn't answer just now"
+        fi
+    else
+        done_ "Herdr starts at your next login"
+    fi
 }
 
 # This installer's command line, as the person can run it again.
@@ -160,9 +448,19 @@ host_key() {
         ssh-keygen -lf - 2>/dev/null | awk '{print $2}' | head -n 1
 }
 
+# Whether OpenSSH's own tools are here: the key and the host key need them.
+ssh_tools() {
+    command -v ssh-keygen >/dev/null 2>&1 && command -v ssh-keyscan >/dev/null 2>&1
+}
+
 find_ssh() {
-    if ! command -v ssh-keygen >/dev/null 2>&1 || ! command -v ssh-keyscan >/dev/null 2>&1; then
-        fail "This needs OpenSSH's ssh-keygen and ssh-keyscan (the openssh-client package)."
+    if ssh_tools; then
+        why="no SSH server answers on port $SSH_PORT"
+    elif [ "$OS" = Linux ]; then
+        # Installing the server brings them along.
+        why="OpenSSH isn't installed here"
+    else
+        fail "This needs OpenSSH's ssh-keygen and ssh-keyscan."
     fi
     if [ -z "$(host_key)" ]; then
         if [ "$OS" = Darwin ]; then
@@ -178,21 +476,28 @@ find_ssh() {
                 sleep 2
             done
             say " on."
-        elif [ -x /usr/sbin/sshd ] || command -v sshd >/dev/null 2>&1; then
-            ask "Muxview reaches this computer over SSH, and OpenSSH's server doesn't answer on port $SSH_PORT. Start it (sudo systemctl enable --now ssh)?" y ||
-                fail "Start OpenSSH's server, then run this again."
-            sudo systemctl enable --now ssh 2>/dev/null || sudo systemctl enable --now sshd 2>/dev/null || true
-        elif command -v apt-get >/dev/null 2>&1 &&
-            ask "Muxview reaches this computer over SSH, and no SSH server answers on port $SSH_PORT. Install OpenSSH's server (sudo apt-get install openssh-server)?" y; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq openssh-server
-            sudo systemctl enable --now ssh 2>/dev/null || sudo systemctl enable --now sshd 2>/dev/null || true
-        elif command -v dnf >/dev/null 2>&1 &&
-            ask "Muxview reaches this computer over SSH, and no SSH server answers on port $SSH_PORT. Install OpenSSH's server (sudo dnf install openssh-server)?" y; then
-            sudo dnf install -y -q openssh-server
-            sudo systemctl enable --now sshd
         else
-            fail "Muxview reaches this computer over SSH, and no SSH server answers on port $SSH_PORT. Install and start OpenSSH's server, then run this again."
+            say "Muxview reaches this computer over SSH, and $why."
+            say "An SSH server lets the accounts on this computer sign in over the network;"
+            say "it starts now and at every boot. To undo that: sudo systemctl disable --now ssh"
+            say "(sshd on Fedora)."
+            if ssh_tools && { [ -x /usr/sbin/sshd ] || command -v sshd >/dev/null 2>&1; }; then
+                ask "Start OpenSSH's server (sudo systemctl enable --now ssh)?" y ||
+                    fail "Start OpenSSH's server, then run this again."
+                sudo systemctl enable --now ssh 2>/dev/null || sudo systemctl enable --now sshd 2>/dev/null || true
+            elif command -v apt-get >/dev/null 2>&1 &&
+                ask "Install and start OpenSSH's server (sudo apt-get install openssh-server)?" y; then
+                sudo apt-get update -qq && sudo apt-get install -y -qq openssh-server
+                sudo systemctl enable --now ssh 2>/dev/null || sudo systemctl enable --now sshd 2>/dev/null || true
+            elif command -v dnf >/dev/null 2>&1 &&
+                ask "Install and start OpenSSH (sudo dnf install openssh-clients openssh-server)?" y; then
+                sudo dnf install -y -q openssh-clients openssh-server
+                sudo systemctl enable --now sshd
+            else
+                fail "Install and start OpenSSH's server, then run this again."
+            fi
         fi
+        ssh_tools || fail "This needs OpenSSH's ssh-keygen and ssh-keyscan (the openssh-client package)."
         [ -n "$(host_key)" ] ||
             fail "The SSH server still doesn't answer on port $SSH_PORT. If it listens on another port, give that with MUXVIEW_SSH_PORT."
     fi
@@ -362,18 +667,27 @@ start() {
 }
 
 # Asks the server to reach this computer, as the page does when it opens.
+# With "quiet", only reads what it found: Herdr's state, the agents ready.
 check_host() {
-    grep -q '"id": *"this"' "$DIR/config/muxview.json" || return 0
+    grep -qs '"id": *"this"' "$DIR/config/muxview.json" || return 0
     reply=$(curl -s --max-time 60 -H "Authorization: Bearer $TOKEN" \
         "http://127.0.0.1:$PORT/api/hosts/this/agents" || true)
     case $reply in
         *'"homes"'*)
-            done_ "Muxview signed in to this computer over SSH"
+            [ "${1:-}" = quiet ] || done_ "Muxview signed in to this computer over SSH"
+            HOST_OK=1
             HERDR=$(printf '%s' "$reply" | json_string herdr)
-            AGENTS=$(printf '%s' "$reply" | tr '{' '\n' |
-                sed -n 's/.*"name":"\([^"]*\)".*"path".*/\1/p' | paste -sd, - | sed 's/,/, /g')
+            # The agents the page lists: those whose folder is here.
+            LISTED=$(printf '%s' "$reply" | tr '{' '\n' |
+                sed -n 's/.*"kind":"\([^"]*\)".*"path".*/\1/p' | tr '\n' ' ')
+            # An agent whose folder is here and whose command the page finds.
+            READY=$(printf '%s' "$reply" | tr '{' '\n' |
+                sed -n 's/.*"name":"\([^"]*\)".*"installed":true.*/\1/p' | paste -sd, - | sed 's/,/, /g')
+            UNSEEN=$(printf '%s' "$reply" | tr '{' '\n' |
+                sed -n 's/.*"kind":"\([^"]*\)".*"installed":false.*/\1/p' | tr '\n' ' ')
             ;;
         *)
+            [ "${1:-}" != quiet ] || return 0
             message=$(printf '%s' "$reply" | json_string error)
             say "${RED}Muxview couldn't reach this computer over SSH: ${message:-no answer}${PLAIN}"
             if [ "$OS" = Darwin ]; then
@@ -392,25 +706,73 @@ check_host() {
 
 summary() {
     say ""
-    step "Muxview is running."
+    if [ "${HOST_OK:-0}" = 1 ]; then
+        step "Muxview is running."
+    else
+        step "Muxview is running, but can't reach this computer yet; see above."
+    fi
     say ""
     say "  Open:           ${BOLD}http://127.0.0.1:$PORT${PLAIN}"
     say "  Sign-in token:  ${BOLD}$TOKEN${PLAIN}"
     say ""
-    if [ -n "${AGENTS:-}" ]; then
-        say "  Agents found here: $AGENTS"
-    elif [ -n "${HERDR:-}" ]; then
-        say "  No agents' folders here yet (~/.claude, ~/.codex, ~/.grok, ~/.gemini/antigravity-cli)."
+    if [ -n "${READY:-}" ]; then
+        say "  Agents ready:   $READY"
+    fi
+    # Each agent asks you to sign in on its first run, at a terminal. The
+    # page lists one once its folder is there, which some make only then.
+    first=
+    later=
+    for id in $AGENTS; do
+        if [ -n "$(found "$id")" ]; then
+            first="$first, $(command_word "$id")"
+            case " ${LISTED:-} " in
+                *" $id "*) ;;
+                *) [ "${HOST_OK:-0}" != 1 ] || later="$later, $(agent_name "$id")" ;;
+            esac
+        fi
+    done
+    if [ -n "$first" ]; then
+        say "  Sign in once:   run ${BOLD}${first#, }${PLAIN} in a new terminal,"
+        say "                  if you haven't yet."
+        case $later in
+            "") ;;
+            *", "*", "*) say "                  The page lists $(and_list "$later") after their first run." ;;
+            *) say "                  The page lists $(and_list "$later") after its first run." ;;
+        esac
+    elif [ -z "$(found claude)$(found codex)$(found grok)$(found agy)" ]; then
+        say "  No coding agent is installed here; Muxview shows Claude Code, Codex,"
+        say "  Grok Build and the Antigravity CLI."
+    fi
+    # Here, but not where the page looks over SSH (its login shell's PATH,
+    # ~/.local/bin, /opt/homebrew/bin and the like): a link puts it there.
+    for id in ${UNSEEN:-}; do
+        where=$(found "$id")
+        if [ -n "$where" ]; then
+            say "  The page doesn't find $(agent_name "$id") at $where. To link it where it looks:"
+            say "    mkdir -p ~/.local/bin && ln -s '$where' ~/.local/bin/"
+        fi
+    done
+    herdr_word=
+    if [ -n "$(found herdr)" ]; then
+        herdr_word=$(command_word herdr)
     fi
     case ${HERDR:-} in
         missing)
-            say "  Herdr isn't installed here. Without it the page shows the agents' history;"
-            say "  to follow, answer and start sessions, install Herdr: https://github.com/herdrdev/herdr"
+            say "  Without Herdr the page shows the agents' history only. To add it:"
+            say "    $HERDR_INSTALLER"
             ;;
         stopped)
-            say "  Herdr is installed but not running; start it to follow and answer sessions."
+            if [ "$OS" = Darwin ] && [ -n "$herdr_word" ]; then
+                say "  Start Herdr at your desk first: run ${BOLD}$herdr_word${PLAIN} in a new terminal. Agents"
+                say "  in a Herdr the page starts over SSH can't use the sign-ins in your keychain."
+            else
+                say "  Herdr starts when you start a session on the page."
+            fi
             ;;
     esac
+    if [ -n "$herdr_word" ] && { [ "${HERDR:-}" = running ] || { [ "${HERDR:-}" = stopped ] && [ "$OS" != Darwin ]; }; }; then
+        say "  At your desk, run ${BOLD}$herdr_word${PLAIN} in a new terminal to see the same agents."
+    fi
     say ""
     say "  The page is on this computer only. To open it from your phone or away"
     say "  from home, put it on your tailnet with Tailscale: $GUIDE"
@@ -418,7 +780,7 @@ summary() {
     say "  ${DIM}Files: $DIR (hosts in config/muxview.json, settings in .env)${PLAIN}"
     say "  ${DIM}Update, or apply changes to the hosts: $(again)${PLAIN}"
     say "  ${DIM}Remove: $(again --uninstall)${PLAIN}"
-    if at_desk && { [ "$OS" = Darwin ] || command -v xdg-open >/dev/null 2>&1; }; then
+    if [ "${HOST_OK:-0}" = 1 ] && at_desk && { [ "$OS" = Darwin ] || command -v xdg-open >/dev/null 2>&1; }; then
         say ""
         if [ "$OS" = Darwin ] && printf '%s' "$TOKEN" | pbcopy 2>/dev/null; then
             say "  Opening the page; the token is on the clipboard, ready to paste."
@@ -432,9 +794,13 @@ summary() {
 uninstall() {
     ours || fail "$DIR doesn't hold Muxview's installer files, so nothing was removed."
     step "Removing Muxview web"
+    plist="$HOME/Library/LaunchAgents/$HERDR_LABEL.plist"
     say "This stops Muxview and removes its container and image, takes its key out"
     say "of ~/.ssh/authorized_keys, and deletes its files in $DIR:"
     say "the hosts file, its key, settings, sign-ins and saved drafts."
+    if [ -e "$plist" ]; then
+        say "It also removes $plist, so Herdr no longer starts at login."
+    fi
     extra=
     for file in "$DIR"/config/* "$DIR"/config/.[!.]*; do
         [ -e "$file" ] || continue
@@ -470,6 +836,11 @@ uninstall() {
             done_ "Took Muxview's key out of $keys"
         fi
     fi
+    if [ -e "$plist" ]; then
+        # Not booted out: that would stop Herdr and every agent in it now.
+        rm -f "$plist"
+        done_ "Herdr no longer starts at login; a Herdr running now keeps running"
+    fi
     rm -f "$DIR/compose.yaml" "$DIR/.env"
     rm -rf "$DIR/config" "$DIR/data"
     if rmdir "$DIR" 2>/dev/null; then
@@ -477,9 +848,28 @@ uninstall() {
     else
         done_ "Deleted Muxview's files from $DIR, and left the files it didn't write"
     fi
+    left=
+    for command in herdr $AGENTS; do
+        if [ -n "$(found "$command")" ]; then
+            if [ "$command" = herdr ]; then left="$left, Herdr"; else left="$left, $(agent_name "$command")"; fi
+        fi
+    done
+    if [ -z "$left" ]; then
+        return 0
+    fi
+    case $left in
+        *", "*", "*) verb=stay ;;
+        *) verb=stays ;;
+    esac
+    if grep -qsF "$PATH_MARK" "$(profile_file)"; then
+        say "$(and_list "$left") $verb installed, and so do the PATH lines in $(profile_file)."
+    else
+        say "$(and_list "$left") $verb installed."
+    fi
 }
 
 main() {
+    ORIG_PATH=$PATH
     YES=0
     UNINSTALL=0
     for arg in "$@"; do
@@ -487,7 +877,7 @@ main() {
             --uninstall) UNINSTALL=1 ;;
             --yes | -y) YES=1 ;;
             --help | -h)
-                if [ -f "$0" ]; then
+                if [ -f "$0" ] && sed -n 2p "$0" 2>/dev/null | grep -q '^# Muxview web on this computer'; then
                     sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
                 else
                     say "See https://github.com/Local1stDotApp/muxview/blob/main/web/README.md#run-it"
@@ -505,7 +895,7 @@ main() {
     [ -n "${HOME:-}" ] || fail "HOME isn't set."
     DIR=${MUXVIEW_DIR:-$HOME/.muxview}
     USER_NAME=$(id -un)
-    command -v curl >/dev/null 2>&1 || fail "This needs curl."
+    command -v curl >/dev/null 2>&1 || fail "This needs curl (on Debian or Ubuntu: sudo apt install curl)."
 
     if [ "$UNINSTALL" = 1 ]; then
         SUDO=
@@ -528,6 +918,7 @@ main() {
     say ""
     find_docker
     find_ssh
+    find_tools
     # The .env's first line marks the folder as this installer's from here
     # on, so a run that stops halfway can be run again or removed.
     FRESH=0
@@ -543,7 +934,9 @@ main() {
     authorize_key
     write_files
     start
+    HOST_OK=0
     check_host
+    herdr_at_login
     summary
 }
 

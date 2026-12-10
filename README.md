@@ -74,9 +74,13 @@ curl -fsSL https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/ins
 ```
 
 The installer runs the published image, so nothing is built, sets Muxview
-up for that computer and prints the address and the sign-in token. It
-keeps its files in `~/.muxview`, and asks before it installs Docker or an
-SSH server, or adds its key to `~/.ssh/authorized_keys`.
+up for that computer and prints the address and the sign-in token. If
+Herdr isn't there, it offers to install it, and if no coding agent is, it
+asks which to install (Claude Code, Codex, Grok Build, the Antigravity
+CLI): on the computer itself, each with its own installer, so you only
+sign in to them. It keeps its own files in `~/.muxview` and asks before
+each step; the agents' installers may also add lines to your shell's
+startup files.
 [`web/README.md`](web/README.md#run-it) goes through it step by step, shows
 how to set it up by hand, and how to
 [open the page from your phone](web/README.md#use-it-from-elsewhere) with
