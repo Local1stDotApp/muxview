@@ -3704,19 +3704,16 @@ private fun ActivityLine(activity: Activity) {
         activity.steps.forEach { StepLine(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             SpinnerMark(activity.spinner, MaterialTheme.typography.bodyMedium)
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) { append(label) }
-                    time?.let { withStyle(SpanStyle(color = meta)) { append(separator + it) } }
-                    if (notes.isNotEmpty()) {
-                        withStyle(SpanStyle(color = meta, fontSize = MaterialTheme.typography.bodySmall.fontSize)) {
-                            append("\n" + notes.joinToString("\n"))
-                        }
-                    }
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.alignByBaseline(),
-            )
+            Column(Modifier.alignByBaseline()) {
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = primary, fontWeight = FontWeight.SemiBold)) { append(label) }
+                        time?.let { withStyle(SpanStyle(color = meta)) { append(separator + it) } }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                UnderLines(notes)
+            }
         }
     }
 }
@@ -3738,19 +3735,46 @@ private fun StepLine(step: ClaudeScreens.Step) {
             textAlign = TextAlign.Center,
             modifier = Modifier.width(markWidth).alignByBaseline(),
         )
-        Text(
-            buildAnnotatedString {
-                append(step.title)
-                if (step.under.isNotEmpty()) {
-                    withStyle(SpanStyle(color = meta, fontSize = MaterialTheme.typography.bodySmall.fontSize)) {
-                        append("\n" + step.under.joinToString("\n"))
-                    }
-                }
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.alignByBaseline(),
-        )
+        Column(Modifier.alignByBaseline()) {
+            Text(step.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            UnderLines(step.under)
+        }
+    }
+}
+
+private const val UNDER_MARK = "⎿"
+
+/**
+ * The lines the terminal draws under a step or the working line, set as it
+ * sets them: "⎿" in a column of its own, and every wrapped or further line
+ * under the words, not under the mark. Joined into the line above, a long
+ * command wrapped back under the "⎿" and its output's next lines started
+ * there too.
+ */
+@Composable
+private fun UnderLines(lines: List<String>) {
+    val meta = MaterialTheme.colorScheme.onSurfaceVariant
+    val hangs = lines.any { it.startsWith(UNDER_MARK) }
+    lines.forEach { line ->
+        val marked = line.startsWith(UNDER_MARK)
+        Row(Modifier.fillMaxWidth()) {
+            if (hangs) {
+                Text(
+                    if (marked) UNDER_MARK else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = meta,
+                    maxLines = 1,
+                    // As wide as the notes' "⎿" column.
+                    modifier = Modifier.width(22.dp).alignByBaseline(),
+                )
+            }
+            Text(
+                if (marked) line.removePrefix(UNDER_MARK).trimStart() else line,
+                style = MaterialTheme.typography.bodySmall,
+                color = meta,
+                modifier = Modifier.weight(1f).alignByBaseline(),
+            )
+        }
     }
 }
 

@@ -2303,21 +2303,49 @@ pre.code {
   color: var(--text-3);
 }
 
+.row.note.several {
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+}
+
+/* A line after its mark, as the terminal sets it ("⎿  Read notes.md"): the
+   mark in a column of its own, so wrapped and further lines start under the
+   text, not under the mark. */
+.marked {
+  display: flex;
+  align-items: baseline;
+}
+
+.marked > .mark {
+  flex: none;
+  width: 1.15em;
+}
+
+.marked > .mark-under {
+  width: 1.7em;
+}
+
+.marked-text {
+  flex: 1;
+  min-width: 0;
+}
+
 .row.turn {
   font-size: var(--text-xs);
   color: var(--text-3);
   text-align: center;
 }
 
-/* A run of tools: one quiet line that opens on a tap. */
+/* A run of tools: one quiet line that opens on a tap, as Claude Code folds
+   it. The chevron keeps to the first line. */
 .fold {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   width: calc(100% + var(--space-4));
   min-height: 34px;
   margin-inline: calc(var(--space-2) * -1);
-  padding: 4px var(--space-2);
+  padding: max(4px, calc((34px - 1lh) / 2)) var(--space-2);
   border-radius: var(--radius-sm);
   color: var(--text-2);
   font-size: var(--text-sm);
@@ -2332,6 +2360,8 @@ pre.code {
 .chevron {
   flex: none;
   display: flex;
+  align-items: center;
+  height: 1lh;
   color: var(--text-3);
   transition: transform var(--normal) var(--ease);
 }
@@ -2347,11 +2377,14 @@ pre.code {
 .fold-text {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .bad-badge {
   flex: none;
+  align-self: center;
   padding: 1px 7px;
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--bad) 12%, transparent);

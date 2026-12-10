@@ -1875,16 +1875,39 @@ final class TranscriptActivityView: UIView {
             ]))
         }
         let under = text.progress + text.notes
-        if !under.isEmpty {
-            out.append(NSAttributedString(string: "\n" + under.joined(separator: "\n"), attributes: [
-                .font: UIFont.preferredFont(forTextStyle: .footnote),
-                .foregroundColor: UIColor.secondaryLabel,
-            ]))
-        }
+        out.append(Self.under(under))
         label.numberOfLines = under.isEmpty ? 1 : 0
         label.attributedText = out
         let steps = text.steps.flatMap { [$0.title] + $0.under }
         accessibilityLabel = (steps + [text.detail.map { text.label + ", " + $0 } ?? text.label] + under).joined(separator: ", ")
+    }
+
+    /// The lines the terminal draws under a step or the working line, each
+    /// on a line of its own after the one above, set as it sets them: "⎿"
+    /// and two spaces, then the words, and every wrapped or further line
+    /// under the words, not under the mark. Joined as they were, a long
+    /// command wrapped back under the "⎿" and its output's next lines
+    /// started there too.
+    static func under(_ lines: [String]) -> NSAttributedString {
+        let font = UIFont.preferredFont(forTextStyle: .footnote)
+        let mark = "⎿"
+        let lead = mark + "  "
+        let hangs = lines.contains { $0.hasPrefix(mark) }
+        let indent = hangs ? (lead as NSString).size(withAttributes: [.font: font]).width : 0
+        let out = NSMutableAttributedString()
+        for line in lines {
+            let marked = line.hasPrefix(mark)
+            let style = NSMutableParagraphStyle()
+            style.headIndent = indent
+            style.firstLineHeadIndent = marked ? 0 : indent
+            let words = marked ? lead + line.dropFirst().trimmingCharacters(in: .whitespaces) : line
+            out.append(NSAttributedString(string: "\n" + words, attributes: [
+                .font: font,
+                .foregroundColor: UIColor.secondaryLabel,
+                .paragraphStyle: style,
+            ]))
+        }
+        return out
     }
 
     /// Each step under way as the terminal draws it: its line behind the grey
@@ -1908,12 +1931,7 @@ final class TranscriptActivityView: UIView {
                 .font: UIFont.preferredFont(forTextStyle: .subheadline),
                 .foregroundColor: UIColor.label,
             ])
-            if !step.under.isEmpty {
-                out.append(NSAttributedString(string: "\n" + step.under.joined(separator: "\n"), attributes: [
-                    .font: UIFont.preferredFont(forTextStyle: .footnote),
-                    .foregroundColor: UIColor.secondaryLabel,
-                ]))
-            }
+            out.append(Self.under(step.under))
             words.attributedText = out
             let row = UIStackView(arrangedSubviews: [dot, words])
             row.axis = .horizontal

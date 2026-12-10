@@ -15,6 +15,7 @@ import { Sheet } from "../../ui/overlays";
 import { ArrowUpIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, SearchIcon, StopIcon } from "../../ui/icons";
 import { DropOverlay, useAttachments } from "../attach";
 import type { ConversationController } from "./controller";
+import { MarkedLines } from "./marked";
 
 /**
  * Composer buttons leave the focus in the box: on a phone the keyboard
@@ -605,11 +606,7 @@ export function WorkingRow({ kind, working, at }: { kind: string; working: Worki
       {(working?.steps ?? []).map((step, index) => (
         <div key={index} className="working-step">
           <div className="step-title">{step.title}</div>
-          {step.under.map((under, at) => (
-            <div key={at} className="step-under">
-              {under}
-            </div>
-          ))}
+          <MarkedLines lines={step.under} className="step-under" />
         </div>
       ))}
       <div className="working-head">
@@ -618,11 +615,7 @@ export function WorkingRow({ kind, working, at }: { kind: string; working: Worki
         </span>
         <span className="working-line">{line}</span>
       </div>
-      {(working ? [...working.progress, ...working.notes] : []).map((note, index) => (
-        <div key={index} className="working-note">
-          {note}
-        </div>
-      ))}
+      <MarkedLines lines={working ? [...working.progress, ...working.notes] : []} className="working-note" />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { t, tn } from "../../core/l10n";
 import { clock } from "../../core/time";
 import { CheckIcon, ChevronIcon, CopyIcon } from "../../ui/icons";
 import { isLongOutput } from "./controller";
+import { MarkedLine } from "./marked";
 
 /** One row of the log. [opened] names what the reader opened in it: "r" for the row, "o<step>" for an output. */
 export const Row = memo(function Row({ item, rowKey, opened, toggle }: { item: Item; rowKey: number; opened: string; toggle: (id: string) => void }) {
@@ -38,13 +39,19 @@ export const Row = memo(function Row({ item, rowKey, opened, toggle }: { item: I
           </div>
         </div>
       );
-    case "note":
-      return (
-        <div className="row note" dir="auto">
-          {item.mark ? <span className="mark">{item.mark} </span> : null}
+    case "note": {
+      // Several lines (a command's output, a hook's error) keep the terminal's columns.
+      const className = item.text.includes("\n") ? "row note several" : "row note";
+      return item.mark ? (
+        <MarkedLine className={className} mark={item.mark} dir="auto">
+          {item.text}
+        </MarkedLine>
+      ) : (
+        <div className={className} dir="auto">
           {item.text}
         </div>
       );
+    }
     case "turn":
       return (
         <div className="row turn">
