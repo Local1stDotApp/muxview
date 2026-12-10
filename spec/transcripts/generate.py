@@ -2,8 +2,9 @@
 """Write the Swift, Kotlin and Rust forms of rules.json.
 
 Both apps and the Rust core compile the lists rather than read the JSON at
-run time, so a broken edit fails the build, not a session screen. Run this after editing rules.json; `--check` only reports whether the
-generated files are current.
+run time, so a broken edit fails the build, not a session screen. Run this
+after editing rules.json; `--check` only reports whether the generated files
+are current.
 
 Usage: spec/transcripts/generate.py [--check]
 """
