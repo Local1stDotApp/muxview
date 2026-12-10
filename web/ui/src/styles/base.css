@@ -201,13 +201,22 @@ input[type="search"]::-webkit-search-results-button {
   }
 }
 
+/*
+ * Less motion: animations end at once, and nothing transitions. A
+ * transition of 1 ms, as here before, would have made every element
+ * transition every property (transition-property is "all" unless set), so
+ * each change of style took a frame to apply and a page that measured
+ * itself right after one, as the conversation does to keep to its end,
+ * measured the page before it.
+ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 1ms !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
   .spinner,
   #app:empty::before {
