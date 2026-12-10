@@ -21,7 +21,17 @@ Muxview 把编程 agent 的会话显示成对话，你可以在手机、浏览�
 | iOS（UIKit） | `apple/` | 一个 Swift 包：核心（[`MuxviewCore`](apple/Sources/MuxviewCore)）和界面（[`MuxviewUI`](apple/Sources/MuxviewUI)），以及[示例 app](apple/Example/README.md) |
 | Android（Jetpack Compose） | `android/` | 核心（[`agent-core`](android/agent-core)）、界面（[`agent-ui`](android/agent-ui)）、SSH（[`agent-ssh`](android/agent-ssh)）和[示例 app](android/example/README.md) |
 | 飞书 / Lark 桥接服务 | [`feishu-bridge/`](feishu-bridge/README.md) | 用 Rust 写的服务，运行在 Herdr 所在的主机上 |
-| Web（在 Docker 容器里运行） | [`web/`](web/README.md) | 通过 SSH 连接主机的 Kotlin 服务端，以及一个 TypeScript 页面：跟进、回复和继续会话 |
+| Web（在 Docker 容器里运行） | [`web/`](web/README.md) | 通过 SSH 连接主机的 Rust 服务端，以及一个 TypeScript 页面：跟进、回复和继续会话 |
+
+## 运行 Web 客户端
+
+在运行 agent 的电脑上（macOS 或 Linux，需要 Docker）运行：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/install.sh | sh
+```
+
+安装脚本直接运行已发布的镜像，不用自己编译。它会为这台电脑配好 Muxview，最后给出页面地址和登录令牌。它的文件都放在 `~/.muxview` 里；安装 Docker 或 SSH 服务、把它的密钥加进 `~/.ssh/authorized_keys` 之前，都会先问你。安装的每一步、手动配置的方法，以及怎样用 Tailscale [在手机上打开页面](web/README.md#use-it-from-elsewhere)，见 [`web/README.md`](web/README.md#run-it)（英文）。
 
 ## 用 Muxview 做的应用
 

@@ -16,3 +16,6 @@
 core/tests/
 web/tests/
 web/ui/dist/
+web/config/
+web/data/
+web/.env

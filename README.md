@@ -65,6 +65,23 @@ The interfaces for other apps may still change.
   </tr>
 </table>
 
+## Run the web client
+
+On the computer where your agents run, with Docker (macOS or Linux):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/install.sh | sh
+```
+
+The installer runs the published image, so nothing is built, sets Muxview
+up for that computer and prints the address and the sign-in token. It
+keeps its files in `~/.muxview`, and asks before it installs Docker or an
+SSH server, or adds its key to `~/.ssh/authorized_keys`.
+[`web/README.md`](web/README.md#run-it) goes through it step by step, shows
+how to set it up by hand, and how to
+[open the page from your phone](web/README.md#use-it-from-elsewhere) with
+Tailscale.
+
 ## Built with Muxview
 
 [XFiles](https://xfiles.local1st.app) is a dual-pane file manager for

@@ -1,1 +1,5 @@
 /ui/dist/
+# What Run it by hand puts here: keys, the token, the server's data.
+/config/
+/data/
+/.env

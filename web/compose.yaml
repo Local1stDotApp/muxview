@@ -1,5 +1,5 @@
-# Muxview web: write config/muxview.json first, then set MUXVIEW_TOKEN and
-# start it as README.md shows. `docker compose up` downloads the published
+# Muxview web: write config/muxview.json first, then put MUXVIEW_TOKEN in
+# .env and start it as README.md shows. `docker compose up` downloads the published
 # image; `docker compose up --build` builds it from this checkout instead.
 services:
   muxview-web:
@@ -8,7 +8,7 @@ services:
       context: ..
       dockerfile: web/Dockerfile
     environment:
-      MUXVIEW_TOKEN: ${MUXVIEW_TOKEN:?set MUXVIEW_TOKEN to a long random string}
+      MUXVIEW_TOKEN: ${MUXVIEW_TOKEN:?put MUXVIEW_TOKEN in .env, as README.md shows}
     ports:
       # This machine only. Reach it from elsewhere through a VPN or a proxy
       # that ends TLS; see README.md.
@@ -16,6 +16,9 @@ services:
     volumes:
       - ./config:/config:ro
       - muxview-data:/data
+    extra_hosts:
+      # The computer Docker runs on, for a host entry on it.
+      - host.docker.internal:host-gateway
     restart: unless-stopped
 
 volumes:

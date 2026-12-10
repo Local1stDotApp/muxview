@@ -177,6 +177,69 @@ view.
 
 ## Run it
 
+### With the installer
+
+On the computer where your agents run, macOS or Linux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/install.sh | sh
+```
+
+It runs the published image, `ghcr.io/local1stdotapp/muxview-web` (amd64
+and arm64), with Docker, so nothing is built, and sets it up for this
+computer:
+
+1. Docker: on Linux it offers to install it with Docker's own script
+   (get.docker.com); on a Mac, install and start OrbStack or Docker Desktop
+   first.
+2. SSH: the server reaches this computer over SSH. If no SSH server
+   answers, it opens Remote Login in System Settings on a Mac; on Linux it
+   offers to start OpenSSH's server, or to install it with apt-get or dnf.
+3. A key: it makes one for Muxview in `~/.muxview/config`, then asks before
+   adding it to `~/.ssh/authorized_keys` with `restrict`, which allows
+   commands and file transfers but no terminal and no forwarding.
+4. It writes the hosts file for this computer, pinned to its host key, a
+   sign-in token and `compose.yaml` to `~/.muxview`, starts the container,
+   checks that the server can sign in to this computer, and prints the
+   address and the token. At the computer's own screen it also opens the
+   page, and on a Mac puts the token on the clipboard.
+
+The page is then on this computer only; to open it from your phone, see
+[Use it from elsewhere](#use-it-from-elsewhere). Following, answering and
+starting sessions needs Herdr or herdr-core on the computer; without either,
+the page shows the agents' history.
+
+Run the installer again to update to the newest image, or to apply changes
+to the hosts file; it keeps the token, the ports and the hosts.
+`--uninstall` removes what it set up: the container and its image, the
+key's line in `authorized_keys`, and its folders in `~/.muxview`, with the
+hosts file and any keys you put in `config`. Through a pipe, options go
+after `sh -s --` and variables before `sh`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/install.sh | sh -s -- --uninstall
+curl -fsSL https://raw.githubusercontent.com/Local1stDotApp/muxview/main/web/install.sh | MUXVIEW_PORT=9090 sh
+```
+
+| Option | |
+| --- | --- |
+| `--yes` | Answers yes to the installer's questions; `sudo` may still ask for your password. |
+| `--uninstall` | Removes what the installer set up. |
+
+| Variable | |
+| --- | --- |
+| `MUXVIEW_DIR` | Where its files go; `~/.muxview` if not set. Give it again on every run. |
+| `MUXVIEW_PORT` | The port on this computer; 8080, or the next free one. Kept for later runs. |
+| `MUXVIEW_SSH_PORT` | This computer's SSH port; 22 if not set. Kept for later runs. |
+
+To reach more hosts, add them to `~/.muxview/config/muxview.json` (the
+fields are below) and run the installer again. To change the token, delete
+the `MUXVIEW_TOKEN` line from `~/.muxview/.env` and run the installer again.
+
+### By hand
+
+In a clone of this repository, in its `web/` folder:
+
 1. Write the hosts file. Copy [`muxview.example.json`](muxview.example.json)
    to `config/muxview.json` beside `compose.yaml`, and put the SSH keys it
    names in `config/` too:
@@ -185,23 +248,27 @@ view.
    | --- | --- |
    | `id` | A short key for URLs: letters, digits, `-`, `_`. |
    | `name` | What the page calls the host. |
-   | `address`, `port` | Where SSH listens (port 22 if left out). |
+   | `address`, `port` | Where SSH listens (port 22 if left out). For the computer Docker runs on, `host.docker.internal`. |
    | `user` | The account the agents run as. |
-   | `privateKey` | A key file as the container sees it (`/config/…`), OpenSSH or PEM; `passphrase` if it has one. Or `password`. |
-   | `hostKey` | The host key's fingerprint, `SHA256:…`, as `ssh-keyscan -t ed25519 <address> \| ssh-keygen -lf -` prints it. Without it, the first key seen is kept and a different one later is refused. |
+   | `privateKey` | A key file as the server sees it (`/config/…` in the container), OpenSSH or PEM; `passphrase` if it has one. Or `password`. |
+   | `hostKey` | The host key's `SHA256:…` fingerprint, as `ssh-keyscan -t ed25519 <address> \| ssh-keygen -lf -` prints it (with `-p` for another port, and `127.0.0.1` for `host.docker.internal`). Without it, the first key seen is kept and a different one later is refused. |
    | `herdr` | `false` for a host without a multiplexer: history only. |
 
-2. Start it, from this folder:
+2. Start it. It downloads the published image;
+   `docker compose up -d --build` builds it from this checkout instead.
+   Compose reads the token from `.env` on every start.
 
    ```bash
-   export MUXVIEW_TOKEN=$(openssl rand -base64 24)
-   echo "$MUXVIEW_TOKEN"                       # sign in with this
+   token=$(openssl rand -hex 16)
+   (umask 077 && echo "MUXVIEW_TOKEN=$token" > .env)
+   echo "$token"                               # sign in with this
    docker compose up -d
    ```
 
 3. Open <http://127.0.0.1:8080> and sign in with the token.
 
-Without Docker:
+Without Docker, with the hosts file's key paths as this computer sees
+them:
 
 ```bash
 (cd ui && npm ci && npm run build)            # Node 20.19+ or 22.12+
@@ -217,13 +284,43 @@ MUXVIEW_BIND=127.0.0.1 MUXVIEW_CONFIG=config/muxview.json MUXVIEW_DATA=data ../t
 | `MUXVIEW_PORT` | `8080` | |
 | `MUXVIEW_DATA` | `/data` | Where host keys met for the first time (`known_hosts`), sign-ins (`sessions`) and unsent drafts (`drafts.json`) are kept. The server writes nowhere else. |
 
+## Use it from elsewhere
+
+The page listens on the computer it runs on only. To open it from your
+phone, or away from home, put it on your tailnet with
+[Tailscale](https://tailscale.com): only your own devices reach it, over
+HTTPS, and nothing is opened to the internet.
+
+1. Install [Tailscale](https://tailscale.com/download) on the computer
+   Muxview runs on, and sign in.
+2. Install the Tailscale app on your phone and sign in to the same account.
+3. On the computer, serve the page to your tailnet (with the installer's
+   port, if it picked another one):
+
+   ```bash
+   tailscale serve --bg 8080
+   ```
+
+   It prints the page's address, `https://<computer>.<tailnet>.ts.net`. If
+   HTTPS isn't on for your tailnet yet, it first prints a link to turn it
+   on. On a Mac, the Standalone Tailscale app installs the `tailscale`
+   command from Settings → CLI integration; with the Mac App Store app,
+   type `/Applications/Tailscale.app/Contents/MacOS/Tailscale` in its place
+   ([Tailscale's CLI](https://tailscale.com/kb/1080/cli)).
+4. Open that address on your phone and sign in with the same token.
+
+The address keeps working after restarts; `tailscale serve --https=443 off`
+stops it. Don't use `tailscale funnel`, which puts the page on the open
+internet.
+
 ## Keep it private
 
 The server holds SSH keys to your machines and types into agents that run
 commands. Treat its address like an SSH port.
 
 - `compose.yaml` listens on this machine only. To reach it from elsewhere,
-  use a VPN (WireGuard, Tailscale) or a reverse proxy that ends TLS. Don't
+  use a VPN (WireGuard, or Tailscale as
+  [above](#use-it-from-elsewhere)) or a reverse proxy that ends TLS. Don't
   put it on the open internet as it is.
 - One token signs in. Signing in gives a cookie that only this site sends
   (`HttpOnly`, `SameSite=Strict`, `Secure` over https, also behind a proxy
