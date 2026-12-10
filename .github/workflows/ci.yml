@@ -99,10 +99,14 @@ jobs:
       - id: diff
         env:
           BEFORE: ${{ github.event.before }}
+        # The files the image is built from; the web folder's docs, installer
+        # and Compose files aren't in it.
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
-             git diff --quiet "$BEFORE" HEAD -- web core spec/l10n/strings.json \
-               Cargo.toml Cargo.lock rust-toolchain.toml feishu-bridge/Cargo.toml .github/workflows/ci.yml; then
+             git diff --quiet "$BEFORE" HEAD -- web ':!web/README.md' ':!web/install.sh' \
+               ':!web/compose.yaml' ':!web/muxview.example.json' ':!web/.gitignore' \
+               core spec/l10n/strings.json Cargo.toml Cargo.lock rust-toolchain.toml \
+               feishu-bridge/Cargo.toml .github/workflows/ci.yml; then
             echo changed=false >>"$GITHUB_OUTPUT"
           else
             echo changed=true >>"$GITHUB_OUTPUT"
