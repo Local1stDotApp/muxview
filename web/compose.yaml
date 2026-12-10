@@ -1,11 +1,12 @@
 # Muxview web: write config/muxview.json first, then set MUXVIEW_TOKEN and
-# start it as README.md shows.
+# start it as README.md shows. `docker compose up` downloads the published
+# image; `docker compose up --build` builds it from this checkout instead.
 services:
   muxview-web:
+    image: ghcr.io/local1stdotapp/muxview-web:latest
     build:
       context: ..
       dockerfile: web/Dockerfile
-    image: muxview-web
     environment:
       MUXVIEW_TOKEN: ${MUXVIEW_TOKEN:?set MUXVIEW_TOKEN to a long random string}
     ports:
