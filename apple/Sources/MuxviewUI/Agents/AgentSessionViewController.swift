@@ -106,18 +106,29 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// held clear by an inset, and blurs where it passes underneath.
     private let floatingBar = UIView()
     private let bottomStack = UIStackView()
-    /// Over the floating controls at their trailing edge, one glass capsule:
-    /// the button to the person's previous message, then the jump to the end.
-    /// Each half shows when it has somewhere to go, so it is mostly a circle.
+    /// Over the floating controls at their trailing edge, the jump to the
+    /// end, once the reader scrolled up a little way: only a jump they
+    /// scrolled for floats over the words.
     private let jumpCapsule = UIView()
     private let jumpGlass = FloatingGlassChrome.makeEffectView(cornerRadius: AgentSessionViewController.shellHeight / 2)
-    private let scrollButtons = UIStackView()
-    /// The hairline between the two halves while both show.
-    private let jumpRule = UIView()
     private let jumpButton = UIButton(type: .system)
-    private let mineButton = UIButton(type: .system)
+    /// In the title bar beside More, sharing its glass, the way Mail keeps
+    /// its arrows there: the button to the person's previous message. It is
+    /// there whenever the conversation has rows, so it lives in a bar that is
+    /// always there and covers none of the words; with nowhere to go it dims
+    /// rather than leaving, so the title does not move.
+    private lazy var mineItem: UIBarButtonItem = {
+        // Not the up arrow alone: that is Send's.
+        let item = UIBarButtonItem(
+            image: UIImage(systemName: "arrow.up.message"),
+            style: .plain, target: self, action: #selector(mineTapped)
+        )
+        item.accessibilityLabel = MuxviewL10n.string("agent_jump_to_your_message")
+        item.accessibilityIdentifier = "agent-jump-to-your-message"
+        return item
+    }()
     /// A tap on the button to the person's previous message reads further
-    /// back while it looks for one.
+    /// back while it looks for one; a spinner stands in its place meanwhile.
     private var seekingMine = false
     /// How many earlier stretches one tap on it reads at most.
     private static let mineReads = 8
@@ -383,13 +394,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// The conversation runs under the floating controls; its end, the
     /// mirrored screen and the activity line stay clear of them.
     private func updateBottomClearance() {
-        var clearance = floatingBar.isHidden ? 0 : max(0, content.frame.maxY - floatingBar.frame.minY + 14)
-        if mineRoom {
-            // Room at the end for the capsule with the button to the
-            // person's previous message, so at rest it covers none of the
-            // last lines.
-            clearance = max(clearance, content.frame.maxY - jumpCapsule.frame.minY + 14)
-        }
+        let clearance = floatingBar.isHidden ? 0 : max(0, content.frame.maxY - floatingBar.frame.minY + 14)
         bottomClearance = clearance
         screenStackBottom.constant = -max(clearance, content.safeAreaInsets.bottom)
         transcriptView?.bottomClearance = clearance
@@ -725,89 +730,66 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     // MARK: - Jumps
 
     private func buildScrollButtons() {
-        let buttons: [(UIButton, String, String, Selector, String)] = [
-            // Not the up arrow alone: that is Send's.
-            (mineButton, "arrow.up.message", "agent_jump_to_your_message", #selector(mineTapped), "agent-jump-to-your-message"),
-            (jumpButton, "arrow.down", "agent_jump_to_latest", #selector(jumpTapped), "agent-jump-to-latest"),
-        ]
-        for (index, (button, symbol, key, action, identifier)) in buttons.enumerated() {
-            if index == 1 {
-                jumpRule.backgroundColor = .separator
-                jumpRule.isHidden = true
-                jumpRule.widthAnchor.constraint(equalToConstant: 1 / max(1, view.traitCollection.displayScale)).isActive = true
-                jumpRule.heightAnchor.constraint(equalToConstant: 22).isActive = true
-                scrollButtons.addArrangedSubview(jumpRule)
-            }
-            var look = UIButton.Configuration.plain()
-            look.image = UIImage(systemName: symbol)
-            look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
-            look.baseForegroundColor = .label
-            look.cornerStyle = .capsule
-            look.contentInsets = .zero
-            button.configuration = look
-            button.accessibilityLabel = MuxviewL10n.string(key)
-            button.accessibilityIdentifier = identifier
-            button.showsLargeContentViewer = true
-            button.largeContentTitle = MuxviewL10n.string(key)
-            button.addInteraction(UILargeContentViewerInteraction())
-            button.addTarget(self, action: action, for: .touchUpInside)
-            button.widthAnchor.constraint(equalToConstant: Self.shellHeight).isActive = true
-            button.heightAnchor.constraint(equalToConstant: Self.shellHeight).isActive = true
-            button.isHidden = true
-            button.alpha = 0
-            scrollButtons.addArrangedSubview(button)
-        }
-        scrollButtons.axis = .horizontal
-        scrollButtons.spacing = 0
-        scrollButtons.alignment = .center
-        scrollButtons.translatesAutoresizingMaskIntoConstraints = false
+        var look = UIButton.Configuration.plain()
+        look.image = UIImage(systemName: "arrow.down")
+        look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+        look.baseForegroundColor = .label
+        look.cornerStyle = .capsule
+        look.contentInsets = .zero
+        jumpButton.configuration = look
+        let label = MuxviewL10n.string("agent_jump_to_latest")
+        jumpButton.accessibilityLabel = label
+        jumpButton.accessibilityIdentifier = "agent-jump-to-latest"
+        jumpButton.showsLargeContentViewer = true
+        jumpButton.largeContentTitle = label
+        jumpButton.addInteraction(UILargeContentViewerInteraction())
+        jumpButton.addTarget(self, action: #selector(jumpTapped), for: .touchUpInside)
+        jumpButton.translatesAutoresizingMaskIntoConstraints = false
         jumpCapsule.translatesAutoresizingMaskIntoConstraints = false
         jumpCapsule.isHidden = true
         jumpCapsule.alpha = 0
         FloatingGlassChrome.applyLegacyShadowIfNeeded(to: jumpCapsule.layer)
         jumpCapsule.addSubview(jumpGlass)
-        jumpGlass.contentView.addSubview(scrollButtons)
+        jumpGlass.contentView.addSubview(jumpButton)
         view.addSubview(jumpCapsule)
         NSLayoutConstraint.activate([
             jumpGlass.topAnchor.constraint(equalTo: jumpCapsule.topAnchor),
             jumpGlass.bottomAnchor.constraint(equalTo: jumpCapsule.bottomAnchor),
             jumpGlass.leadingAnchor.constraint(equalTo: jumpCapsule.leadingAnchor),
             jumpGlass.trailingAnchor.constraint(equalTo: jumpCapsule.trailingAnchor),
-            scrollButtons.topAnchor.constraint(equalTo: jumpGlass.contentView.topAnchor),
-            scrollButtons.bottomAnchor.constraint(equalTo: jumpGlass.contentView.bottomAnchor),
-            scrollButtons.leadingAnchor.constraint(equalTo: jumpGlass.contentView.leadingAnchor),
-            scrollButtons.trailingAnchor.constraint(equalTo: jumpGlass.contentView.trailingAnchor),
+            jumpButton.topAnchor.constraint(equalTo: jumpGlass.contentView.topAnchor),
+            jumpButton.bottomAnchor.constraint(equalTo: jumpGlass.contentView.bottomAnchor),
+            jumpButton.leadingAnchor.constraint(equalTo: jumpGlass.contentView.leadingAnchor),
+            jumpButton.trailingAnchor.constraint(equalTo: jumpGlass.contentView.trailingAnchor),
+            jumpButton.widthAnchor.constraint(equalToConstant: Self.shellHeight),
+            jumpButton.heightAnchor.constraint(equalToConstant: Self.shellHeight),
         ])
     }
 
-    /// Room is kept at the end for the button to the person's previous
-    /// message once there is a message of theirs, or more to read before
-    /// it: the end does not move as the button comes and goes.
-    private var mineRoom: Bool {
-        guard let transcriptView else { return false }
-        return transcriptView.hasUserMessages || reader.hasEarlier
+    /// Whether the title bar holds the button to the person's previous
+    /// message: once the conversation has rows, or more to read before them.
+    private var offersMine: Bool {
+        transcriptView != nil && (shownLog?.entries.isEmpty == false || reader.hasEarlier)
     }
 
-    /// Shows each jump that has somewhere to go, from where the reader is.
+    /// Whether that button has somewhere to go from where the reader is.
+    private var mineHasSomewhere: Bool {
+        reader.hasEarlier || transcriptView?.hasUserMessageAbove == true
+    }
+
+    /// Shows the jump to the end once the reader is a little way up, and
+    /// enables the button to their message where it has somewhere to go.
     private func updateScrollButtons() {
-        let rows = transcriptView != nil && shownLog?.entries.isEmpty == false
-        let mine = seekingMine || rows && (reader.hasEarlier || transcriptView?.hasUserMessageAbove == true)
         let jump = transcriptView?.showsJumpToEnd == true
-        if mineButton.configuration?.showsActivityIndicator != seekingMine {
-            mineButton.configuration?.showsActivityIndicator = seekingMine
-        }
-        let changes: [(UIView, Bool)] = [(jumpButton, jump), (mineButton, mine), (jumpRule, jump && mine), (jumpCapsule, jump || mine)]
-            .filter { $0.0.isHidden == $0.1 }
-        if !changes.isEmpty {
+        if jumpCapsule.isHidden == jump {
             UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-                for (part, shows) in changes {
-                    part.isHidden = !shows
-                    part.alpha = shows ? 1 : 0
-                }
-                self.view.layoutIfNeeded()
+                self.jumpCapsule.isHidden = !jump
+                self.jumpCapsule.alpha = jump ? 1 : 0
             }
         }
-        updateBottomClearance()
+        let enabled = mineHasSomewhere
+        if mineItem.isEnabled != enabled { mineItem.isEnabled = enabled }
+        if offersMine != (barMine != nil) || (barMine === mineSpinnerItem) != seekingMine { updateMenu() }
     }
 
     @objc private func jumpTapped() {
@@ -1142,25 +1124,50 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         return item
     }()
 
-    /// Shows the ⋯ button, or the spinner while a switch runs, or nothing
-    /// when there is nothing to offer.
+    /// The switch's spinner, in the button that started it.
+    private lazy var switchingItem: UIBarButtonItem = {
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.hidesWhenStopped = false
+        spinner.startAnimating()
+        spinner.accessibilityLabel = MuxviewL10n.string("agent_switching")
+        spinner.accessibilityIdentifier = "agent-switching"
+        return UIBarButtonItem(customView: spinner)
+    }()
+
+    /// Stands in for the button to the person's previous message while a tap
+    /// on it reads further back.
+    private lazy var mineSpinnerItem: UIBarButtonItem = {
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.hidesWhenStopped = false
+        spinner.startAnimating()
+        spinner.accessibilityLabel = MuxviewL10n.string("agent_jump_to_your_message")
+        spinner.accessibilityIdentifier = "agent-seeking-your-message"
+        return UIBarButtonItem(customView: spinner)
+    }()
+
+    /// What the title bar shows for that button now: it, its spinner, or nothing.
+    private var barMine: UIBarButtonItem? {
+        navigationItem.rightBarButtonItems?.first { $0 === mineItem || $0 === mineSpinnerItem }
+    }
+
+    /// Shows the ⋯ button, or the spinner while a switch runs, and beside it
+    /// the button to the person's previous message; nothing when there is
+    /// nothing to offer. The items are set only when they change, so an open
+    /// menu stays open.
     private func updateMenu() {
         menuOffersStart = offersStartOptions
         let offers = agent != nil || session != nil || transcriptView != nil || menuOffersStart
-        guard offers else {
-            navigationItem.rightBarButtonItem = nil
-            return
+        var items: [UIBarButtonItem] = []
+        if offers { items.append(switching ? switchingItem : moreItem) }
+        // The first item is the trailing one: the button sits before More.
+        if offersMine {
+            mineItem.isEnabled = mineHasSomewhere
+            items.append(seekingMine ? mineSpinnerItem : mineItem)
         }
-        if switching {
-            // The switch's spinner, in the button that started it.
-            let spinner = UIActivityIndicatorView(style: .medium)
-            spinner.startAnimating()
-            spinner.accessibilityLabel = MuxviewL10n.string("agent_switching")
-            spinner.accessibilityIdentifier = "agent-switching"
-            navigationItem.rightBarButtonItem = UIBarButtonItem(customView: spinner)
-            return
+        let shown = navigationItem.rightBarButtonItems ?? []
+        if shown.count != items.count || zip(shown, items).contains(where: { $0 !== $1 }) {
+            navigationItem.rightBarButtonItems = items
         }
-        if navigationItem.rightBarButtonItem !== moreItem { navigationItem.rightBarButtonItem = moreItem }
     }
 
     /// The ⋯ menu as things are now.

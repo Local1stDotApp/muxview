@@ -97,15 +97,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
@@ -2153,12 +2151,14 @@ internal fun AgentSessionScreen(
             }
         }
     }
-    val showsMine = showsTranscript && (seekingMine || entries.isNotEmpty() && (earlierState != EarlierState.NONE || hasMineAbove))
+    // The button to the person's previous message sits in the top bar before More
+    // whenever the conversation has rows: a button that is always there lives in a
+    // bar that is always there and covers none of the words. With nowhere to go it
+    // turns off rather than leaving, so the title does not move.
+    val offersMine = showsTranscript && (entries.isNotEmpty() || earlierState != EarlierState.NONE)
+    val mineEnabled = seekingMine || earlierState != EarlierState.NONE || hasMineAbove
+    // Only a jump the reader scrolled for floats over the words.
     val showsJump = showsTranscript && !followsEnd && farFromEnd
-    // Room at the end for the button to the person's previous message once there
-    // is a message of theirs or more to read: at rest it covers none of the last
-    // lines, and the end does not move as it comes and goes.
-    val mineRoom = showsTranscript && (earlierState != EarlierState.NONE || entries.any { it.kind == SessionTranscript.Entry.Kind.User })
 
     fun jumpToEnd() {
         // A later tap stands over a read still looking for their message.
@@ -2567,6 +2567,16 @@ internal fun AgentSessionScreen(
                 val codexControls = agent != null && context.kind == AgentKind.CODEX
                 // For Grok Build and the Antigravity CLI: Shift+Tab's modes, their own pickers.
                 val agentLiveControls = agent != null && context.kind.switchesLive
+                if (offersMine) {
+                    JumpButton(
+                        stringResource(R.string.agent_jump_to_your_message), PreviousMessageIcon,
+                        busy = seekingMine,
+                        enabled = mineEnabled,
+                        colors = IconButtonDefaults.iconButtonColors(),
+                        modifier = Modifier.testTag("xfiles_agent_jump_to_your_message"),
+                        onClick = ::previousMine,
+                    )
+                }
                 if (switching) {
                     // The switch's spinner, in the button that started it.
                     val label = stringResource(R.string.agent_switching)
@@ -3061,7 +3071,7 @@ internal fun AgentSessionScreen(
             when {
                 entries.isNotEmpty() || outgoing.isNotEmpty() -> LazyColumn(
                     state = listState,
-                    contentPadding = PaddingValues(top = top, bottom = bottom + 8.dp + if (mineRoom) 48.dp else 0.dp),
+                    contentPadding = PaddingValues(top = top, bottom = bottom + 8.dp),
                     modifier = Modifier.fillMaxSize().testTag("xfiles_agent_transcript"),
                 ) {
                     transcript?.title?.let { heading ->
@@ -3169,20 +3179,19 @@ internal fun AgentSessionScreen(
                     modifier = Modifier.align(Alignment.Center).padding(top = top, bottom = bottom).padding(32.dp),
                 )
             }
-            // Over the floating box at its trailing edge, one capsule: the button to the
-            // person's previous message, then the jump to the end. Each half shows when it has
-            // somewhere to go, so it is mostly a circle.
+            // Over the floating box at its trailing edge, the jump to the end, once the
+            // reader is a little way up.
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    // The bar keeps 12 dp over its box: the capsule rests on that.
+                    // The bar keeps 12 dp over its box: the circle rests on that.
                     .padding(start = 12.dp, end = 12.dp, bottom = bottom)
                     .widthIn(max = 720.dp)
                     .fillMaxWidth(),
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 AnimatedVisibility(
-                    showsMine || showsJump,
+                    showsJump,
                     enter = fadeIn() + scaleIn(initialScale = 0.9f),
                     exit = fadeOut() + scaleOut(targetScale = 0.9f),
                 ) {
@@ -3193,26 +3202,11 @@ internal fun AgentSessionScreen(
                         // Its edge, for the dark theme, where the shadow does not show.
                         border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AnimatedVisibility(showsMine, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                                JumpButton(
-                                    stringResource(R.string.agent_jump_to_your_message), PreviousMessageIcon,
-                                    busy = seekingMine,
-                                    modifier = Modifier.testTag("xfiles_agent_jump_to_your_message"),
-                                    onClick = ::previousMine,
-                                )
-                            }
-                            AnimatedVisibility(showsMine && showsJump, enter = fadeIn(), exit = fadeOut()) {
-                                VerticalDivider(Modifier.height(22.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                            }
-                            AnimatedVisibility(showsJump, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                                JumpButton(
-                                    stringResource(R.string.agent_jump_to_latest), Icons.Filled.ArrowDownward,
-                                    modifier = Modifier.testTag("xfiles_agent_jump_to_latest"),
-                                    onClick = ::jumpToEnd,
-                                )
-                            }
-                        }
+                        JumpButton(
+                            stringResource(R.string.agent_jump_to_latest), Icons.Filled.ArrowDownward,
+                            modifier = Modifier.testTag("xfiles_agent_jump_to_latest"),
+                            onClick = ::jumpToEnd,
+                        )
                     }
                 }
             }
@@ -3247,10 +3241,18 @@ private val PreviousMessageIcon: ImageVector by lazy {
     }.build()
 }
 
-/** One half of the jumps' capsule, its [label] shown on long-press; [busy] puts a spinner in its icon's place. */
+/** A jump, its [label] shown on long-press; [busy] puts a spinner in its icon's place. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun JumpButton(label: String, icon: ImageVector, modifier: Modifier = Modifier, busy: Boolean = false, onClick: () -> Unit) {
+private fun JumpButton(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    enabled: Boolean = true,
+    colors: IconButtonColors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    onClick: () -> Unit,
+) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } },
@@ -3258,7 +3260,8 @@ private fun JumpButton(label: String, icon: ImageVector, modifier: Modifier = Mo
     ) {
         IconButton(
             onClick = onClick,
-            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            enabled = enabled,
+            colors = colors,
             modifier = modifier.size(48.dp).semantics { contentDescription = label },
         ) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Icon(icon, contentDescription = null)

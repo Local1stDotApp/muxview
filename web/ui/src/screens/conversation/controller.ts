@@ -45,9 +45,9 @@ export interface ConversationElements {
   main: HTMLElement | null;
   composer: HTMLElement | null;
   jump: HTMLElement | null;
-  /** The capsule holding the two jumps, placed over the composer at its trailing edge. */
+  /** The glass circle holding the jump to the end, placed over the composer at its trailing edge. */
   jumps: HTMLElement | null;
-  /** The button to the person's previous message, before the jump to the end. */
+  /** The button to the person's previous message, in the bar before More. */
   mine: HTMLElement | null;
   title: HTMLElement | null;
 }
@@ -145,8 +145,6 @@ export class ConversationController {
   /** Rows were read in front: the reader stays where they were, measured from the foot. */
   private keepFromBottom: number | null = null;
   private el: ConversationElements = { bar: null, rows: null, outgoing: null, main: null, composer: null, jump: null, jumps: null, mine: null, title: null };
-  /** The conversation's end keeps room for the button to the person's previous message (see mineRoom). */
-  private reserved = false;
 
   private source: EventSource | null = null;
   private closed = false;
@@ -407,9 +405,7 @@ export class ConversationController {
       this.keepFromBottom = null;
       this.scrollTop(Math.max(0, this.scrollHeight() - fromBottom));
     }
-    // The first message of theirs, or the first read further back, makes room at the end for the button to it.
-    if (this.mineRoom() !== this.reserved) this.place();
-    else this.settle();
+    this.settle();
     this.finder.changed();
     this.finder.redrawn();
     if (this.pendingFind !== null && this.head) {
@@ -712,12 +708,17 @@ export class ConversationController {
     return this.top() >= this.maxTop() - 4;
   }
 
+  /** The jump to the end floats once the reader is a little way up; the button to their message is on where it has somewhere to go. */
   showJump(): void {
-    const mine = this.mineShown();
     const far = !this.follow && this.maxTop() - this.top() >= 120;
-    this.el.mine?.classList.toggle("shown", mine);
     this.el.jump?.classList.toggle("shown", far);
-    this.el.jumps?.classList.toggle("shown", mine || far);
+    this.el.jumps?.classList.toggle("shown", far);
+    const mine = this.el.mine;
+    if (mine instanceof HTMLButtonElement) {
+      // Off rather than gone, so the title does not move. Set here, not drawn: it follows the scroll.
+      const off = !this.mineEnabled();
+      if (mine.disabled !== off) mine.disabled = off;
+    }
   }
 
   toEnd(): void {
@@ -762,16 +763,19 @@ export class ConversationController {
     return null;
   }
 
-  /** The button shows while a message of theirs is above what shows, or may be further back. */
-  private mineShown(): boolean {
-    if (this.mineBusy) return true;
-    if (this.items.length === 0 || this.mirrorShown()) return false;
-    return Boolean(this.head?.earlier) || this.mineAbove() !== null;
+  /**
+   * The bar holds the button to the person's previous message once the
+   * conversation has rows, or more to read before them: a button that is
+   * always there lives in a bar that is always there, over none of the words.
+   */
+  get mineOffered(): boolean {
+    return this.items.length > 0 || Boolean(this.head?.earlier);
   }
 
-  /** Room at the end for that button, so at rest it covers none of the last lines; kept once there is a message of theirs, so the end does not move as it comes and goes. */
-  private mineRoom(): boolean {
-    return this.items.length > 0 && (Boolean(this.head?.earlier) || this.items.some((item) => item.t === "user"));
+  /** The button is on while a message of theirs is above what shows, or may be further back. */
+  private mineEnabled(): boolean {
+    if (this.mineBusy) return true;
+    return Boolean(this.head?.earlier) || this.mineAbove() !== null;
   }
 
   /**
@@ -880,9 +884,7 @@ export class ConversationController {
     composer.classList.toggle("over-keyboard", covered > 0 || this.keyboardUp());
     composer.style.bottom = covered > 0 ? `${covered}px` : "";
     const room = composer.offsetHeight + covered;
-    this.reserved = this.mineRoom();
-    const button = this.reserved ? (this.el.jumps?.offsetHeight ?? 44) + 8 : 0;
-    if (this.el.main) this.el.main.style.paddingBottom = `${room + 20 + button}px`;
+    if (this.el.main) this.el.main.style.paddingBottom = `${room + 20}px`;
     this.el.jumps?.style.setProperty("--jump-bottom", `${room + 12}px`);
     // What the browser scrolls into view (a focused link, a key, Find in page) stops clear of the bar and the composer floating over the page.
     const padded = (this.box ?? document.documentElement).style;

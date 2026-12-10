@@ -156,36 +156,41 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
           title={<StatusTitle c={c} title={title} running={running} titleRef={titleRef} />}
           subtitle={subtitle}
           end={
-            switchState.showsButton ? (
-              <MenuButton
-                label={switchState.switching ? t("agent_switching") : t("agent_more")}
-                trigger={<MoreIcon />}
-                rows={menuRows}
-                busy={switchState.switching}
-                open={switchState.menuOpen}
-                onOpenChange={(open) => c.switcher.toggleMenu(open)}
-                className="more-menu"
-              />
-            ) : null
+            <>
+              {/* Before More: the button to their previous message. The controller turns it off where it has nowhere to go; it stays, so the title does not move. */}
+              {c.mineOffered ? (
+                <button
+                  type="button"
+                  ref={mineRef}
+                  className="icon-btn icon-btn-plain"
+                  aria-label={t("agent_jump_to_your_message")}
+                  title={t("agent_jump_to_your_message")}
+                  aria-busy={c.mineBusy || undefined}
+                  {...keepFocus}
+                  onClick={() => c.seekMine()}
+                >
+                  {c.mineBusy ? <Spinner size={18} /> : <PreviousMessageIcon />}
+                </button>
+              ) : null}
+              {switchState.showsButton ? (
+                <MenuButton
+                  label={switchState.switching ? t("agent_switching") : t("agent_more")}
+                  trigger={<MoreIcon />}
+                  rows={menuRows}
+                  busy={switchState.switching}
+                  open={switchState.menuOpen}
+                  onOpenChange={(open) => c.switcher.toggleMenu(open)}
+                  className="more-menu"
+                />
+              ) : null}
+            </>
           }
         />
       }
       after={
         <>
-          {/* One capsule at the composer's trailing edge: their previous message, then the end. Classes stay as drawn: the controller shows each half and places the capsule. */}
+          {/* The jump to the end, over the composer at its trailing edge once the reader is a little way up. Classes stay as drawn: the controller shows it and places it. */}
           <div className="jumps" ref={jumpsRef}>
-            <button
-              type="button"
-              ref={mineRef}
-              className="jump"
-              aria-label={t("agent_jump_to_your_message")}
-              title={t("agent_jump_to_your_message")}
-              aria-busy={c.mineBusy || undefined}
-              {...keepFocus}
-              onClick={() => c.seekMine()}
-            >
-              {c.mineBusy ? <Spinner size={18} /> : <PreviousMessageIcon />}
-            </button>
             <button type="button" ref={jumpRef} className="jump" aria-label={t("agent_jump_to_latest")} title={t("agent_jump_to_latest")} {...keepFocus} onClick={() => c.jumpToEnd()}>
               <ArrowDownIcon />
             </button>

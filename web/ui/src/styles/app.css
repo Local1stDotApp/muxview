@@ -3098,7 +3098,7 @@ pre.code {
   height: 40px;
 }
 
-/* The jumps: one glass capsule over the composer at its trailing edge, their previous message then the end; each half shows when it has somewhere to go, so it is mostly a circle. */
+/* The jump to the end: a glass circle over the composer at its trailing edge, once the reader is a little way up. The button to their previous message is in the bar. */
 .jumps {
   position: fixed;
   /* The composer's trailing edge: its column centred in the main area, or its padding where the area is narrower. */
@@ -3147,17 +3147,6 @@ pre.code {
 
 .jump.shown {
   display: grid;
-}
-
-/* The hairline between the halves while both show. */
-.jump.shown + .jump.shown::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0;
-  top: 11px;
-  bottom: 11px;
-  width: 0.5px;
-  background: var(--separator-strong);
 }
 
 /* ---- A pointer that hovers ---- */

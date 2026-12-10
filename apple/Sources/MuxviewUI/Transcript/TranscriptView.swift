@@ -397,9 +397,6 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         return end - table.contentOffset.y >= 120
     }
 
-    /// Whether what was read has a message of the person's at all.
-    var hasUserMessages: Bool { transcript.entries.contains { $0.kind == .user } }
-
     /// Whether the person has a message above what shows.
     var hasUserMessageAbove: Bool { userRowAbove() != nil }
 
