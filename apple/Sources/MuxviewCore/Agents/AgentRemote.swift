@@ -782,8 +782,11 @@ public final class AgentRemote: @unchecked Sendable {
     ) throws -> HerdrAgent {
         guard herdr != nil || rexAllowed else { throw HerdrError(code: HerdrError.noReply, message: "Herdr is not set up") }
         // Already running, in this session or another (the desk's): that one, not a second copy.
-        if let sessionId, case .running(let everywhere)? = try? liveState(),
-           let live = everywhere.first(where: { $0.sessionId?.lowercased() == sessionId.lowercased() }) {
+        var everywhere: [HerdrAgent] = []
+        if sessionId != nil, case .running(let agents)? = try? liveState() {
+            everywhere = agents
+        }
+        if let sessionId, let live = everywhere.first(where: { $0.sessionId?.lowercased() == sessionId.lowercased() }) {
             return live
         }
         let newId = sessionId == nil && kind.takesSessionId ? UUID().uuidString.lowercased() : nil
@@ -792,7 +795,12 @@ public final class AgentRemote: @unchecked Sendable {
             // The agent reads a leading dash as an option.
             arguments.append(prompt.hasPrefix("-") ? " " + prompt : prompt)
         }
-        let name = HerdrCLI.agentName(sessionId: sessionId ?? newId ?? UUID().uuidString)
+        var name = HerdrCLI.agentName(sessionId: sessionId ?? newId ?? UUID().uuidString)
+        // The tab the session ran in keeps its name after a /clear typed
+        // there and runs the new session now; Herdr would refuse the name.
+        if everywhere.contains(where: { $0.name == name && $0.sessionId != nil }) {
+            name = HerdrCLI.agentName(sessionId: UUID().uuidString)
+        }
 
         guard let herdr else {
             return try startInRex(kind: kind, cwd: cwd, label: label, name: name, arguments: arguments, sessionId: sessionId ?? newId)
@@ -828,6 +836,7 @@ public final class AgentRemote: @unchecked Sendable {
         func started(_ agent: HerdrAgent) throws -> HerdrAgent {
             if let known, let id = agent.sessionId, id.lowercased() != known.lowercased() {
                 // Following it would show another conversation, or none.
+                closeIdlePane(herdr, paneId: paneId)
                 throw HerdrError(
                     code: HerdrError.otherSession,
                     message: "Herdr returned the agent of session \(id), not \(known)."
@@ -854,8 +863,9 @@ public final class AgentRemote: @unchecked Sendable {
                 lastError = error
             }
         }
-        // A start that was reported as failed may still have gone through.
-        if let agent = try? HerdrReply.agent(try run(herdr.agentGet(target: name), timeout: 12)) {
+        // A start that was reported as failed may still have gone through,
+        // in this pane; an agent elsewhere holding the name is not this one.
+        if let agent = try? HerdrReply.agent(try run(herdr.agentGet(target: name), timeout: 12)), agent.paneId == paneId {
             return try started(agent)
         }
         throw failedStart(herdr, paneId: paneId, error: lastError ?? HerdrError(code: HerdrError.noReply, message: "Herdr did not start the agent"))
@@ -867,12 +877,18 @@ public final class AgentRemote: @unchecked Sendable {
     /// something is the person's to keep.
     func failedStart(_ herdr: HerdrCLI, paneId: String, error: Error) -> Error {
         let screen = (try? run(herdr.paneRead(paneId: paneId), timeout: 12)) ?? ""
-        if let info = try? run(herdr.paneProcessInfo(paneId: paneId), timeout: 12), HerdrReply.shellIdle(info) == true {
-            _ = try? run(herdr.paneClose(paneId: paneId), timeout: 12)
-        }
+        closeIdlePane(herdr, paneId: paneId)
         let said = AgentScreenText.failureLines(screen)
         guard !said.isEmpty, let herdrError = error as? HerdrError else { return error }
         return HerdrError(code: herdrError.code, message: herdrError.message + "\n\n" + said)
+    }
+
+    /// Closes the pane if it sits at its shell prompt; one running something
+    /// is the person's to keep.
+    func closeIdlePane(_ herdr: HerdrCLI, paneId: String) {
+        if let info = try? run(herdr.paneProcessInfo(paneId: paneId), timeout: 12), HerdrReply.shellIdle(info) == true {
+            _ = try? run(herdr.paneClose(paneId: paneId), timeout: 12)
+        }
     }
 
     // MARK: - herdr-core and Rex

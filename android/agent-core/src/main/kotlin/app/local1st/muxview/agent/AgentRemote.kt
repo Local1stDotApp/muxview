@@ -547,8 +547,10 @@ class AgentRemote(val host: AgentHost) {
     ): HerdrAgent {
         if (herdr == null && !rexAllowed) throw notSetUp()
         // Already running, in this session or another (the desk's): that one, not a second copy.
+        val everywhere = if (resume == null) emptyList() else {
+            (runCatching { liveState() }.getOrNull() as? AgentLiveState.Running)?.agents.orEmpty()
+        }
         if (resume != null) {
-            val everywhere = (runCatching { liveState() }.getOrNull() as? AgentLiveState.Running)?.agents.orEmpty()
             everywhere.firstOrNull { it.sessionId?.lowercase() == resume.lowercase() }?.let { return it }
         }
         val newId = if (resume == null && kind.takesSessionId) UUID.randomUUID().toString().lowercase() else null
@@ -557,7 +559,12 @@ class AgentRemote(val host: AgentHost) {
             // The agent reads a leading dash as an option.
             arguments += if (prompt.startsWith("-")) " $prompt" else prompt
         }
-        val name = HerdrCLI.agentName(resume ?: newId ?: UUID.randomUUID().toString())
+        var name = HerdrCLI.agentName(resume ?: newId ?: UUID.randomUUID().toString())
+        // The tab the session ran in keeps its name after a /clear typed
+        // there and runs the new session now; Herdr would refuse the name.
+        if (everywhere.any { it.name == name && it.sessionId != null }) {
+            name = HerdrCLI.agentName(UUID.randomUUID().toString())
+        }
 
         val herdr = herdr ?: return startInRex(kind, cwd, label, name, arguments, known = resume ?: newId)
         val server = run(herdr.startServer(), timeoutSeconds = 30)
@@ -593,6 +600,7 @@ class AgentRemote(val host: AgentHost) {
             val id = agent.sessionId
             if (known != null && id != null && !id.equals(known, ignoreCase = true)) {
                 // Following it would show another conversation, or none.
+                closeIdlePane(herdr, paneId)
                 throw HerdrError(HerdrError.OTHER_SESSION, "Herdr returned the agent of session $id, not $known.")
             }
             if (known == null || !kind.takesSessionId || agent.sessionId != null) return agent.inSession(herdr.session)
@@ -617,8 +625,11 @@ class AgentRemote(val host: AgentHost) {
                 lastError = error
             }
         }
-        // A start that was reported as failed may still have gone through.
-        runCatching { HerdrReply.agent(run(herdr.agentGet(name), timeoutSeconds = 12)) }.getOrNull()?.let { return started(it) }
+        // A start that was reported as failed may still have gone through,
+        // in this pane; an agent elsewhere holding the name is not this one.
+        runCatching { HerdrReply.agent(run(herdr.agentGet(name), timeoutSeconds = 12)) }.getOrNull()
+            ?.takeIf { it.paneId == paneId }
+            ?.let { return started(it) }
         throw failedStart(herdr, paneId, lastError ?: HerdrError(HerdrError.NO_REPLY, "Herdr did not start the agent"))
     }
 
@@ -630,12 +641,17 @@ class AgentRemote(val host: AgentHost) {
      */
     internal fun failedStart(herdr: HerdrCLI, paneId: String, error: Exception): Exception {
         val screen = runCatching { run(herdr.paneRead(paneId), timeoutSeconds = 12) }.getOrDefault("")
-        val info = runCatching { run(herdr.paneProcessInfo(paneId), timeoutSeconds = 12) }.getOrNull()
-        if (info != null && HerdrReply.shellIdle(info) == true) runCatching { run(herdr.paneClose(paneId), timeoutSeconds = 12) }
+        closeIdlePane(herdr, paneId)
         val said = AgentScreenText.failureLines(screen)
         val herdrError = error as? HerdrError
         if (said.isEmpty() || herdrError == null) return error
         return HerdrError(herdrError.code, herdrError.message + "\n\n" + said)
+    }
+
+    /** Closes the pane if it sits at its shell prompt; one running something is the person's to keep. */
+    private fun closeIdlePane(herdr: HerdrCLI, paneId: String) {
+        val info = runCatching { run(herdr.paneProcessInfo(paneId), timeoutSeconds = 12) }.getOrNull()
+        if (info != null && HerdrReply.shellIdle(info) == true) runCatching { run(herdr.paneClose(paneId), timeoutSeconds = 12) }
     }
 
     /** The log a Codex started a moment ago in [cwd] writes, if it is there yet. */

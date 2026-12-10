@@ -1706,7 +1706,16 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                 prompt.to_string()
             });
         }
-        let name = HerdrCLI::agent_name(session_id);
+        let mut name = HerdrCLI::agent_name(session_id);
+        // The tab the session ran in keeps its name after a /clear typed
+        // there and runs the new session now; Herdr would refuse the name.
+        if herdr.agents().await.is_ok_and(|agents| {
+            agents
+                .iter()
+                .any(|a| a.name.as_deref() == Some(name.as_str()) && a.session_id.is_some())
+        }) {
+            name = HerdrCLI::agent_name(&uuid::Uuid::new_v4().to_string());
+        }
         let mut last = None;
         // A new pane's shell needs a moment to reach its prompt.
         for attempt in 0..4 {
@@ -1724,8 +1733,11 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                 return self.started(&herdr, agent, session_id, &pane).await;
             }
         }
-        // A start reported as failed may still have gone through.
-        if let Ok(agent) = herdr.agent(&name).await {
+        // A start reported as failed may still have gone through, in this
+        // pane; an agent elsewhere holding the name is not this one.
+        if let Ok(agent) = herdr.agent(&name).await
+            && agent.pane_id == pane
+        {
             return self.started(&herdr, agent, session_id, &pane).await;
         }
         if let Some(agent) = claude_in(&herdr, &pane).await {

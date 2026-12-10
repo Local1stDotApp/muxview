@@ -849,13 +849,13 @@ impl AgentRemote {
         }
         // Already running, in this session or another (the desk's): that
         // one, not a second copy.
+        let everywhere = match resume.map(|_| self.live_state()) {
+            Some(Ok(AgentLiveState::Running { agents })) => agents,
+            _ => Vec::new(),
+        };
         if let Some(resume) = resume {
-            let everywhere = match self.live_state() {
-                Ok(AgentLiveState::Running { agents }) => agents,
-                _ => Vec::new(),
-            };
-            if let Some(agent) = everywhere.into_iter().find(|agent| runs(agent, resume)) {
-                return Ok(agent);
+            if let Some(agent) = everywhere.iter().find(|agent| runs(agent, resume)) {
+                return Ok(agent.clone());
             }
         }
         let new_id = (resume.is_none() && kind.takes_session_id()).then(kt::random_uuid);
@@ -869,7 +869,15 @@ impl AgentRemote {
             });
         }
         let known = resume.or(new_id.as_deref());
-        let name = HerdrCLI::agent_name(&known.map_or_else(kt::random_uuid, str::to_string));
+        let mut name = HerdrCLI::agent_name(&known.map_or_else(kt::random_uuid, str::to_string));
+        // The tab the session ran in keeps its name after a /clear typed
+        // there and runs the new session now; Herdr would refuse the name.
+        if everywhere
+            .iter()
+            .any(|agent| agent.name.as_deref() == Some(name.as_str()) && agent.session_id.is_some())
+        {
+            name = HerdrCLI::agent_name(&kt::random_uuid());
+        }
 
         let Some(herdr) = self.herdr() else {
             return self.start_in_rex(kind, cwd, label, &name, &arguments, known);
@@ -921,6 +929,7 @@ impl AgentRemote {
             if let (Some(known), Some(id)) = (known, agent.session_id.as_deref()) {
                 if !kt::equals_ignore_case(id, known) {
                     // Following it would show another conversation, or none.
+                    self.close_idle_pane(herdr, pane_id);
                     return Err(AgentError::herdr(
                         HerdrError::OTHER_SESSION,
                         format!("Herdr returned the agent of session {id}, not {known}."),
@@ -960,11 +969,12 @@ impl AgentRemote {
                 _ => last_error = Some(error),
             }
         }
-        // A start that was reported as failed may still have gone through.
+        // A start that was reported as failed may still have gone through,
+        // in this pane; an agent elsewhere holding the name is not this one.
         let late = self
             .run(&herdr.agent_get(name), 12)
             .and_then(|output| HerdrReply::agent(&output));
-        if let Ok(agent) = late {
+        if let Some(agent) = late.ok().filter(|agent| agent.pane_id == pane_id) {
             return started(agent);
         }
         let error = last_error.unwrap_or_else(|| {
@@ -979,11 +989,17 @@ impl AgentRemote {
     /// something is the person's to keep.
     pub fn failed_start(&self, herdr: &HerdrCLI, pane_id: &str, error: AgentError) -> AgentError {
         let screen = self.run(&herdr.pane_read(pane_id), 12).unwrap_or_default();
+        self.close_idle_pane(herdr, pane_id);
+        with_failure_lines(error, &screen)
+    }
+
+    /// Closes the pane if it sits at its shell prompt; one running something
+    /// is the person's to keep.
+    fn close_idle_pane(&self, herdr: &HerdrCLI, pane_id: &str) {
         let info = self.run(&herdr.pane_process_info(pane_id), 12).ok();
         if info.as_deref().and_then(HerdrReply::shell_idle) == Some(true) {
             let _ = self.run(&herdr.pane_close(pane_id), 12);
         }
-        with_failure_lines(error, &screen)
     }
 
     /// The log a Codex started a moment ago in `cwd` writes, if it is there

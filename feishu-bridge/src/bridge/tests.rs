@@ -232,6 +232,14 @@ impl Herd {
                 if self.agents.iter().any(|a| a.pane == *pane) {
                     return error("pane_busy");
                 }
+                // As Herdr 0.9.5 answers a name a live agent holds.
+                if self
+                    .agents
+                    .iter()
+                    .any(|a| a.session == session && a.name == *name)
+                {
+                    return error("agent_name_taken");
+                }
                 let agent = FakeAgent {
                     session: session.clone(),
                     name: name.to_string(),
@@ -1472,6 +1480,40 @@ async fn two_messages_to_a_closed_session_open_one_tab() {
     let prompts = w.herdr.calls("agent", "prompt");
     assert_eq!(prompts.len(), 1);
     assert_eq!(prompts[0][3], "second");
+}
+
+/// The tab the session ran in still wears its name, but a `/clear` typed
+/// there moved it to another session: the session opens in a tab of its own.
+#[tokio::test]
+async fn a_closed_session_opens_beside_the_tab_that_moved_on() {
+    let w = world();
+    w.with_topic("om_root", "s-1");
+    w.log("s-1", &[user_line("earlier"), answer_line("Done.")]);
+    w.herdr.0.lock().unwrap().agents.push(FakeAgent {
+        session: "flow".into(),
+        name: HerdrCLI::agent_name("s-1"),
+        pane: "w1:p7".into(),
+        status: "idle",
+        session_id: Some("s-2".into()),
+    });
+    w.say_in("om_root", "om_a", "go on").await;
+    let starts = w.herdr.calls("agent", "start");
+    assert_eq!(starts.len(), 1, "{starts:?}");
+    assert_ne!(starts[0][2], HerdrCLI::agent_name("s-1"));
+    assert!(
+        starts[0]
+            .windows(2)
+            .any(|p| p[0] == "--resume" && p[1] == "s-1"),
+        "the same session, resumed"
+    );
+    let pane = w.bridge.topic("om_root").unwrap().pane.unwrap();
+    assert_ne!(pane, "w1:p7");
+    assert!(w.herdr.0.lock().unwrap().closed.is_empty());
+    assert!(
+        !w.feishu
+            .marks_on("om_a")
+            .contains(&mark::FAILED.to_string())
+    );
 }
 
 #[tokio::test]
