@@ -20,6 +20,11 @@ COPY Cargo.toml Cargo.lock ./
 COPY core core
 COPY web/Cargo.toml web/Cargo.toml
 COPY web/src web/src
+# The Feishu bridge is a member of the workspace too, so cargo reads its
+# manifest; an empty main stands in for its code, which the server doesn't
+# build.
+COPY feishu-bridge/Cargo.toml feishu-bridge/Cargo.toml
+RUN mkdir feishu-bridge/src && echo 'fn main() {}' > feishu-bridge/src/main.rs
 COPY --from=page /src/web/ui/dist web/ui/dist
 # The page's files are read in when the server compiles, and the cached
 # build would not notice a file that is new: touching the module that reads

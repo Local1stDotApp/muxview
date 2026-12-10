@@ -1,11 +1,12 @@
-# Only what the image is built from: the Rust workspace and the apps'
-# strings, which the page shares. Build outputs and installed packages stay
+# Only what the image is built from: the Rust workspace (of the Feishu
+# bridge, only its manifest) and the apps' strings, which the page shares. Build outputs and installed packages stay
 # out.
 *
 !Cargo.toml
 !Cargo.lock
 !core/
 !web/
+!feishu-bridge/Cargo.toml
 !spec/l10n/strings.json
 **/target/
 **/node_modules/
