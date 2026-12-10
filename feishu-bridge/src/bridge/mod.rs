@@ -30,12 +30,12 @@ pub mod render;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
@@ -55,8 +55,9 @@ use crate::state::{
 use crate::transcript::{Entry, EntryKind, READER, Scanner, Transcript};
 use feishu::{Feishu, Threads, mark, post_card, post_markdown, uuid};
 use muxview_core::{
-    AgentHost, AgentIdleTabs, AgentScreenText, ClaudeInputBox, ClaudeScreens,
-    ClaudeScreensSideQuestion, ClaudeScreensStep, HerdrAgent, HerdrAgentStatus, HerdrCLI,
+    AgentHome, AgentHost, AgentIdleTabs, AgentKind, AgentRemote, AgentScreenText, ClaudeInputBox,
+    ClaudeNewSession, ClaudeScreens, ClaudeScreensSideQuestion, ClaudeScreensStep, HerdrAgent,
+    HerdrAgentStatus, HerdrCLI, PaneSessionMemory, PaneSessionMemoryLook,
 };
 use outbox::State as Sending;
 
@@ -167,6 +168,9 @@ pub struct Bridge<F: Feishu, H: AgentHost + Clone + 'static> {
     tails: tokio::sync::Mutex<HashMap<String, Tail>>,
     /// Each topic's earlier conversation, as its history card pages it.
     histories: Mutex<HashMap<String, Arc<Vec<render::Exchange>>>>,
+    /// The session a `/clear` began each one from, as far as its log has
+    /// said for good.
+    parents: Mutex<HashMap<String, Option<String>>>,
 }
 
 /// Hands Feishu's pushes to the bridge.
@@ -208,6 +212,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
             workers: Mutex::new(HashMap::new()),
             tails: tokio::sync::Mutex::new(HashMap::new()),
             histories: Mutex::new(HashMap::new()),
+            parents: Mutex::new(HashMap::new()),
         }))
     }
 
@@ -701,20 +706,23 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
     async fn quote(&self, chat_id: &str, message_id: &str) -> std::result::Result<String, String> {
         let own = {
             let state = self.state.lock().unwrap();
-            state.topics.iter().find_map(|(root, t)| {
+            state.topics.values().find_map(|t| {
                 let turn = t
                     .live
                     .as_ref()
                     .filter(|l| l.cards.iter().any(|c| c.message_id == message_id))
-                    .map(|l| (l.ordinal, (Some(l.at), None)))
+                    .map(|l| (&t.session_id, l.ordinal, (Some(l.at), None)))
                     .or_else(|| {
                         t.turn_cards
                             .iter()
                             .find(|c| c.message_id == message_id)
-                            .map(|c| (c.ordinal, (c.at, c.len)))
+                            .map(|c| {
+                                let session = c.session.as_ref().unwrap_or(&t.session_id);
+                                (session, c.ordinal, (c.at, c.len))
+                            })
                     });
-                if let Some((ordinal, span)) = turn {
-                    return Some(OwnCard::Turn(root.clone(), ordinal, span));
+                if let Some((session, ordinal, span)) = turn {
+                    return Some(OwnCard::Turn(session.clone(), ordinal, span));
                 }
                 if let Some(card) = t
                     .dialog_card
@@ -730,10 +738,9 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
             })
         };
         match own {
-            Some(OwnCard::Turn(root, ordinal, span)) => {
-                let topic = self.topic(&root).ok_or("That turn's topic is gone.")?;
+            Some(OwnCard::Turn(session_id, ordinal, span)) => {
                 let run = self
-                    .run_of(&topic, ordinal, span)
+                    .run_of(&session_id, ordinal, span)
                     .map_err(|e| format!("The quoted turn could not be read: {e:#}"))?;
                 // Its answers, as its card shows them; the tools' output stays
                 // in the conversation Claude Code already has.
@@ -1098,6 +1105,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                 upto: bytes.len() as u64,
                 before_turn: working,
                 spot: None,
+                session: None,
             });
             let waiting = t.waiting.take();
             // The topic that had the session lets go of it in the same
@@ -1211,10 +1219,11 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
             return Ok(cached.clone());
         }
         use std::io::Read;
+        let session_id = history.session.as_deref().unwrap_or(&topic.session_id);
         let log = self
             .claude
-            .log(&topic.session_id)
-            .ok_or_else(|| anyhow!("the log of {} is gone", topic.session_id))?;
+            .log(session_id)
+            .ok_or_else(|| anyhow!("the log of {session_id} is gone"))?;
         let mut bytes = Vec::new();
         std::fs::File::open(log)?
             .take(history.upto)
@@ -1585,7 +1594,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
     /// The agent running `session_id`, in any running Herdr session (the
     /// desk's too), so a session never runs twice.
     async fn live_agent(&self, session_id: &str) -> Result<Option<(String, HerdrAgent)>> {
-        let agents = self.all_agents().await?;
+        let agents = self.agents(false).await?;
         if let Some(found) = agents.iter().find(|(_, agent)| runs(agent, session_id)) {
             return Ok(Some(found.clone()));
         }
@@ -1643,6 +1652,160 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
 
     async fn all_agents(&self) -> Result<Vec<(String, HerdrAgent)>> {
         herdr::all_agents(&self.host).await
+    }
+
+    /// Herdr's agents, with what Herdr can't see without Claude Code's hook
+    /// put right, as the apps do (`AgentRemote::follow_clears`): a tab a
+    /// `/clear`, `/new` or `/resume` moved on runs the session its logs say,
+    /// and Herdr is told. A tab whose new session nothing names runs no
+    /// known session until Herdr names one, and loses its name, which would
+    /// tie it to the session it left (`runs`). The logs are read at most
+    /// every 20 s, unless `force`d.
+    async fn agents(&self, force: bool) -> Result<Vec<(String, HerdrAgent)>> {
+        let listed = self.all_agents().await?;
+        let host = self.host.clone();
+        let home = AgentHome {
+            kind: AgentKind::Claude,
+            path: self.claude.root().to_string_lossy().into_owned(),
+            binary_installed: true,
+        };
+        tokio::task::spawn_blocking(move || followed(host, &home, listed, force))
+            .await
+            .context("following the tabs' sessions")
+    }
+
+    /// Carries each topic on into the session a `/clear` (or `/new`,
+    /// `/reset`) began from its own, typed in the topic or at the desk: the
+    /// tab runs that one now. The session a topic shows stays in it, and a
+    /// session goes to the topic of the nearest one it was begun from.
+    async fn follow_clears(&self, agents: &[(String, HerdrAgent)]) {
+        let topics = self.state.lock().unwrap().topics.clone();
+        let by_session: HashMap<String, &String> = topics
+            .iter()
+            .map(|(root, t)| (t.session_id.to_lowercase(), root))
+            .collect();
+        let mut carried: Vec<&String> = Vec::new();
+        for (_, agent) in agents {
+            let Some(id) = agent.session_id.as_deref().map(str::to_lowercase) else {
+                continue;
+            };
+            if !agent.is_claude() || by_session.contains_key(&id) {
+                continue;
+            }
+            let Some(root) = self
+                .cleared_from(&id)
+                .iter()
+                .find_map(|parent| by_session.get(parent).copied())
+            else {
+                continue;
+            };
+            // Still running in some tab: this one did not go on from it.
+            if carried.contains(&root)
+                || agents
+                    .iter()
+                    .any(|(_, a)| runs(a, &topics[root].session_id))
+            {
+                continue;
+            }
+            carried.push(root);
+            self.carry_on(root, &id).await;
+        }
+    }
+
+    /// The sessions `session_id` was begun from by `/clear`, the nearest
+    /// first.
+    fn cleared_from(&self, session_id: &str) -> Vec<String> {
+        let mut chain: Vec<String> = Vec::new();
+        let mut at = session_id.to_string();
+        while chain.len() < 8 {
+            let Some(parent) = self.cleared_parent(&at) else {
+                break;
+            };
+            if parent == session_id || chain.contains(&parent) {
+                break;
+            }
+            chain.push(parent.clone());
+            at = parent;
+        }
+        chain
+    }
+
+    /// The session a `/clear` began `session_id` from, kept once its log
+    /// says for good.
+    fn cleared_parent(&self, session_id: &str) -> Option<String> {
+        if let Some(known) = self.parents.lock().unwrap().get(session_id) {
+            return known.clone();
+        }
+        let (parent, settled) = claude_home::cleared_parent(&self.claude.log(session_id)?);
+        if settled {
+            self.parents
+                .lock()
+                .unwrap()
+                .insert(session_id.to_string(), parent.clone());
+        }
+        parent
+    }
+
+    /// The topic shows `session_id` from now on, from its first line, and
+    /// types into it. Its cards from before keep showing the session they
+    /// showed. The command that began it arrived; its first line is that
+    /// command, not posted again when it came from the topic.
+    async fn carry_on(&self, root: &str, session_id: &str) {
+        info!("topic {root} went on to session {session_id}");
+        self.tails.lock().await.remove(root);
+        let unmark = self.update(|s| {
+            let Some(t) = s.topics.get_mut(root) else {
+                return Vec::new();
+            };
+            let left = std::mem::replace(&mut t.session_id, session_id.to_string());
+            t.moves += 1;
+            for card in &mut t.turn_cards {
+                card.session.get_or_insert_with(|| left.clone());
+            }
+            if let Some(history) = &mut t.history {
+                history.session.get_or_insert_with(|| left.clone());
+            }
+            let commands = t.outbox.moved_on();
+            t.from_topic = if commands.is_empty() {
+                BTreeSet::new()
+            } else {
+                BTreeSet::from([0])
+            };
+            t.shown = 0;
+            t.shown_at = 0;
+            t.caught_up = false;
+            t.reader = *READER;
+            t.live = None;
+            t.dialog = None;
+            commands
+                .into_iter()
+                .map(|m| (m.message_id, m.reaction_id))
+                .chain(
+                    std::mem::take(&mut t.marks)
+                        .into_iter()
+                        .map(|m| (m.message_id, Some(m.reaction_id))),
+                )
+                .collect::<Vec<_>>()
+        });
+        for (message_id, reaction) in unmark {
+            self.unmark(&message_id, reaction.as_deref()).await;
+        }
+    }
+
+    /// The id of a post made at a place in the topic's log (see
+    /// `Topic::moves`).
+    fn placed_id(&self, root: &str, what: &str) -> String {
+        let moves = self
+            .state
+            .lock()
+            .unwrap()
+            .topics
+            .get(root)
+            .map_or(0, |t| t.moves);
+        match moves {
+            0 => uuid(root, what, 0),
+            n => uuid(root, &format!("{what}~{n}"), 0),
+        }
     }
 
     async fn ensure_server(&self) -> Result<()> {
@@ -1961,7 +2124,17 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
 
     /// Looks over every topic's log and tab once.
     pub async fn sweep(&self) -> Result<()> {
-        let agents = self.all_agents().await?;
+        // A message that moves the session on (`/new`, `/resume`) is
+        // followed at once; one typed at the desk within 20 s.
+        let force = self
+            .state
+            .lock()
+            .unwrap()
+            .topics
+            .values()
+            .any(|t| t.outbox.messages.iter().any(|m| moves_on(&m.text)));
+        let agents = self.agents(force).await?;
+        self.follow_clears(&agents).await;
         // A session in a tab neither Herdr nor the bridge can tie to it (a
         // desk tab outside Herdr, say): Claude Code's own record says
         // whether it is in a turn.
@@ -2467,6 +2640,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                 sequence: ended.sequence,
                 at: Some(live.at),
                 len: Some(run.len()),
+                session: None,
             };
             self.remember_turn(root, card);
         }
@@ -2537,12 +2711,13 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                     .is_some_and(|c| is_tapped(&c.message_id, l.ordinal))
             })
             .and_then(|l| Some((l.cards.first()?, l.sequence, l.at)));
-        let (message_id, card_id, sequence, span) = match live {
+        let (message_id, card_id, sequence, span, session) = match live {
             Some((card, sequence, at)) => (
                 card.message_id.clone(),
                 card.card_id.clone(),
                 sequence,
                 (Some(at), None),
+                None,
             ),
             None => {
                 let found = topic
@@ -2556,12 +2731,14 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                         card.card_id.clone(),
                         card.sequence,
                         (card.at, card.len),
+                        card.session.clone(),
                     ),
                     None => return Ok(()),
                 }
             }
         };
-        let run = self.run_of(&topic, ordinal, span)?;
+        let session_id = session.as_deref().unwrap_or(&topic.session_id);
+        let run = self.run_of(session_id, ordinal, span)?;
         let progress = match live {
             Some(_) => render::Progress::Running {
                 call: render::Underway::default(),
@@ -2612,14 +2789,14 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
     /// follow that message), or else all that follows the message.
     fn run_of(
         &self,
-        topic: &Topic,
+        session_id: &str,
         ordinal: usize,
         (at, len): (Option<usize>, Option<usize>),
     ) -> Result<Vec<Entry>> {
         let log = self
             .claude
-            .log(&topic.session_id)
-            .ok_or_else(|| anyhow!("the log of {} is gone", topic.session_id))?;
+            .log(session_id)
+            .ok_or_else(|| anyhow!("the log of {session_id} is gone"))?;
         let mut scanner = Scanner::default();
         scanner.feed(&std::fs::read(log)?);
         let entries = scanner.snapshot().map(|t| t.entries).unwrap_or_default();
@@ -2795,7 +2972,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                 &self.feishu,
                 root,
                 &render::desk_message(text),
-                &uuid(root, &format!("u{at}"), 0),
+                &self.placed_id(root, &format!("u{at}")),
             )
             .await
             .map(drop),
@@ -2809,7 +2986,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                     &render::Progress::Ended,
                 );
                 let markdown = render::turn_markdown(run);
-                let id = uuid(root, &format!("t{at}"), 0);
+                let id = self.placed_id(root, &format!("t{at}"));
                 post_card(&self.feishu, root, &card, &markdown, &id)
                     .await
                     .map(|sent| {
@@ -2821,6 +2998,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                             sequence: 0,
                             at: Some(*at),
                             len: Some(run.len()),
+                            session: None,
                         };
                         self.remember_turn(root, card)
                     })
@@ -2875,7 +3053,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
             root,
             &card,
             &render::fenced(&dialog),
-            &uuid(root, &format!("d{}.{at}", &fingerprint[..8]), 0),
+            &self.placed_id(root, &format!("d{}.{at}", &fingerprint[..8])),
         )
         .await?;
         self.update(|s| {
@@ -2954,7 +3132,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                     root,
                     &side_card(root, side),
                     &render::fenced(&side.text),
-                    &uuid(root, &format!("b{}.{at}", &fingerprint[..8]), 0),
+                    &self.placed_id(root, &format!("b{}.{at}", &fingerprint[..8])),
                 )
                 .await;
                 match sent {
@@ -3057,8 +3235,8 @@ pub enum Piece {
 
 /// A card the bridge sent, found by its message id.
 enum OwnCard {
-    /// A turn's card: the topic's root, the turn's ordinal, and where its
-    /// own entries are.
+    /// A turn's card: the session whose log it shows, the turn's ordinal,
+    /// and where its own entries are.
     Turn(String, usize, (Option<usize>, Option<usize>)),
     /// A dialog's card, with the dialog's words.
     Dialog(String),
@@ -3262,6 +3440,52 @@ fn read_more(tail: &mut Tail) -> Result<bool> {
         tail.offset += n as u64;
     }
     Ok(true)
+}
+
+/// `agents` (each with its Herdr session) as they are now: Herdr's list,
+/// with the moves found earlier and those the logs show now (see
+/// `Bridge::agents`).
+fn followed<H: AgentHost + Clone + 'static>(
+    host: H,
+    home: &AgentHome,
+    listed: Vec<(String, HerdrAgent)>,
+    force: bool,
+) -> Vec<(String, HerdrAgent)> {
+    let connection = host.id();
+    let memory = PaneSessionMemory::shared();
+    let herdr: Vec<HerdrAgent> = listed.iter().map(|(_, a)| a.clone()).collect();
+    memory.forget(&connection, &herdr);
+    let looked: Vec<HerdrAgent> = herdr
+        .iter()
+        .map(|agent| match memory.look(&connection, agent) {
+            PaneSessionMemoryLook::Herdr => agent.clone(),
+            PaneSessionMemoryLook::Session { id } => agent.running(&id),
+            PaneSessionMemoryLook::Unknown => agent.without_session(),
+        })
+        .collect();
+    let now = AgentRemote::new(Arc::new(host)).follow_clears(
+        home,
+        &looked,
+        force,
+        muxview_core::kt::now_millis(),
+    );
+    listed
+        .into_iter()
+        .zip(now)
+        .map(|((session, named), mut agent)| {
+            if named.session_id.is_some() && agent.session_id.is_none() {
+                agent.name = None;
+            }
+            (session, agent)
+        })
+        .collect()
+}
+
+/// Whether a message moves Claude Code on to another session: `/new` and
+/// its aliases, or `/resume` (`/continue`).
+fn moves_on(text: &str) -> bool {
+    let first = text.split_whitespace().next().unwrap_or("");
+    ClaudeNewSession::starts(text) || first == "/resume" || first == "/continue"
 }
 
 /// Whether `agent` runs the Claude Code session `session_id`: Herdr says so,

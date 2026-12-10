@@ -52,10 +52,24 @@ struct Herd {
     blocks_on_prompt: bool,
     /// The process group in front in a pane, as `pane process-info` says.
     foreground: HashMap<String, u32>,
+    /// The host's id (see `connection`).
+    connection: String,
 }
 
 #[derive(Clone, Default)]
 struct FakeHerdr(Arc<Mutex<Herd>>);
+
+/// Each world's host is a place of its own: what the core remembers about a
+/// pane (`PaneSessionMemory`) is kept for the whole process, by host.
+fn connection(herd: &Arc<Mutex<Herd>>) -> String {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(1);
+    let mut herd = herd.lock().unwrap();
+    if herd.connection.is_empty() {
+        herd.connection = format!("pretend-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    }
+    herd.connection.clone()
+}
 
 impl FakeHerdr {
     fn calls(&self, first: &str, second: &str) -> Vec<Vec<String>> {
@@ -402,7 +416,7 @@ fn login_script(command: &str) -> String {
 
 impl AgentHost for FakeHerdr {
     fn id(&self) -> String {
-        "pretend".into()
+        connection(&self.0)
     }
 
     fn name(&self) -> String {
@@ -418,6 +432,16 @@ impl AgentHost for FakeHerdr {
     }
 
     fn exec(&self, command: &str, _timeout_millis: i64) -> muxview_core::Result<Vec<u8>> {
+        // The core's own reads of the logs (`AgentShell::posix`) run as they
+        // do on the host, over the scenario's files.
+        if command.starts_with("exec /bin/sh -c ") {
+            let output = std::process::Command::new("/bin/sh")
+                .arg("-c")
+                .arg(command)
+                .output()
+                .expect("a shell");
+            return Ok(output.stdout);
+        }
         let script = login_script(command);
         if script.contains("xf-session") {
             return Ok(self.0.lock().unwrap().live_across_sessions().into_bytes());
@@ -456,6 +480,9 @@ impl AgentHost for FakeHerdr {
 #[derive(Default)]
 struct FakeFeishu {
     sent: Mutex<Vec<(String, String, Value)>>,
+    /// The id each reply went with; Feishu takes a repeated one, within an
+    /// hour, for the post it already made.
+    uuids: Mutex<Vec<String>>,
     marks: Mutex<Vec<(String, String)>>,
     unmarked: Mutex<Vec<String>>,
     /// Cards put in place of earlier ones: (message id, card).
@@ -608,8 +635,9 @@ impl Feishu for FakeFeishu {
         message_id: &str,
         msg_type: &str,
         content: &Value,
-        _uuid: &str,
+        uuid: &str,
     ) -> Result<Sent> {
+        self.uuids.lock().unwrap().push(uuid.into());
         let mut sent = self.sent.lock().unwrap();
         sent.push((message_id.into(), msg_type.into(), content.clone()));
         Ok(Sent {
@@ -1513,6 +1541,220 @@ async fn a_closed_session_opens_beside_the_tab_that_moved_on() {
         !w.feishu
             .marks_on("om_a")
             .contains(&mark::FAILED.to_string())
+    );
+}
+
+// ---- A tab that moved on, without Herdr's Claude hook ----------------------
+
+const BEFORE: &str = "5b0f3c1e-7a2d-4e8f-9c1b-2d3e4f5a6b7c";
+const AFTER: &str = "8e4d2a10-3c5b-4f6e-a7d8-9b0c1d2e3f4a";
+
+impl World {
+    /// What Claude Code writes on `/clear` (or `/new`) in the session
+    /// `before`: that log ends, and a new one says it began from it.
+    fn clear(&self, before: &str, after: &str) {
+        self.append(before, &[json!({ "type": "cost-state" })]);
+        let old = self
+            .dir
+            .join("claude/projects/-work")
+            .join(format!("{before}.jsonl"));
+        let earlier = std::time::SystemTime::now() - Duration::from_secs(5);
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(earlier)
+            .unwrap();
+        let lines = [
+            format!(r#"{{"type":"mode","mode":"default","sessionId":"{after}"}}"#),
+            format!(r#"{{"type":"session-owner","sessionId":"{after}"}}"#),
+            format!(
+                r#"{{"type":"derived-from","v":1,"sessionId":"{after}","sessions":[{{"type":"claude_code_session","id":"{before}","via":"clear"}}]}}"#
+            ),
+            r#"{"type":"user","isMeta":true,"message":{"role":"user","content":"<local-command-caveat>Caveat: run directly.</local-command-caveat>"}}"#.to_string(),
+            r#"{"type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>\n            <command-message>clear</command-message>\n            <command-args></command-args>"}}"#.to_string(),
+            r#"{"type":"system","subtype":"local_command","content":"<local-command-stdout></local-command-stdout>","level":"info"}"#.to_string(),
+        ];
+        let path = self
+            .dir
+            .join("claude/projects/-work")
+            .join(format!("{after}.jsonl"));
+        std::fs::write(path, lines.join("\n") + "\n").unwrap();
+    }
+}
+
+/// `/new` typed in the topic: the tab goes on in a new session that Herdr,
+/// without the hook, never hears of. The topic goes on with it, and the
+/// next message lands there and is answered in the topic.
+#[tokio::test]
+async fn a_new_typed_in_the_topic_carries_it_on() {
+    let w = world();
+    w.with_topic("om_root", BEFORE);
+    w.log(BEFORE, &[user_line("earlier"), answer_line("Done.")]);
+    w.herdr
+        .add_agent("flow", &HerdrCLI::agent_name(BEFORE), "idle", BEFORE);
+    w.say_in("om_root", "om_new", "/new").await;
+    w.clear(BEFORE, AFTER);
+    w.bridge.sweep().await.unwrap();
+    let topic = w.bridge.topic("om_root").unwrap();
+    assert_eq!(topic.session_id, AFTER);
+    assert!(topic.outbox.is_empty(), "{:?}", topic.outbox);
+    assert!(
+        w.herdr
+            .calls("pane", "report-agent-session")
+            .iter()
+            .any(|c| c.iter().any(|word| word == AFTER)),
+        "Herdr is told"
+    );
+    w.say_in("om_root", "om_hi", "hello").await;
+    let prompts = w.herdr.calls("agent", "prompt");
+    assert_eq!(prompts.last().unwrap().last().unwrap(), "hello");
+    w.append(AFTER, &[user_line("hello"), answer_line("Hi again.")]);
+    w.bridge.sweep().await.unwrap();
+    let texts = w.feishu.texts();
+    assert!(texts.iter().any(|t| t.contains("Hi again.")), "{texts:?}");
+    assert!(
+        !texts.iter().any(|t| t.contains("/clear")),
+        "the topic's own command is not posted back: {texts:?}"
+    );
+    assert!(
+        w.feishu.marks_left("om_new").is_empty(),
+        "the command arrived"
+    );
+}
+
+/// `/clear` typed at the desk in the topic's tab: the topic shows the new
+/// session from there, the command first, as typed at the desk.
+#[tokio::test]
+async fn a_clear_typed_at_the_desk_carries_the_topic_on() {
+    let w = world();
+    w.with_topic("om_root", BEFORE);
+    w.log(BEFORE, &[user_line("earlier"), answer_line("Done.")]);
+    // The topic shows the session first. (With no tab to follow, no logs
+    // are read for that; they are read at most every 20 s.)
+    w.bridge.sweep().await.unwrap();
+    assert!(
+        w.feishu.texts().iter().any(|t| t.contains("Done.")),
+        "{:?}",
+        w.feishu.texts()
+    );
+    w.herdr
+        .add_agent("flow", &HerdrCLI::agent_name(BEFORE), "idle", BEFORE);
+    w.clear(BEFORE, AFTER);
+    w.bridge.sweep().await.unwrap();
+    assert_eq!(w.bridge.topic("om_root").unwrap().session_id, AFTER);
+    w.append(AFTER, &[user_line("from the desk"), answer_line("Seen.")]);
+    w.bridge.sweep().await.unwrap();
+    let texts = w.feishu.texts();
+    assert!(texts.iter().any(|t| t.contains("> /clear")), "{texts:?}");
+    assert!(texts.iter().any(|t| t.contains("Seen.")), "{texts:?}");
+    // The new log's places start again; its posts are new ones all the same.
+    let uuids = w.feishu.uuids.lock().unwrap().clone();
+    let mut unique = uuids.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), uuids.len(), "{uuids:?}");
+}
+
+/// A card from before the `/clear` still shows the session it showed: a
+/// quote of it carries that session's answer.
+#[tokio::test]
+async fn a_card_from_before_a_clear_keeps_its_session() {
+    let w = world();
+    w.with_topic("om_root", BEFORE);
+    w.log(
+        BEFORE,
+        &[
+            user_line("how do I share this?"),
+            answer_line("Wrap it in an Arc."),
+        ],
+    );
+    w.bridge.update(|s| {
+        s.topics
+            .get_mut("om_root")
+            .unwrap()
+            .turn_cards
+            .push(TurnCard {
+                message_id: "om_card".into(),
+                ordinal: 1,
+                view: TurnView::Main,
+                card_id: None,
+                sequence: 0,
+                at: None,
+                len: None,
+                session: None,
+            })
+    });
+    w.herdr
+        .add_agent("flow", &HerdrCLI::agent_name(BEFORE), "idle", BEFORE);
+    w.clear(BEFORE, AFTER);
+    w.append(AFTER, &[user_line("next"), answer_line("Something else.")]);
+    w.bridge.sweep().await.unwrap();
+    assert_eq!(w.bridge.topic("om_root").unwrap().session_id, AFTER);
+    w.bridge
+        .work(
+            "om_root",
+            Job::Message {
+                message_id: "om_m".into(),
+                text: plain("why an Arc?"),
+                quoted: Some("om_card".into()),
+            },
+        )
+        .await
+        .unwrap();
+    let prompts = w.herdr.calls("agent", "prompt");
+    assert_eq!(
+        prompts.last().unwrap()[3],
+        "> Wrap it in an Arc.\n\nwhy an Arc?"
+    );
+}
+
+/// A session another topic shows stays there: a `/clear` in a tab only
+/// moves the topic of the session it began from.
+#[tokio::test]
+async fn a_clear_moves_only_the_topic_it_began_from() {
+    let w = world();
+    w.with_topic("om_root", BEFORE);
+    w.with_topic("om_other", AFTER);
+    w.log(BEFORE, &[user_line("earlier"), answer_line("Done.")]);
+    w.clear(BEFORE, AFTER);
+    w.herdr
+        .add_agent("flow", &HerdrCLI::agent_name(AFTER), "idle", AFTER);
+    w.bridge.sweep().await.unwrap();
+    assert_eq!(w.bridge.topic("om_root").unwrap().session_id, BEFORE);
+    assert_eq!(w.bridge.topic("om_other").unwrap().session_id, AFTER);
+}
+
+/// `/resume` of another session at the desk: nothing says which one the
+/// tab runs now, so it is no longer the topic's. A message in the topic
+/// opens the topic's session again in a tab of its own; none goes into the
+/// tab that moved on.
+#[tokio::test]
+async fn a_tab_resumed_elsewhere_takes_no_message_for_the_topic() {
+    let w = world();
+    w.with_topic("om_root", BEFORE);
+    w.log(BEFORE, &[user_line("earlier"), answer_line("Done.")]);
+    w.herdr
+        .add_agent("flow", &HerdrCLI::agent_name(BEFORE), "idle", BEFORE);
+    // Claude Code left the log and took up another; Herdr still names this
+    // one. The logs are read at most every 20 s: this look is the first.
+    w.append(BEFORE, &[json!({ "type": "cost-state" })]);
+    w.bridge.sweep().await.unwrap();
+    w.say_in("om_root", "om_hi", "go on").await;
+    let moved = w.herdr.0.lock().unwrap().agents[0].pane.clone();
+    assert!(
+        w.herdr
+            .calls("agent", "prompt")
+            .iter()
+            .all(|c| !c.contains(&HerdrCLI::agent_name(BEFORE)) && !c.contains(&moved)),
+        "nothing typed into the tab that moved on"
+    );
+    let starts = w.herdr.calls("agent", "start");
+    assert_eq!(starts.len(), 1, "{starts:?}");
+    assert!(
+        starts[0]
+            .windows(2)
+            .any(|p| p[0] == "--resume" && p[1] == BEFORE)
     );
 }
 
@@ -4053,6 +4295,7 @@ async fn a_quoted_turn_card_carries_its_answer() {
                 sequence: 3,
                 at: None,
                 len: None,
+                session: None,
             })
     });
     w.bridge

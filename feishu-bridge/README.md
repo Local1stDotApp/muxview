@@ -119,8 +119,8 @@ reach the real CLI unchanged.
   to the new one, and the old topic is left alone from then on: nothing is
   posted in it, its cards stay as they are, their buttons do nothing, and
   messages and @-mentions there are not answered. A session running in a
-  desk tab is carried on in that tab. Herdr knows a desk tab's session only when Claude
-  Code's Herdr hook reported it, so without the hook the bridge finds the
+  desk tab is carried on in that tab. Herdr learns a desk tab's session from Claude
+  Code only through its Herdr hook, so without the hook the bridge finds the
   tab itself, reading only: Claude Code's own record of its running
   processes (`~/.claude/sessions`) names the process with the session
   open, that process's environment names the pane Herdr started it in
@@ -129,10 +129,26 @@ reach the real CLI unchanged.
   Code the bridge can't reach that way (one outside Herdr, or suspended
   in its pane) is refused, and the bridge never starts a second one on
   the same log.
+- `/clear` (or `/new`, `/reset`), typed in the topic or at the desk in its
+  tab, carries the topic on into the session it begins: the topic shows
+  that session from its start, and your next message goes to it. Turn
+  cards and the earlier-conversation card from before keep showing the
+  session they showed, and their buttons and quotes of them still work.
+  Herdr hears of the new session from Claude Code only through its Herdr
+  hook, so the bridge follows the logs as the apps do: the new log names
+  the session it was cleared from, and the bridge tells Herdr. Without the
+  hook, a `/clear` at the desk can take about 20 seconds to show, since
+  the bridge looks for such moves at most that often; it looks every 2
+  seconds while a `/clear`, `/new`, `/reset`, `/resume` or `/continue`
+  sent from a topic waits to show in the log. A tab that left the topic's
+  session some other way, such as with `/resume` in the topic or at the
+  desk, is no longer the topic's (Claude Code ends the log it left): a
+  message in the topic resumes the topic's session in a new tab rather
+  than typing into that one. `//resume` in a new topic is how a topic
+  takes up another session.
 
-Not here yet: a folder picker card (the bot asks for `//dir` instead),
-following `/new` without Herdr's Claude hook, and a systemd unit for the
-bridge itself.
+Not here yet: a folder picker card (the bot asks for `//dir` instead) and a
+systemd unit for the bridge itself.
 
 ## Build
 

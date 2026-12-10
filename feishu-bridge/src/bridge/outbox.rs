@@ -119,6 +119,22 @@ impl Outbox {
         });
     }
 
+    /// The session went on in a new log (a `/clear`, `/new` or `/reset`):
+    /// the command that began it leaves, as it arrived, and each message
+    /// still waiting may be any of the new log's. Returns the commands.
+    pub fn moved_on(&mut self) -> Vec<Message> {
+        let (commands, kept) = std::mem::take(&mut self.messages)
+            .into_iter()
+            .partition(|m| muxview_core::ClaudeNewSession::starts(&m.text));
+        self.messages = kept;
+        for message in &mut self.messages {
+            message.after = 0;
+            message.taken_back = 0;
+            message.misses = 0;
+        }
+        commands
+    }
+
     /// Whether a look found the agent gone since it was last seen.
     pub fn missed_the_agent(&self) -> bool {
         self.messages.iter().any(|m| m.unseen > 0)

@@ -131,6 +131,11 @@ pub struct Topic {
     /// messages apart.
     #[serde(default)]
     pub live_turns: u64,
+    /// How many times a `/clear` carried the topic on into a new log, whose
+    /// places start again: the ids of posts made at a place say it, as
+    /// Feishu takes a repeated id for the post it already made.
+    #[serde(default)]
+    pub moves: u64,
     /// The card holding the conversation the session had before `//resume`
     /// brought it into the topic.
     #[serde(default)]
@@ -231,6 +236,10 @@ pub struct TurnCard {
     pub at: Option<usize>,
     #[serde(default)]
     pub len: Option<usize>,
+    /// The session whose log it shows, once the topic went on to another
+    /// (a `/clear`); none while that is the topic's own.
+    #[serde(default)]
+    pub session: Option<String>,
 }
 
 /// How many ended turns keep their card's buttons working.
@@ -248,6 +257,10 @@ pub struct HistoryCard {
     /// The exchange and page the card shows between its first and last
     /// exchange; none while folded.
     pub spot: Option<(usize, HistoryPage)>,
+    /// The session whose log it shows, once the topic went on to another
+    /// (a `/clear`); none while that is the topic's own.
+    #[serde(default)]
+    pub session: Option<String>,
 }
 
 /// A card showing Claude Code's `/btw` panel, and what it showed.
@@ -331,6 +344,7 @@ impl Topic {
             side_card: None,
             live: None,
             live_turns: 0,
+            moves: 0,
             history: None,
             turn_cards: Vec::new(),
             held_quote: None,

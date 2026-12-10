@@ -68,6 +68,11 @@ impl ClaudeHome {
         ClaudeHome::new(root)
     }
 
+    /// The folder itself (`~/.claude`).
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     fn projects(&self) -> PathBuf {
         self.root.join("projects")
     }
@@ -273,6 +278,42 @@ pub fn log_title(log: &Path) -> Option<String> {
 /// The folder a session ran in, as its log names it.
 pub fn session_cwd(log: &Path) -> Option<String> {
     first_cwd(log)
+}
+
+/// The session a `/clear` (or `/new`, `/reset`) began this log from, as
+/// its `derived-from` line says (line 3 since Claude Code 2.1.330), and
+/// whether that is settled: the line was found, or the log is past the
+/// lines that would hold it.
+pub fn cleared_parent(log: &Path) -> (Option<String>, bool) {
+    const HEAD_LINES: usize = 12;
+    let mut head = vec![0u8; 64 * 1024];
+    let Some(read) = File::open(log)
+        .ok()
+        .and_then(|mut file| file.read(&mut head).ok())
+    else {
+        return (None, false);
+    };
+    head.truncate(read);
+    let text = String::from_utf8_lossy(&head);
+    // A line still being written is not read yet.
+    let whole = text.matches('\n').count();
+    for line in text.lines().take(whole.min(HEAD_LINES)) {
+        if !line.contains("\"derived-from\"") {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let parent = value["sessions"].as_array().and_then(|sessions| {
+            sessions
+                .iter()
+                .find(|s| s["via"] == "clear")
+                .and_then(|s| s["id"].as_str())
+                .map(str::to_lowercase)
+        });
+        return (parent, true);
+    }
+    (None, whole >= HEAD_LINES)
 }
 
 fn newest_log(project: &Path) -> Option<(PathBuf, SystemTime)> {
