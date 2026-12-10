@@ -49,6 +49,10 @@ COPY --from=server --chown=10001:10001 /accounts/owned/ /
 COPY --from=server /accounts/plain/ /
 COPY --from=server /usr/local/bin/muxview-web /usr/local/bin/muxview-web
 USER muxview
+LABEL org.opencontainers.image.title="Muxview web" \
+    org.opencontainers.image.description="Muxview web: the coding agents in your terminal multiplexer, in a browser" \
+    org.opencontainers.image.source="https://github.com/Local1stDotApp/muxview" \
+    org.opencontainers.image.licenses="MPL-2.0"
 ENV MUXVIEW_CONFIG=/config/muxview.json \
     MUXVIEW_DATA=/data \
     MUXVIEW_BIND=0.0.0.0 \
