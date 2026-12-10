@@ -4,9 +4,10 @@
 //! 22).
 //!
 //! Every word of a command is quoted for the shell (`AgentShell::quote`),
-//! so a message is never read as shell syntax. Commands run in the person's
-//! login shell, as at the desk: the agents in Herdr's panes must find
-//! `claude` on the PATH the person has there.
+//! so a message is never read as shell syntax. Commands run with the
+//! person's login environment, as at the desk: the agents in Herdr's panes
+//! must find `claude` on the PATH the person has there. `LocalHost` reads
+//! that environment once rather than start a login shell for each.
 
 use std::fmt;
 

@@ -3441,7 +3441,7 @@ pub async fn run(config: crate::config::Config, state_dir: &Path) -> Result<()> 
         systemd,
         default_dir: config.default_dir.clone(),
     };
-    let bridge = Bridge::new(api.clone(), LocalHost, settings)?;
+    let bridge = Bridge::new(api.clone(), LocalHost::default(), settings)?;
     info!("bridge running for Herdr session {}", config.herdr_session);
     tokio::spawn(ws::run(api, Arc::new(Pushes(bridge.clone()))));
     loop {

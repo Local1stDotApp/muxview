@@ -297,14 +297,39 @@ impl AgentShell {
         format!("'{}'", text.replace('\'', r#"'\''"#))
     }
 
+    const LOGIN_PREFIX: &str = "exec ${SHELL:-/bin/sh} -lc ";
+
     /// The lines, after `PATH_EXPORT`, run by the login shell.
     pub fn login(lines: &[impl AsRef<str>]) -> String {
         let mut script = vec![Self::PATH_EXPORT];
         script.extend(lines.iter().map(AsRef::as_ref));
-        format!(
-            "exec ${{SHELL:-/bin/sh}} -lc {}",
-            Self::quote(&script.join("; "))
-        )
+        format!("{}{}", Self::LOGIN_PREFIX, Self::quote(&script.join("; ")))
+    }
+
+    /// The script a command from [`AgentShell::login`] hands the login
+    /// shell, `PATH_EXPORT` first; `None` for any other command. A host
+    /// that runs commands on its own computer can run it in `/bin/sh` with
+    /// the login shell's environment, read once, rather than start a login
+    /// shell for every command: the Feishu bridge looks every 2 seconds.
+    pub fn login_script(command: &str) -> Option<String> {
+        let script = Self::unquote(command.strip_prefix(Self::LOGIN_PREFIX)?)?;
+        script.starts_with(Self::PATH_EXPORT).then_some(script)
+    }
+
+    /// The text of one word [`AgentShell::quote`] made, or `None`.
+    fn unquote(word: &str) -> Option<String> {
+        let inner = word.strip_prefix('\'')?.strip_suffix('\'')?;
+        let mut text = String::with_capacity(inner.len());
+        for (index, piece) in inner.split(r#"'\''"#).enumerate() {
+            if piece.contains('\'') {
+                return None;
+            }
+            if index > 0 {
+                text.push('\'');
+            }
+            text.push_str(piece);
+        }
+        Some(text)
     }
 
     /// For scripts that only read files with `find`, `awk` and `head`: plain
@@ -767,6 +792,37 @@ mod tests {
             "exec /bin/sh -c 'a; it'\\''s'"
         );
         assert_eq!(AgentDisplay::path("~/.claude"), "\u{2066}~/.claude\u{2069}");
+    }
+
+    #[test]
+    fn a_login_command_gives_back_its_script() {
+        let lines = ["echo 'a'", "printf '%s\\n' \"it's\" ''", "'"];
+        let script = AgentShell::login_script(&AgentShell::login(&lines)).unwrap();
+        assert_eq!(
+            script,
+            format!("{}; {}", AgentShell::PATH_EXPORT, lines.join("; "))
+        );
+        let message = "don't '\\'' stop\nnow";
+        let prompt = crate::HerdrCLI::new("flow").prompt("xf-a", message);
+        assert!(
+            AgentShell::login_script(&prompt)
+                .unwrap()
+                .ends_with(&format!("{} 2>&1", AgentShell::quote(message)))
+        );
+        // Anything else runs as it is.
+        assert_eq!(AgentShell::login_script(&AgentShell::posix(&["a"])), None);
+        assert_eq!(AgentShell::login_script("echo hi"), None);
+        let login = AgentShell::login(&["a"]);
+        assert_eq!(AgentShell::login_script(&format!("{login}; rm x")), None);
+        assert_eq!(AgentShell::login_script(&format!("{login} x")), None);
+        assert_eq!(
+            AgentShell::login_script(&login.replace("; a'", "'; a; '")),
+            None
+        );
+        assert_eq!(
+            AgentShell::login_script("exec ${SHELL:-/bin/sh} -lc 'echo hi'"),
+            None
+        );
     }
 
     #[test]
