@@ -4,6 +4,7 @@
 
 import { useSyncExternalStore } from "react";
 import { historyPlace, routed, shownAddress, shownPlace, stay } from "../core/nav";
+import { movePage } from "./motion";
 
 export type SetupPage =
   | { name: "tab" }
@@ -93,9 +94,16 @@ export function routeKey(route: Route): string {
   }
 }
 
+/** One screen for each page; an agent's tabs share one, so a tab changes without the page being drawn anew. */
+export function screenKey(route: Route): string {
+  if (isHome(route) && route.page !== "hosts") return `home:${route.host}/${route.kind}`;
+  return routeKey(route);
+}
+
 // ---- Following the address ----
 
 let address = "";
+let started = false;
 /** How the page got to the address shown: a new entry, Back (or Forward to an entry it had), or one in its place. */
 let move: "push" | "pop" | "replace" = "push";
 let unsaved: (() => boolean) | null = null;
@@ -120,9 +128,15 @@ function commit(): void {
   const place = historyPlace();
   move = place === null ? "push" : place === before ? "replace" : "pop";
   routed(location.hash);
-  address = location.hash;
-  leaving = null;
-  emit();
+  const next = location.hash;
+  // The first page just shows; after it, a move to another screen is drawn as one.
+  const changesPage = started && screenKey(parseRoute(address)) !== screenKey(parseRoute(next));
+  started = true;
+  movePage(move, changesPage, () => {
+    address = next;
+    leaving = null;
+    emit();
+  });
 }
 
 /** A page with changes not saved yet asks before it goes; called off, the address goes back to it. */

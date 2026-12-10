@@ -2,7 +2,7 @@
 // On a phone it is a page of its own; on a wide window it fills the sidebar.
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import { api, path } from "../core/api";
 import type { Host, ListLive, OtherAgent, Session } from "../core/api";
 import { isSearchable, ranges } from "../core/fold";
@@ -60,6 +60,8 @@ export function tabOf(route: Route): Tab | null {
   return null;
 }
 
+const tabOrder: Tab[] = ["sessions", "projects", "setup"];
+
 export function Tabs({ host, kind, current }: { host: string; kind: string; current: Tab }) {
   const base = agentHref(host, kind);
   const tab = (name: Tab, label: string, href: string) => (
@@ -67,8 +69,9 @@ export function Tabs({ host, kind, current }: { host: string; kind: string; curr
       {label}
     </a>
   );
+  // The tab shown wears one pill, which slides to the tab tapped.
   return (
-    <nav className="segmented" aria-label={agentName(kind)}>
+    <nav className="segmented sliding" aria-label={agentName(kind)} style={{ "--segment-at": Math.max(0, tabOrder.indexOf(current)), "--segments": tabOrder.length } as CSSProperties}>
       {tab("sessions", t("agent_sessions"), base)}
       {tab("projects", t("agent_projects"), `${base}/projects`)}
       {tab("setup", t("agent_setup"), `${base}/setup`)}
@@ -76,7 +79,16 @@ export function Tabs({ host, kind, current }: { host: string; kind: string; curr
   );
 }
 
-function TabBody({ route, tab, onInfo, embedded }: { route: Route & { host: string; kind: string }; tab: Tab; onInfo: (info: Partial<AgentInfo>) => void; embedded: boolean }) {
+/** A tab's page, fading in as its tab is picked. */
+function TabBody(props: { route: Route & { host: string; kind: string }; tab: Tab; onInfo: (info: Partial<AgentInfo>) => void; embedded: boolean }) {
+  return (
+    <div className="tab-body" key={props.tab}>
+      <TabPage {...props} />
+    </div>
+  );
+}
+
+function TabPage({ route, tab, onInfo, embedded }: { route: Route & { host: string; kind: string }; tab: Tab; onInfo: (info: Partial<AgentInfo>) => void; embedded: boolean }) {
   if (tab === "projects") return <ProjectsTab host={route.host} kind={route.kind} currentKey={route.page === "project" ? route.key : null} onInfo={onInfo} />;
   if (tab === "setup") return <SetupTab host={route.host} kind={route.kind} route={route} onInfo={onInfo} />;
   return (

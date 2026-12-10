@@ -1,0 +1,314 @@
+/* The page's motion: pages that slide in and back out, the tab pill that
+   slides to the tab tapped, what was read fading in, rows of a conversation
+   rising into place, and presses that let go softly. Each lasts a moment
+   and asks for nothing; a reader who asked for less motion gets none
+   (base.css, and app/motion.ts for the page moves). */
+
+:root {
+  /* iOS's curve for pushes and sheets: quick away, long soft landing. */
+  --move-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --soft-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --pop-ease: cubic-bezier(0.34, 1.32, 0.64, 1);
+  --move: 400ms;
+  /* Which way "forward" goes: right to left, or left to right in Arabic. */
+  --move-dir: 1;
+}
+
+:root[dir="rtl"] {
+  --move-dir: -1;
+}
+
+/* ---- Moves between pages ---- */
+
+/*
+ * The bar stays where it is while the page under it moves: its words
+ * cross-fade. The sidebar holds still. Named only while a move is drawn: a
+ * named element is a backdrop root, so at rest the name would take the
+ * page out of the glass's blur.
+ */
+html[data-move] .bar-layer {
+  view-transition-name: bar;
+}
+
+html[data-move] .sidebar {
+  view-transition-name: sidebar;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--move);
+  animation-timing-function: var(--move-ease);
+}
+
+/* A phone: the new page slides in over the one before, which moves a little the same way and dims. */
+html[data-move-style="slide"]:is([data-move="forward"], [data-move="back"])::view-transition-old(root),
+html[data-move-style="slide"]:is([data-move="forward"], [data-move="back"])::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation-fill-mode: both;
+}
+
+html[data-move-style="slide"][data-move="forward"]::view-transition-old(root) {
+  animation-name: page-under;
+}
+
+html[data-move-style="slide"][data-move="forward"]::view-transition-new(root) {
+  animation-name: page-in;
+  box-shadow: calc(var(--move-dir) * -10px) 0 28px rgba(0, 0, 0, 0.14);
+}
+
+html[data-move-style="slide"][data-move="back"]::view-transition-old(root) {
+  z-index: 1;
+  animation-name: page-out;
+  box-shadow: calc(var(--move-dir) * -10px) 0 28px rgba(0, 0, 0, 0.14);
+}
+
+html[data-move-style="slide"][data-move="back"]::view-transition-new(root) {
+  animation-name: page-from-under;
+}
+
+@keyframes page-in {
+  from {
+    transform: translateX(calc(var(--move-dir) * 100%));
+  }
+}
+
+@keyframes page-under {
+  to {
+    transform: translateX(calc(var(--move-dir) * -28%));
+    filter: brightness(0.93);
+  }
+}
+
+@keyframes page-out {
+  to {
+    transform: translateX(calc(var(--move-dir) * 100%));
+  }
+}
+
+@keyframes page-from-under {
+  from {
+    transform: translateX(calc(var(--move-dir) * -28%));
+    filter: brightness(0.93);
+  }
+}
+
+/* A wide window: the main pane fades across, the new page coming in from a little way off. */
+html[data-move-style="pane"]::view-transition-old(root) {
+  animation: pane-out 120ms ease-in both;
+}
+
+html[data-move-style="pane"][data-move="forward"]::view-transition-new(root) {
+  animation: pane-in 280ms 50ms var(--soft-ease) both;
+}
+
+html[data-move-style="pane"][data-move="back"]::view-transition-new(root) {
+  animation: pane-in-back 280ms 50ms var(--soft-ease) both;
+}
+
+html[data-move-style="pane"]::view-transition-group(bar),
+html[data-move-style="pane"]::view-transition-old(bar),
+html[data-move-style="pane"]::view-transition-new(bar) {
+  animation-duration: 240ms;
+}
+
+@keyframes pane-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pane-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--move-dir) * 18px));
+  }
+}
+
+@keyframes pane-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--move-dir) * -18px));
+  }
+}
+
+/* A page in another's place (a session just started takes New session's): a quick cross-fade. */
+html[data-move="fade"]::view-transition-group(*),
+html[data-move="fade"]::view-transition-old(*),
+html[data-move="fade"]::view-transition-new(*) {
+  animation-duration: 220ms;
+}
+
+/* The sidebar put away or back: it slides out or in from its edge, and the page beside it moves over with it. */
+@property --main-start {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+.app.is-wide {
+  transition: --main-start 360ms var(--move-ease);
+}
+
+.app.is-wide .sidebar {
+  transition: transform 360ms var(--move-ease);
+}
+
+.app.is-wide:not(.with-sidebar) .sidebar {
+  transform: translateX(calc(var(--move-dir) * -100%));
+}
+
+@starting-style {
+  .app.is-wide.with-sidebar .sidebar {
+    transform: translateX(calc(var(--move-dir) * -100%));
+  }
+}
+
+/* ---- The tab pill ---- */
+
+.segmented.sliding {
+  position: relative;
+  isolation: isolate;
+}
+
+.segmented.sliding::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 2px;
+  bottom: 2px;
+  inset-inline-start: 2px;
+  width: calc((100% - 4px) / var(--segments, 3));
+  border-radius: 8px;
+  background: var(--segment);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  transform: translateX(calc(var(--segment-at, 0) * 100% * var(--move-dir)));
+  transition: transform 360ms var(--move-ease);
+}
+
+.segmented.sliding .segment,
+.segmented.sliding .segment.current {
+  background: transparent;
+  box-shadow: none;
+  transition: opacity 200ms ease-out;
+}
+
+.segmented.sliding .segment:active:not(.current) {
+  opacity: 0.55;
+  transition-duration: 0s;
+}
+
+/* ---- What was read, in place of the spinner ---- */
+
+.arrived > *,
+.tab-body {
+  animation: arrive 260ms ease-out backwards;
+}
+
+.tab-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tab-body > .state {
+  flex: 1;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- A conversation ---- */
+
+/* A row the agent just wrote rises into place. */
+.conversation .row.arriving {
+  animation: row-arrive 360ms var(--soft-ease) backwards;
+}
+
+@keyframes row-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* A message sent pops out of the box's side, as in a messages app, then turns solid once the agent has it. */
+.conversation .rows.outgoing > .row > .bubble {
+  transform-origin: 100% 100%;
+  animation: bubble-in 380ms var(--pop-ease) backwards;
+  transition: opacity 260ms ease-out;
+}
+
+[dir="rtl"] .conversation .rows.outgoing > .row > .bubble {
+  transform-origin: 0 100%;
+}
+
+.conversation .rows.outgoing > .row > .meta {
+  animation: arrive 300ms 120ms ease-out backwards;
+}
+
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.9);
+  }
+}
+
+/* The agent at work, its background work, and a run or summary opened: each fades in where it shows. */
+.working-row,
+.row.background-work {
+  animation: row-arrive 320ms var(--soft-ease) backwards;
+}
+
+.row.tools > .steps,
+.row.compacted > .summary {
+  animation: unfold 240ms var(--soft-ease) backwards;
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* ---- Presses ---- */
+
+/* A row lights at once under the finger and lets go softly, as the apps' rows do. */
+:is(.row-link, .session-row, .step-row, .completion-row, .fold, .select-row) {
+  transition: background-color 360ms ease-out;
+}
+
+:is(.row-link, .session-row, .step-row, .completion-row, .fold, .select-row):active {
+  transition-duration: 0s;
+}
+
+.icon-btn {
+  transition: background-color 300ms ease-out, opacity var(--fast), transform 160ms var(--soft-ease);
+}
+
+.icon-btn:active:not(:disabled),
+.icon-btn[data-pressed] {
+  transition-duration: 0s, var(--fast), 80ms;
+  transform: scale(0.94);
+}
+
+.send-btn {
+  transition: background-color 200ms ease-out, color 200ms ease-out, transform 200ms var(--pop-ease);
+}
+
+.send-btn:active:not(:disabled) {
+  transition-duration: 0s, 0s, 80ms;
+}
+
+.btn {
+  transition: background-color var(--fast), opacity var(--fast), transform 200ms var(--pop-ease), color var(--fast);
+}
+
+.btn:active:not(:disabled) {
+  transition-duration: var(--fast), var(--fast), 80ms, var(--fast);
+}

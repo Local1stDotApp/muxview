@@ -3,6 +3,7 @@
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/app.css";
+import "./styles/motion.css";
 import { createRoot } from "react-dom/client";
 import { api } from "./core/api";
 import { loadStrings } from "./core/l10n";

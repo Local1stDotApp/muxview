@@ -241,10 +241,19 @@ export function Screen({ bar, children, className, after }: { bar: ReactNode; ch
 
 // ---- States ----
 
-/** A page still reading: centred in the space under the bar. */
+/** A page still reading: centred in the space under the bar. What it read fades in in its place. */
 export function Loading({ label }: { label: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const body = ref.current?.closest<HTMLElement>(".screen-body, .side-body");
+    return () => {
+      if (!body || body.classList.contains("arrived")) return;
+      body.classList.add("arrived");
+      window.setTimeout(() => body.classList.remove("arrived"), 400);
+    };
+  }, []);
   return (
-    <div className="state" role="status">
+    <div className="state" role="status" ref={ref}>
       <Spinner size={24} />
       <div className="state-text">{label}</div>
     </div>

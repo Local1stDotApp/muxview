@@ -145,6 +145,10 @@ export class ConversationController {
   /** Rows were read in front: the reader stays where they were, measured from the foot. */
   private keepFromBottom: number | null = null;
   private el: ConversationElements = { bar: null, rows: null, outgoing: null, main: null, composer: null, jump: null, jumps: null, mine: null, title: null };
+  /** Rows that came in live since the last drawing: they rise into place (see drawn). */
+  private readonly arriving = new Set<number>();
+  /** A scroll under way that this page started (see glide), and whether it goes to the end. */
+  private glideFrame = 0;
 
   private source: EventSource | null = null;
   private closed = false;
@@ -371,6 +375,7 @@ export class ConversationController {
       // A new reading from the start, or earlier text: rows were added in front.
       if (event.reset) {
         this.open.clear();
+        this.arriving.clear();
         this.keys = event.items.map(() => this.nextKey++);
       } else {
         const added = event.items.length - before.length;
@@ -381,7 +386,20 @@ export class ConversationController {
       if (!this.follow) this.keepFromBottom = this.scrollHeight() - this.top();
     } else {
       const keys = this.keys.slice(0, event.from);
-      event.items.forEach((_, index) => keys.push(this.keys[event.from + index] ?? this.nextKey++));
+      const fresh: number[] = [];
+      event.items.forEach((item, index) => {
+        const known = this.keys[event.from + index];
+        if (known !== undefined) {
+          keys.push(known);
+          return;
+        }
+        const key = this.nextKey++;
+        keys.push(key);
+        // Their own messages were on screen already, on their way: those land without a second entrance.
+        if (item.t !== "user") fresh.push(key);
+      });
+      // A few rows as the agent writes them rise into place; a catch-up after a reconnect just shows.
+      if (fresh.length <= 3) fresh.forEach((key) => this.arriving.add(key));
       this.items = this.items.slice(0, event.from).concat(event.items);
       this.keys = keys;
     }
@@ -400,6 +418,11 @@ export class ConversationController {
 
   /** After the page drew what changed: the reader's place, Find's marks, and Find for a session opened from a search. */
   drawn(): void {
+    if (this.arriving.size > 0) {
+      const rows = this.el.rows;
+      for (const key of this.arriving) rows?.children[this.keys.indexOf(key)]?.classList.add("arriving");
+      this.arriving.clear();
+    }
     if (this.keepFromBottom !== null) {
       const fromBottom = this.keepFromBottom;
       this.keepFromBottom = null;
@@ -452,8 +475,11 @@ export class ConversationController {
     field.value = "";
     this.onEdited();
     this.completer?.sent();
+    // Read up the conversation: back down to the end, where the message shows.
+    const away = !this.follow && !this.atEnd();
     this.follow = true;
     this.stopMine();
+    if (away) this.glide(null);
     this.changed();
     void this.pump();
   }
@@ -728,15 +754,65 @@ export class ConversationController {
   }
 
   settle(): void {
-    if (this.follow) this.toEnd();
+    // A glide to the end follows the end as it grows.
+    if (this.follow && !this.glideFrame) this.toEnd();
     else this.showJump();
   }
 
   jumpToEnd(): void {
     this.follow = true;
     this.stopMine();
-    this.toEnd();
+    this.glide(null);
   }
+
+  /**
+   * Scrolls to [target], or to the end (read again each frame, as rows
+   * keep coming) when it is null, over a moment rather than at once; from
+   * far away most of the way is skipped, so the last screen and a half
+   * glides. The reader's own touch, wheel or press stops it where it is.
+   */
+  private glide(target: number | null): void {
+    this.stopGlide();
+    const goal = (): number => Math.min(this.maxTop(), Math.max(0, target ?? this.maxTop()));
+    const view = this.box ? this.box.clientHeight : window.innerHeight;
+    let from = this.top();
+    const far = view * 1.5;
+    if (Math.abs(goal() - from) > far) {
+      from = goal() - Math.sign(goal() - from) * far;
+      this.scrollTop(from);
+    }
+    const distance = Math.abs(goal() - from);
+    if (distance < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      if (target === null) this.toEnd();
+      else this.scrollTop(goal());
+      this.showJump();
+      return;
+    }
+    const duration = Math.min(460, 240 + distance / 6);
+    const began = performance.now();
+    const step = (now: number): void => {
+      const progress = Math.min(1, (now - began) / duration);
+      // Fast at first, settling softly, as a fling comes to rest.
+      const eased = 1 - Math.pow(1 - progress, 4);
+      const top = from + (goal() - from) * eased;
+      this.autoTop = top;
+      this.scrollTop(top);
+      if (progress < 1) {
+        this.glideFrame = requestAnimationFrame(step);
+        return;
+      }
+      this.glideFrame = 0;
+      if (target === null && this.follow) this.toEnd();
+      else this.showJump();
+    };
+    this.glideFrame = requestAnimationFrame(step);
+  }
+
+  private stopGlide = (): void => {
+    if (!this.glideFrame) return;
+    cancelAnimationFrame(this.glideFrame);
+    this.glideFrame = 0;
+  };
 
   // ---- The person's previous message ----
 
@@ -844,14 +920,12 @@ export class ConversationController {
     if (!row) return;
     this.follow = false;
     const top = (this.el.bar?.getBoundingClientRect().bottom ?? 0) + 8;
-    this.scrollTop(Math.max(0, this.top() + row.getBoundingClientRect().top - top));
-    this.showJump();
+    this.glide(Math.max(0, this.top() + row.getBoundingClientRect().top - top));
   }
 
   private toTop(): void {
     this.follow = false;
-    this.scrollTop(0);
-    this.showJump();
+    this.glide(0);
   }
 
   private onScroll = (): void => {
@@ -861,6 +935,7 @@ export class ConversationController {
   };
 
   private onWheel = (event: WheelEvent): void => {
+    this.stopGlide();
     if (event.deltaY < 0 && this.follow) {
       this.follow = false;
       this.showJump();
@@ -967,11 +1042,16 @@ export class ConversationController {
     };
     scroller.addEventListener("scroll", this.onScroll, { passive: true });
     scroller.addEventListener("wheel", this.onWheel as EventListener, { passive: true });
+    scroller.addEventListener("touchstart", this.stopGlide, { passive: true });
+    scroller.addEventListener("mousedown", this.stopGlide, { passive: true });
     viewport?.addEventListener("resize", onViewport);
     viewport?.addEventListener("scroll", onViewport);
     this.cleanups.push(() => {
       scroller.removeEventListener("scroll", this.onScroll);
       scroller.removeEventListener("wheel", this.onWheel as EventListener);
+      scroller.removeEventListener("touchstart", this.stopGlide);
+      scroller.removeEventListener("mousedown", this.stopGlide);
+      this.stopGlide();
       viewport?.removeEventListener("resize", onViewport);
       viewport?.removeEventListener("scroll", onViewport);
       if (this.root) {

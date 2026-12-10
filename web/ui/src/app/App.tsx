@@ -8,7 +8,7 @@ import { api, onSignedOut, path } from "../core/api";
 import { connectDrafts, readDrafts } from "../core/drafts";
 import { t } from "../core/l10n";
 import { clearToasts } from "../core/toast";
-import { discardAndLeave, isHome, keepEditing, lastMove, parseRoute, routeKey, sameAgent, useAddress, useLeaving, agentHref } from "./router";
+import { discardAndLeave, isHome, keepEditing, lastMove, parseRoute, sameAgent, screenKey, useAddress, useLeaving, agentHref } from "./router";
 import type { Route } from "./router";
 import { Bar, IconLink, LayoutContext, MuxviewMark, Screen, useMedia } from "../ui/kit";
 import type { Layout } from "../ui/kit";
@@ -69,6 +69,16 @@ export function App({ signedIn: initiallySignedIn }: { signedIn: boolean }) {
       return !now;
     });
   }, []);
+  // Put away, the sidebar slides out before it goes (motion.css).
+  const [sideKept, setSideKept] = useState(sidebar);
+  useEffect(() => {
+    if (sidebar) {
+      setSideKept(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setSideKept(false), 360);
+    return () => window.clearTimeout(timer);
+  }, [sidebar]);
 
   const layout = useMemo<Layout>(
     () => ({
@@ -100,8 +110,8 @@ export function App({ signedIn: initiallySignedIn }: { signedIn: boolean }) {
     <I18nProvider locale={document.documentElement.lang || "en"}>
       <LayoutContext.Provider value={layout}>
         <div className={["app", wide ? "is-wide" : "", sidebar ? "with-sidebar" : ""].filter(Boolean).join(" ")}>
-          {sidebar ? (
-            <aside className="sidebar" key={route.page === "hosts" ? "side:hosts" : `side:${route.host}/${route.kind}`}>
+          {sidebar || sideKept ? (
+            <aside className="sidebar" inert={!sidebar} key={route.page === "hosts" ? "side:hosts" : `side:${route.host}/${route.kind}`}>
               {route.page === "hosts" ? <HostsSidebar /> : <AgentSidebar route={route} />}
             </aside>
           ) : null}
@@ -116,11 +126,7 @@ export function App({ signedIn: initiallySignedIn }: { signedIn: boolean }) {
   );
 }
 
-/** One screen for each page; an agent's tabs share one, so a tab changes without the page being drawn anew. */
-function mainKey(route: Route): string {
-  if (isHome(route) && route.page !== "hosts") return `home:${route.host}/${route.kind}`;
-  return routeKey(route);
-}
+const mainKey = screenKey;
 
 /** Where each list was, so Back lands on the same rows. */
 const positions = new Map<string, number>();

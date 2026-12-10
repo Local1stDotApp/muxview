@@ -558,6 +558,27 @@ html.vv-lock body {
   box-shadow: 0 0 0 0.5px var(--separator);
 }
 
+/* The rows at a group's ends round with it, so a focus ring follows its
+   corners instead of being cut off by them. */
+:where(.group-rows, .list-rows, .dialog-group) > :first-child,
+:where(.group-rows > .radio-rows:first-child) > :first-child {
+  border-start-start-radius: var(--radius-md);
+  border-start-end-radius: var(--radius-md);
+}
+
+:where(.group-rows, .list-rows, .dialog-group) > :last-child,
+:where(.group-rows > .radio-rows:last-child) > :last-child {
+  border-end-start-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-md);
+}
+
+/* A row's keyboard focus ring is drawn inside it: the browser's own ring
+   falls outside the row, where its group or scroller cuts it off. */
+:is(.row-link, .session-row, .dialog-choice, .step-row):focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
 .group-footer {
   padding: 6px var(--space-4) 0;
   font-size: var(--text-sm);
