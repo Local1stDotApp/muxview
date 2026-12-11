@@ -222,6 +222,18 @@ html.vv-lock body {
   padding-right: max(var(--space-2), var(--safe-right));
 }
 
+/*
+ * A wide window has no status bar above the page, so the bar's parts keep
+ * the gap from its top that they keep from its sides, and the sidebar's
+ * head (.side-head) is as tall: its Back and New session line up with them.
+ * At a phone's 4 px the parts sat against the window's edge, 2 px above the
+ * sidebar's.
+ */
+.app.is-wide .bar-row {
+  min-height: 60px;
+  padding-block: var(--space-2);
+}
+
 .bar-side {
   display: flex;
   align-items: center;
@@ -1868,7 +1880,8 @@ textarea.field {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  min-height: 56px;
+  /* As tall as the page's bar beside it (.app.is-wide .bar-row). */
+  min-height: 60px;
   padding: var(--space-1) var(--space-1) var(--space-1) max(var(--space-1), var(--safe-left));
 }
 
