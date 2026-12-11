@@ -217,3 +217,89 @@ keyed([row("b"), row("c")], [1, 2], [row("a"), row("b"), row("c"), row("d")], [1
 keyed([row("ok"), row("x"), row("ok")], [1, 2, 3], [row("ok"), row("x"), row("ok"), row("ok")], [1, 2, 3, 100], "the same words twice keep their order");
 keyed([row("a"), row("b")], [1, 2], [row("z")], [100], "another conversation altogether");
 console.log(`keys: ${keyChecks} checks pass`);
+
+// The page's bar moves as far as the page scrolls, whoever scrolls it, and is
+// never below the window's top: a reader's step to the page's top (the Home
+// key, the scrollbar) once left it where it lay, in the middle of the window.
+const barBundle = await build({ entryPoints: ["src/ui/bar-follow.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
+const { BarFollower, scrollPage, holdBar } = await import("data:text/javascript," + encodeURIComponent(barBundle.outputFiles[0].text));
+const BAR = 60;
+const sheet = { scrollHeight: 5000 };
+const hearing = new Set();
+const view = {
+  scrollY: 0,
+  innerHeight: 800,
+  addEventListener: (_type, heard) => hearing.add(heard),
+  removeEventListener: (_type, heard) => hearing.delete(heard),
+  scrollTo: (_x, y) => { view.scrollY = Math.min(Math.max(y, 0), sheet.scrollHeight - view.innerHeight); },
+};
+globalThis.window = view;
+globalThis.document = { documentElement: sheet };
+const layer = { firstElementChild: { offsetHeight: BAR }, dataset: {}, y: 0, style: { setProperty: (_name, value) => { layer.y = parseFloat(value); } } };
+const scrolled = () => { for (const heard of hearing) heard(); };
+/** The reader scrolls the page. */
+const reader = (to) => { view.scrollTo(0, to); scrolled(); };
+/** The page scrolls itself; the browser's event comes after. */
+const own = (to) => { scrollPage(to); scrolled(); };
+/** The page's height changes; a page past its new end is put on it. */
+const resized = (height) => { sheet.scrollHeight = height; const before = view.scrollY; view.scrollTo(0, before); if (view.scrollY !== before) scrolled(); };
+/** Where the bar's top is in the window. */
+const barTop = () => (layer.dataset.bar === "pinned" ? 0 : layer.dataset.bar === "away" ? -BAR : layer.y - view.scrollY);
+let barChecks = 0;
+const bar = (expected, what) => { deepStrictEqual(barTop(), expected, what); barChecks++; };
+const gone = (what) => { deepStrictEqual(barTop() <= -BAR, true, `${what}: at ${barTop()}`); barChecks++; };
+const follower = new BarFollower(layer);
+follower.start();
+bar(0, "a page opens with its bar");
+reader(300); gone("scrolled down, it went with the page");
+reader(280); bar(-40, "up 20: 20 of it back, from just above the window");
+reader(200); bar(0, "further up it stays at the window's top");
+reader(250); bar(-50, "down again it leaves from there");
+reader(0); bar(0, "to the page's top in one step: in its place, not where it lay");
+reader(1000); reader(990); own(400); bar(-50, "the page scrolls itself up: as much in sight as was");
+reader(2000); reader(1900); reader(2000); own(1200); gone("out of sight just above, it stays so when the page scrolls itself up past it");
+reader(1190); bar(-50, "and comes back with the reader's next scroll up");
+reader(3000); resized(8000); own(6000); gone("earlier rows read in front: still out of sight");
+reader(5900); bar(0, "the reader's scroll up brings it back");
+own(900); bar(0, "at the window's top it stays, wherever the page scrolls itself");
+own(0); reader(40); bar(-40, "at the page's top it is in the page");
+reader(7200); reader(7190); resized(7900); bar(-50, "the page got shorter at its end: the reader didn't scroll");
+holdBar(true); bar(0, "held with part of it showing, it shows whole");
+reader(7000); bar(0, "and stays while the page is held");
+holdBar(false); reader(7100); gone("let go, it leaves with the page again");
+holdBar(true); gone("held while gone, it stays away");
+holdBar(false); reader(7090); bar(-50, "let go, it waits just above the window");
+// Any mix of the reader's scrolls, the page's own and a page that grows or shrinks.
+let dice = 7;
+const roll = (below) => { dice = (dice * 1664525 + 1013904223) % 4294967296; return Math.floor((dice / 4294967296) * below); };
+for (let step = 0; step < 4000; step++) {
+  const end = sheet.scrollHeight - view.innerHeight;
+  const from = view.scrollY;
+  const before = barTop();
+  const shown = before > -BAR;
+  const kind = roll(10);
+  const to = roll(4) === 0 ? [0, end, from + 30, from - 30][roll(4)] : roll(end + 1);
+  let expected = null;
+  if (kind < 5) {
+    reader(to);
+    const moved = view.scrollY - from;
+    // Down, it leaves with the page; up, it comes in from just above the window.
+    expected = moved >= 0 ? before - moved : Math.min(0, Math.max(before, -BAR) - moved);
+  } else if (kind < 8) {
+    own(to);
+    if (shown) expected = before;
+  } else {
+    resized(1000 + roll(9000));
+    if (shown) expected = before;
+  }
+  const now = barTop();
+  // Not above the page's own top either: there it is in its place.
+  if (expected !== null) expected = Math.max(expected, -view.scrollY) || 0;
+  const what = `step ${step}: page ${from} → ${view.scrollY}, bar ${before} → ${now}`;
+  if (expected !== null) deepStrictEqual(now, expected, what);
+  else deepStrictEqual(now <= Math.max(-BAR, -view.scrollY), true, `${what}: out of sight, it stays so`);
+  deepStrictEqual(now <= 0 && layer.y >= 0, true, `${what}: never below the window's top`);
+  barChecks++;
+}
+follower.stop();
+console.log(`bar: ${barChecks} checks pass`);

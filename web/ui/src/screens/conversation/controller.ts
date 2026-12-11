@@ -18,7 +18,7 @@ import { createSwitcher } from "../../core/switcher";
 import type { Switcher } from "../../core/switcher";
 import { message, toast } from "../../core/toast";
 import { agentHref } from "../../app/router";
-import { holdBar, pageScrolls, showBar } from "../../ui/bar-follow";
+import { holdBar, scrollPage } from "../../ui/bar-follow";
 import { keysFor } from "./keys";
 
 /** A message typed here, and not yet in the stream's outbox. */
@@ -391,14 +391,12 @@ export class ConversationController {
       this.arriving.clear();
       this.items = event.items;
       if (before.length === 0) {
-        // The first reading opens at the end, its bar in sight, as a page
-        // opens. A scroll of the empty page meanwhile is no reader's: Chrome
-        // on Android keeps a page its toolbar's height short of its end, so
-        // it put the empty page back at its top by itself. The end let go
-        // (the conversation opened at its top), and the bar took its place
-        // in the page there (the jump to the end took it out of sight).
+        // The first reading opens at the end. A scroll of the empty page
+        // meanwhile is no reader's: Chrome on Android keeps a page its
+        // toolbar's height short of its end, so it put the empty page back
+        // at its top by itself, and the end let go (the conversation opened
+        // at its top).
         this.follow = true;
-        if (event.items.length > 0) showBar();
       } else if (!this.follow && this.keys[0] !== firstBefore) {
         // Rows came or went in front: the reader stays where they were, measured from the foot.
         this.keepFromBottom = this.scrollHeight() - this.top();
@@ -741,9 +739,7 @@ export class ConversationController {
       this.box.scrollTop = top;
       return;
     }
-    // The page's own scroll: the bar stays as it is.
-    pageScrolls();
-    window.scrollTo(0, top);
+    scrollPage(top);
   }
 
   /** Where the conversation's open part starts: under the bar while it shows, else under the status bar. */
@@ -1120,8 +1116,7 @@ export class ConversationController {
       this.root.style.transform = "";
       this.root = null;
       this.box = null;
-      pageScrolls();
-      window.scrollTo(0, this.carried);
+      scrollPage(this.carried);
       holdBar(false);
     }
     this.place();

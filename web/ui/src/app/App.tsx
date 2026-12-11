@@ -12,7 +12,7 @@ import { discardAndLeave, isHome, keepEditing, lastMove, parseRoute, sameAgent, 
 import type { Route } from "./router";
 import { Bar, IconLink, LayoutContext, MuxviewMark, Screen, useMedia } from "../ui/kit";
 import type { Layout } from "../ui/kit";
-import { pageScrolls } from "../ui/bar-follow";
+import { scrollPage } from "../ui/bar-follow";
 import { Sheet, Toaster } from "../ui/overlays";
 import { ComposeIcon } from "../ui/icons";
 import { HostList, HostsScreen, Placeholder, SignIn } from "../screens/hosts";
@@ -139,16 +139,12 @@ function Main({ route, sidebar }: { route: Route; sidebar: boolean }) {
     if (conversation) return;
     const saved = positions.get(key);
     // The page's own scroll: its bar stays in sight.
-    pageScrolls();
     if (lastMove() === "pop" && saved !== undefined) {
-      window.scrollTo(0, saved);
+      scrollPage(saved);
       // A list drawn from what was read before has its height now; one still reading gets there next frame.
-      requestAnimationFrame(() => {
-        pageScrolls();
-        window.scrollTo(0, saved);
-      });
+      requestAnimationFrame(() => scrollPage(saved));
     } else {
-      window.scrollTo(0, 0);
+      scrollPage(0);
     }
   }, [key, conversation]);
   useEffect(() => {
