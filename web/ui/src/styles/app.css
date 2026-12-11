@@ -2585,13 +2585,15 @@ pre.code {
 
 .step-under,
 .working-note {
-  padding-inline-start: calc(1.2em + var(--space-2));
   color: var(--text-3);
   font-size: var(--text-xs);
 }
 
-.step-under {
-  padding-inline-start: var(--space-3);
+/* Under the working line's words, past its spinner. A step's lines start
+   where its title does, as the terminal sets them: "⎿" under the title's
+   first letter. */
+.working-note {
+  padding-inline-start: calc(1.2em + var(--space-2));
 }
 
 .background-work {
