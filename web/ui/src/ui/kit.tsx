@@ -267,6 +267,32 @@ export function Screen({ bar, children, className, after }: { bar: ReactNode; ch
 
 // ---- States ----
 
+/** Whether a page is sliding in or across now (motion.ts marks the page while it moves). */
+const pageMoving = (): boolean => document.documentElement.dataset.move !== undefined;
+
+/**
+ * [element] came in place of a spinner: it fades in, unless the page is
+ * still sliding in, which brings it along (a fade then waited for the slide
+ * to end in Chrome, and the page came in empty).
+ */
+export function arrive(element: HTMLElement): void {
+  if (pageMoving()) return;
+  element.classList.add("arrived");
+  // Off once it has faded in: a fade that started late (a long first layout)
+  // was cut off at a fixed time, and the rows popped in.
+  const done = (event?: AnimationEvent): void => {
+    if (event && (event.target !== element || event.animationName !== "arrive")) return;
+    element.classList.remove("arrived");
+    element.removeEventListener("animationend", done);
+    element.removeEventListener("animationcancel", done);
+    window.clearTimeout(timer);
+  };
+  element.addEventListener("animationend", done);
+  element.addEventListener("animationcancel", done);
+  // Never left on, should it not run at all (a page hidden meanwhile).
+  const timer = window.setTimeout(done, 3000);
+}
+
 /**
  * A page still reading: centred in the space under the bar. What it read
  * fades in in its place, and only that: what showed beside the spinner stays
@@ -283,11 +309,7 @@ export function Loading({ label }: { label: string }) {
       const showed = new Set([...place.children].filter((child) => child instanceof HTMLElement && child.offsetHeight > 0));
       queueMicrotask(() => {
         if (!place.isConnected) return;
-        for (const child of place.children) {
-          if (showed.has(child)) continue;
-          child.classList.add("arrived");
-          window.setTimeout(() => child.classList.remove("arrived"), 400);
-        }
+        for (const child of place.children) if (!showed.has(child) && child instanceof HTMLElement) arrive(child);
       });
     };
   }, []);

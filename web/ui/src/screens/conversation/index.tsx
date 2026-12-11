@@ -11,7 +11,7 @@ import { agentName } from "../../core/options";
 import type { SwitchDialog } from "../../core/switcher";
 import { agentHref } from "../../app/router";
 import type { Route } from "../../app/router";
-import { BackButton, Bar, Empty, Loading, Problem, Screen, Spinner, statusWord, useBusy } from "../../ui/kit";
+import { arrive, BackButton, Bar, Empty, Loading, Problem, Screen, Spinner, statusWord, useBusy } from "../../ui/kit";
 import { MenuButton, Sheet } from "../../ui/overlays";
 import type { MenuRow } from "../../ui/overlays";
 import { ArrowDownIcon, ChevronDownIcon, MoreIcon, PreviousMessageIcon } from "../../ui/icons";
@@ -140,6 +140,16 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
   const running = c.running();
   const head = c.head;
   const title = head?.title ?? t("agent_web_conversation");
+
+  // What the composer offers comes with what was read: it fades in with the
+  // rows. Drawn at once, it came over an empty page before the rows, and the
+  // page showed twice.
+  const read = Boolean(head);
+  const wasRead = useRef(read);
+  useLayoutEffect(() => {
+    if (read && !wasRead.current && composerRef.current) arrive(composerRef.current);
+    wasRead.current = read;
+  }, [read]);
 
   // The model, effort and mode: as the log says, or as a switch from here set them since; before them, the agent's state.
   let chip: { word: string; tone: string } | null = null;
