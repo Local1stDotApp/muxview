@@ -767,8 +767,12 @@ export class ConversationController {
   }
 
   toEnd(): void {
-    this.autoTop = this.maxTop();
-    this.scrollTop(this.autoTop);
+    const end = this.maxTop();
+    const top = this.top();
+    this.autoTop = end;
+    // At its end already, or past either end in Safari's bounce, which brings it back by
+    // itself. Scrolling now would cut the bounce short on every frame, and the page would shake.
+    if (top >= 0 && top < end) this.scrollTop(end);
     this.showJump();
   }
 
@@ -967,7 +971,8 @@ export class ConversationController {
     if (!viewport || viewport.scale > 1.01) return 0;
     // On iOS the screen itself ends at the keyboard (fit).
     if (this.root) return 0;
-    return Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
+    // In Safari's bounce at either end, the part you see can sit above the page's window: that is no keyboard.
+    return Math.max(0, Math.round(window.innerHeight - viewport.height - Math.max(0, viewport.offsetTop)));
   }
 
   /** The page ends above the composer, however tall a dialog or a long message makes it, so the end of the conversation always shows over it. */

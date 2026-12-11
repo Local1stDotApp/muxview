@@ -84,8 +84,12 @@ export class BarFollower {
 
   /** How far the page is scrolled, inside its range: Safari's bounce at either end moves nothing. */
   private top(): number {
-    const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-    return Math.min(Math.max(window.scrollY, 0), max);
+    return Math.min(Math.max(window.scrollY, 0), this.end());
+  }
+
+  /** How far the page can scroll. */
+  private end(): number {
+    return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
   }
 
   private height(): number {
@@ -98,6 +102,15 @@ export class BarFollower {
     const before = this.last;
     this.last = top;
     if (this.quieting || top === before) return;
+    // Up, onto its end: the end came up past where the page was, as the window grew at its
+    // foot (a browser's toolbar folding, the keyboard going) or the page got shorter. The
+    // reader didn't scroll, so the bar keeps its place in the window, or at the page's top
+    // takes its own.
+    if (top < before && top >= this.end() - 1) {
+      if (top <= 0) this.show("page", 0);
+      else if (this.place === "page") this.show("page", Math.max(0, this.y + top - before));
+      return;
+    }
     if (this.place === "pinned") {
       // At the page's top it is in its own place; going down, it leaves from where it was.
       if (top <= 0) this.show("page", 0);
