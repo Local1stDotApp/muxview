@@ -71,6 +71,11 @@ html.vv-lock body {
   overscroll-behavior: contain;
 }
 
+/* What scrolls in the composer (a long message, a list, a dialog) ends its scroll there too: past it Safari would pan the page (page-hold.ts). */
+.screen.vv .composer * {
+  overscroll-behavior: contain;
+}
+
 .screen.vv .bar-layer,
 .screen.vv .composer {
   inset-inline-start: 0;

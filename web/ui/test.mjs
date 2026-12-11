@@ -303,3 +303,55 @@ for (let step = 0; step < 4000; step++) {
 }
 follower.stop();
 console.log(`bar: ${barChecks} checks pass`);
+
+// iOS, while a conversation's screen follows the keyboard: a drag is the
+// browser's only where a box under the finger has more than it shows. Any
+// other one panned the page, and the composer came to rest above the keyboard.
+const holdBundle = await build({ entryPoints: ["src/ui/page-hold.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
+const { holdPage } = await import("data:text/javascript," + encodeURIComponent(holdBundle.outputFiles[0].text));
+const touchHeard = {};
+globalThis.document = {
+  addEventListener: (type, heard) => { touchHeard[type] = heard; },
+  removeEventListener: (type, heard) => { if (touchHeard[type] === heard) delete touchHeard[type]; },
+};
+globalThis.getComputedStyle = (box) => box.style;
+/** A box: how it overflows, how much it holds and shows, and what it is in. */
+const part = (parentElement, overflowY = "visible", holds = 100, shows = 100, overflowX = "visible", wide = 300) => ({ parentElement, style: { overflowY, overflowX, position: "static" }, scrollHeight: holds, clientHeight: shows, scrollWidth: wide, clientWidth: 300 });
+const fixed = (box) => { box.style.position = "fixed"; return box; };
+// The screen holds the bar, the conversation's scroller and the composer side by side, as kit.tsx draws them.
+const screenBox = part(part(null, "hidden"), "hidden");
+const longTalk = part(screenBox, "auto", 4000, 432);
+const shortTalk = part(screenBox, "auto", 432, 432);
+const titleText = part(part(fixed(part(screenBox)), "hidden"), "hidden");
+const composerBox = fixed(part(screenBox));
+const emptyField = part(part(composerBox), "auto", 44, 44);
+const longDraft = part(part(composerBox), "auto", 400, 173);
+const wideCode = part(part(shortTalk), "auto", 80, 80, "auto", 900);
+const floating = part(fixed(part(longTalk)));
+/** A finger comes down on [target] and moves by (dx, dy); whether the page called the browser's own move off. */
+const dragged = (target, dx, dy, { fingers = 1, cancelable = true } = {}) => {
+  const at = (x, y) => Array.from({ length: fingers }, () => ({ clientX: x, clientY: y }));
+  let calledOff = false;
+  touchHeard.touchstart?.({ touches: at(200, 400), target });
+  touchHeard.touchmove?.({ touches: at(200 + dx, 400 + dy), target, cancelable, preventDefault: () => { calledOff = true; } });
+  return calledOff;
+};
+let holdChecks = 0;
+const stays = (target, dx, dy, expected, what, how) => { deepStrictEqual(dragged(target, dx, dy, how), expected, what); holdChecks++; };
+stays(titleText, 0, 60, false, "the page scrolls: every drag is the browser's");
+holdPage(true);
+stays(titleText, 0, 60, true, "from the bar's title, cut with an ellipsis: the page stays");
+stays(titleText, 0, -40, true, "and upward from it");
+stays(emptyField, 0, -170, true, "from the empty message box: it scrolls, but has nothing to scroll");
+stays(longDraft, 0, -60, false, "a long message scrolls in its box");
+stays(longTalk, 0, 120, false, "the conversation scrolls in its screen");
+stays(shortTalk, 0, -150, true, "a conversation shorter than the screen: the page stays");
+stays(wideCode, -80, 6, false, "wide code in it scrolls sideways");
+stays(wideCode, 6, -80, true, "but takes no drag up or down");
+stays(floating, 0, -80, true, "a fixed box drawn inside the conversation doesn't scroll with it");
+stays(titleText, 0, 60, false, "two fingers zoom", { fingers: 2 });
+stays(shortTalk, 0, -150, false, "a move the browser already scrolls for is left alone", { cancelable: false });
+holdPage(false);
+stays(titleText, 0, 60, false, "let go: every drag is the browser's again");
+deepStrictEqual(Object.keys(touchHeard), [], "and nothing listens");
+console.log(`page hold: ${holdChecks + 1} checks pass`);

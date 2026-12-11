@@ -19,6 +19,7 @@ import type { Switcher } from "../../core/switcher";
 import { message, toast } from "../../core/toast";
 import { agentHref } from "../../app/router";
 import { holdBar, scrollPage } from "../../ui/bar-follow";
+import { holdPage } from "../../ui/page-hold";
 import { keysFor } from "./keys";
 
 /** A message typed here, and not yet in the stream's outbox. */
@@ -1110,8 +1111,10 @@ export class ConversationController {
       box.scrollTop = this.carried;
       window.scrollTo(0, 0);
       this.fit();
+      holdPage(true);
     } else {
       if (!this.root) return;
+      holdPage(false);
       this.root.style.height = "";
       this.root.style.transform = "";
       this.root = null;
