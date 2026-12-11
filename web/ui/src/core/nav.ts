@@ -34,12 +34,12 @@ const pageOf = (hash: string): string => hash.replace(/^#\/?/, "").split("?")[0]
 
 /** Called on every route change, with the address shown now. */
 export function routed(hash: string): void {
-  // The page puts each list back where it was by itself (App's Main), so the
-  // browser must not as well: on Back it moved the conversation to the
-  // list's place before the list came, and the conversation's top flashed
-  // (iOS Safari) or slid away (Chrome). It is kept for each entry, and
-  // Safari starts a link's new entry out "auto".
-  history.scrollRestoration = "manual";
+  // The browser puts each page's scroll back on Back and Forward, as on any
+  // site: Safari's swipe back shows its picture of the page before only
+  // when it does (else a blank page slides in). The router draws that page
+  // as the browser goes back, before its scroll lands (router.ts). An
+  // entry keeps its setting across reloads, and some were set "manual".
+  history.scrollRestoration = "auto";
   const at = placeOf(history.state);
   if (at === null) {
     // A new entry: the ones that came after the page before it are gone.
@@ -78,10 +78,22 @@ export function previousRoute(): string | null {
   return index > 0 ? stack[index - 1] ?? null : null;
 }
 
+/** One step back in the history, the page's own way (the router's, which draws the page before as it goes). */
+let goBack: () => void = () => history.back();
+
+export function setGoBack(back: () => void): void {
+  goBack = back;
+}
+
+/** The page's own Back, to the page it came from. */
+export function back(): void {
+  goBack();
+}
+
 /** Back to [href]: the browser's Back when that is where the page came from, otherwise in this page's place. */
 export function leave(href: string): void {
   if (cameFrom(href)) {
-    history.back();
+    goBack();
     return;
   }
   replaceWith(href);

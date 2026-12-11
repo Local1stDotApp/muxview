@@ -4,7 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, CSSProperties, ReactNode, Ref } from "react";
 import { t } from "../core/l10n";
-import { cameFrom } from "../core/nav";
+import { back, cameFrom } from "../core/nav";
 import { markOf } from "../core/marks";
 import { message, toast } from "../core/toast";
 import { BackIcon, ChevronIcon, SidebarIcon } from "./icons";
@@ -141,7 +141,7 @@ export function BackButton({ href, label }: { href: string; label?: string }) {
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0 || !cameFrom(href)) return;
         event.preventDefault();
-        history.back();
+        back();
       }}
     >
       <BackIcon />

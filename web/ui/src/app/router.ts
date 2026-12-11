@@ -3,7 +3,8 @@
 // page with unsaved changes asks before it is left.
 
 import { useSyncExternalStore } from "react";
-import { historyPlace, routed, shownAddress, shownPlace, stay } from "../core/nav";
+import { flushSync } from "react-dom";
+import { historyPlace, previousRoute, routed, setGoBack, shownAddress, shownPlace, stay } from "../core/nav";
 import { movePage } from "./motion";
 
 export type SetupPage =
@@ -103,6 +104,8 @@ export function screenKey(route: Route): string {
 // ---- Following the address ----
 
 let address = "";
+/** The address being drawn: the last one asked for, so a drawing that comes late never draws an older one. */
+let target = "";
 let started = false;
 /** How the page got to the address shown: a new entry, Back (or Forward to an entry it had), or one in its place. */
 let move: "push" | "pop" | "replace" = "push";
@@ -123,29 +126,43 @@ const subscribe = (listener: () => void): (() => void) => {
   return () => listeners.delete(listener);
 };
 
-function commit(): void {
+function show(): void {
+  address = target;
+  leaving = null;
+  emit();
+}
+
+/** The page's own Back is sliding the page out: this resolves once the page before is drawn. */
+let arrived: (() => void) | null = null;
+
+/** [now]: Back or Forward of the browser, drawn before this event ends (see traversed). */
+function commit(now = false): void {
   const before = shownPlace();
   const place = historyPlace();
   move = place === null ? "push" : place === before ? "replace" : "pop";
   routed(location.hash);
   const next = location.hash;
+  target = next;
+  if (arrived) {
+    flushSync(show);
+    const done = arrived;
+    arrived = null;
+    done();
+    return;
+  }
   // The first page just shows; after it, a move to another screen is drawn as one.
   const changesPage = started && screenKey(parseRoute(address)) !== screenKey(parseRoute(next));
   started = true;
-  movePage(move, changesPage, () => {
-    address = next;
-    leaving = null;
-    emit();
-  });
+  movePage(move, changesPage, show, now);
 }
 
 /** A page with changes not saved yet asks before it goes; called off, the address goes back to it. */
-function moved(): void {
+function moved(now = false): void {
   // Back on the page shown, as after leaving was called off: it stays as it is.
   if (location.hash === shownAddress()) return;
   if (skipGuard) {
     skipGuard = false;
-    commit();
+    commit(now);
     return;
   }
   if (unsaved?.()) {
@@ -154,11 +171,67 @@ function moved(): void {
     emit();
     return;
   }
-  commit();
+  commit(now);
+}
+
+/** The address Back or Forward went to, drawn on its popstate: its hashchange has nothing left to do. */
+let popped: string | null = null;
+/** The address as the last popstate or hashchange left it: a popstate to another one has a hashchange to come. */
+let seen = "";
+
+/**
+ * Back or Forward, the browser's or the page's own: the page it goes to is
+ * drawn before this event ends. The browser puts that page's scroll back
+ * right after it (iOS Safari with the next frame it shows); drawn on the
+ * hashchange that comes later, the page leaving showed at the other's
+ * place for a few frames.
+ */
+function traversed(): void {
+  // A link's new entry (Chrome tells of it here too) comes in on its hashchange.
+  if (historyPlace() === null) return;
+  popped = location.hash === seen ? null : location.hash;
+  seen = location.hash;
+  moved(true);
+}
+
+function hashChanged(): void {
+  const was = popped;
+  popped = null;
+  seen = location.hash;
+  if (was === location.hash) return;
+  moved();
+}
+
+/**
+ * The page's own Back, to the page it came from: on a phone the page slides
+ * away as the browser goes back, and the page before is drawn as it lands
+ * (traversed), its scroll in place.
+ */
+function pageBack(): void {
+  if (unsaved?.() || previousRoute() === null) {
+    // The question comes first, as for the browser's own Back.
+    history.back();
+    return;
+  }
+  movePage("pop", true, () =>
+    new Promise<void>((done) => {
+      arrived = done;
+      history.back();
+      // Never held: the transition goes on with whatever is drawn.
+      window.setTimeout(() => {
+        if (arrived !== done) return;
+        arrived = null;
+        done();
+      }, 1000);
+    }),
+  );
 }
 
 export function startRouting(): void {
-  window.addEventListener("hashchange", moved);
+  window.addEventListener("popstate", traversed);
+  window.addEventListener("hashchange", hashChanged);
+  setGoBack(pageBack);
+  seen = location.hash;
   commit();
 }
 
