@@ -34,6 +34,12 @@ const pageOf = (hash: string): string => hash.replace(/^#\/?/, "").split("?")[0]
 
 /** Called on every route change, with the address shown now. */
 export function routed(hash: string): void {
+  // The page puts each list back where it was by itself (App's Main), so the
+  // browser must not as well: on Back it moved the conversation to the
+  // list's place before the list came, and the conversation's top flashed
+  // (iOS Safari) or slid away (Chrome). It is kept for each entry, and
+  // Safari starts a link's new entry out "auto".
+  history.scrollRestoration = "manual";
   const at = placeOf(history.state);
   if (at === null) {
     // A new entry: the ones that came after the page before it are gone.
