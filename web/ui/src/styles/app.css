@@ -1407,8 +1407,13 @@ textarea.field {
   animation: fade-in var(--normal) var(--ease);
 }
 
+/*
+ * An exit keeps its last frame until React Aria removes the dialog: the
+ * scrim ends before the sheet, and without it the scrim came back at full
+ * strength for a few frames as the sheet left.
+ */
 .sheet-overlay[data-exiting] {
-  animation: fade-in 180ms ease-in reverse;
+  animation: fade-in 180ms ease-in reverse forwards;
 }
 
 .sheet {
@@ -1429,7 +1434,7 @@ textarea.field {
 }
 
 .sheet[data-exiting] {
-  animation: sheet-up 200ms ease-in reverse;
+  animation: sheet-up 200ms ease-in reverse forwards;
 }
 
 .sheet-dialog {
@@ -1544,7 +1549,7 @@ textarea.field {
   }
 
   .sheet[data-exiting] {
-    animation: pop-in 140ms ease-in reverse;
+    animation: pop-in 140ms ease-in reverse forwards;
   }
 
   .sheet-dialog {
@@ -1578,7 +1583,7 @@ textarea.field {
 }
 
 .popover[data-exiting] {
-  animation: pop-in 120ms ease-in reverse;
+  animation: pop-in 120ms ease-in reverse forwards;
 }
 
 .more-menu {
