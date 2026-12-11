@@ -26,6 +26,7 @@ use std::net::SocketAddr;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// sshj's connect timeout, as the Kotlin host sets it.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -42,6 +43,14 @@ const CHUNK: usize = 32 * 1024;
 const EXHAUSTED: &str = "Exhausted available authentication methods";
 /// sshj's words when the connection ends under a command.
 const BROKEN: &str = "Broken transport; encountered EOF";
+/// The commands and SFTP sessions one connection runs at once; the rest wait
+/// their turn. OpenSSH takes ten sessions on a connection (`MaxSessions`) and
+/// refuses the next: sixteen session lists asked for at once got six answers
+/// that said Herdr could not be reached. A command gives its turn back once
+/// its time is up, and waits for one no longer than it may run, so commands
+/// the host never ends cannot hold every turn and leave the rest waiting
+/// with no answer.
+const SESSIONS: usize = 8;
 
 /// The runtime every SSH connection lives on. The agent core blocks, so its
 /// calls arrive on plain threads; they hand the network work to this runtime
@@ -265,7 +274,10 @@ impl SshHost {
         let result = on_io(attempt.run()).unwrap_or_else(|| Err("The SSH runtime stopped".into()));
         match result {
             Ok(handle) => {
-                let connection = Arc::new(Connection { handle });
+                let connection = Arc::new(Connection {
+                    handle,
+                    turns: Arc::new(Semaphore::new(SESSIONS)),
+                });
                 *client = Some(connection.clone());
                 Ok(connection)
             }
@@ -328,9 +340,20 @@ impl Drop for SshHost {
 /// One signed-in connection.
 struct Connection {
     handle: Handle<Checker>,
+    /// A turn for each session open on it (see `SESSIONS`).
+    turns: Arc<Semaphore>,
 }
 
 impl Connection {
+    /// Waits for a turn to open a session; it ends when the turn is dropped.
+    async fn turn(&self) -> std::result::Result<OwnedSemaphorePermit, String> {
+        self.turns
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| BROKEN.to_string())
+    }
+
     fn is_connected(&self) -> bool {
         !self.handle.is_closed()
     }
@@ -652,19 +675,23 @@ async fn exec(
     command: String,
     timeout_millis: i64,
 ) -> std::result::Result<Vec<u8>, String> {
-    let mut channel = connection
-        .handle
-        .channel_open_session()
-        .await
-        .map_err(|error| error.to_string())?;
     let took_longer = || {
         format!(
             "{name} took longer than {} s to answer",
             timeout_millis / 1000
         )
     };
-    let deadline = tokio::time::Instant::now()
-        + Duration::from_millis(u64::try_from(timeout_millis).unwrap_or(0));
+    let time = Duration::from_millis(u64::try_from(timeout_millis).unwrap_or(0));
+    let mut turn = match tokio::time::timeout(time, connection.turn()).await {
+        Ok(turn) => Some(turn?),
+        Err(_) => return Err(took_longer()),
+    };
+    let mut channel = connection
+        .handle
+        .channel_open_session()
+        .await
+        .map_err(|error| error.to_string())?;
+    let deadline = tokio::time::Instant::now() + time;
     let watchdog = tokio::time::sleep_until(deadline);
     tokio::pin!(watchdog);
     let mut timed_out = false;
@@ -688,7 +715,10 @@ async fn exec(
                 Some(_) => {}
                 None => return Err(BROKEN.to_string()),
             },
-            () = &mut watchdog, if !timed_out => timed_out = true,
+            () = &mut watchdog, if !timed_out => {
+                timed_out = true;
+                turn = None;
+            }
         }
     }
     // Then up to five seconds for the host to close the channel.
@@ -701,10 +731,15 @@ async fn exec(
                 Some(_) => {}
                 None => return Err(BROKEN.to_string()),
             },
-            () = &mut watchdog, if !timed_out => timed_out = true,
+            () = &mut watchdog, if !timed_out => {
+                timed_out = true;
+                turn = None;
+            }
             () = &mut join => break,
         }
     }
+    // The answer is settled: what is left is waiting for the host.
+    drop(turn);
     let failure = if timed_out {
         took_longer()
     } else {
@@ -748,6 +783,7 @@ impl Attributes {
 /// message.
 pub struct Sftp {
     session: Arc<SftpSession>,
+    _turn: OwnedSemaphorePermit,
 }
 
 type SftpResult<T> = std::result::Result<T, russh_sftp::client::error::Error>;
@@ -764,7 +800,13 @@ fn sftp_error(error: russh_sftp::client::error::Error) -> AgentError {
 impl Sftp {
     fn open(connection: &Arc<Connection>) -> Result<Sftp> {
         let connection = connection.clone();
-        let session = on_io(async move {
+        let (session, turn) = on_io(async move {
+            let wait = Duration::from_secs(SFTP_TIMEOUT_SECONDS);
+            let turn = tokio::time::timeout(wait, connection.turn())
+                .await
+                .map_err(|_| format!("Timeout expired: {SFTP_TIMEOUT_SECONDS} SECONDS"))
+                .and_then(|turn| turn)
+                .map_err(AgentError::io)?;
             let channel = connection
                 .handle
                 .channel_open_session()
@@ -778,11 +820,12 @@ impl Sftp {
                 .await
                 .map_err(sftp_error)?;
             session.set_timeout(SFTP_TIMEOUT_SECONDS);
-            Ok::<SftpSession, AgentError>(session)
+            Ok::<_, AgentError>((session, turn))
         })
         .ok_or_else(stopped)??;
         Ok(Sftp {
             session: Arc::new(session),
+            _turn: turn,
         })
     }
 

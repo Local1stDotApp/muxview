@@ -415,3 +415,66 @@ fn files_go_over_sftp() {
     })
     .unwrap();
 }
+
+/// Runs `command` on its own thread, as the server's requests do.
+fn running(
+    ssh: &Arc<SshHost>,
+    command: &'static str,
+    timeout_millis: i64,
+) -> std::thread::JoinHandle<muxview_core::Result<Vec<u8>>> {
+    let ssh = ssh.clone();
+    std::thread::spawn(move || ssh.exec(command, timeout_millis))
+}
+
+#[test]
+fn a_command_past_its_time_gives_its_turn_to_the_next() {
+    let (address, port) = fixture_or_skip!();
+    let dir = temp_dir("ssh");
+    let ssh = Arc::new(host(&address, port, password(), known(&dir)));
+    ssh.exec("true", 5_000).unwrap();
+    // As many commands as the connection runs at once, each past its time
+    // after a second and ended by the host five seconds later.
+    let slow: Vec<_> = (0..8).map(|_| running(&ssh, "sleep 6", 1_000)).collect();
+    std::thread::sleep(std::time::Duration::from_millis(1_600));
+    assert_eq!(text(ssh.exec("echo next", 5_000).unwrap()), "next\n");
+    // Its turn came from a command past its time, not from one the host had
+    // ended: none of them has answered yet.
+    assert!(
+        slow.iter().all(|command| !command.is_finished()),
+        "the next command waited for the host to end one"
+    );
+    for command in slow {
+        assert_eq!(text(command.join().unwrap().unwrap()), "");
+    }
+}
+
+#[test]
+fn a_command_waits_for_its_turn_no_longer_than_it_may_run() {
+    let (address, port) = fixture_or_skip!();
+    let dir = temp_dir("ssh");
+    let ssh = Arc::new(host(&address, port, password(), known(&dir)));
+    ssh.exec("true", 5_000).unwrap();
+    // Every turn is taken for four seconds, by commands with time to spare.
+    let busy: Vec<_> = (0..8)
+        .map(|_| running(&ssh, "sleep 4; echo done", 10_000))
+        .collect();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let started = Instant::now();
+    let failure = ssh.exec("echo late", 1_000).unwrap_err();
+    let waited = started.elapsed().as_millis();
+    assert_eq!(
+        "Test box took longer than 1 s to answer",
+        failure.to_string()
+    );
+    // It gave up at its own time, with every turn still taken.
+    assert!(waited >= 900, "it waited {waited} ms");
+    assert!(
+        busy.iter().all(|command| !command.is_finished()),
+        "it waited {waited} ms, until a turn came free"
+    );
+    // One with the time to wait gets its turn when the first ends.
+    assert_eq!(text(ssh.exec("echo patient", 10_000).unwrap()), "patient\n");
+    for command in busy {
+        assert_eq!(text(command.join().unwrap().unwrap()), "done\n");
+    }
+}
