@@ -35,6 +35,11 @@ export function holdBar(on: boolean): void {
   current?.hold(on);
 }
 
+/** The page opens anew where it lands, as the conversation does once what it read first is drawn: its bar shows. */
+export function showBar(): void {
+  current?.reveal();
+}
+
 export class BarFollower {
   private place: Place = "pinned";
   private y = 0;
@@ -67,6 +72,11 @@ export class BarFollower {
       this.quieting = false;
       this.last = this.top();
     });
+  }
+
+  /** In sight at the window's top, as when the page opened. */
+  reveal(): void {
+    if (!this.held) this.show("pinned");
   }
 
   hold(on: boolean): void {
