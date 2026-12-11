@@ -200,8 +200,11 @@ html[data-move="fade"]::view-transition-new(*) {
 
 /* ---- What was read, in place of the spinner ---- */
 
-.arrived > *,
-.tab-body {
+/* Only what came fades in (kit.tsx's Loading marks it), and a tab's page only
+   when its tab was picked: what shows already, or shows again on the way
+   back from another page, never goes away to fade in again. */
+.arrived,
+.tab-body.picked {
   animation: arrive 260ms ease-out backwards;
 }
 

@@ -79,10 +79,13 @@ export function Tabs({ host, kind, current }: { host: string; kind: string; curr
   );
 }
 
-/** A tab's page, fading in as its tab is picked. */
+/** A tab's page, fading in as its tab is picked. The tab the home opens with is there at once, as the page around it is: coming back from a session, its list would otherwise go away and fade in again. */
 function TabBody(props: { route: Route & { host: string; kind: string }; tab: Tab; onInfo: (info: Partial<AgentInfo>) => void; embedded: boolean }) {
+  const [opened] = useState(props.tab);
+  const [picked, setPicked] = useState(false);
+  if (!picked && props.tab !== opened) setPicked(true);
   return (
-    <div className="tab-body" key={props.tab}>
+    <div className={picked ? "tab-body picked" : "tab-body"} key={props.tab}>
       <TabPage {...props} />
     </div>
   );

@@ -267,15 +267,28 @@ export function Screen({ bar, children, className, after }: { bar: ReactNode; ch
 
 // ---- States ----
 
-/** A page still reading: centred in the space under the bar. What it read fades in in its place. */
+/**
+ * A page still reading: centred in the space under the bar. What it read
+ * fades in in its place, and only that: what showed beside the spinner stays
+ * as it is. The whole page once faded in again, so an agent's tabs went away
+ * for a moment each time one of them had read.
+ */
 export function Loading({ label }: { label: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const body = ref.current?.closest<HTMLElement>(".screen-body, .side-body");
+    const place = ref.current?.parentElement;
+    if (!place) return;
     return () => {
-      if (!body || body.classList.contains("arrived")) return;
-      body.classList.add("arrived");
-      window.setTimeout(() => body.classList.remove("arrived"), 400);
+      // The spinner goes before what was read comes in: whatever has a height beside it now showed already.
+      const showed = new Set([...place.children].filter((child) => child instanceof HTMLElement && child.offsetHeight > 0));
+      queueMicrotask(() => {
+        if (!place.isConnected) return;
+        for (const child of place.children) {
+          if (showed.has(child)) continue;
+          child.classList.add("arrived");
+          window.setTimeout(() => child.classList.remove("arrived"), 400);
+        }
+      });
     };
   }, []);
   return (
