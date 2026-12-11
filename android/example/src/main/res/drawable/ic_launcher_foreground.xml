@@ -1,14 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Muxview's mark: an M in square cells with a cursor after it, inside the 66 dp safe zone. -->
+<!--
+  Muxview's mark: an M in square cells with a terminal's block cursor after it.
+  The cells are the ones web/ui/icons.py draws the web page's icons from, 60
+  wide and 35 tall around the middle, here at nine tenths of their size so
+  that the mark's corners stay inside the 66 dp safe zone.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#E2E2E9"
-        android:pathData="M27.5,36.5h7v35h-7z M55.5,36.5h7v35h-7z M33.5,43.5h8v7h-8z M48.5,43.5h8v7h-8z M40.5,49.5h9v8h-9z" />
-    <path
-        android:fillColor="#B0C6FF"
-        android:pathData="M69.5,67h11v4.5h-11z" />
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.9"
+        android:scaleY="0.9">
+        <path
+            android:fillColor="#F2F3F5"
+            android:pathData="M24,36.5h7v35h-7z M52,36.5h7v35h-7z M30,43.5h8v7h-8z M45,43.5h8v7h-8z M37,49.5h9v8h-9z" />
+        <path
+            android:fillColor="#4F86FB"
+            android:pathData="M66,36.5h18v35h-18z" />
+    </group>
 </vector>

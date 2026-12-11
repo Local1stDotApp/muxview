@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Draws the web page's icons from Muxview's mark: an M in square cells with a
-terminal's block cursor after it, in the page's dark colours. The M's cells
-are those of the Android example's launcher icon
+terminal's block cursor after it, in the page's dark colours. The Android
+example's launcher icon is the same mark, in the same cells and colours
 (android/example/src/main/res/drawable/ic_launcher_foreground.xml), and the
-page draws the same mark itself (MuxviewMark in src/ui/kit.tsx).
+page draws it itself too (MuxviewMark in src/ui/kit.tsx).
 
     python3 web/ui/icons.py           # after changing the mark or its colours
     python3 web/ui/icons.py --check   # CI: public/icons is current
