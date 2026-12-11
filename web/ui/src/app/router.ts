@@ -26,8 +26,6 @@ export type Route =
   | { page: "setup"; host: string; kind: string; setup: SetupPage }
   | { page: "conversation"; host: string; kind: string; session: string; find: string | null };
 
-export type AgentRoute = Exclude<Route, { page: "hosts" }>;
-
 const decode = (part: string): string => {
   try {
     return decodeURIComponent(part);

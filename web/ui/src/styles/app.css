@@ -495,11 +495,6 @@ html.vv-lock body {
   color: var(--accent-text);
 }
 
-.btn-danger {
-  background: var(--bad);
-  color: #fff;
-}
-
 .btn-danger-plain {
   background: color-mix(in srgb, var(--bad) 12%, transparent);
   color: var(--bad);
@@ -546,11 +541,6 @@ html.vv-lock body {
 .icon-btn:disabled,
 .icon-btn[data-disabled] {
   opacity: 0.32;
-}
-
-.icon-btn-filled {
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
 .icon-btn-space {
@@ -3324,10 +3314,6 @@ pre.code {
   .bar-title-btn:hover,
   .jump:hover {
     background: var(--fill-hover);
-  }
-
-  .icon-btn-filled:hover {
-    background: var(--accent-hover);
   }
 
   .btn-primary:hover:not(:disabled) {

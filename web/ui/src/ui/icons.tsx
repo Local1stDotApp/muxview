@@ -147,17 +147,3 @@ export const FolderIcon = (p: IconProps) => (
     <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.4l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z" />
   </Icon>
 );
-
-export const TerminalIcon = (p: IconProps) => (
-  <Icon size={16} {...p} strokeWidth={2}>
-    <path d="M5 7l5 5-5 5M12.5 17H19" />
-  </Icon>
-);
-
-export const ServerIcon = (p: IconProps) => (
-  <Icon size={16} {...p} strokeWidth={1.9}>
-    <rect x="3.5" y="4" width="17" height="7" rx="2" />
-    <rect x="3.5" y="13" width="17" height="7" rx="2" />
-    <path d="M7.5 7.5h.01M7.5 16.5h.01" strokeWidth={2.6} />
-  </Icon>
-);

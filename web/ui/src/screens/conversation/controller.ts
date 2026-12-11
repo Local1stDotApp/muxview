@@ -1160,13 +1160,6 @@ export class ConversationController {
       this.stopGlide();
       viewport?.removeEventListener("resize", onViewport);
       viewport?.removeEventListener("scroll", onViewport);
-      if (this.root) {
-        this.root.style.height = "";
-        this.root.style.transform = "";
-        holdBar(false);
-      }
-      this.root = null;
-      this.box = null;
     });
     // ⌘F (Ctrl+F elsewhere) opens Find, as in the apps with a keyboard; a second one in Find's own field is the browser's.
     const mac = /Mac|iPhone|iPad/.test(navigator.platform);

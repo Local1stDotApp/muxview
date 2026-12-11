@@ -76,7 +76,7 @@ export function Spinner({ size = 18, className }: { size?: number; className?: s
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   busy?: boolean;
-  variant?: "primary" | "plain" | "tinted" | "danger" | "ghost";
+  variant?: "primary" | "plain" | "tinted" | "ghost";
   size?: "sm" | "md" | "lg";
   ref?: Ref<HTMLButtonElement>;
 };
@@ -97,7 +97,7 @@ export function Button({ busy = false, variant = "plain", size = "md", className
   );
 }
 
-type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { label: string; busy?: boolean; variant?: "plain" | "filled" | "glass"; ref?: Ref<HTMLButtonElement> };
+type IconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { label: string; busy?: boolean; variant?: "plain" | "glass"; ref?: Ref<HTMLButtonElement> };
 
 /** A round 44-point button with an icon, named by [label]. */
 export function IconButton({ label, busy = false, variant = "plain", className, children, ...rest }: IconButtonProps) {
