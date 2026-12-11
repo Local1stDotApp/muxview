@@ -25,6 +25,8 @@ jobs:
         run: python3 spec/l10n/generate.py --check
       - name: Generated command lists match commands.json
         run: python3 spec/completion/generate.py --check
+      - name: The web page's icons match the mark
+        run: python3 web/ui/icons.py --check
 
   feishu-bridge:
     runs-on: ubuntu-latest

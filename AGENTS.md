@@ -50,6 +50,9 @@ xcodebuild -scheme MuxviewUI -destination 'generic/platform=iOS Simulator' build
 cd apple/Example && xcodegen && xcodebuild -scheme MuxviewExample -destination 'generic/platform=iOS Simulator' build
                                                # the iOS example (XcodeGen)
 
+python3 web/ui/icons.py                        # after changing Muxview's mark or its colours
+python3 web/ui/icons.py --check                # CI: the web page's icons are current
+
 cd web/ui && npm ci && npm run build           # the web page (Node 20.19+ or 22.12+)
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
                                                # the Rust core and the web server

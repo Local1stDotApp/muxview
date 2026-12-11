@@ -332,6 +332,20 @@ The address keeps working after restarts; `tailscale serve --https=443 off`
 stops it. Don't use `tailscale funnel`, which puts the page on the open
 internet.
 
+## Put it on your home screen
+
+Muxview can sit on your phone's home screen and open in a window of its
+own, without the browser's bars.
+
+- **iPhone and iPad:** in Safari, open Share (if it isn't in the address
+  bar, look under •••) and choose Add to Home Screen. If that isn't in the
+  list, tap View More.
+- **Android:** in Chrome's menu, tap Add to Home screen (or Install app)
+  and confirm. A plain `http://` address works the same way.
+
+It is the same page, not a copy of it: it needs the server just as the
+browser does, and may ask for the token once more.
+
 ## Keep it private
 
 The server holds SSH keys to your machines and types into agents that run

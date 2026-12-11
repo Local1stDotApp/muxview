@@ -172,6 +172,35 @@ html.vv-lock body {
   transform: translateY(-100%);
 }
 
+/*
+ * A home-screen app on iOS 26 and later blurs the first 40 px or so of the
+ * page, the bar's parts with it, as it blurs a page under the system's own
+ * bars. It leaves that out for a page with a bar of its own, and paints the
+ * status bar in that bar's colour: a fixed box of the window's width, over
+ * 10 px tall, with a background, that is the first thing it finds at the
+ * window's top. This box is that, clear to the eye. A pseudo-element does
+ * not count, and neither does the bar's layer, which has no width.
+ */
+.window-top {
+  display: none;
+}
+
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    .window-top {
+      display: block;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 12px;
+      z-index: 21;
+      background: color-mix(in srgb, var(--bg) 1%, transparent);
+      pointer-events: none;
+    }
+  }
+}
+
 /* The bar spans the screen and is clear: only its parts take a tap. */
 .bar {
   position: absolute;
@@ -944,24 +973,19 @@ html.vv-lock body {
   display: block;
 }
 
+/* The mark keeps its own colours in light and dark, as an app's icon does (icons.py has the same three). */
 .muxview-mark-tile {
-  fill: var(--accent);
+  fill: #0e0f11;
+  stroke: var(--separator-strong);
+  stroke-width: 1;
 }
 
-.muxview-mark-pane {
-  fill: rgba(255, 255, 255, 0.96);
+.muxview-mark-cells {
+  fill: #f2f3f5;
 }
 
-.muxview-mark-pane.soft {
-  fill: rgba(255, 255, 255, 0.55);
-}
-
-.muxview-mark-caret {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.muxview-mark-cursor {
+  fill: #4f86fb;
 }
 
 /* ---- Session lists ---- */

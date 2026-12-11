@@ -422,15 +422,19 @@ export function NavRow({
   );
 }
 
-/** Muxview's own mark: a terminal split into panes, as a multiplexer splits it. */
+/**
+ * Muxview's own mark: an M in square cells with a terminal's block cursor
+ * after it, on a dark tile. The home-screen and tab icons are the same mark
+ * (icons.py draws them); its cells are in the launcher icon's units.
+ */
 export function MuxviewMark({ size = 56 }: { size?: number }) {
   return (
     <svg className="muxview-mark" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-      <rect className="muxview-mark-tile" x="2" y="2" width="60" height="60" rx="16" />
-      <rect className="muxview-mark-pane" x="12" y="14" width="19" height="36" rx="4.5" />
-      <rect className="muxview-mark-pane" x="35" y="14" width="17" height="16" rx="4.5" />
-      <rect className="muxview-mark-pane soft" x="35" y="34" width="17" height="16" rx="4.5" />
-      <path className="muxview-mark-caret" d="M17 26.5l4.5 4-4.5 4" />
+      <rect className="muxview-mark-tile" x="2" y="2" width="60" height="60" rx="14" />
+      <g transform="translate(32 32) scale(0.6667) translate(-54 -54)">
+        <path className="muxview-mark-cells" d="M24 36.5h7v35h-7zM52 36.5h7v35h-7zM30 43.5h8v7h-8zM45 43.5h8v7h-8zM37 49.5h9v8h-9z" />
+        <path className="muxview-mark-cursor" d="M66 36.5h18v35h-18z" />
+      </g>
     </svg>
   );
 }
