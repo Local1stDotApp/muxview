@@ -496,7 +496,10 @@ pub async fn documents(state: &WebState, call: &Call) -> Reply {
                 // Named as on the Projects tab: from each project's newest
                 // log, read now where it was not read yet.
                 let projects = if kind == AgentDocumentKind::Memory {
-                    SetupViews::project_names(&items, &host.projects(&home).unwrap_or_default())
+                    SetupViews::project_names(
+                        &items,
+                        &host.projects(&home, usize::MAX).unwrap_or_default(),
+                    )
                 } else {
                     IndexMap::new()
                 };

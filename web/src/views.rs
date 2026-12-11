@@ -307,22 +307,25 @@ pub fn start_choices(kind: AgentKind, codex: Option<&CodexModelCatalog>) -> Json
     }
 }
 
+/// How many folders the New session form offers.
+pub const FORM_FOLDERS: usize = 30;
+
 /// The folders a new session can start in, newest first: the newest 30 the
 /// agent has worked in, and `keep` wherever it comes, for a project New
 /// session was opened from.
-pub fn projects(sessions: &[AgentSession], keep: Option<&str>) -> Vec<JsonVal> {
-    let known: Vec<AgentProject> = AgentSessionScan::projects(sessions)
-        .into_iter()
+pub fn projects(projects: &[AgentProject], keep: Option<&str>) -> Vec<JsonVal> {
+    let known: Vec<&AgentProject> = projects
+        .iter()
         .filter(|project| project.cwd.is_some())
         .collect();
     let late = known
         .iter()
-        .skip(30)
+        .skip(FORM_FOLDERS)
         .filter(|project| keep.is_some() && project.cwd.as_deref() == keep)
         .take(1);
     known
         .iter()
-        .take(30)
+        .take(FORM_FOLDERS)
         .chain(late)
         .map(|project| obj! { "name" => &project.name, "cwd" => project.cwd.clone() })
         .collect()

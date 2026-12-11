@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::{
-    AgentHome, AgentKind, AgentLiveMatch, AgentLiveState, AgentProject, AgentRemote,
+    AgentError, AgentHome, AgentKind, AgentLiveMatch, AgentLiveState, AgentProject, AgentRemote,
     AgentRestingScreen, AgentSession, AgentSessionScan, HerdrAgent, HerdrIntegrationState, Result,
     kt,
 };
@@ -25,8 +25,17 @@ pub fn terminal_id(id: &str) -> Option<&str> {
         .filter(|rest| !rest.is_empty())
 }
 
-/// The sessions a page lists first, with their titles read.
-const FIRST_PAGE: i32 = 40;
+/// The sessions a list comes with titles for; a page asks for the rest as
+/// their rows scroll into view. A screen shows about this many, and each
+/// title read is time the whole list waits for.
+const FIRST_PAGE: usize = 20;
+
+/// Titles are read by this many commands at once, each with at least
+/// `DETAIL_LOGS` logs: a title costs the host a handful of processes (some
+/// 35 ms a log on a Mac, whose `tail -c` copies a byte at a time), and one
+/// command took forty logs one after another.
+const DETAIL_READS: usize = 4;
+const DETAIL_LOGS: usize = 5;
 
 /// How long what resting agents' screens said holds for a session list.
 const RESTING_LOOK_MS: i64 = 5_000;
@@ -317,20 +326,68 @@ impl Host {
     }
 
     /// Every session, newest first; titles for the first ones, the rest
-    /// through `details`. Blocking.
+    /// through `details`. A log that has not changed since it was read keeps
+    /// what was found in it, so listing again reads only the logs written
+    /// since. Blocking.
     pub fn sessions(&self, home: &AgentHome) -> Result<Vec<AgentSession>> {
+        // By path, as the core looks them up. By session id nothing was ever
+        // found, and every list read its first forty logs again.
         let known: IndexMap<String, AgentSession> = lock(&self.listed)
             .get(&home.kind)
             .map(|listed| {
                 listed
                     .iter()
-                    .map(|session| (session.id.clone(), session.clone()))
+                    .map(|session| (session.path.clone(), session.clone()))
                     .collect()
             })
             .unwrap_or_default();
-        let sessions = self.remote.sessions(home, &known, FIRST_PAGE)?;
+        let listed = self.remote.sessions(home, &known, 0)?;
+        let first: Vec<AgentSession> = listed.iter().take(FIRST_PAGE).cloned().collect();
+        let sessions = self.with_details(listed, &first)?;
         lock(&self.listed).insert(home.kind, sessions.clone());
         Ok(sessions)
+    }
+
+    /// `sessions`, with the titles of those of `wanted` that still need
+    /// their log read. Blocking.
+    fn with_details(
+        &self,
+        sessions: Vec<AgentSession>,
+        wanted: &[AgentSession],
+    ) -> Result<Vec<AgentSession>> {
+        let unread: Vec<AgentSession> = wanted
+            .iter()
+            .filter(|session| session.needs_details())
+            .cloned()
+            .collect();
+        if unread.is_empty() {
+            return Ok(sessions);
+        }
+        let share = unread.len().div_ceil(DETAIL_READS).max(DETAIL_LOGS);
+        let reads: Vec<Result<Vec<AgentSession>>> = std::thread::scope(|scope| {
+            let running: Vec<_> = unread
+                .chunks(share)
+                .map(|logs| scope.spawn(move || self.remote.with_details(logs, logs)))
+                .collect();
+            running
+                .into_iter()
+                .map(|read| {
+                    read.join().unwrap_or_else(|_| {
+                        Err(AgentError::other("A read of the logs ended early"))
+                    })
+                })
+                .collect()
+        });
+        let mut read: HashMap<String, AgentSession> = HashMap::new();
+        for logs in reads {
+            for session in logs? {
+                read.insert(session.path.clone(), session);
+            }
+        }
+        Ok(sessions
+            .into_iter()
+            .map(|session| read.remove(&session.path).unwrap_or(session))
+            .collect())
     }
 
     /// The sessions as last listed, or listed now. Blocking.
@@ -344,11 +401,12 @@ impl Host {
 
     /// The folders the agent's sessions ran in, the newest first. As in the
     /// apps, a project's name and folder come from its newest log, read now
-    /// where it was not read yet. Blocking.
-    pub fn projects(&self, home: &AgentHome) -> Result<Vec<AgentProject>> {
+    /// where it was not read yet, for the newest `count` of them. Blocking.
+    pub fn projects(&self, home: &AgentHome, count: usize) -> Result<Vec<AgentProject>> {
         let projects = AgentSessionScan::projects(&self.sessions(home)?);
         let unread: IndexSet<String> = projects
             .iter()
+            .take(count)
             .filter_map(|project| project.sessions.first())
             .filter(|session| session.needs_details())
             .map(|session| session.id.clone())
@@ -368,8 +426,22 @@ impl Host {
             .filter(|session| ids.contains(&session.id))
             .cloned()
             .collect();
-        let filled = self.remote.with_details(&all, &wanted)?;
-        lock(&self.listed).insert(home.kind, filled.clone());
+        let filled = self.with_details(all, &wanted)?;
+        // Into the list as it is now: it may have been read again meanwhile.
+        {
+            let mut listed = lock(&self.listed);
+            let kept = match listed.get(&home.kind) {
+                Some(now) => {
+                    let read: IndexMap<String, AgentSession> = filled
+                        .iter()
+                        .map(|session| (session.path.clone(), session.clone()))
+                        .collect();
+                    AgentSessionScan::carry(&read, now)
+                }
+                None => filled.clone(),
+            };
+            listed.insert(home.kind, kept);
+        }
         Ok(filled
             .into_iter()
             .filter(|session| ids.contains(&session.id))

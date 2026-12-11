@@ -831,6 +831,25 @@ pub async fn io<T: Send + 'static>(
     }
 }
 
+/// Runs two blocking reads at once, `first` on a thread of its own: a host
+/// runs each command on a channel of its own, so neither waits for the
+/// other. A session list waited for its logs and then for Herdr.
+pub(crate) fn together<A: Send, B>(
+    first: impl FnOnce() -> A + Send,
+    second: impl FnOnce() -> B,
+) -> (A, B) {
+    std::thread::scope(|scope| {
+        let first = scope.spawn(first);
+        let second = second();
+        (
+            first
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            second,
+        )
+    })
+}
+
 /// Herdr's state on the host, as a session list words it.
 fn herdr_word(host: &Host, state: Option<&AgentLiveState>) -> &'static str {
     match state {
@@ -975,8 +994,8 @@ async fn sessions(state: &WebState, call: &Call) -> Reply {
     let looked = {
         let (host, home) = (host.clone(), home.clone());
         io(move || {
-            let sessions = host.sessions(&home)?;
-            let state = live_state(&host);
+            let (state, sessions) = together(|| live_state(&host), || host.sessions(&home));
+            let sessions = sessions?;
             let live = match &state {
                 Some(AgentLiveState::Running { agents }) => {
                     Some(host.list_live(home.kind, &sessions, agents))
@@ -1072,7 +1091,13 @@ async fn new_form(state: &WebState, call: &Call) -> Reply {
     };
     let keep = call.query.get("project").map(str::to_string);
     let form = io(move || {
-        let live = live_state(&host);
+        // The folders are the Projects tab's newest ones, their logs read
+        // where they were not yet. Taken from the sessions whose titles the
+        // list had read, they were three of ten.
+        let (live, projects) = together(
+            || live_state(&host),
+            || host.projects(&home, views::FORM_FOLDERS),
+        );
         // Codex's and Grok Build's models come from the list each keeps,
         // read again in case it changed.
         let codex = if home.kind == AgentKind::Codex || home.kind == AgentKind::Grok {
@@ -1086,7 +1111,7 @@ async fn new_form(state: &WebState, call: &Call) -> Reply {
             "speaker" => home.kind.speaker_name(),
             "canStart" => host.can_start(&home, live.as_ref()),
             "homeFolder" => views::home_folder(&home),
-            "projects" => views::projects(&host.sessions(&home)?, keep.as_deref()),
+            "projects" => views::projects(&projects?, keep.as_deref()),
             "herdrSession" => host.remote.herdr().map(|herdr| herdr.session),
             "choices" => views::start_choices(home.kind, codex.as_ref()),
         })
@@ -1180,8 +1205,8 @@ async fn details(state: &WebState, mut call: Call) -> Reply {
         .map(JsonVal::str)
         .collect();
     let found = io(move || {
-        let found = host.details(&home, &ids)?;
-        let live: IndexMap<String, _> = host.live_agents(home.kind);
+        let (live, found) = together(|| host.live_agents(home.kind), || host.details(&home, &ids));
+        let found = found?;
         let names = views::project_names(&host.known(&home)?);
         let rows: Vec<JsonVal> = found
             .iter()
@@ -1747,8 +1772,8 @@ async fn projects(state: &WebState, call: &Call) -> Reply {
         Err(answer) => return answer,
     };
     let page = io(move || {
-        let live = live_state(&host);
-        let projects = host.projects(&home)?;
+        let (live, projects) = together(|| live_state(&host), || host.projects(&home, usize::MAX));
+        let projects = projects?;
         Ok(obj! {
             "home" => views::home(&home),
             "canStart" => host.can_start(&home, live.as_ref()),
@@ -1772,16 +1797,12 @@ async fn project(state: &WebState, call: &Call) -> Reply {
     };
     let key = call.query.get("key").unwrap_or("").to_string();
     let page = io(move || {
-        let live = live_state(&host);
+        let (live, projects) = together(|| live_state(&host), || host.projects(&home, usize::MAX));
         let running = match &live {
             Some(AgentLiveState::Running { agents }) => host.by_session(home.kind, agents),
             _ => IndexMap::new(),
         };
-        let Some(project) = host
-            .projects(&home)?
-            .into_iter()
-            .find(|project| project.key == key)
-        else {
+        let Some(project) = projects?.into_iter().find(|project| project.key == key) else {
             return Err(WebError::Refused {
                 status: StatusCode::NOT_FOUND,
                 code: "no_such_project".into(),

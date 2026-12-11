@@ -10,8 +10,8 @@ use std::time::Duration;
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::json::{Json, JsonVal};
 use muxview_core::{
-    AgentHome, AgentKind, AgentLiveState, AgentLogReader, AgentLogReaderOutcome, AgentOutbox,
-    AgentOutboxState, AgentProcessSession, AgentScreens, AgentSession, ClaudeInputBox,
+    AgentError, AgentHome, AgentKind, AgentLiveState, AgentLogReader, AgentLogReaderOutcome,
+    AgentOutbox, AgentOutboxState, AgentProcessSession, AgentScreens, AgentSession, ClaudeInputBox,
     ClaudeNewSession, ClaudeScreens, ClaudeScreensBackground, ClaudeScreensSideQuestion,
     CodexCommandOutput, CodexNewSession, CodexScreens, HerdrAgent, HerdrAgentStatus,
     HerdrIntegrationState, Result, SessionTranscript, SessionTranscriptBackgroundTaskKind,
@@ -631,6 +631,30 @@ impl SessionStream {
         if following {
             return Ok(Some(Vec::new()));
         }
+        if !self.host.config.herdr {
+            let none = None::<fn() -> Result<AgentLiveState>>;
+            return self.changes(look, none).map(Some);
+        }
+        // Herdr is asked while the log is read, on a channel of its own:
+        // a conversation opened only after one had waited for the other.
+        std::thread::scope(|scope| {
+            let live = scope.spawn(|| self.host.remote.live_state());
+            let live = move || {
+                live.join()
+                    .unwrap_or_else(|_| Err(AgentError::other("The look at Herdr ended early")))
+            };
+            self.changes(look, Some(live)).map(Some)
+        })
+    }
+
+    /// What the log, Herdr (`live`, where the host keeps sessions running
+    /// there) and the messages on their way show that the page has not been
+    /// sent.
+    fn changes(
+        &self,
+        look: &mut Look,
+        live: Option<impl FnOnce() -> Result<AgentLiveState>>,
+    ) -> Result<Vec<SseEvent>> {
         let mut events = Vec::new();
         if self.session_id().is_none()
             && let Some(found) = self.find_session().ok().flatten()
@@ -731,10 +755,9 @@ impl SessionStream {
         {
             events.push(event);
         }
-        let live = if self.host.config.herdr {
-            self.live_event(look)
-        } else {
-            self.off_event(look)
+        let live = match live {
+            Some(live) => self.live_event(look, live()),
+            None => self.off_event(look),
         };
         events.extend(live);
         let take_back = self.flags().take_back_text.take();
@@ -751,7 +774,7 @@ impl SessionStream {
         if let Some(error) = earlier_failed {
             events.push(SseEvent::new("problem", Json::obj(&[("error", &error)])));
         }
-        Ok(Some(events))
+        Ok(events)
     }
 
     /// Matches the messages on their way against the log just read.
@@ -960,8 +983,8 @@ impl SessionStream {
         Some(SseEvent::new("transcript", data))
     }
 
-    fn live_event(&self, look: &mut Look) -> Option<SseEvent> {
-        let state = match self.host.remote.live_state() {
+    fn live_event(&self, look: &mut Look, state: Result<AgentLiveState>) -> Option<SseEvent> {
+        let state = match state {
             Ok(state) => state,
             Err(error) => {
                 // Unknown, so a message on its way is not given up on.
