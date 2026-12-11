@@ -128,30 +128,13 @@ html.vv-lock body {
 }
 
 /*
- * Under the bar's parts the page fades as under iOS's scroll edge effect:
- * blurred and faded the more, the nearer the window's top, with no line.
- * It takes no tap, and it sits in the bar's layer, which Safari doesn't
- * paint the status bar for (see bar-follow.ts). The composer has no such
- * layer: Safari would paint the place of its toolbar in its colour, so the
- * page runs under its toolbar as under any web page's, and only the
+ * Between the bar's parts the page runs as it runs under Safari's status
+ * bar, sharp and unfaded: a fade there read as a solid band under a clear
+ * status bar. Only the parts are glass. The composer has no full-width
+ * layer either: Safari would paint the place of its toolbar in its colour,
+ * so the page runs under its toolbar as under any web page's, and only the
  * composer's capsule is glass.
  */
-.bar {
-  isolation: isolate;
-}
-
-.bar::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0 0 -22px;
-  pointer-events: none;
-  -webkit-backdrop-filter: blur(14px) saturate(1.6);
-  backdrop-filter: blur(14px) saturate(1.6);
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 82%, transparent), color-mix(in srgb, var(--bg) 62%, transparent) 55%, transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 50%, transparent);
-  mask-image: linear-gradient(to bottom, #000 0, #000 50%, transparent);
-}
 
 /* A glass part floating over the page, as the jump button is: the bar's ends and its title. */
 .bar-side-inner:not(:empty),
