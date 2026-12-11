@@ -2,16 +2,16 @@
 // On a phone it is a page of its own; on a wide window it fills the sidebar.
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ReactNode, RefObject } from "react";
+import type { CSSProperties, MouseEvent, ReactNode, RefObject } from "react";
 import { api, path } from "../core/api";
 import type { Host, ListLive, OtherAgent, Session } from "../core/api";
 import { isSearchable, ranges } from "../core/fold";
 import { ltr, t, tn } from "../core/l10n";
-import { replaceAddress } from "../core/nav";
+import { replaceAddress, replaceWith } from "../core/nav";
 import { agentName } from "../core/options";
 import { clock, dayTitle, relativeTime } from "../core/time";
 import { keep, keptValue, useResource } from "../app/resource";
-import { agentHref } from "../app/router";
+import { agentHref, hasUnsaved, isHome, parseRoute, sameAgent } from "../app/router";
 import type { Route } from "../app/router";
 import { AgentMark, BackButton, Bar, Empty, IconLink, InlineLoading, Loading, LiveWord, Problem, Screen, SectionTitle, useLayout } from "../ui/kit";
 import { BackIcon, ComposeIcon, SearchIcon, CloseIcon } from "../ui/icons";
@@ -168,8 +168,24 @@ export function AgentSidebar({ route }: { route: Exclude<Route, { page: "hosts" 
     lastTabs.set(key, tab);
   }, [key, tab]);
   const [pane, top] = useSideTop();
+  /**
+   * A pick in the sidebar changes what the page beside it shows. Another of
+   * the same kind (a session while one shows, a project, a Setup page) takes
+   * its place: Back then leaves it, rather than going back through every one
+   * picked. A page with changes not saved asks first, as for any link.
+   */
+  const pick = (event: MouseEvent<HTMLElement>): void => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#/"]');
+    const href = link?.getAttribute("href");
+    if (!link || !href || link.target || hasUnsaved()) return;
+    const next = parseRoute(href);
+    if (isHome(route) || isHome(next) || next.page !== route.page || !sameAgent(next, route)) return;
+    event.preventDefault();
+    replaceWith(href);
+  };
   return (
-    <div className="side-pane" ref={pane}>
+    <div className="side-pane" ref={pane} onClick={pick}>
       <div className="side-top" ref={top}>
         <div className="side-head">
           <a className="icon-btn icon-btn-plain" href="#/" aria-label={t("agent_back")} title={t("agent_back")}>
