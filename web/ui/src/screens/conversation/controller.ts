@@ -19,6 +19,7 @@ import type { Switcher } from "../../core/switcher";
 import { message, toast } from "../../core/toast";
 import { agentHref } from "../../app/router";
 import { holdBar, pageScrolls } from "../../ui/bar-follow";
+import { keysFor } from "./keys";
 
 /** A message typed here, and not yet in the stream's outbox. */
 export interface Typed {
@@ -379,18 +380,27 @@ export class ConversationController {
   private applyTranscript(event: TranscriptEvent): void {
     const before = this.items;
     if (event.reset || event.from === 0) {
-      // A new reading from the start, or earlier text: rows were added in front.
-      if (event.reset) {
-        this.open.clear();
-        this.arriving.clear();
-        this.keys = event.items.map(() => this.nextKey++);
-      } else {
-        const added = event.items.length - before.length;
-        this.keys = added >= 0 ? [...event.items.slice(0, added).map(() => this.nextKey++), ...this.keys] : event.items.map(() => this.nextKey++);
-      }
+      // The whole conversation: earlier text read in front (reset), or the
+      // stream again after the page reconnected, which may have rows at the
+      // end the page missed. A row that was here keeps its key, wherever it
+      // moved, so React keeps it as it is, opened or not; a key by count
+      // once took rows added at the end for rows in front, and every row
+      // was drawn again.
+      const firstBefore = this.keys[0];
+      this.keys = keysFor(before, this.keys, event.items, () => this.nextKey++);
+      this.arriving.clear();
       this.items = event.items;
-      // The reader stays where they were, measured from the foot, as rows come in front.
-      if (!this.follow) this.keepFromBottom = this.scrollHeight() - this.top();
+      if (before.length === 0) {
+        // The first reading opens at the end. A scroll of the empty page
+        // meanwhile is no reader's: Chrome on Android keeps a page its
+        // toolbar's height short of its end, so it put the empty page back
+        // at its top by itself, the end let go, and the conversation opened
+        // at its top.
+        this.follow = true;
+      } else if (!this.follow && this.keys[0] !== firstBefore) {
+        // Rows came or went in front: the reader stays where they were, measured from the foot.
+        this.keepFromBottom = this.scrollHeight() - this.top();
+      }
     } else {
       const keys = this.keys.slice(0, event.from);
       const fresh: number[] = [];

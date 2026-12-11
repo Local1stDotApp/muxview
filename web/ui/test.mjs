@@ -195,3 +195,25 @@ for (const file of readdirSync(new URL("src", import.meta.url), { recursive: tru
 }
 deepStrictEqual(missing, [], "text fields without a direction");
 console.log(`fields: ${fields} text fields name their direction`);
+
+// When the stream sends a conversation whole again (earlier text read in
+// front, or the page connected again after rows came), each row drawn
+// already keeps its key, so React keeps it, opened or not.
+const keysBundle = await build({ entryPoints: ["src/screens/conversation/keys.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
+const { keysFor } = await import("data:text/javascript," + encodeURIComponent(keysBundle.outputFiles[0].text));
+const row = (text) => ({ t: "assistant", text });
+const run = (...steps) => ({ t: "tools", steps: steps.map((text) => ({ t: "call", text })) });
+let keyChecks = 0;
+const keyed = (before, keys, items, expected, what) => {
+  let next = 100;
+  deepStrictEqual(keysFor(before, keys, items, () => next++), expected, what);
+  keyChecks++;
+};
+keyed([], [], [row("a"), row("b")], [100, 101], "the first reading: every row is new");
+keyed([row("c"), row("d")], [1, 2], [row("a"), row("b"), row("c"), row("d")], [100, 101, 1, 2], "earlier text in front");
+keyed([row("a"), row("b")], [1, 2], [row("a"), row("b"), row("c")], [1, 2, 100], "rows the page missed at the end");
+keyed([row("a"), run("ls")], [1, 2], [row("a"), run("ls", "cat"), row("done")], [1, 2, 100], "a run that went on keeps its key");
+keyed([row("b"), row("c")], [1, 2], [row("a"), row("b"), row("c"), row("d")], [100, 1, 2, 101], "rows in front and at the end");
+keyed([row("ok"), row("x"), row("ok")], [1, 2, 3], [row("ok"), row("x"), row("ok"), row("ok")], [1, 2, 3, 100], "the same words twice keep their order");
+keyed([row("a"), row("b")], [1, 2], [row("z")], [100], "another conversation altogether");
+console.log(`keys: ${keyChecks} checks pass`);
