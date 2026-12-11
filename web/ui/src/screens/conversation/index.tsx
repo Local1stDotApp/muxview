@@ -141,13 +141,17 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
   const head = c.head;
   const title = head?.title ?? t("agent_web_conversation");
 
-  // What the composer offers comes with what was read: it fades in with the
-  // rows. Drawn at once, it came over an empty page before the rows, and the
-  // page showed twice.
-  const read = Boolean(head);
+  // What the composer offers comes with what was read: it waits unseen and
+  // fades in with the rows. Drawn at once, it came over an empty page before
+  // the rows, and the page showed twice; shown beside the spinner when the
+  // agent's state came before its log, it went away and faded in again.
+  const read = Boolean(head) || c.noLog || Boolean(c.problem);
   const wasRead = useRef(read);
   useLayoutEffect(() => {
-    if (read && !wasRead.current && composerRef.current) arrive(composerRef.current);
+    const composer = composerRef.current;
+    if (!composer) return;
+    composer.classList.toggle("unread", !read);
+    if (read && !wasRead.current) arrive(composer);
     wasRead.current = read;
   }, [read]);
 

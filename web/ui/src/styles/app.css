@@ -2692,6 +2692,11 @@ pre.code {
   pointer-events: none;
 }
 
+/* Until the conversation is read: it comes with the rows (see the conversation screen). */
+.composer.unread {
+  visibility: hidden;
+}
+
 /* Over the keyboard, which has no safe area, a gap; at the screen's foot, the safe area alone. */
 .composer.over-keyboard {
   padding-bottom: var(--space-2);
