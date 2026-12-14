@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// The start of a text file that is too long to show whole.
 public struct TextHead: Equatable, Sendable {
@@ -30,27 +31,8 @@ public struct TextHead: Equatable, Sendable {
 
     /// Drops a broken tail: back to the last line end when that keeps at
     /// least half of the text, otherwise off a UTF-8 character split by the
-    /// cut.
+    /// cut. Where the cut goes is Muxview's Rust core (`TextHead`).
     public static func cutAtBoundary(_ data: Data) -> Data {
-        let window = max(data.count / 2, 1)
-        if let newline = data.lastIndex(of: 0x0A), data.endIndex - newline <= window {
-            return data.prefix(upTo: data.index(after: newline))
-        }
-        var end = data.endIndex
-        var back = 0
-        while end > data.startIndex, back < 4 {
-            let byte = data[data.index(before: end)]
-            if byte & 0x80 == 0 { break }
-            end = data.index(before: end)
-            back += 1
-            if byte & 0xC0 == 0xC0 { break }
-        }
-        // Only a sequence the cut left short is dropped; a whole one stays.
-        let tail = data[end...]
-        if let lead = tail.first, lead & 0xC0 == 0xC0 {
-            let need = lead & 0xE0 == 0xC0 ? 2 : (lead & 0xF0 == 0xE0 ? 3 : 4)
-            if tail.count >= need { return data }
-        }
-        return data.prefix(upTo: end)
+        textHeadCutAtBoundary(data: Data(data))
     }
 }

@@ -1064,9 +1064,17 @@ public protocol FfiTranscriptScannerProtocol: AnyObject, Sendable {
     func agent()  -> FfiTranscriptAgent?
     
     /**
-     * An independent scanner in the same state.
+     * An independent scanner in the same state, as Kotlin's `copy()` makes
+     * it: that one leaves out whether the Codex turn under way began with
+     * the person's message.
      */
     func copy()  -> FfiTranscriptScanner
+    
+    /**
+     * An independent scanner in exactly the same state, as a copy of
+     * Swift's scanner (a value) is.
+     */
+    func duplicate()  -> FfiTranscriptScanner
     
     /**
      * The conversation's entries so far.
@@ -1169,12 +1177,27 @@ open func agent() -> FfiTranscriptAgent?  {
 }
     
     /**
-     * An independent scanner in the same state.
+     * An independent scanner in the same state, as Kotlin's `copy()` makes
+     * it: that one leaves out whether the Codex turn under way began with
+     * the person's message.
      */
 open func copy() -> FfiTranscriptScanner  {
     return try!  FfiConverterTypeFfiTranscriptScanner_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_method_ffitranscriptscanner_copy(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * An independent scanner in exactly the same state, as a copy of
+     * Swift's scanner (a value) is.
+     */
+open func duplicate() -> FfiTranscriptScanner  {
+    return try!  FfiConverterTypeFfiTranscriptScanner_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_duplicate(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -4513,7 +4536,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_agent() != 1921) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy() != 13369) {
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy() != 60989) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_duplicate() != 7724) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_entries() != 14497) {

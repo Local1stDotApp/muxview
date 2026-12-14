@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// Reads a stretch of a session log on the server and sends back only
 /// whole lines, without what the transcript never shows.
@@ -143,7 +144,9 @@ public enum AgentLogRange {
 
 /// A session's conversation, read from its end: the newest stretch first,
 /// what the agent appends as it comes, and earlier stretches when the
-/// person scrolls up. Calls block; they take turns.
+/// person scrolls up. Calls block; they take turns. The reading is
+/// Muxview's Rust core (`AgentLogReader`); a reading crosses as a change to
+/// the entries this already holds, so a long session's text crosses once.
 public final class AgentLogReader: @unchecked Sendable {
     /// Runs a script on the server and returns what it printed, unpacked.
     public typealias Runner = ([String]) throws -> Data
@@ -170,102 +173,57 @@ public final class AgentLogReader: @unchecked Sendable {
         public let userMessages: Int
     }
 
+    private static let constants = logReaderConstants()
+
     /// The first look: enough for the last few turns of a busy session.
-    public static let firstBytes: Int64 = 1 << 20
+    public static var firstBytes: Int64 { constants.firstBytes }
+
     /// Each earlier stretch; one that holds no line break (an image pasted
     /// as one long line) is asked for again, twice as long.
-    public static let pageBytes: Int64 = 4 << 20
+    public static var pageBytes: Int64 { constants.pageBytes }
+
     /// How many earlier stretches the first look reads at most while what it
     /// read shows nothing: a log's end can be all bookkeeping, and "nothing
     /// recorded yet" is wrong for a session that has a conversation.
-    static let lookBackPages = 8
+    static var lookBackPages: Int { Int(constants.lookBackPages) }
 
     private let lock = NSLock()
-    private let firstBytes: Int64
-    private let pageBytes: Int64
-    private var parts: [String] = []
-    /// Where the read part of the log begins: a file of `parts` and an offset in it.
-    private var startPart = 0
-    private var startOffset: Int64 = 0
-    /// How far the newest file has been read; nil before the first read.
-    private var end: Int64?
-    private var size: Int64 = 0
-    /// The read lines, oldest first.
-    private var chunks: [Data] = []
-    private var scanner = SessionTranscriptScanner()
-    private var version = 0
-    /// How far Grok Build's updates file has been read, for the ends of
-    /// its turns (`GrokTurnEnds`): its chat log keeps none.
-    private var grokReading: GrokTurnEnds.Reading?
+    private let native: FfiLogReader
+
+    /// The entries of the last reading, and its version: what the core sends changes to.
+    private var held: [SessionTranscript.Entry] = []
+    private var heldVersion: Int64?
 
     public init(firstBytes: Int64 = AgentLogReader.firstBytes, pageBytes: Int64 = AgentLogReader.pageBytes) {
-        self.firstBytes = max(1, firstBytes)
-        self.pageBytes = max(1, pageBytes)
+        native = FfiLogReader(firstBytes: max(1, firstBytes), pageBytes: max(1, pageBytes))
     }
 
     /// Whether the log goes back further than what was read.
-    public var hasEarlier: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return end != nil && (startPart > 0 || startOffset > 0)
-    }
+    public var hasEarlier: Bool { native.hasEarlier() }
 
     /// The bytes of the read part, as the server sent them after filtering.
-    public var loadedBytes: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return chunks.reduce(0) { $0 + $1.count }
-    }
+    public var loadedBytes: Int { Int(native.loadedBytes()) }
 
     /// Reads what the agent appended since the last call, through the
     /// session's files (oldest first, see `AgentSession.parts`). The first
     /// call reads the newest file's end.
-    public func readMore(parts newParts: [String], run: Runner) throws -> Outcome {
+    public func readMore(parts newParts: [String], run: @escaping Runner) throws -> Outcome {
         lock.lock()
         defer { lock.unlock() }
-        guard let newest = newParts.last else { return .missing }
-        if newParts != parts {
-            if let end, !parts.isEmpty, newParts.count > parts.count, Array(newParts.prefix(parts.count)) == parts {
-                // Codex began a new file for the thread: the old one is finished.
-                let finished = try read(parts[parts.count - 1], start: .offset(end), end: nil, run: run)
-                if case .stretch(let stretch) = finished, stretch.start == end { append(stretch.lines) }
-                parts = newParts
-                self.end = 0
-                size = 0
-            } else {
-                reset(newParts)
-            }
+        let host = Host(run)
+        switch try host.failure.calling({ try native.readMore(parts: newParts, runner: host, have: heldVersion) }) {
+        case .missing: return .missing
+        case .unchanged: return .unchanged
+        case .read(let change, let version): return .read(apply(change, version: version), version: Int(version))
         }
-
-        guard let end else { return try readFirst(newest, run: run) }
-        guard case .stretch(let stretch) = try read(newest, start: .offset(end), end: nil, run: run) else {
-            reset(newParts)
-            return .missing
-        }
-        if stretch.size < end || stretch.start != end {
-            // Rewritten or cut short: read again from its end.
-            reset(newParts)
-            return try readFirst(newest, run: run)
-        }
-        size = stretch.size
-        // Grok writes a turn's end to its updates file after the turn's last line.
-        let ended = readGrokEnds(newest, run: run)
-        guard stretch.end > end || ended else { return .unchanged }
-        if stretch.end > end {
-            self.end = stretch.end
-            append(stretch.lines)
-        }
-        version += 1
-        return .read(transcript(), version: version)
     }
 
     /// Reads the stretch before what was read. Nil when the log begins there.
-    public func readEarlier(run: Runner) throws -> Earlier? {
+    public func readEarlier(run: @escaping Runner) throws -> Earlier? {
         lock.lock()
         defer { lock.unlock() }
-        guard end != nil, startPart > 0 || startOffset > 0 else { return nil }
-        try readPage(run: run)
-        return rescanned()
+        let host = Host(run)
+        return try host.failure.calling({ try native.readEarlier(runner: host, have: heldVersion) }).map(earlier)
     }
 
     /// For Find: reads back to the newest line before what was read that
@@ -273,177 +231,49 @@ public final class AgentLogReader: @unchecked Sendable {
     /// earlier line holds it; nothing is read then. In a session kept in
     /// several files, the file before is read a stretch at a time until the
     /// search reaches it.
-    public func readEarlier(run: Runner, matching query: String) throws -> Earlier? {
+    public func readEarlier(run: @escaping Runner, matching query: String) throws -> Earlier? {
         lock.lock()
         defer { lock.unlock() }
-        guard end != nil, startPart > 0 || startOffset > 0 else { return nil }
-        if startOffset > 0 {
-            let reply = try run(AgentLogRange.findScript(path: parts[startPart], before: startOffset, query: query))
-            if let at = try AgentLogRange.parseFind(reply) {
-                try prependStretch(from: max(0, at - Self.findContext), run: run)
-                return rescanned()
-            }
-            guard startPart > 0 else { return nil }
-            // Not in this file: the rest of it, then on into the one before.
-            try prependStretch(from: 0, run: run)
-            return rescanned()
-        }
-        try readPage(run: run)
-        return rescanned()
+        let host = Host(run)
+        return try host.failure.calling({ try native.readEarlierMatching(runner: host, matching: query, have: heldVersion) })
+            .map(earlier)
     }
 
-    /// Bytes read before a line Find reads back to: a few lines of what led to it.
-    static let findContext: Int64 = 32 * 1024
-
-    /// One stretch before what was read: `pageBytes`, or longer when no line begins in it.
-    private func readPage(run: Runner) throws {
-        var page = pageBytes
-        while true {
-            if startOffset > 0 {
-                // The read part starts a line, so the stretch before it ends in a break.
-                let from = max(0, startOffset - page)
-                guard case .stretch(let stretch) = try read(parts[startPart], start: .offset(from), end: startOffset, run: run) else {
-                    throw ReadError.badReply
-                }
-                if stretch.start == stretch.end, from > 0 {
-                    // No line began in it.
-                    page *= 2
-                    continue
-                }
-                guard stretch.end == startOffset else { throw ReadError.badReply }
-                startOffset = stretch.start
-                prepend(stretch.lines)
-            } else {
-                // The file before, read from its end.
-                let part = startPart - 1
-                guard case .stretch(let stretch) = try read(parts[part], start: .tail(page), end: nil, run: run) else {
-                    throw ReadError.badReply
-                }
-                if stretch.start == stretch.end, stretch.start > 0, page < stretch.size {
-                    page *= 2
-                    continue
-                }
-                startPart = part
-                startOffset = stretch.start
-                prepend(stretch.lines)
-            }
-            break
-        }
-    }
-
-    /// The part of the log before `startOffset` in the same file, from `offset`.
-    private func prependStretch(from offset: Int64, run: Runner) throws {
-        guard case .stretch(let stretch) = try read(parts[startPart], start: .offset(offset), end: startOffset, run: run),
-              stretch.end == startOffset
-        else { throw ReadError.badReply }
-        startOffset = stretch.start
-        prepend(stretch.lines)
-    }
-
-    /// Reads the kept lines again from the start, with what came before.
-    private func rescanned() -> Earlier {
-        let before = transcript()
-        rescan()
-        let after = transcript()
-        func users(_ transcript: SessionTranscript?) -> Int { transcript?.entries.filter { $0.kind == .user }.count ?? 0 }
-        version += 1
-        return Earlier(
-            transcript: after,
-            version: version,
-            entries: max(0, (after?.entries.count ?? 0) - (before?.entries.count ?? 0)),
-            userMessages: max(0, users(after) - users(before))
+    private func earlier(_ earlier: FfiLogEarlier) -> Earlier {
+        Earlier(
+            transcript: apply(earlier.change, version: earlier.version),
+            version: Int(earlier.version),
+            entries: Int(earlier.entries),
+            userMessages: Int(earlier.userMessages)
         )
     }
 
-    // MARK: - Private
-
-    private func rescan() {
-        scanner = SessionTranscriptScanner()
-        for chunk in chunks { scanner.feed(chunk) }
-    }
-
-    private func reset(_ newParts: [String]) {
-        parts = newParts
-        startPart = max(0, newParts.count - 1)
-        startOffset = 0
-        end = nil
-        size = 0
-        chunks = []
-        scanner = SessionTranscriptScanner()
-        grokReading = nil
-    }
-
-    /// Reads what Grok Build added to the session's updates file since the
-    /// last time; true when another turn's end came. Only for Grok's chat
-    /// log; a failed reading is tried again next time and keeps the log's.
-    private func readGrokEnds(_ logPath: String, run: Runner) -> Bool {
-        guard logPath.hasSuffix("/" + AgentKind.grok.sessionFileGlob) else { return false }
-        let before = grokReading ?? GrokTurnEnds.Reading()
-        guard let output = try? run(GrokTurnEnds.command(logPath: logPath, from: before.offset)),
-              let after = GrokTurnEnds.read(output, continuing: before)
-        else { return false }
-        grokReading = after
-        return after.ends != before.ends
-    }
-
-    private func readFirst(_ newest: String, run: Runner) throws -> Outcome {
-        var bytes = firstBytes
-        while true {
-            let reply = try read(newest, start: .tail(bytes), end: nil, run: run)
-            guard case .stretch(let stretch) = reply else { return .missing }
-            // A last line longer than the stretch: look further back.
-            if stretch.start == stretch.end, stretch.start > 0, bytes < stretch.size {
-                bytes *= 4
-                continue
-            }
-            startPart = parts.count - 1
-            startOffset = stretch.start
-            end = stretch.end
-            size = stretch.size
-            append(stretch.lines)
-            _ = readGrokEnds(newest, run: run)
-            // An end that shows nothing (bookkeeping, a command's output still
-            // being written): the stretches before it, until something shows
-            // or the log begins. A failed look is tried again whole.
-            do {
-                var pages = 0
-                while transcript() == nil, startPart > 0 || startOffset > 0, pages < Self.lookBackPages {
-                    try readPage(run: run)
-                    rescan()
-                    pages += 1
-                }
-            } catch {
-                reset(parts)
-                throw error
-            }
-            version += 1
-            return .read(transcript(), version: version)
+    /// The conversation a change makes of what is held, held from now on.
+    private func apply(_ change: FfiTranscriptChange?, version: Int64) -> SessionTranscript? {
+        guard let change else {
+            held = []
+            heldVersion = nil
+            return nil
         }
+        let tail = change.transcript.entries.map(SessionTranscript.Entry.init)
+        let entries = change.keep == 0 ? tail : Array(held.prefix(Int(change.keep))) + tail
+        held = entries
+        heldVersion = version
+        return SessionTranscript(change.transcript, entries: entries)
     }
 
-    private func read(_ path: String, start: AgentLogRange.Start, end: Int64?, run: Runner) throws -> AgentLogRange.Reply {
-        guard let reply = AgentLogRange.parse(try run(AgentLogRange.script(path: path, start: start, end: end))) else {
-            throw ReadError.badReply
+    /// The app's runner as the core calls it.
+    private final class Host: FfiLogRunner, @unchecked Sendable {
+        let failure = HostFailure()
+        private let run: Runner
+
+        init(_ run: @escaping Runner) {
+            self.run = run
         }
-        return reply
-    }
 
-    private func prepend(_ lines: Data) {
-        guard !lines.isEmpty else { return }
-        chunks.insert(lines, at: 0)
-    }
-
-    private func append(_ lines: Data) {
-        guard !lines.isEmpty else { return }
-        chunks.append(lines)
-        scanner.feed(lines)
-    }
-
-    /// The read part, from inside the log: what shows of it, a run of tool
-    /// calls with nothing said too.
-    private func transcript() -> SessionTranscript? {
-        var copy = scanner
-        return copy.finish(turnEnds: grokReading?.ends, fromInside: true)
+        func run(lines: [String]) throws -> Data {
+            try failure.hosting { try run(lines) }
+        }
     }
 }
 

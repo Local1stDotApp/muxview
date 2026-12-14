@@ -358,7 +358,17 @@ impl FfiTranscriptScanner {
             .map(|transcript| FfiTranscript::from(&transcript))
     }
 
-    /// An independent scanner in the same state.
+    /// An independent scanner in exactly the same state, as a copy of
+    /// Swift's scanner (a value) is.
+    pub fn duplicate(&self) -> Arc<Self> {
+        Arc::new(FfiTranscriptScanner {
+            scanner: Mutex::new(self.scanner().clone()),
+        })
+    }
+
+    /// An independent scanner in the same state, as Kotlin's `copy()` makes
+    /// it: that one leaves out whether the Codex turn under way began with
+    /// the person's message.
     pub fn copy(&self) -> Arc<Self> {
         Arc::new(FfiTranscriptScanner {
             scanner: Mutex::new(self.scanner().copy()),

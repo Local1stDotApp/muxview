@@ -843,6 +843,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_duplicate(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_entries(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_feed(
@@ -916,6 +918,8 @@ internal object UniffiLib {
     external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_agent(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_copy(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_duplicate(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_entries(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1251,7 +1255,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_agent() and 0xFFFF) != 1921) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy() and 0xFFFF) != 13369) {
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy() and 0xFFFF) != 60989) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_duplicate() and 0xFFFF) != 7724) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_entries() and 0xFFFF) != 14497) {
@@ -2434,9 +2441,17 @@ public interface FfiTranscriptScannerInterface {
     fun `agent`(): FfiTranscriptAgent?
     
     /**
-     * An independent scanner in the same state.
+     * An independent scanner in the same state, as Kotlin's `copy()` makes
+     * it: that one leaves out whether the Codex turn under way began with
+     * the person's message.
      */
     fun `copy`(): FfiTranscriptScanner
+    
+    /**
+     * An independent scanner in exactly the same state, as a copy of
+     * Swift's scanner (a value) is.
+     */
+    fun `duplicate`(): FfiTranscriptScanner
     
     /**
      * The conversation's entries so far.
@@ -2604,12 +2619,31 @@ open class FfiTranscriptScanner: Disposable, AutoCloseable, FfiTranscriptScanner
 
     
     /**
-     * An independent scanner in the same state.
+     * An independent scanner in the same state, as Kotlin's `copy()` makes
+     * it: that one leaves out whether the Codex turn under way began with
+     * the person's message.
      */override fun `copy`(): FfiTranscriptScanner {
             return FfiConverterTypeFfiTranscriptScanner.lift(
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_muxview_ffi_fn_method_ffitranscriptscanner_copy(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * An independent scanner in exactly the same state, as a copy of
+     * Swift's scanner (a value) is.
+     */override fun `duplicate`(): FfiTranscriptScanner {
+            return FfiConverterTypeFfiTranscriptScanner.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffitranscriptscanner_duplicate(
         it,
         _status)
 }

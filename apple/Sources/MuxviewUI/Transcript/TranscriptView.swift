@@ -549,8 +549,9 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
     }
 
     /// The messages, with each run of tool calls and their results folded
-    /// into one row, and the rows of the runs that are open after it. The
-    /// run under way reads as running while the agent is `working`.
+    /// into one row, and the rows of the runs that are open after it, as
+    /// the core folds them (`TranscriptFold`). The run under way reads as
+    /// running while the agent is `working`.
     private static func rows(
         for transcript: SessionTranscript, expanded: Set<Int>, openOutputs: Set<Int>, earlier: EarlierState, working: Bool
     ) -> [Row] {
@@ -559,49 +560,23 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         if earlier != .none { rows.append(.earlier) }
         let entries = transcript.entries
         let underWay = SessionTranscript.toolsUnderWay(entries, openCalls: transcript.openCalls, working: working)
-        var index = 0
-        while index < entries.count {
-            if case .compacted(let automatic) = entries[index].kind {
-                let summary = entries[index].text
-                let open = expanded.contains(index) && !summary.isEmpty
-                rows.append(.compaction(index: index, automatic: automatic, hasSummary: !summary.isEmpty, expanded: open))
-                if open { rows.append(.summary(summary)) }
-                index += 1
-                continue
-            }
-            guard isTool(entries[index]) else {
+        for row in TranscriptFold.rows(entries, expanded: expanded, openOutputs: openOutputs) {
+            switch row {
+            case .message(let index):
                 rows.append(.entry(entries[index], index: index))
-                index += 1
-                continue
+            case .tools(let start, let count, let open):
+                rows.append(.tools(start: start, entries: Array(entries[start..<start + count]), expanded: open, running: start == underWay))
+            case .compaction(let index, let automatic, let open):
+                rows.append(.compaction(index: index, automatic: automatic, hasSummary: !entries[index].text.isEmpty, expanded: open))
+            case .summary(_, let text):
+                rows.append(.summary(text))
+            case .outputHead(let index, let lines, let failed, let open):
+                rows.append(.outputHead(index: index, lines: lines, failed: failed, open: open))
+            case .output(let index, let part, let folded, _):
+                rows.append(.output(entries[index], index: index, part: part, folded: folded))
             }
-            var end = index
-            while end < entries.count, isTool(entries[end]) { end += 1 }
-            let run = Array(entries[index..<end])
-            let open = expanded.contains(index)
-            rows.append(.tools(start: index, entries: run, expanded: open, running: index == underWay))
-            if open {
-                for (offset, entry) in run.enumerated() {
-                    rows.append(contentsOf: Self.rows(for: entry, at: index + offset, openOutputs: openOutputs))
-                }
-            }
-            index = end
         }
         return rows
-    }
-
-    /// A call or a short output in one row. A long output folds to its
-    /// first lines under a row that says how long it is; open, it runs
-    /// over rows of a screenful or so, as one block.
-    private static func rows(for entry: SessionTranscript.Entry, at index: Int, openOutputs: Set<Int>) -> [Row] {
-        guard case .toolResult(let failed) = entry.kind, ToolOutput.folds(entry.text, failed: failed) else {
-            return [.entry(entry, index: index)]
-        }
-        let open = openOutputs.contains(index)
-        let head = Row.outputHead(index: index, lines: ToolOutput.lineCount(entry.text), failed: failed, open: open)
-        guard open else {
-            return [head, .output(entry, index: index, part: ToolOutput.preview(of: entry.text, failed: failed), folded: true)]
-        }
-        return [head] + ToolOutput.parts(of: entry.text).map { .output(entry, index: index, part: $0, folded: false) }
     }
 
     /// The long output a row opens or folds on a tap: its head, or its preview.
@@ -613,13 +588,6 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         }
     }
 
-    private static func isTool(_ entry: SessionTranscript.Entry) -> Bool {
-        switch entry.kind {
-        case .tool, .toolResult: return true
-        // A thought shows where it came, not inside the run it interrupts.
-        case .user, .assistant, .thinking, .note, .compacted, .turn: return false
-        }
-    }
 
     /// The entry a row opens or closes on a tap.
     private static func toggle(_ row: Row) -> Int? {
