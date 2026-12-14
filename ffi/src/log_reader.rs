@@ -76,23 +76,14 @@ struct Sent {
     version: Option<i64>,
 }
 
-#[derive(uniffi::Object)]
-pub struct FfiLogReader {
-    reader: AgentLogReader,
+/// Sends a conversation to the app as a change to what it holds: the
+/// entries it already has are kept, the rest are sent.
+#[derive(Default)]
+pub(crate) struct TranscriptSender {
     sent: Mutex<Sent>,
 }
 
-fn fingerprint(entry: &SessionTranscriptEntry) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    entry.kind.hash(&mut hasher);
-    entry.text.hash(&mut hasher);
-    entry.reply.hash(&mut hasher);
-    entry.mark.hash(&mut hasher);
-    entry.call.hash(&mut hasher);
-    hasher.finish()
-}
-
-impl FfiLogReader {
+impl TranscriptSender {
     fn sent(&self) -> MutexGuard<'_, Sent> {
         self.sent
             .lock()
@@ -101,7 +92,7 @@ impl FfiLogReader {
 
     /// `transcript` as a change to what the app holds at `have`, and that as
     /// what it holds now (at `version`).
-    fn change(
+    pub(crate) fn change(
         &self,
         transcript: Option<SessionTranscript>,
         have: Option<i64>,
@@ -134,13 +125,40 @@ impl FfiLogReader {
     }
 }
 
+#[derive(uniffi::Object)]
+pub struct FfiLogReader {
+    reader: AgentLogReader,
+    sent: TranscriptSender,
+}
+
+fn fingerprint(entry: &SessionTranscriptEntry) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    entry.kind.hash(&mut hasher);
+    entry.text.hash(&mut hasher);
+    entry.reply.hash(&mut hasher);
+    entry.mark.hash(&mut hasher);
+    entry.call.hash(&mut hasher);
+    hasher.finish()
+}
+
+impl FfiLogReader {
+    fn change(
+        &self,
+        transcript: Option<SessionTranscript>,
+        have: Option<i64>,
+        version: i64,
+    ) -> Option<FfiTranscriptChange> {
+        self.sent.change(transcript, have, version)
+    }
+}
+
 #[uniffi::export]
 impl FfiLogReader {
     #[uniffi::constructor]
     pub fn new(first_bytes: i64, page_bytes: i64) -> Arc<Self> {
         Arc::new(FfiLogReader {
             reader: AgentLogReader::new(first_bytes, page_bytes),
-            sent: Mutex::new(Sent::default()),
+            sent: TranscriptSender::default(),
         })
     }
 

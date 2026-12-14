@@ -823,6 +823,21 @@ impl AgentConversation {
         }
     }
 
+    /// The line the agent took back after a Stop, left out of the rows until
+    /// the log moves on: where it sits in the log, and its text.
+    pub fn taken_back(&self) -> Option<(i32, String)> {
+        lock(&self.outgoing)
+            .taken_back
+            .as_ref()
+            .map(|back| (back.index, back.text.clone()))
+    }
+
+    /// What Codex's slash commands sent from a client printed, where each
+    /// went.
+    pub fn command_outputs(&self) -> Vec<AgentCommandOutput> {
+        lock(&self.outgoing).command_outputs.clone()
+    }
+
     /// Whether the log was read, or a command printed something: a client
     /// shows rows then.
     pub fn has_rows(&self) -> bool {

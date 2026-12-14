@@ -661,6 +661,401 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 
 
 
+public protocol FfiAgentConversationProtocol: AnyObject, Sendable {
+    
+    /**
+     * A message typed in the app, on its way; `tag` names it in the app.
+     */
+    func add(text: String, tag: String?)  -> FfiAdded
+    
+    /**
+     * Codex began a new thread in the same process: looks follow the
+     * terminal until its log is written.
+     */
+    func followFreshThread(agent: HerdrAgent, sentAtMs: Int64) 
+    
+    /**
+     * A message that begins a new conversation in the same process: blocks
+     * while the new one is looked for, and gives it once found (looks show
+     * it then); null when none was, or none is to be followed.
+     */
+    func followIfNew(agent: HerdrAgent, text: String, sentAtMs: Int64)  -> String?
+    
+    /**
+     * One look. Herdr is asked while the log is read; `have` is the version
+     * of the log the app holds (null: none).
+     */
+    func look(have: Int64?) throws  -> FfiConversationLook
+    
+    /**
+     * A message from the app reached the agent.
+     */
+    func noteSent(text: String) 
+    
+    /**
+     * How long to wait before the next look.
+     */
+    func pauseMs()  -> Int64
+    
+    /**
+     * Reads what one of Codex's own slash commands printed, off its screen,
+     * once it settles; blocks while it does. False when nothing came.
+     */
+    func readCommandOutput(agent: HerdrAgent, command: String, before: [String]?, outboxId: Int32?, at: Int32)  -> Bool
+    
+    /**
+     * Message `id` reached the agent.
+     */
+    func sent(id: Int32) 
+    
+    /**
+     * The session shown, or null while a terminal's log is looked for.
+     */
+    func sessionId()  -> String?
+    
+    /**
+     * The app drives the agent's own pickers, or no longer.
+     */
+    func setSwitching(on: Bool) 
+    
+    /**
+     * A side question (`/btw`) went from the app.
+     */
+    func sideAsked() 
+    
+    /**
+     * Stop went from the app, its box empty.
+     */
+    func stopped() 
+    
+    /**
+     * The app put what the agent took back after a Stop in its box.
+     */
+    func tookBack(text: String) 
+    
+    /**
+     * Message `id` did not reach the agent; the app puts it back in its box.
+     */
+    func unsent(id: Int32) 
+    
+    /**
+     * The next look reads the stretch before what was read, or (with
+     * `matching`) back to the stretch that holds those words.
+     */
+    func wantEarlier(matching: String?) 
+    
+}
+open class FfiAgentConversation: FfiAgentConversationProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_muxview_ffi_fn_clone_ffiagentconversation(self.handle, $0) }
+    }
+public convenience init(memory: FfiAgentHostMemory, host: FfiAgentHost, home: FfiAgentHome, target: FfiConversationTarget) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_constructor_ffiagentconversation_new(
+        FfiConverterTypeFfiAgentHostMemory_lower(memory),
+        FfiConverterTypeFfiAgentHost_lower(host),
+        FfiConverterTypeFfiAgentHome_lower(home),
+        FfiConverterTypeFfiConversationTarget_lower(target),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_muxview_ffi_fn_free_ffiagentconversation(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * A message typed in the app, on its way; `tag` names it in the app.
+     */
+open func add(text: String, tag: String?) -> FfiAdded  {
+    return try!  FfiConverterTypeFfiAdded_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_add(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(text),
+        FfiConverterOptionString.lower(tag),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Codex began a new thread in the same process: looks follow the
+     * terminal until its log is written.
+     */
+open func followFreshThread(agent: HerdrAgent, sentAtMs: Int64)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_follow_fresh_thread(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeHerdrAgent_lower(agent),
+        FfiConverterInt64.lower(sentAtMs),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * A message that begins a new conversation in the same process: blocks
+     * while the new one is looked for, and gives it once found (looks show
+     * it then); null when none was, or none is to be followed.
+     */
+open func followIfNew(agent: HerdrAgent, text: String, sentAtMs: Int64) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_follow_if_new(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeHerdrAgent_lower(agent),
+        FfiConverterString.lower(text),
+        FfiConverterInt64.lower(sentAtMs),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * One look. Herdr is asked while the log is read; `have` is the version
+     * of the log the app holds (null: none).
+     */
+open func look(have: Int64?)throws  -> FfiConversationLook  {
+    return try  FfiConverterTypeFfiConversationLook_lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_look(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionInt64.lower(have),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * A message from the app reached the agent.
+     */
+open func noteSent(text: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_note_sent(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * How long to wait before the next look.
+     */
+open func pauseMs() -> Int64  {
+    return try!  FfiConverterInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_pause_ms(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Reads what one of Codex's own slash commands printed, off its screen,
+     * once it settles; blocks while it does. False when nothing came.
+     */
+open func readCommandOutput(agent: HerdrAgent, command: String, before: [String]?, outboxId: Int32?, at: Int32) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_read_command_output(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeHerdrAgent_lower(agent),
+        FfiConverterString.lower(command),
+        FfiConverterOptionSequenceString.lower(before),
+        FfiConverterOptionInt32.lower(outboxId),
+        FfiConverterInt32.lower(at),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Message `id` reached the agent.
+     */
+open func sent(id: Int32)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_sent(
+            self.uniffiCloneHandle(),
+        FfiConverterInt32.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The session shown, or null while a terminal's log is looked for.
+     */
+open func sessionId() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_session_id(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The app drives the agent's own pickers, or no longer.
+     */
+open func setSwitching(on: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_set_switching(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(on),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * A side question (`/btw`) went from the app.
+     */
+open func sideAsked()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_side_asked(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Stop went from the app, its box empty.
+     */
+open func stopped()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_stopped(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The app put what the agent took back after a Stop in its box.
+     */
+open func tookBack(text: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_took_back(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Message `id` did not reach the agent; the app puts it back in its box.
+     */
+open func unsent(id: Int32)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_unsent(
+            self.uniffiCloneHandle(),
+        FfiConverterInt32.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The next look reads the stretch before what was read, or (with
+     * `matching`) back to the stretch that holds those words.
+     */
+open func wantEarlier(matching: String?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_want_earlier(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(matching),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiAgentConversation: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = FfiAgentConversation
+
+    public static func lift(_ handle: UInt64) throws -> FfiAgentConversation {
+        return FfiAgentConversation(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: FfiAgentConversation) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiAgentConversation {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: FfiAgentConversation, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiAgentConversation_lift(_ handle: UInt64) throws -> FfiAgentConversation {
+    return try FfiConverterTypeFfiAgentConversation.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiAgentConversation_lower(_ value: FfiAgentConversation) -> UInt64 {
+    return FfiConverterTypeFfiAgentConversation.lower(value)
+}
+
+
+
+
+
+
 /**
  * The server as the app reaches it. `exec` runs one POSIX `sh` command and
  * returns what it printed on stdout; it blocks, and a connection that died
@@ -1029,6 +1424,226 @@ public func FfiConverterTypeFfiAgentHost_lift(_ handle: UInt64) throws -> FfiAge
 #endif
 @Sendable public func FfiConverterTypeFfiAgentHost_lower(_ value: FfiAgentHost) -> UInt64 {
     return FfiConverterTypeFfiAgentHost.lower(value)
+}
+
+
+
+
+
+
+/**
+ * What the core remembers about one server between conversations and
+ * screens: the sessions opened from the app, the agents it started, the
+ * tabs it closed for sitting idle. One per server, kept by the app.
+ */
+public protocol FfiAgentHostMemoryProtocol: AnyObject, Sendable {
+    
+    func closedIdle(kind: FfiAgentKind, session: String)  -> Bool
+    
+    func forgetClosedIdle(kind: FfiAgentKind, session: String) 
+    
+    func forgetOpened(kind: FfiAgentKind, sessionId: String) 
+    
+    /**
+     * The tabs of these sessions closed after sitting idle past the
+     * prompt cache: a message resumes each in a new tab.
+     */
+    func noteClosedIdle(kind: FfiAgentKind, sessions: [String]) 
+    
+    /**
+     * An agent the app started a moment ago (its first minute counts).
+     */
+    func noteStarted(agentId: String) 
+    
+    /**
+     * The app opened `session_id` in `agent`'s pane: until Herdr names
+     * that session there, the pane is it.
+     */
+    func opened(kind: FfiAgentKind, sessionId: String, agent: HerdrAgent) 
+    
+}
+/**
+ * What the core remembers about one server between conversations and
+ * screens: the sessions opened from the app, the agents it started, the
+ * tabs it closed for sitting idle. One per server, kept by the app.
+ */
+open class FfiAgentHostMemory: FfiAgentHostMemoryProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_muxview_ffi_fn_clone_ffiagenthostmemory(self.handle, $0) }
+    }
+public convenience init(host: FfiAgentHost) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_constructor_ffiagenthostmemory_new(
+        FfiConverterTypeFfiAgentHost_lower(host),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_muxview_ffi_fn_free_ffiagenthostmemory(handle, $0) }
+    }
+
+    
+
+    
+open func closedIdle(kind: FfiAgentKind, session: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagenthostmemory_closed_idle(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterString.lower(session),uniffiCallStatus
+    )
+})
+}
+    
+open func forgetClosedIdle(kind: FfiAgentKind, session: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagenthostmemory_forget_closed_idle(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterString.lower(session),uniffiCallStatus
+    )
+}
+}
+    
+open func forgetOpened(kind: FfiAgentKind, sessionId: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagenthostmemory_forget_opened(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterString.lower(sessionId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The tabs of these sessions closed after sitting idle past the
+     * prompt cache: a message resumes each in a new tab.
+     */
+open func noteClosedIdle(kind: FfiAgentKind, sessions: [String])  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagenthostmemory_note_closed_idle(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterSequenceString.lower(sessions),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * An agent the app started a moment ago (its first minute counts).
+     */
+open func noteStarted(agentId: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagenthostmemory_note_started(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(agentId),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The app opened `session_id` in `agent`'s pane: until Herdr names
+     * that session there, the pane is it.
+     */
+open func opened(kind: FfiAgentKind, sessionId: String, agent: HerdrAgent)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagenthostmemory_opened(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterString.lower(sessionId),
+        FfiConverterTypeHerdrAgent_lower(agent),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiAgentHostMemory: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = FfiAgentHostMemory
+
+    public static func lift(_ handle: UInt64) throws -> FfiAgentHostMemory {
+        return FfiAgentHostMemory(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: FfiAgentHostMemory) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiAgentHostMemory {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: FfiAgentHostMemory, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiAgentHostMemory_lift(_ handle: UInt64) throws -> FfiAgentHostMemory {
+    return try FfiConverterTypeFfiAgentHostMemory.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiAgentHostMemory_lower(_ value: FfiAgentHostMemory) -> UInt64 {
+    return FfiConverterTypeFfiAgentHostMemory.lower(value)
 }
 
 
@@ -3141,6 +3756,64 @@ public func FfiConverterTypeAgentCommand_lift(_ buf: RustBuffer) throws -> Agent
 }
 
 
+public struct AgentCommandOutput: Equatable, Hashable {
+    public let after: Int32
+    public let command: String
+    public let text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(after: Int32, command: String, text: String) {
+        self.after = after
+        self.command = command
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentCommandOutput: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentCommandOutput: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentCommandOutput {
+        return
+            try AgentCommandOutput(
+                after: FfiConverterInt32.read(from: &buf), 
+                command: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentCommandOutput, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.after, into: &buf)
+        FfiConverterString.write(value.command, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentCommandOutput_lift(_ buf: RustBuffer) throws -> AgentCommandOutput {
+    return try FfiConverterTypeAgentCommandOutput.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentCommandOutput_lower(_ value: AgentCommandOutput) -> RustBuffer {
+    return FfiConverterTypeAgentCommandOutput.lower(value)
+}
+
+
 public struct AgentCompletionEdit: Equatable, Hashable {
     public let text: String
     public let cursor: Int32
@@ -3935,6 +4608,76 @@ public func FfiConverterTypeAgentLiveStep_lift(_ buf: RustBuffer) throws -> Agen
 #endif
 @Sendable public func FfiConverterTypeAgentLiveStep_lower(_ value: AgentLiveStep) -> RustBuffer {
     return FfiConverterTypeAgentLiveStep.lower(value)
+}
+
+
+public struct AgentOutboxMessage: Equatable, Hashable {
+    public let id: Int32
+    public let text: String
+    public let state: AgentOutboxState
+    public let after: Int32
+    public let takenBack: Int32
+    public let misses: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: Int32, text: String, state: AgentOutboxState, after: Int32, takenBack: Int32, misses: Int32) {
+        self.id = id
+        self.text = text
+        self.state = state
+        self.after = after
+        self.takenBack = takenBack
+        self.misses = misses
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentOutboxMessage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentOutboxMessage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentOutboxMessage {
+        return
+            try AgentOutboxMessage(
+                id: FfiConverterInt32.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                state: FfiConverterTypeAgentOutboxState.read(from: &buf), 
+                after: FfiConverterInt32.read(from: &buf), 
+                takenBack: FfiConverterInt32.read(from: &buf), 
+                misses: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentOutboxMessage, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.id, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterTypeAgentOutboxState.write(value.state, into: &buf)
+        FfiConverterInt32.write(value.after, into: &buf)
+        FfiConverterInt32.write(value.takenBack, into: &buf)
+        FfiConverterInt32.write(value.misses, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentOutboxMessage_lift(_ buf: RustBuffer) throws -> AgentOutboxMessage {
+    return try FfiConverterTypeAgentOutboxMessage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentOutboxMessage_lower(_ value: AgentOutboxMessage) -> RustBuffer {
+    return FfiConverterTypeAgentOutboxMessage.lower(value)
 }
 
 
@@ -5205,6 +5948,63 @@ public func FfiConverterTypeCodexScreensPickerRow_lift(_ buf: RustBuffer) throws
 
 
 /**
+ * A message the app added: its id, and the outbox's revision with it.
+ */
+public struct FfiAdded: Equatable, Hashable {
+    public let id: Int32
+    public let revision: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: Int32, revision: Int32) {
+        self.id = id
+        self.revision = revision
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiAdded: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiAdded: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiAdded {
+        return
+            try FfiAdded(
+                id: FfiConverterInt32.read(from: &buf), 
+                revision: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiAdded, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.id, into: &buf)
+        FfiConverterInt32.write(value.revision, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiAdded_lift(_ buf: RustBuffer) throws -> FfiAdded {
+    return try FfiConverterTypeFfiAdded.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiAdded_lower(_ value: FfiAdded) -> RustBuffer {
+    return FfiConverterTypeFfiAdded.lower(value)
+}
+
+
+/**
  * Where an agent lives on one server.
  */
 public struct FfiAgentHome: Equatable, Hashable {
@@ -5782,6 +6582,420 @@ public func FfiConverterTypeFfiCodexModelConstants_lift(_ buf: RustBuffer) throw
 #endif
 @Sendable public func FfiConverterTypeFfiCodexModelConstants_lower(_ value: FfiCodexModelConstants) -> RustBuffer {
     return FfiConverterTypeFfiCodexModelConstants.lower(value)
+}
+
+
+/**
+ * The agent as its terminal shows it.
+ */
+public struct FfiConversationAgent: Equatable, Hashable {
+    public let agent: HerdrAgent
+    public let status: HerdrAgentStatus
+    /**
+     * The screen of a terminal with no log, nor a session to look for.
+     */
+    public let screen: String?
+    /**
+     * Whether Herdr's hook would tie this terminal to its log.
+     */
+    public let offerHook: Bool
+    public let dialog: FfiConversationDialog?
+    public let working: FfiConversationWorking?
+    public let background: FfiConversationBackground?
+    public let codexFooter: CodexScreensFooter?
+    public let liveLook: AgentLiveLook?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(agent: HerdrAgent, status: HerdrAgentStatus, 
+        /**
+         * The screen of a terminal with no log, nor a session to look for.
+         */screen: String?, 
+        /**
+         * Whether Herdr's hook would tie this terminal to its log.
+         */offerHook: Bool, dialog: FfiConversationDialog?, working: FfiConversationWorking?, background: FfiConversationBackground?, codexFooter: CodexScreensFooter?, liveLook: AgentLiveLook?) {
+        self.agent = agent
+        self.status = status
+        self.screen = screen
+        self.offerHook = offerHook
+        self.dialog = dialog
+        self.working = working
+        self.background = background
+        self.codexFooter = codexFooter
+        self.liveLook = liveLook
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiConversationAgent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiConversationAgent: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiConversationAgent {
+        return
+            try FfiConversationAgent(
+                agent: FfiConverterTypeHerdrAgent.read(from: &buf), 
+                status: FfiConverterTypeHerdrAgentStatus.read(from: &buf), 
+                screen: FfiConverterOptionString.read(from: &buf), 
+                offerHook: FfiConverterBool.read(from: &buf), 
+                dialog: FfiConverterOptionTypeFfiConversationDialog.read(from: &buf), 
+                working: FfiConverterOptionTypeFfiConversationWorking.read(from: &buf), 
+                background: FfiConverterOptionTypeFfiConversationBackground.read(from: &buf), 
+                codexFooter: FfiConverterOptionTypeCodexScreensFooter.read(from: &buf), 
+                liveLook: FfiConverterOptionTypeAgentLiveLook.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiConversationAgent, into buf: inout [UInt8]) {
+        FfiConverterTypeHerdrAgent.write(value.agent, into: &buf)
+        FfiConverterTypeHerdrAgentStatus.write(value.status, into: &buf)
+        FfiConverterOptionString.write(value.screen, into: &buf)
+        FfiConverterBool.write(value.offerHook, into: &buf)
+        FfiConverterOptionTypeFfiConversationDialog.write(value.dialog, into: &buf)
+        FfiConverterOptionTypeFfiConversationWorking.write(value.working, into: &buf)
+        FfiConverterOptionTypeFfiConversationBackground.write(value.background, into: &buf)
+        FfiConverterOptionTypeCodexScreensFooter.write(value.codexFooter, into: &buf)
+        FfiConverterOptionTypeAgentLiveLook.write(value.liveLook, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiConversationAgent_lift(_ buf: RustBuffer) throws -> FfiConversationAgent {
+    return try FfiConverterTypeFfiConversationAgent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiConversationAgent_lower(_ value: FfiConversationAgent) -> RustBuffer {
+    return FfiConverterTypeFfiConversationAgent.lower(value)
+}
+
+
+public struct FfiConversationEarlier: Equatable, Hashable {
+    public let found: Bool
+    public let error: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(found: Bool, error: String?) {
+        self.found = found
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiConversationEarlier: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiConversationEarlier: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiConversationEarlier {
+        return
+            try FfiConversationEarlier(
+                found: FfiConverterBool.read(from: &buf), 
+                error: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiConversationEarlier, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.found, into: &buf)
+        FfiConverterOptionString.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiConversationEarlier_lift(_ buf: RustBuffer) throws -> FfiConversationEarlier {
+    return try FfiConverterTypeFfiConversationEarlier.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiConversationEarlier_lower(_ value: FfiConversationEarlier) -> RustBuffer {
+    return FfiConverterTypeFfiConversationEarlier.lower(value)
+}
+
+
+/**
+ * One look, and the conversation as it stands after it.
+ */
+public struct FfiConversationLook: Equatable, Hashable {
+    /**
+     * The session of a terminal started from the app, found on this look.
+     */
+    public let found: String?
+    /**
+     * Where the conversation went: the screen moves there.
+     */
+    public let movedTo: FfiConversationTarget?
+    /**
+     * A `/new` is being followed; nothing else was looked at.
+     */
+    public let following: Bool
+    public let hasSession: Bool
+    /**
+     * Earlier text came in: the rows before the ones shown changed too.
+     */
+    public let fromStart: Bool
+    /**
+     * What Herdr shows of the agent; null while it holds as last given.
+     */
+    public let live: FfiConversationLive?
+    /**
+     * What the agent put back in its own box after a Stop from the app.
+     */
+    public let takeBack: String?
+    public let earlier: FfiConversationEarlier?
+    /**
+     * How many turns sent from the app have ended with an answer.
+     */
+    public let turnsFinished: Int32
+    /**
+     * The log, as a change to what the app holds at `have`; null when it
+     * holds the log as it is.
+     */
+    public let change: FfiTranscriptChange?
+    /**
+     * What the app holds after this look: its next `have`.
+     */
+    public let version: Int64
+    public let session: FfiAgentSession?
+    public let outbox: [FfiOutboxMessage]
+    /**
+     * Counts the changes to the messages on their way.
+     */
+    public let outboxRevision: Int32
+    /**
+     * Messages queued at the desk, without those sent from the app.
+     */
+    public let queued: [String]
+    /**
+     * The log goes back further than what was read.
+     */
+    public let hasEarlier: Bool
+    public let commandOutputs: [AgentCommandOutput]
+    public let takenBack: FfiTakenBack?
+    /**
+     * How long to wait before the next look.
+     */
+    public let pauseMs: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The session of a terminal started from the app, found on this look.
+         */found: String?, 
+        /**
+         * Where the conversation went: the screen moves there.
+         */movedTo: FfiConversationTarget?, 
+        /**
+         * A `/new` is being followed; nothing else was looked at.
+         */following: Bool, hasSession: Bool, 
+        /**
+         * Earlier text came in: the rows before the ones shown changed too.
+         */fromStart: Bool, 
+        /**
+         * What Herdr shows of the agent; null while it holds as last given.
+         */live: FfiConversationLive?, 
+        /**
+         * What the agent put back in its own box after a Stop from the app.
+         */takeBack: String?, earlier: FfiConversationEarlier?, 
+        /**
+         * How many turns sent from the app have ended with an answer.
+         */turnsFinished: Int32, 
+        /**
+         * The log, as a change to what the app holds at `have`; null when it
+         * holds the log as it is.
+         */change: FfiTranscriptChange?, 
+        /**
+         * What the app holds after this look: its next `have`.
+         */version: Int64, session: FfiAgentSession?, outbox: [FfiOutboxMessage], 
+        /**
+         * Counts the changes to the messages on their way.
+         */outboxRevision: Int32, 
+        /**
+         * Messages queued at the desk, without those sent from the app.
+         */queued: [String], 
+        /**
+         * The log goes back further than what was read.
+         */hasEarlier: Bool, commandOutputs: [AgentCommandOutput], takenBack: FfiTakenBack?, 
+        /**
+         * How long to wait before the next look.
+         */pauseMs: Int64) {
+        self.found = found
+        self.movedTo = movedTo
+        self.following = following
+        self.hasSession = hasSession
+        self.fromStart = fromStart
+        self.live = live
+        self.takeBack = takeBack
+        self.earlier = earlier
+        self.turnsFinished = turnsFinished
+        self.change = change
+        self.version = version
+        self.session = session
+        self.outbox = outbox
+        self.outboxRevision = outboxRevision
+        self.queued = queued
+        self.hasEarlier = hasEarlier
+        self.commandOutputs = commandOutputs
+        self.takenBack = takenBack
+        self.pauseMs = pauseMs
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiConversationLook: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiConversationLook: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiConversationLook {
+        return
+            try FfiConversationLook(
+                found: FfiConverterOptionString.read(from: &buf), 
+                movedTo: FfiConverterOptionTypeFfiConversationTarget.read(from: &buf), 
+                following: FfiConverterBool.read(from: &buf), 
+                hasSession: FfiConverterBool.read(from: &buf), 
+                fromStart: FfiConverterBool.read(from: &buf), 
+                live: FfiConverterOptionTypeFfiConversationLive.read(from: &buf), 
+                takeBack: FfiConverterOptionString.read(from: &buf), 
+                earlier: FfiConverterOptionTypeFfiConversationEarlier.read(from: &buf), 
+                turnsFinished: FfiConverterInt32.read(from: &buf), 
+                change: FfiConverterOptionTypeFfiTranscriptChange.read(from: &buf), 
+                version: FfiConverterInt64.read(from: &buf), 
+                session: FfiConverterOptionTypeFfiAgentSession.read(from: &buf), 
+                outbox: FfiConverterSequenceTypeFfiOutboxMessage.read(from: &buf), 
+                outboxRevision: FfiConverterInt32.read(from: &buf), 
+                queued: FfiConverterSequenceString.read(from: &buf), 
+                hasEarlier: FfiConverterBool.read(from: &buf), 
+                commandOutputs: FfiConverterSequenceTypeAgentCommandOutput.read(from: &buf), 
+                takenBack: FfiConverterOptionTypeFfiTakenBack.read(from: &buf), 
+                pauseMs: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiConversationLook, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.found, into: &buf)
+        FfiConverterOptionTypeFfiConversationTarget.write(value.movedTo, into: &buf)
+        FfiConverterBool.write(value.following, into: &buf)
+        FfiConverterBool.write(value.hasSession, into: &buf)
+        FfiConverterBool.write(value.fromStart, into: &buf)
+        FfiConverterOptionTypeFfiConversationLive.write(value.live, into: &buf)
+        FfiConverterOptionString.write(value.takeBack, into: &buf)
+        FfiConverterOptionTypeFfiConversationEarlier.write(value.earlier, into: &buf)
+        FfiConverterInt32.write(value.turnsFinished, into: &buf)
+        FfiConverterOptionTypeFfiTranscriptChange.write(value.change, into: &buf)
+        FfiConverterInt64.write(value.version, into: &buf)
+        FfiConverterOptionTypeFfiAgentSession.write(value.session, into: &buf)
+        FfiConverterSequenceTypeFfiOutboxMessage.write(value.outbox, into: &buf)
+        FfiConverterInt32.write(value.outboxRevision, into: &buf)
+        FfiConverterSequenceString.write(value.queued, into: &buf)
+        FfiConverterBool.write(value.hasEarlier, into: &buf)
+        FfiConverterSequenceTypeAgentCommandOutput.write(value.commandOutputs, into: &buf)
+        FfiConverterOptionTypeFfiTakenBack.write(value.takenBack, into: &buf)
+        FfiConverterInt64.write(value.pauseMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiConversationLook_lift(_ buf: RustBuffer) throws -> FfiConversationLook {
+    return try FfiConverterTypeFfiConversationLook.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiConversationLook_lower(_ value: FfiConversationLook) -> RustBuffer {
+    return FfiConverterTypeFfiConversationLook.lower(value)
+}
+
+
+/**
+ * The line over the box while the agent works; `ends_in_call`: the log ends
+ * in a call still running.
+ */
+public struct FfiConversationWorking: Equatable, Hashable {
+    public let activity: ClaudeScreensActivity
+    public let endsInCall: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(activity: ClaudeScreensActivity, endsInCall: Bool) {
+        self.activity = activity
+        self.endsInCall = endsInCall
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiConversationWorking: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiConversationWorking: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiConversationWorking {
+        return
+            try FfiConversationWorking(
+                activity: FfiConverterTypeClaudeScreensActivity.read(from: &buf), 
+                endsInCall: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiConversationWorking, into buf: inout [UInt8]) {
+        FfiConverterTypeClaudeScreensActivity.write(value.activity, into: &buf)
+        FfiConverterBool.write(value.endsInCall, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiConversationWorking_lift(_ buf: RustBuffer) throws -> FfiConversationWorking {
+    return try FfiConverterTypeFfiConversationWorking.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiConversationWorking_lower(_ value: FfiConversationWorking) -> RustBuffer {
+    return FfiConverterTypeFfiConversationWorking.lower(value)
 }
 
 
@@ -6667,6 +7881,63 @@ public func FfiConverterTypeFfiLogReaderConstants_lift(_ buf: RustBuffer) throws
 
 
 /**
+ * A message on its way, with its name in the app.
+ */
+public struct FfiOutboxMessage: Equatable, Hashable {
+    public let message: AgentOutboxMessage
+    public let tag: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(message: AgentOutboxMessage, tag: String?) {
+        self.message = message
+        self.tag = tag
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiOutboxMessage: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiOutboxMessage: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiOutboxMessage {
+        return
+            try FfiOutboxMessage(
+                message: FfiConverterTypeAgentOutboxMessage.read(from: &buf), 
+                tag: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiOutboxMessage, into buf: inout [UInt8]) {
+        FfiConverterTypeAgentOutboxMessage.write(value.message, into: &buf)
+        FfiConverterOptionString.write(value.tag, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiOutboxMessage_lift(_ buf: RustBuffer) throws -> FfiOutboxMessage {
+    return try FfiConverterTypeFfiOutboxMessage.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiOutboxMessage_lower(_ value: FfiOutboxMessage) -> RustBuffer {
+    return FfiConverterTypeFfiOutboxMessage.lower(value)
+}
+
+
+/**
  * One `enabledPlugins` entry: `"name@marketplace": true | false`.
  */
 public struct FfiPluginFlag: Equatable, Hashable {
@@ -7181,6 +8452,63 @@ public func FfiConverterTypeFfiStartConstants_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeFfiStartConstants_lower(_ value: FfiStartConstants) -> RustBuffer {
     return FfiConverterTypeFfiStartConstants.lower(value)
+}
+
+
+/**
+ * The line the agent took back after a Stop: where it sits in the log.
+ */
+public struct FfiTakenBack: Equatable, Hashable {
+    public let index: Int32
+    public let text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(index: Int32, text: String) {
+        self.index = index
+        self.text = text
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiTakenBack: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiTakenBack: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiTakenBack {
+        return
+            try FfiTakenBack(
+                index: FfiConverterInt32.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiTakenBack, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.index, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiTakenBack_lift(_ buf: RustBuffer) throws -> FfiTakenBack {
+    return try FfiConverterTypeFfiTakenBack.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiTakenBack_lower(_ value: FfiTakenBack) -> RustBuffer {
+    return FfiConverterTypeFfiTakenBack.lower(value)
 }
 
 
@@ -8401,6 +9729,86 @@ public func FfiConverterTypeAgentLiveSwitch_lift(_ buf: RustBuffer) throws -> Ag
 
 
 
+public enum AgentOutboxState: Equatable, Hashable {
+    
+    case waiting
+    case sending
+    case sent
+    case queued
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AgentOutboxState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentOutboxState: FfiConverterRustBuffer {
+    typealias SwiftType = AgentOutboxState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentOutboxState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .waiting
+        
+        case 2: return .sending
+        
+        case 3: return .sent
+        
+        case 4: return .queued
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AgentOutboxState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .waiting:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .sending:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .sent:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .queued:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentOutboxState_lift(_ buf: RustBuffer) throws -> AgentOutboxState {
+    return try FfiConverterTypeAgentOutboxState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentOutboxState_lower(_ value: AgentOutboxState) -> RustBuffer {
+    return FfiConverterTypeAgentOutboxState.lower(value)
+}
+
+
+
+
 public enum ClaudeSwitchOutcome: Equatable, Hashable {
     
     case done(effort: String?
@@ -8690,6 +10098,359 @@ public func FfiConverterTypeFfiBackgroundTaskKind_lift(_ buf: RustBuffer) throws
 #endif
 @Sendable public func FfiConverterTypeFfiBackgroundTaskKind_lower(_ value: FfiBackgroundTaskKind) -> RustBuffer {
     return FfiConverterTypeFfiBackgroundTaskKind.lower(value)
+}
+
+
+
+
+public enum FfiConversationBackground: Equatable, Hashable {
+    
+    case claude(agents: [ClaudeScreensBackgroundAgent], shells: Int32, titles: [String]
+    )
+    case codex(shells: Int32, commands: [String]?
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiConversationBackground: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiConversationBackground: FfiConverterRustBuffer {
+    typealias SwiftType = FfiConversationBackground
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiConversationBackground {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .claude(agents: try FfiConverterSequenceTypeClaudeScreensBackgroundAgent.read(from: &buf), shells: try FfiConverterInt32.read(from: &buf), titles: try FfiConverterSequenceString.read(from: &buf)
+        )
+        
+        case 2: return .codex(shells: try FfiConverterInt32.read(from: &buf), commands: try FfiConverterOptionSequenceString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiConversationBackground, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .claude(agents,shells,titles):
+            writeInt(&buf, Int32(1))
+            FfiConverterSequenceTypeClaudeScreensBackgroundAgent.write(agents, into: &buf)
+            FfiConverterInt32.write(shells, into: &buf)
+            FfiConverterSequenceString.write(titles, into: &buf)
+            
+        
+        case let .codex(shells,commands):
+            writeInt(&buf, Int32(2))
+            FfiConverterInt32.write(shells, into: &buf)
+            FfiConverterOptionSequenceString.write(commands, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiConversationBackground_lift(_ buf: RustBuffer) throws -> FfiConversationBackground {
+    return try FfiConverterTypeFfiConversationBackground.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiConversationBackground_lower(_ value: FfiConversationBackground) -> RustBuffer {
+    return FfiConverterTypeFfiConversationBackground.lower(value)
+}
+
+
+
+
+public enum FfiConversationDialog: Equatable, Hashable {
+    
+    /**
+     * Claude Code's side-question panel, in its box's place.
+     */
+    case side(panel: ClaudeScreensSideQuestion
+    )
+    /**
+     * A dialog with the keys that answer it, and Claude Code's sorted for a
+     * native card when it sorts cleanly.
+     */
+    case asked(text: String, keys: [FfiDialogKey], layout: AgentDialogLayout?
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiConversationDialog: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiConversationDialog: FfiConverterRustBuffer {
+    typealias SwiftType = FfiConversationDialog
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiConversationDialog {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .side(panel: try FfiConverterTypeClaudeScreensSideQuestion.read(from: &buf)
+        )
+        
+        case 2: return .asked(text: try FfiConverterString.read(from: &buf), keys: try FfiConverterSequenceTypeFfiDialogKey.read(from: &buf), layout: try FfiConverterOptionTypeAgentDialogLayout.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiConversationDialog, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .side(panel):
+            writeInt(&buf, Int32(1))
+            FfiConverterTypeClaudeScreensSideQuestion.write(panel, into: &buf)
+            
+        
+        case let .asked(text,keys,layout):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(text, into: &buf)
+            FfiConverterSequenceTypeFfiDialogKey.write(keys, into: &buf)
+            FfiConverterOptionTypeAgentDialogLayout.write(layout, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiConversationDialog_lift(_ buf: RustBuffer) throws -> FfiConversationDialog {
+    return try FfiConverterTypeFfiConversationDialog.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiConversationDialog_lower(_ value: FfiConversationDialog) -> RustBuffer {
+    return FfiConverterTypeFfiConversationDialog.lower(value)
+}
+
+
+
+/**
+ * What Herdr shows of the conversation's agent.
+ */
+
+public enum FfiConversationLive: Equatable, Hashable {
+    
+    /**
+     * Herdr keeps no sessions running on this server.
+     */
+    case off
+    /**
+     * Herdr couldn't be asked.
+     */
+    case unreachable(reason: String
+    )
+    case notInstalled
+    /**
+     * `resumes`: a message resumes the session in a new tab.
+     */
+    case notRunning(resumes: Bool
+    )
+    /**
+     * Herdr runs, but no agent there runs this conversation.
+     */
+    case running(resumes: Bool
+    )
+    case agent(agent: FfiConversationAgent
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiConversationLive: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiConversationLive: FfiConverterRustBuffer {
+    typealias SwiftType = FfiConversationLive
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiConversationLive {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .off
+        
+        case 2: return .unreachable(reason: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .notInstalled
+        
+        case 4: return .notRunning(resumes: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 5: return .running(resumes: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 6: return .agent(agent: try FfiConverterTypeFfiConversationAgent.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiConversationLive, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .off:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .unreachable(reason):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(reason, into: &buf)
+            
+        
+        case .notInstalled:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .notRunning(resumes):
+            writeInt(&buf, Int32(4))
+            FfiConverterBool.write(resumes, into: &buf)
+            
+        
+        case let .running(resumes):
+            writeInt(&buf, Int32(5))
+            FfiConverterBool.write(resumes, into: &buf)
+            
+        
+        case let .agent(agent):
+            writeInt(&buf, Int32(6))
+            FfiConverterTypeFfiConversationAgent.write(agent, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiConversationLive_lift(_ buf: RustBuffer) throws -> FfiConversationLive {
+    return try FfiConverterTypeFfiConversationLive.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiConversationLive_lower(_ value: FfiConversationLive) -> RustBuffer {
+    return FfiConverterTypeFfiConversationLive.lower(value)
+}
+
+
+
+/**
+ * What a conversation follows: a session, or a terminal started from the
+ * app whose session is not known yet.
+ */
+
+public enum FfiConversationTarget: Equatable, Hashable {
+    
+    case session(id: String
+    )
+    case terminal(agentId: String
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiConversationTarget: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiConversationTarget: FfiConverterRustBuffer {
+    typealias SwiftType = FfiConversationTarget
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiConversationTarget {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .session(id: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .terminal(agentId: try FfiConverterString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiConversationTarget, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .session(id):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(id, into: &buf)
+            
+        
+        case let .terminal(agentId):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(agentId, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiConversationTarget_lift(_ buf: RustBuffer) throws -> FfiConversationTarget {
+    return try FfiConverterTypeFfiConversationTarget.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiConversationTarget_lower(_ value: FfiConversationTarget) -> RustBuffer {
+    return FfiConverterTypeFfiConversationTarget.lower(value)
 }
 
 
@@ -10100,6 +11861,54 @@ fileprivate struct FfiConverterOptionTypeFfiAgentSession: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFfiConversationEarlier: FfiConverterRustBuffer {
+    typealias SwiftType = FfiConversationEarlier?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiConversationEarlier.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiConversationEarlier.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiConversationWorking: FfiConverterRustBuffer {
+    typealias SwiftType = FfiConversationWorking?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiConversationWorking.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiConversationWorking.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFfiEntryReply: FfiConverterRustBuffer {
     typealias SwiftType = FfiEntryReply?
 
@@ -10172,6 +11981,30 @@ fileprivate struct FfiConverterOptionTypeFfiSetupSummary: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFfiTakenBack: FfiConverterRustBuffer {
+    typealias SwiftType = FfiTakenBack?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiTakenBack.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiTakenBack.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFfiTranscript: FfiConverterRustBuffer {
     typealias SwiftType = FfiTranscript?
 
@@ -10236,6 +12069,102 @@ fileprivate struct FfiConverterOptionTypeHerdrAgent: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeHerdrAgent.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiConversationBackground: FfiConverterRustBuffer {
+    typealias SwiftType = FfiConversationBackground?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiConversationBackground.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiConversationBackground.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiConversationDialog: FfiConverterRustBuffer {
+    typealias SwiftType = FfiConversationDialog?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiConversationDialog.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiConversationDialog.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiConversationLive: FfiConverterRustBuffer {
+    typealias SwiftType = FfiConversationLive?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiConversationLive.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiConversationLive.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiConversationTarget: FfiConverterRustBuffer {
+    typealias SwiftType = FfiConversationTarget?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiConversationTarget.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiConversationTarget.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -10480,6 +12409,31 @@ fileprivate struct FfiConverterSequenceTypeAgentCommand: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeAgentCommand.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAgentCommandOutput: FfiConverterRustBuffer {
+    typealias SwiftType = [AgentCommandOutput]
+
+    public static func write(_ value: [AgentCommandOutput], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAgentCommandOutput.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AgentCommandOutput] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AgentCommandOutput]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAgentCommandOutput.read(from: &buf))
         }
         return seq
     }
@@ -11005,6 +12959,31 @@ fileprivate struct FfiConverterSequenceTypeFfiInlineRun: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFfiInlineRun.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiOutboxMessage: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiOutboxMessage]
+
+    public static func write(_ value: [FfiOutboxMessage], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiOutboxMessage.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiOutboxMessage] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiOutboxMessage]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiOutboxMessage.read(from: &buf))
         }
         return seq
     }
@@ -13239,6 +15218,69 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_transcript_unwrapping() != 62555) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_add() != 46847) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_follow_fresh_thread() != 42207) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_follow_if_new() != 45703) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_look() != 21973) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_note_sent() != 43910) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_pause_ms() != 57747) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_command_output() != 9360) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_sent() != 43066) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_session_id() != 26565) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_set_switching() != 59395) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_side_asked() != 9573) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_stopped() != 64580) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_took_back() != 28210) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_unsent() != 39823) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_want_earlier() != 7101) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_closed_idle() != 29517) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_forget_closed_idle() != 23225) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_forget_opened() != 34877) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_note_closed_idle() != 14779) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_note_started() != 9120) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_opened() != 38879) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_muxview_ffi_checksum_method_ffilogreader_has_earlier() != 31953) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13489,6 +15531,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_title() != 10867) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_constructor_ffiagentconversation_new() != 35865) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_constructor_ffiagenthostmemory_new() != 65320) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_constructor_ffilogreader_new() != 39371) {

@@ -7,6 +7,7 @@
 use muxview_core::agent_kind::AgentKind;
 
 pub mod completion;
+pub mod conversation;
 pub mod error;
 pub mod log_reader;
 pub mod remote;

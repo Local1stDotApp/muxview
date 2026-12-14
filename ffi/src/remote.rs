@@ -48,7 +48,7 @@ pub trait FfiCancelled: Send + Sync {
     fn cancelled(&self) -> bool;
 }
 
-struct Host(Arc<dyn FfiAgentHost>);
+pub(crate) struct Host(pub(crate) Arc<dyn FfiAgentHost>);
 
 impl AgentHost for Host {
     fn id(&self) -> String {
