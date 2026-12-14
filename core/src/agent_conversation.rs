@@ -617,6 +617,21 @@ impl AgentConversation {
         self.flags().session_id.clone()
     }
 
+    /// The conversation's session as the client has it already (its list
+    /// read it): the first look reads its log at once, without looking it
+    /// up first. Another session, or one after a look found it, is left.
+    pub fn know(&self, session: AgentSession) {
+        let mut flags = self.flags();
+        if flags.session.is_none()
+            && flags
+                .session_id
+                .as_deref()
+                .is_some_and(|id| id.eq_ignore_ascii_case(&session.id))
+        {
+            flags.session = Some(session);
+        }
+    }
+
     /// Whether looks follow where the conversation went (a `/new`), and
     /// leave it alone meanwhile: they read neither the log nor Herdr.
     pub fn moving(&self) -> bool {
@@ -1167,7 +1182,7 @@ impl AgentConversation {
     /// hand the answer over here. Blocking.
     pub fn look(
         &self,
-        live: Option<impl FnOnce() -> Result<AgentLiveState>>,
+        live: Option<impl FnOnce() -> Result<AgentLiveState> + Send>,
     ) -> Result<AgentConversationLook> {
         let mut guard = lock(&self.look);
         let look = &mut *guard;
@@ -1184,6 +1199,63 @@ impl AgentConversation {
             found.following = true;
             return Ok(found);
         }
+        // Herdr is asked, and the conversation's agent picked out of its
+        // answer, while the log is read: on a slow link the waits overlap.
+        // The screen's first look follows a /clear typed at the desk at once.
+        let first = look.looks == 0;
+        let session = self.session_id();
+        let found = std::thread::scope(|scope| {
+            let asked = live.filter(|_| self.uses_herdr).map(|live| {
+                let session = session.as_deref();
+                scope.spawn(move || {
+                    let state = live();
+                    let agent = match &state {
+                        Ok(AgentLiveState::Running { agents }) => {
+                            self.agent_in(agents, session, first)
+                        }
+                        _ => None,
+                    };
+                    (state, agent)
+                })
+            });
+            let landed = self.look_at_log(look, &mut found)?;
+            found.live = match asked {
+                Some(asked) => {
+                    let (state, agent) = asked.join().unwrap_or_else(|_| {
+                        (
+                            Err(AgentError::Other("Herdr's answer was lost".into())),
+                            None,
+                        )
+                    });
+                    self.live(look, state, agent)
+                }
+                None => self.off(),
+            };
+            Ok::<_, AgentError>((found, landed))
+        })?;
+        let (mut found, landed) = found;
+        found.take_back = self.flags().take_back_text.take();
+        // A turn a client started is followed to its end once the log was
+        // read to its end.
+        let status = self.flags().last_status;
+        let mut guard = lock(&self.outgoing);
+        let out = &mut *guard;
+        if let Some(landed) = landed {
+            out.turns = out.turns.looked(status, out.transcript.as_deref(), &landed);
+        }
+        found.turns_finished = out.turns.finished;
+        Ok(found)
+    }
+
+    /// The log's part of a look: the session found or looked up, what is new
+    /// in its log read, earlier text asked for read, and the messages on
+    /// their way matched against it. Gives the ones that landed, once the log
+    /// was read to its end. Blocking.
+    fn look_at_log(
+        &self,
+        look: &mut LookState,
+        found: &mut AgentConversationLook,
+    ) -> Result<Option<IndexSet<i32>>> {
         if self.session_id().is_none()
             && let Some(session) = self.find_session().ok().flatten()
         {
@@ -1272,21 +1344,7 @@ impl AgentConversation {
             let more = self.reader().has_earlier();
             self.flags().has_earlier = more;
         }
-        found.live = match live {
-            Some(live) if self.uses_herdr => self.live(look, live()),
-            _ => self.off(),
-        };
-        found.take_back = self.flags().take_back_text.take();
-        // A turn a client started is followed to its end once the log was
-        // read to its end.
-        let status = self.flags().last_status;
-        let mut guard = lock(&self.outgoing);
-        let out = &mut *guard;
-        if let Some(landed) = landed {
-            out.turns = out.turns.looked(status, out.transcript.as_deref(), &landed);
-        }
-        found.turns_finished = out.turns.finished;
-        Ok(found)
+        Ok(landed)
     }
 
     /// Matches the messages on their way against the log just read.
@@ -1411,10 +1469,50 @@ impl AgentConversation {
         out.rows += 1;
     }
 
+    /// The agent in `agents` that runs this conversation: the one that runs
+    /// `session` (Herdr names it, or a client opened it there), else the
+    /// terminal started from a client, while it runs this agent and names no
+    /// session but the conversation's: none yet, or the one before a `/new`
+    /// there. `first`: a screen's first look, which follows a `/clear` typed
+    /// at the desk at once. Blocking.
+    fn agent_in(
+        &self,
+        agents: &[HerdrAgent],
+        session: Option<&str>,
+        first: bool,
+    ) -> Option<HerdrAgent> {
+        session
+            .and_then(|id| {
+                self.memory
+                    .by_session(self.kind, agents, Some(&self.home), first)
+                    .shift_remove(&id.to_lowercase())
+            })
+            .or_else(|| {
+                let terminal = self.terminal()?;
+                let cleared = self
+                    .memory
+                    .awaiting(terminal)
+                    .and_then(|waiting| waiting.cleared)
+                    .map(|id| id.to_lowercase());
+                agents
+                    .iter()
+                    .find(|agent| {
+                        agent.id() == terminal
+                            && agent.kind() == Some(self.kind)
+                            && agent.session_id.as_ref().is_none_or(|named| {
+                                let named = named.to_lowercase();
+                                session.is_none() || cleared.as_ref() == Some(&named)
+                            })
+                    })
+                    .cloned()
+            })
+    }
+
     fn live(
         &self,
         look: &mut LookState,
         state: Result<AgentLiveState>,
+        agent: Option<HerdrAgent>,
     ) -> Option<AgentConversationLive> {
         let state = match state {
             Ok(state) => state,
@@ -1430,39 +1528,6 @@ impl AgentConversation {
                     error.message().to_string(),
                 ));
             }
-        };
-        let agent = match &state {
-            AgentLiveState::Running { agents } => self
-                .session_id()
-                .and_then(|id| {
-                    self.memory
-                        .by_session(self.kind, agents, Some(&self.home), look.looks == 1)
-                        .shift_remove(&id.to_lowercase())
-                })
-                .or_else(|| {
-                    // The terminal started from a client, while it runs this
-                    // agent and names no session but the conversation's: none
-                    // yet, or the one before a `/new` there.
-                    let terminal = self.terminal()?;
-                    let current = self.session_id().map(|id| id.to_lowercase());
-                    let cleared = self
-                        .memory
-                        .awaiting(terminal)
-                        .and_then(|waiting| waiting.cleared)
-                        .map(|id| id.to_lowercase());
-                    agents
-                        .iter()
-                        .find(|agent| {
-                            agent.id() == terminal
-                                && agent.kind() == Some(self.kind)
-                                && agent.session_id.as_ref().is_none_or(|named| {
-                                    let named = named.to_lowercase();
-                                    current.is_none() || cleared.as_ref() == Some(&named)
-                                })
-                        })
-                        .cloned()
-                }),
-            _ => None,
         };
         // One look without the agent holds what was shown: Herdr leaves a
         // pane out of its list now and then.

@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use muxview_core::{
     AgentCommandOutput, AgentConversation, AgentConversationBackground, AgentConversationDialog,
-    AgentConversationLive, AgentConversationTarget, AgentDialogLayout, AgentError, AgentHostMemory,
+    AgentConversationLive, AgentConversationTarget, AgentDialogLayout, AgentHostMemory,
     AgentLiveLook, AgentLiveState, AgentOutboxMessage, AgentOutboxState, AgentRemote,
     ClaudeScreensActivity, ClaudeScreensBackgroundAgent, ClaudeScreensSideQuestion,
     CodexScreensFooter, HerdrAgent, HerdrAgentStatus,
@@ -400,15 +400,9 @@ impl FfiAgentConversation {
     /// One look. Herdr is asked while the log is read; `have` is the version
     /// of the log the app holds (null: none).
     pub fn look(&self, have: Option<i64>) -> FfiResult<FfiConversationLook> {
+        // The core asks Herdr on a thread of its own while it reads the log.
         let found = if self.uses_herdr {
-            std::thread::scope(|scope| {
-                let asked = scope.spawn(|| self.remote.live_state());
-                self.conversation.look(Some(move || {
-                    asked.join().unwrap_or_else(|_| {
-                        Err(AgentError::Other("Herdr's answer was lost".into()))
-                    })
-                }))
-            })?
+            self.conversation.look(Some(|| self.remote.live_state()))?
         } else {
             self.conversation
                 .look(None::<fn() -> muxview_core::Result<AgentLiveState>>)?
@@ -473,6 +467,12 @@ impl FfiAgentConversation {
     /// The session shown, or null while a terminal's log is looked for.
     pub fn session_id(&self) -> Option<String> {
         self.conversation.session_id()
+    }
+
+    /// The conversation's session as the app has it already (from its
+    /// list): the first look reads its log at once, without looking it up.
+    pub fn know(&self, session: FfiAgentSession) {
+        self.conversation.know(session.into());
     }
 
     /// A message typed in the app, on its way; `tag` names it in the app.

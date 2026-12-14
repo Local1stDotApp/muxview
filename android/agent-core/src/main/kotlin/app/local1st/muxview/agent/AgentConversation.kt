@@ -210,6 +210,9 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
     /** The session shown; null while a terminal's log is looked for. */
     val sessionId: String? get() = native.sessionId()
 
+    /** The conversation's session as the app has it already (from its list): the first look reads its log at once. */
+    fun know(session: AgentSession) = native.know(session.toFfi())
+
     /** A message typed here, on its way; [tag] names it here. Its outbox id, and the revision with it. */
     fun add(text: String, tag: String? = null): Pair<Int, Int> = native.add(text, tag).let { it.id to it.revision }
 

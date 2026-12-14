@@ -312,7 +312,10 @@ internal fun AgentSessionScreen(
             context.remote,
             context.home,
             if (known != null) AgentConversation.Target.Session(known) else AgentConversation.Target.Terminal(initialAgent?.id.orEmpty()),
-        )
+        ).also { opened ->
+            // Opened from the list: its log is read at once, not looked up first.
+            initialSession?.let(opened::know)
+        }
     }
     DisposableEffect(conversation) { onDispose { conversation.close() } }
     // A Codex here moved on to a new conversation at this time (`/new`, or

@@ -693,6 +693,12 @@ public protocol FfiAgentConversationProtocol: AnyObject, Sendable {
     func hold(id: Int32) 
     
     /**
+     * The conversation's session as the app has it already (from its
+     * list): the first look reads its log at once, without looking it up.
+     */
+    func know(session: FfiAgentSession) 
+    
+    /**
      * One look. Herdr is asked while the log is read; `have` is the version
      * of the log the app holds (null: none).
      */
@@ -900,6 +906,19 @@ open func hold(id: Int32)  {try! rustCall() {
     uniffi_muxview_ffi_fn_method_ffiagentconversation_hold(
             self.uniffiCloneHandle(),
         FfiConverterInt32.lower(id),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The conversation's session as the app has it already (from its
+     * list): the first look reads its log at once, without looking it up.
+     */
+open func know(session: FfiAgentSession)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_know(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAgentSession_lower(session),uniffiCallStatus
     )
 }
 }
@@ -15387,6 +15406,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_hold() != 35559) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_know() != 54774) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_look() != 21973) {

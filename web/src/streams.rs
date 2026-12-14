@@ -11,8 +11,8 @@ use muxview_core::json::{Json, JsonVal};
 use muxview_core::{
     AgentConversation, AgentConversationAgent, AgentConversationBackground,
     AgentConversationDialog, AgentConversationLive, AgentConversationTarget,
-    AgentConversationWorking, AgentError, AgentHome, AgentKind, AgentLiveState, AgentSession,
-    HerdrAgent, Result, kt,
+    AgentConversationWorking, AgentHome, AgentKind, AgentLiveState, AgentSession, HerdrAgent,
+    Result, kt,
 };
 use tokio::sync::Notify;
 
@@ -331,16 +331,11 @@ impl SessionStream {
         let found = if !self.host.config.herdr || self.conversation.moving() {
             self.conversation.look(none)?
         } else {
-            // Herdr is asked while the log is read, on a channel of its own:
-            // a conversation opened only after one had waited for the other.
-            std::thread::scope(|scope| {
-                let live = scope.spawn(|| self.host.remote.live_state());
-                let live = move || {
-                    live.join()
-                        .unwrap_or_else(|_| Err(AgentError::other("The look at Herdr ended early")))
-                };
-                self.conversation.look(Some(live))
-            })?
+            // The core asks Herdr on a channel of its own while it reads the
+            // log: a conversation opened only after one had waited for the
+            // other.
+            self.conversation
+                .look(Some(|| self.host.remote.live_state()))?
         };
         if let Some(target) = found.moved_to {
             if sent.sent_moved {

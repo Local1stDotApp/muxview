@@ -1101,6 +1101,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_hold(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_know(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_look(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_note_sent(
@@ -1362,6 +1364,8 @@ internal object UniffiLib {
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_follow_if_new(`ptr`: Long,`agent`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`sentAtMs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_hold(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_know(`ptr`: Long,`session`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_look(`ptr`: Long,`have`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -2433,6 +2437,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_hold() and 0xFFFF) != 35559) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_know() and 0xFFFF) != 54774) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_look() and 0xFFFF) != 21973) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3269,6 +3276,12 @@ public interface FfiAgentConversationInterface {
     fun `hold`(`id`: kotlin.Int)
     
     /**
+     * The conversation's session as the app has it already (from its
+     * list): the first look reads its log at once, without looking it up.
+     */
+    fun `know`(`session`: FfiAgentSession)
+    
+    /**
      * One look. Herdr is asked while the log is read; `have` is the version
      * of the log the app holds (null: none).
      */
@@ -3555,6 +3568,23 @@ open class FfiAgentConversation: Disposable, AutoCloseable, FfiAgentConversation
         it,
         
         FfiConverterInt.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The conversation's session as the app has it already (from its
+     * list): the first look reads its log at once, without looking it up.
+     */override fun `know`(`session`: FfiAgentSession)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentconversation_know(
+        it,
+        
+        FfiConverterTypeFfiAgentSession.lower(`session`),_status)
 }
     }
     

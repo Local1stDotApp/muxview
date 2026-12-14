@@ -717,3 +717,126 @@ fn a_screen_follows_a_clear_typed_at_the_desk_on_its_first_look() {
     // From then on the server's clock spaces those reads out.
     assert!(!look(&second), "every look read the desk's logs");
 }
+
+#[test]
+fn a_session_the_client_has_is_read_without_looking_it_up() {
+    let last = format!(
+        r#"{{"type":"last-prompt","lastPrompt":"Plant the beans","sessionId":"{SESSION}"}}"#
+    );
+    let garden = Garden::new(&[&user("Plant the beans"), &assistant("Planted."), &last]);
+    let host = Arc::new(RecordingShell {
+        shell: LocalShell {
+            home: garden.dir.text().to_string(),
+        },
+        commands: Mutex::new(Vec::new()),
+    });
+    let remote = AgentRemote::new(host.clone());
+    let home = AgentHome {
+        kind: AgentKind::Claude,
+        path: format!("{}/.claude", garden.dir.text()),
+        binary_installed: true,
+    };
+    // The client's list read it.
+    let session = remote
+        .session(&home, SESSION)
+        .expect("a lookup")
+        .expect("the session");
+    let conversation = AgentConversation::new(
+        Arc::new(AgentHostMemory::new(remote.clone())),
+        remote,
+        false,
+        home,
+        AgentConversationTarget::Session(SESSION.into()),
+    );
+    conversation.know(session);
+    host.commands.lock().expect("the commands").clear();
+    conversation
+        .look(None::<fn() -> Result<AgentLiveState>>)
+        .expect("a look");
+    let commands = host.commands.lock().expect("the commands").clone();
+    assert!(
+        !commands.iter().any(|command| command.contains("xf-s %Y")),
+        "the session was looked up again"
+    );
+    assert!(
+        conversation
+            .shown_entries()
+            .iter()
+            .any(|entry| entry.text == "Planted.")
+    );
+}
+
+/// A server whose log reads wait until Herdr was asked, or give up.
+struct WaitingShell {
+    shell: LocalShell,
+    asked: Mutex<Option<mpsc::Receiver<()>>>,
+    saw: Mutex<Option<bool>>,
+}
+
+impl AgentHost for WaitingShell {
+    fn id(&self) -> String {
+        self.shell.id()
+    }
+
+    fn name(&self) -> String {
+        self.shell.name()
+    }
+
+    fn uses_herdr(&self) -> bool {
+        true
+    }
+
+    fn uses_rex(&self) -> bool {
+        false
+    }
+
+    fn exec(&self, command: &str, timeout_millis: i64) -> Result<Vec<u8>> {
+        if command.contains("xf-missing")
+            && let Some(asked) = self.asked.lock().expect("the gate").take()
+        {
+            let answered = asked.recv_timeout(Duration::from_secs(10)).is_ok();
+            *self.saw.lock().expect("the gate") = Some(answered);
+        }
+        self.shell.exec(command, timeout_millis)
+    }
+
+    fn with_files(&self, block: &mut dyn FnMut(&dyn AgentHostFiles) -> Result<()>) -> Result<()> {
+        self.shell.with_files(block)
+    }
+}
+
+#[test]
+fn herdr_is_asked_while_the_log_is_read() {
+    let garden = Garden::new(&[&user("Plant the beans"), &assistant("Planted.")]);
+    let (asking, asked) = mpsc::channel();
+    let host = Arc::new(WaitingShell {
+        shell: LocalShell {
+            home: garden.dir.text().to_string(),
+        },
+        asked: Mutex::new(Some(asked)),
+        saw: Mutex::new(None),
+    });
+    let remote = AgentRemote::new(host.clone());
+    let conversation = AgentConversation::new(
+        Arc::new(AgentHostMemory::new(remote.clone())),
+        remote,
+        true,
+        AgentHome {
+            kind: AgentKind::Claude,
+            path: format!("{}/.claude", garden.dir.text()),
+            binary_installed: true,
+        },
+        AgentConversationTarget::Session(SESSION.into()),
+    );
+    conversation
+        .look(Some(move || {
+            let _ = asking.send(());
+            Ok(AgentLiveState::Running { agents: Vec::new() })
+        }))
+        .expect("a look");
+    assert_eq!(
+        Some(true),
+        *host.saw.lock().expect("the gate"),
+        "the log was read before Herdr was asked"
+    );
+}

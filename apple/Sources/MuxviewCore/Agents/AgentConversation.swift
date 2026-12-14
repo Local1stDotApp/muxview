@@ -245,6 +245,12 @@ public final class AgentConversation: @unchecked Sendable {
     /// The session shown; nil while a terminal's log is looked for.
     public var sessionId: String? { native.sessionId() }
 
+    /// The conversation's session as the app has it already (from its
+    /// list): the first look reads its log at once, without looking it up.
+    public func know(_ session: AgentSession) {
+        native.know(session: session.ffi)
+    }
+
     /// A message typed here, on its way; `tag` names it here. Its outbox id.
     @discardableResult
     public func add(_ text: String, tag: String? = nil) -> Int {

@@ -322,9 +322,12 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             let memory = AgentHostMemory.of(remote.host)
             if let known, let agent { memory.opened(context.kind, sessionId: known, agent: agent) }
             if startedAt != nil, let agent { memory.noteStarted(agent.id) }
-            return AgentConversation(
+            let conversation = AgentConversation(
                 remote: remote, home: context.home, target: known.map { .session($0) } ?? .terminal(agent?.id ?? "")
             )
+            // Opened from the list: its log is read at once, not looked up first.
+            if let session { conversation.know(session) }
+            return conversation
         }
         super.init(nibName: nil, bundle: nil)
         if let prompt, sessionId != nil {
