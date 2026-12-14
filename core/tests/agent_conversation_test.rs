@@ -122,6 +122,32 @@ impl Garden {
         garden
     }
 
+    /// A terminal started from a client on a server where Herdr keeps
+    /// sessions running, before Herdr names its session.
+    fn terminal(pane: &str) -> Garden {
+        let garden = Garden::new(&[]);
+        let host = Arc::new(LocalShell {
+            home: garden.dir.text().to_string(),
+        });
+        let remote = AgentRemote::new(host);
+        let home = AgentHome {
+            kind: AgentKind::Claude,
+            path: format!("{}/.claude", garden.dir.text()),
+            binary_installed: true,
+        };
+        let conversation = Arc::new(AgentConversation::new(
+            Arc::new(AgentHostMemory::new(remote.clone())),
+            remote,
+            true,
+            home,
+            AgentConversationTarget::Terminal(pane.into()),
+        ));
+        Garden {
+            conversation,
+            ..garden
+        }
+    }
+
     fn look_live(&self, agents: Vec<HerdrAgent>) -> AgentConversationLook {
         self.conversation
             .look(Some(move || Ok(AgentLiveState::Running { agents })))
@@ -562,4 +588,29 @@ fn a_message_on_its_way_shows_while_a_look_reads_the_log() {
         answered,
         "the message on its way showed only once the log was read"
     );
+}
+
+#[test]
+fn a_terminal_whose_agent_ended_no_longer_runs_the_conversation() {
+    let garden = Garden::terminal("w1:p1");
+    let started = HerdrAgent {
+        session_id: None,
+        ..gardener(HerdrAgentStatus::Idle)
+    };
+    assert!(matches!(
+        garden.look_live(vec![started.clone()]).live,
+        Some(AgentConversationLive::Agent(_))
+    ));
+    // `/exit`: the pane stays in Herdr's list, with no agent in it.
+    let ended = HerdrAgent {
+        agent: None,
+        status: HerdrAgentStatus::Unknown,
+        ..started
+    };
+    // One look without the agent holds what was shown; the next believes it.
+    garden.look_live(vec![ended.clone()]);
+    assert!(matches!(
+        garden.look_live(vec![ended]).live,
+        Some(AgentConversationLive::Running { .. })
+    ));
 }

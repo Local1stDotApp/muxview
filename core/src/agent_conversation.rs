@@ -1431,8 +1431,27 @@ impl AgentConversation {
                         .shift_remove(&id.to_lowercase())
                 })
                 .or_else(|| {
+                    // The terminal started from a client, while it runs this
+                    // agent and names no session but the conversation's: none
+                    // yet, or the one before a `/new` there.
                     let terminal = self.terminal()?;
-                    agents.iter().find(|agent| agent.id() == terminal).cloned()
+                    let current = self.session_id().map(|id| id.to_lowercase());
+                    let cleared = self
+                        .memory
+                        .awaiting(terminal)
+                        .and_then(|waiting| waiting.cleared)
+                        .map(|id| id.to_lowercase());
+                    agents
+                        .iter()
+                        .find(|agent| {
+                            agent.id() == terminal
+                                && agent.kind() == Some(self.kind)
+                                && agent.session_id.as_ref().is_none_or(|named| {
+                                    let named = named.to_lowercase();
+                                    current.is_none() || cleared.as_ref() == Some(&named)
+                                })
+                        })
+                        .cloned()
                 }),
             _ => None,
         };
