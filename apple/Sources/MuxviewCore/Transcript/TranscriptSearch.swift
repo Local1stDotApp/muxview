@@ -59,8 +59,9 @@ public enum TranscriptSearch {
 
     /// Where `needle` sits in `text`, for highlighting what a row shows.
     public static func ranges(of needle: String, in text: NSString) -> [NSRange] {
-        let needle = needle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let needle = plainSpaces(needle.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !needle.isEmpty, text.length > 0 else { return [] }
+        let text = plainSpaces(text as String) as NSString
         var found: [NSRange] = []
         var searchRange = NSRange(location: 0, length: text.length)
         while searchRange.length > 0 {
@@ -71,6 +72,19 @@ public enum TranscriptSearch {
             searchRange = NSRange(location: next, length: text.length - next)
         }
         return found
+    }
+
+    /// The spaces that differ from the plain one only in width or in not
+    /// breaking a line (no-break, thin, ideographic…), which Foundation's
+    /// options keep apart from it.
+    private static let otherSpaces = CharacterSet(charactersIn: "\u{00A0}\u{202F}\u{205F}\u{3000}")
+        .union(CharacterSet(charactersIn: "\u{2000}"..."\u{200A}"))
+
+    /// `text` with those spaces as the plain one, as Find on the other
+    /// clients folds them. Each is one UTF-16 unit, so ranges stay put.
+    private static func plainSpaces(_ text: String) -> String {
+        guard text.rangeOfCharacter(from: otherSpaces) != nil else { return text }
+        return String(String.UnicodeScalarView(text.unicodeScalars.map { otherSpaces.contains($0) ? " " : $0 }))
     }
 
     /// The match to show first: the last one at or before `place`, so Find
