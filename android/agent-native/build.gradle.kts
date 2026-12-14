@@ -1,6 +1,7 @@
 // The Rust core (ffi/ at the repository's root) for Android: libmuxview_ffi.so
 // for each ABI, built with cargo and the NDK's clang, and JNA, through which
 // agent-core's generated bindings (app.local1st.muxview.ffi) call it.
+import java.io.File
 import javax.inject.Inject
 
 plugins {
@@ -40,6 +41,16 @@ abstract class CargoAndroidBuild @Inject constructor(private val exec: ExecOpera
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
+    /**
+     * A Rust tool (cargo, rustup): from PATH, else rustup's own folder. A
+     * Gradle daemon keeps the PATH it started with, which may not have it.
+     */
+    private fun rustTool(name: String): String =
+        (System.getenv("PATH").orEmpty().split(File.pathSeparator) + "${System.getProperty("user.home")}/.cargo/bin")
+            .map { File(it, name) }
+            .firstOrNull { it.canExecute() }
+            ?.path ?: name
+
     @TaskAction
     fun build() {
         // One prebuilt toolchain per NDK: darwin-x86_64, linux-x86_64 or windows-x86_64.
@@ -51,7 +62,7 @@ abstract class CargoAndroidBuild @Inject constructor(private val exec: ExecOpera
             val lower = triple.replace('-', '_')
             exec.exec {
                 workingDir = workspace.get().asFile
-                commandLine("rustup", "target", "add", triple)
+                commandLine(rustTool("rustup"), "target", "add", triple)
             }
             exec.exec {
                 workingDir = workspace.get().asFile
@@ -60,7 +71,7 @@ abstract class CargoAndroidBuild @Inject constructor(private val exec: ExecOpera
                 environment("CC_$lower", bin.resolve("${clang}$MIN_SDK-clang").path)
                 environment("AR_$lower", bin.resolve("llvm-ar").path)
                 commandLine(
-                    "cargo", "build", "--quiet", "--locked", "-p", "muxview-ffi", "--lib",
+                    rustTool("cargo"), "build", "--quiet", "--locked", "-p", "muxview-ffi", "--lib",
                     "--profile", "ffi", "--target", triple,
                 )
             }

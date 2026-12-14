@@ -3,6 +3,7 @@
 // no network library: a client reaches its servers through AgentHost. Part of
 // it is the Rust core (ffi/ at the repository's root), which the generated
 // bindings in app.local1st.muxview.ffi call through JNA.
+import java.io.File
 import javax.inject.Inject
 
 plugins {
@@ -46,6 +47,16 @@ abstract class CargoHostBuild @Inject constructor(private val exec: ExecOperatio
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
+    /**
+     * A Rust tool (cargo, rustup): from PATH, else rustup's own folder. A
+     * Gradle daemon keeps the PATH it started with, which may not have it.
+     */
+    private fun rustTool(name: String): String =
+        (System.getenv("PATH").orEmpty().split(File.pathSeparator) + "${System.getProperty("user.home")}/.cargo/bin")
+            .map { File(it, name) }
+            .firstOrNull { it.canExecute() }
+            ?.path ?: name
+
     @TaskAction
     fun build() {
         val osName = System.getProperty("os.name")
@@ -62,7 +73,7 @@ abstract class CargoHostBuild @Inject constructor(private val exec: ExecOperatio
         exec.exec {
             workingDir = workspace.get().asFile
             environment("CARGO_TARGET_DIR", target.path)
-            commandLine("cargo", "build", "--quiet", "--locked", "-p", "muxview-ffi", "--lib")
+            commandLine(rustTool("cargo"), "build", "--quiet", "--locked", "-p", "muxview-ffi", "--lib")
         }
         val out = outputDir.get().asFile
         out.deleteRecursively()
