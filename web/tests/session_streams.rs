@@ -5,11 +5,11 @@ mod common;
 
 use std::sync::Arc;
 
-use muxview_core::{AgentHome, AgentKind, SessionTranscript, SessionTranscriptAgent};
+use muxview_core::{AgentConversation, AgentHome, AgentKind};
 use muxview_web::config::HostConfig;
 use muxview_web::hosts::Host;
 use muxview_web::known_hosts::KnownHostsFile;
-use muxview_web::streams::{OutboxRow, SessionStream, SessionStreams, SseEvent, desk_queued};
+use muxview_web::streams::{SessionStreams, SseEvent};
 
 const SESSION: &str = "7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c01";
 
@@ -93,41 +93,7 @@ fn each_change_to_the_outbox_counts() {
     assert_ne!(first, second);
     stream.sent(first);
     stream.unsent(second);
-    assert_eq!(stream.pause(), SessionStream::FAST_LOOK);
-}
-
-fn row(id: i32, text: &str, state: &str) -> OutboxRow {
-    OutboxRow {
-        id,
-        nonce: None,
-        text: text.into(),
-        state: state.into(),
-    }
-}
-
-#[test]
-fn the_queue_shows_only_what_was_not_sent_from_the_page() {
-    let mut transcript =
-        SessionTranscript::new(SessionTranscriptAgent::ClaudeCode, None, Vec::new());
-    transcript.queued = vec!["typed  at\nthe desk".into(), "Run the tests".into()];
-    let outbox = [row(1, "Run the   tests", "queued")];
-    assert_eq!(
-        desk_queued(Some(&transcript), &outbox),
-        ["typed  at\nthe desk"]
-    );
-    // A message on its way but not read off the queue yet keeps the queue as
-    // it is.
-    let sending = [row(1, "Run the tests", "sending")];
-    assert_eq!(desk_queued(Some(&transcript), &sending), transcript.queued);
-    // The log keeps the start of a long message, cut with an ellipsis.
-    let mut long = transcript.clone();
-    long.queued = vec!["Please read the whole design doc and…".into()];
-    let typed = [row(
-        2,
-        "Please read the whole design doc and tell me what is missing",
-        "queued",
-    )];
-    assert!(desk_queued(Some(&long), &typed).is_empty());
+    assert_eq!(stream.pause(), AgentConversation::FAST_LOOK);
 }
 
 #[test]

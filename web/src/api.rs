@@ -1349,14 +1349,7 @@ async fn earlier(state: &WebState, mut call: Call) -> Reply {
         .map(|matching| muxview_core::kt::trim(&matching).to_string())
         .filter(|matching| !matching.is_empty())
         .map(|matching| take_utf16(&matching, crate::searching::MAX_QUERY));
-    *stream
-        .earlier_matching
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = matching;
-    stream
-        .earlier_wanted
-        .store(true, std::sync::atomic::Ordering::SeqCst);
-    stream.wake.notify_one();
+    stream.want_earlier(matching);
     Reply::json(StatusCode::OK, &obj! { "ok" => true })
 }
 

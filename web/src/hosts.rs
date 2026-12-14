@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::{
-    AgentError, AgentHome, AgentKind, AgentLiveMatch, AgentLiveState, AgentProject, AgentRemote,
-    AgentRestingScreen, AgentSession, AgentSessionScan, HerdrAgent, HerdrIntegrationState, Result,
-    kt,
+    AgentAwaiting, AgentError, AgentHome, AgentHostMemory, AgentKind, AgentLiveMatch,
+    AgentLiveState, AgentProject, AgentRemote, AgentRestingScreen, AgentSession, AgentSessionScan,
+    HerdrAgent, HerdrIntegrationState, Result, kt,
 };
 
 use crate::config::HostConfig;
@@ -40,13 +40,6 @@ const DETAIL_LOGS: usize = 5;
 /// How long what resting agents' screens said holds for a session list.
 const RESTING_LOOK_MS: i64 = 5_000;
 
-/// How long Herdr's word on its hook holds.
-const INTEGRATION_LOOK_MS: i64 = 60_000;
-
-/// How long a terminal waits for the log of the conversation a page began
-/// in it.
-const AWAITING_MS: i64 = 12 * 60 * 60 * 1000;
-
 /// The running agents a session list shows: `by_session` by the session
 /// each runs, `others` (with the id the page opens them by) those whose log
 /// is not listed, and `resting` what the screens of those that ended their
@@ -56,16 +49,6 @@ pub struct ListLive {
     pub by_session: IndexMap<String, HerdrAgent>,
     pub others: Vec<(String, HerdrAgent)>,
     pub resting: IndexMap<String, AgentRestingScreen>,
-}
-
-/// A terminal whose agent began a new conversation from a page: Codex
-/// writes its log with the first message, so until then the page follows
-/// the terminal. Its log is not the conversation `cleared`, which Herdr may
-/// go on naming, and was begun since `since_ms`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Awaiting {
-    pub cleared: Option<String>,
-    pub since_ms: i64,
 }
 
 /// What resting agents' screens said, by agent id, and when it was read.
@@ -87,19 +70,13 @@ pub struct Host {
     /// two reads from running at once.
     homes: Mutex<(Option<Vec<AgentHome>>, i64)>,
     listed: Mutex<HashMap<AgentKind, Vec<AgentSession>>>,
-    /// The terminal this server opened for a session, by "kind|session id".
-    opened: Mutex<IndexMap<String, String>>,
     /// What the screens of agents that ended their turn last said, by agent
     /// id, and when they were read.
     resting: Mutex<HashMap<AgentKind, RestingLook>>,
-    /// When a page started each agent, by agent id.
-    started: Mutex<HashMap<String, i64>>,
-    /// Herdr's integration hook for each agent, and when that was asked.
-    integrations: Mutex<HashMap<AgentKind, (i64, Option<HerdrIntegrationState>)>>,
-    /// Sessions whose idle tab this server closed, by kind and id, while it
-    /// runs: a message typed into one resumes it.
-    closed_idle: Mutex<HashSet<String>>,
-    awaiting: Mutex<HashMap<String, Awaiting>>,
+    /// What the pages' conversations on this host remember between looks:
+    /// the terminals opened for sessions, the ones waiting for a new log,
+    /// when each was started, Herdr's hook, the idle tabs closed.
+    pub memory: Arc<AgentHostMemory>,
 }
 
 impl Host {
@@ -128,55 +105,37 @@ impl Host {
             host_keys,
             config.herdr,
         ));
+        let remote = AgentRemote { host: ssh.clone() };
         Host {
             config: config.clone(),
-            remote: AgentRemote { host: ssh.clone() },
+            memory: Arc::new(AgentHostMemory::new(remote.clone())),
+            remote,
             ssh,
             homes: Mutex::new((None, 0)),
             listed: Mutex::new(HashMap::new()),
-            opened: Mutex::new(IndexMap::new()),
             resting: Mutex::new(HashMap::new()),
-            started: Mutex::new(HashMap::new()),
-            integrations: Mutex::new(HashMap::new()),
-            closed_idle: Mutex::new(HashSet::new()),
-            awaiting: Mutex::new(HashMap::new()),
         }
     }
 
     pub fn note_started(&self, agent_id: &str) {
-        lock(&self.started).insert(agent_id.to_string(), kt::now_millis());
+        self.memory.note_started(agent_id);
     }
 
     /// A page started `agent_id` within the last minute.
     pub fn started_recently(&self, agent_id: &str) -> bool {
-        lock(&self.started)
-            .get(agent_id)
-            .is_some_and(|at| kt::now_millis() - at < 60_000)
+        self.memory.started_recently(agent_id)
     }
 
     /// Whether Herdr's hook for `kind` is installed and current, asked again
     /// after a while; None if Herdr didn't say. Blocking.
     pub fn integration(&self, kind: AgentKind) -> Option<HerdrIntegrationState> {
-        let now = kt::now_millis();
-        if let Some((at, state)) = lock(&self.integrations).get(&kind)
-            && now - at < INTEGRATION_LOOK_MS
-        {
-            return *state;
-        }
-        let state = self.remote.integration_state(kind).ok().flatten();
-        lock(&self.integrations).insert(kind, (now, state));
-        state
+        self.memory.integration(kind)
     }
 
     /// Runs `herdr integration install` for `kind`: only once the person has
     /// read what it changes and said yes. Blocking.
     pub fn install_integration(&self, kind: AgentKind) -> Result<()> {
-        self.remote.install_integration(kind)?;
-        lock(&self.integrations).insert(
-            kind,
-            (kt::now_millis(), Some(HerdrIntegrationState::Current)),
-        );
-        Ok(())
+        self.memory.install_integration(kind)
     }
 
     /// Closes the idle tabs that pages and XFiles opened and notes the
@@ -190,27 +149,16 @@ impl Host {
         let closed = self
             .remote
             .close_idle_tabs(home, keep, force, kt::now_millis())?;
-        let mut noted = lock(&self.closed_idle);
-        for session in &closed {
-            noted.insert(format!(
-                "{}/{}",
-                home.kind.raw_value(),
-                session.to_lowercase()
-            ));
-        }
+        self.memory.note_closed_idle(home.kind, &closed);
         Ok(closed)
     }
 
     pub fn closed_idle(&self, kind: AgentKind, session: &str) -> bool {
-        lock(&self.closed_idle).contains(&format!(
-            "{}/{}",
-            kind.raw_value(),
-            session.to_lowercase()
-        ))
+        self.memory.closed_idle(kind, session)
     }
 
     pub fn forget_closed_idle(&self, kind: AgentKind, session: &str) {
-        lock(&self.closed_idle).remove(&format!("{}/{}", kind.raw_value(), session.to_lowercase()));
+        self.memory.forget_closed_idle(kind, session);
     }
 
     /// The running agents of `kind` a session list shows, as the apps match
@@ -460,108 +408,46 @@ impl Host {
         }
     }
 
-    /// `agents` of `kind` by the session each one runs: the one Herdr names,
-    /// or, for a terminal this server opened that Herdr names no session
-    /// for, the session it was opened on. herdr-core hears no session id
-    /// from Codex, so the terminal is the session's identity, as in XFiles'
-    /// apps. A Claude Code pane that a `/new` or `/clear` typed at the desk
-    /// moved on counts for the session it runs now, as in the apps:
-    /// otherwise the one before would look as if it still ran there.
+    /// `agents` of `kind` by the session each one runs, as the pages'
+    /// conversations match them (`AgentHostMemory::by_session`), with
+    /// Claude Code's folder for the panes a `/new` at the desk moved on.
     /// Blocking.
     pub fn by_session(
         &self,
         kind: AgentKind,
         agents: &[HerdrAgent],
     ) -> IndexMap<String, HerdrAgent> {
-        let listed: HashSet<String> = agents.iter().map(HerdrAgent::id).collect();
-        let opened: Vec<(String, String)> = {
-            let mut opened = lock(&self.opened);
-            opened.retain(|_, agent| listed.contains(agent));
-            opened
-                .iter()
-                .map(|(key, agent)| (key.clone(), agent.clone()))
-                .collect()
-        };
         // Without the logs (a host that can't be reached), Herdr's word stands.
-        let followed = if kind == AgentKind::Claude {
-            match self.homes(false) {
-                Ok(homes) => match homes.iter().find(|home| home.kind == kind) {
-                    Some(home) => self
-                        .remote
-                        .follow_clears(home, agents, false, kt::now_millis()),
-                    None => agents.to_vec(),
-                },
-                Err(_) => agents.to_vec(),
-            }
+        let home = if kind == AgentKind::Claude {
+            self.homes(false)
+                .ok()
+                .and_then(|homes| homes.into_iter().find(|home| home.kind == kind))
         } else {
-            agents.to_vec()
+            None
         };
-        let mine: Vec<&HerdrAgent> = followed
-            .iter()
-            .filter(|agent| agent.kind() == Some(kind))
-            .collect();
-        let mut found: IndexMap<String, HerdrAgent> = IndexMap::new();
-        for agent in &mine {
-            if let Some(session) = &agent.session_id {
-                found
-                    .entry(session.to_lowercase())
-                    .or_insert_with(|| (*agent).clone());
-            }
-        }
-        let prefix = format!("{}|", kind.raw_value());
-        for (key, agent_id) in opened {
-            let Some(session) = key.strip_prefix(&prefix) else {
-                continue;
-            };
-            if found.contains_key(session) {
-                continue;
-            }
-            if let Some(agent) = mine
-                .iter()
-                .find(|agent| agent.id() == agent_id && agent.session_id.is_none())
-            {
-                found.insert(session.to_string(), (*agent).clone());
-            }
-        }
-        found
+        self.memory.by_session(kind, agents, home.as_ref())
     }
 
     /// Remembers that `agent` was opened here to run `session_id`.
     pub fn opened(&self, kind: AgentKind, session_id: &str, agent: &HerdrAgent) {
-        lock(&self.opened).insert(
-            format!("{}|{}", kind.raw_value(), session_id.to_lowercase()),
-            agent.id(),
-        );
+        self.memory.opened(kind, session_id, agent);
     }
 
     /// The terminal opened for `session_id` runs another conversation now.
     pub fn forget_opened(&self, kind: AgentKind, session_id: &str) {
-        lock(&self.opened).shift_remove(&format!(
-            "{}|{}",
-            kind.raw_value(),
-            session_id.to_lowercase()
-        ));
+        self.memory.forget_opened(kind, session_id);
     }
 
     pub fn await_new(&self, agent_id: &str, cleared: Option<&str>, since_ms: i64) {
-        lock(&self.awaiting).insert(
-            agent_id.to_string(),
-            Awaiting {
-                cleared: cleared.map(str::to_lowercase),
-                since_ms,
-            },
-        );
+        self.memory.await_new(agent_id, cleared, since_ms);
     }
 
-    pub fn awaiting(&self, agent_id: &str) -> Option<Awaiting> {
-        lock(&self.awaiting)
-            .get(agent_id)
-            .filter(|awaiting| kt::now_millis() - awaiting.since_ms < AWAITING_MS)
-            .cloned()
+    pub fn awaiting(&self, agent_id: &str) -> Option<AgentAwaiting> {
+        self.memory.awaiting(agent_id)
     }
 
     pub fn awaited(&self, agent_id: &str) {
-        lock(&self.awaiting).remove(agent_id);
+        self.memory.awaited(agent_id);
     }
 
     /// The agent running `id`: a session id, or `agent:<id>` for a terminal

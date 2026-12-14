@@ -3,15 +3,13 @@
 
 use muxview_core::json::{Json, JsonVal};
 use muxview_core::{
-    AgentDialogLayout, AgentDialogLayoutChoice, AgentDialogLayoutCodeLine, AgentDialogLayoutPart,
-    AgentRestingScreen, HerdrAgent, HerdrAgentStatus, SessionTranscript, SessionTranscriptAgent,
-    SessionTranscriptEntry, SessionTranscriptEntryKind as Kind, SessionTranscriptEntryReply,
-    SessionTranscriptRun,
+    AgentCommandOutput, AgentConversation, AgentDialogLayout, AgentDialogLayoutChoice,
+    AgentDialogLayoutCodeLine, AgentDialogLayoutPart, AgentRestingScreen, HerdrAgent,
+    HerdrAgentStatus, SessionTranscript, SessionTranscriptAgent, SessionTranscriptEntry,
+    SessionTranscriptEntryKind as Kind, SessionTranscriptEntryReply, SessionTranscriptRun,
 };
 use muxview_web::streams::first_change;
-use muxview_web::views::{
-    CommandOutput, dialog_layout, items, live_row, other_agent, run, runs, with_command_outputs,
-};
+use muxview_web::views::{dialog_layout, items, live_row, other_agent, run, runs};
 
 fn json(value: &JsonVal) -> String {
     Json::stringify(value)
@@ -230,7 +228,7 @@ fn command_outputs_go_where_they_were_sent() {
         SessionTranscriptEntry::new(Kind::Assistant, "Planted."),
         SessionTranscriptEntry::new(Kind::User, "Water them"),
     ];
-    let output = |after: i32, command: &str, text: &str| CommandOutput {
+    let output = |after: i32, command: &str, text: &str| AgentCommandOutput {
         after,
         command: command.into(),
         text: text.into(),
@@ -240,7 +238,7 @@ fn command_outputs_go_where_they_were_sent() {
         output(2, "/ps", "Background terminals"),
         output(9, "/pwd", "~/garden"),
     ];
-    let shown = with_command_outputs(&log, &outputs);
+    let shown = AgentConversation::with_command_outputs(&log, &outputs);
     let texts: Vec<&str> = shown.iter().map(|entry| entry.text.as_str()).collect();
     assert_eq!(
         [
@@ -272,7 +270,7 @@ fn command_outputs_go_where_they_were_sent() {
         ],
         kinds(&items(&shown)).as_slice()
     );
-    assert_eq!(log, with_command_outputs(&log, &[]));
+    assert_eq!(log, AgentConversation::with_command_outputs(&log, &[]));
 }
 
 /// Claude Code's dialog goes to the page sorted, as the apps draw it: each

@@ -364,36 +364,6 @@ pub fn project(project: &AgentProject) -> JsonVal {
     }
 }
 
-/// What a Codex slash command sent from the page printed, which its log
-/// never holds: `command` went after the first `after` entries.
-#[derive(Debug, Clone, PartialEq)]
-pub struct CommandOutput {
-    pub after: i32,
-    pub command: String,
-    pub text: String,
-}
-
-/// The log with what Codex's slash commands printed where they were sent:
-/// the command as the person's message, its output as a note, as Claude
-/// Code's own commands show and as the apps show them.
-pub fn with_command_outputs(
-    entries: &[SessionTranscriptEntry],
-    outputs: &[CommandOutput],
-) -> Vec<SessionTranscriptEntry> {
-    let mut out = entries.to_vec();
-    for output in outputs.iter().rev() {
-        let at = usize::try_from(output.after.max(0))
-            .unwrap_or(0)
-            .min(out.len());
-        let pair = [
-            SessionTranscriptEntry::new(SessionTranscriptEntryKind::User, output.command.clone()),
-            SessionTranscriptEntry::new(SessionTranscriptEntryKind::Note, output.text.clone()),
-        ];
-        out.splice(at..at, pair);
-    }
-    out
-}
-
 /// The conversation as rows: each run of tool calls is one, folded the way
 /// Claude Code folds it.
 pub fn items(entries: &[SessionTranscriptEntry]) -> Vec<JsonVal> {

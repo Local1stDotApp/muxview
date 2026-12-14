@@ -1,0 +1,346 @@
+//! A conversation followed live, as every client follows one: the log read
+//! from the end, the messages on their way, the line taken back after a
+//! Stop, and where a `/new` sends the conversation. The log is a real file
+//! read through a real shell, as on a server without Herdr.
+
+mod temp_dir;
+
+use std::io::Write;
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+
+use muxview_core::*;
+use temp_dir::TempDir;
+
+const SESSION: &str = "5d0c9a11-7e2b-4c3d-9f10-a1b2c3d4e5f6";
+
+/// This computer as a server without Herdr: commands run in `sh` with the
+/// test's folder as the home.
+struct LocalShell {
+    home: String,
+}
+
+impl AgentHost for LocalShell {
+    fn id(&self) -> String {
+        "local-shell".into()
+    }
+
+    fn name(&self) -> String {
+        "garden".into()
+    }
+
+    fn uses_herdr(&self) -> bool {
+        false
+    }
+
+    fn uses_rex(&self) -> bool {
+        false
+    }
+
+    fn exec(&self, command: &str, _timeout_millis: i64) -> Result<Vec<u8>> {
+        let output = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(command)
+            .env("HOME", &self.home)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map_err(|error| AgentError::io(error.to_string()))?;
+        Ok(output.stdout)
+    }
+
+    fn with_files(&self, _block: &mut dyn FnMut(&dyn AgentHostFiles) -> Result<()>) -> Result<()> {
+        Err(AgentError::other("no files here"))
+    }
+}
+
+struct Garden {
+    dir: TempDir,
+    log: std::path::PathBuf,
+    conversation: Arc<AgentConversation>,
+}
+
+impl Garden {
+    fn new(lines: &[&str]) -> Garden {
+        let dir = TempDir::new("muxview-conversation");
+        let projects = dir.path().join(".claude/projects/-home-sam-garden");
+        std::fs::create_dir_all(&projects).expect("projects folder");
+        let log = projects.join(format!("{SESSION}.jsonl"));
+        std::fs::write(&log, "").expect("log");
+        let host = Arc::new(LocalShell {
+            home: dir.text().to_string(),
+        });
+        let remote = AgentRemote::new(host);
+        let home = AgentHome {
+            kind: AgentKind::Claude,
+            path: format!("{}/.claude", dir.text()),
+            binary_installed: true,
+        };
+        let conversation = Arc::new(AgentConversation::new(
+            Arc::new(AgentHostMemory::new(remote.clone())),
+            remote,
+            false,
+            home,
+            AgentConversationTarget::Session(SESSION.into()),
+        ));
+        let garden = Garden {
+            dir,
+            log,
+            conversation,
+        };
+        garden.write(lines);
+        garden
+    }
+
+    fn write(&self, lines: &[&str]) {
+        let mut file = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&self.log)
+            .expect("log");
+        for line in lines {
+            writeln!(file, "{line}").expect("a line");
+        }
+    }
+
+    fn look(&self) -> AgentConversationLook {
+        self.conversation
+            .look(None::<fn() -> Result<AgentLiveState>>)
+            .expect("a look")
+    }
+
+    fn texts(&self) -> Vec<String> {
+        self.conversation
+            .shown_entries()
+            .into_iter()
+            .map(|entry| entry.text)
+            .collect()
+    }
+}
+
+fn user(text: &str) -> String {
+    format!(
+        r#"{{"type":"user","cwd":"/home/sam/garden","sessionId":"{SESSION}","message":{{"role":"user","content":"{text}"}}}}"#
+    )
+}
+
+fn assistant(text: &str) -> String {
+    format!(
+        r#"{{"type":"assistant","cwd":"/home/sam/garden","sessionId":"{SESSION}","message":{{"role":"assistant","content":[{{"type":"text","text":"{text}"}}]}}}}"#
+    )
+}
+
+#[test]
+fn a_look_reads_the_log_and_the_server_without_herdr() {
+    let garden = Garden::new(&[&user("Plant the beans"), &assistant("Planted.")]);
+    let found = garden.look();
+    assert!(found.has_session);
+    assert_eq!(Some(AgentConversationLive::Off), found.live);
+    assert_eq!(["Plant the beans", "Planted."], garden.texts().as_slice());
+    assert!(garden.conversation.has_rows());
+    assert_eq!(AgentConversation::SLOW_LOOK, garden.conversation.pause());
+    // Nothing new: the rows hold.
+    let rows = garden.conversation.rows_revision();
+    garden.look();
+    assert_eq!(rows, garden.conversation.rows_revision());
+}
+
+#[test]
+fn a_message_on_its_way_leaves_once_the_log_has_it() {
+    let garden = Garden::new(&[&user("Plant the beans"), &assistant("Planted.")]);
+    garden.look();
+    let (id, revision) = garden.conversation.add("Water them", Some("n1"));
+    assert_eq!(revision, garden.conversation.revision());
+    assert_eq!(AgentConversation::FAST_LOOK, garden.conversation.pause());
+    let shown = garden.conversation.shown();
+    assert_eq!(1, shown.outbox.len());
+    assert_eq!(AgentOutboxState::Sending, shown.outbox[0].0.state);
+    assert_eq!(Some("n1".to_string()), shown.outbox[0].1);
+    garden.conversation.sent(id);
+    assert_eq!(
+        AgentOutboxState::Sent,
+        garden.conversation.shown().outbox[0].0.state
+    );
+    garden.write(&[&user("Water them")]);
+    garden.look();
+    assert!(garden.conversation.shown().outbox.is_empty());
+    assert!(garden.conversation.revision() > revision);
+    assert_eq!(
+        ["Plant the beans", "Planted.", "Water them"],
+        garden.texts().as_slice()
+    );
+}
+
+#[test]
+fn a_message_that_did_not_reach_the_agent_goes_back_to_its_box() {
+    let garden = Garden::new(&[&user("Plant the beans")]);
+    garden.look();
+    let (id, _) = garden.conversation.add("Water them", None);
+    garden.conversation.unsent(id);
+    assert!(garden.conversation.shown().outbox.is_empty());
+    assert!(!garden.conversation.waiting());
+}
+
+#[test]
+fn the_line_taken_back_after_a_stop_stays_out_until_the_log_moves_on() {
+    let garden = Garden::new(&[&user("Plant the beans"), &user("Plant the peas")]);
+    garden.look();
+    let rows = garden.conversation.rows_revision();
+    garden.conversation.took_back("Plant  the\npeas");
+    assert!(garden.conversation.rows_revision() > rows);
+    assert_eq!(["Plant the beans"], garden.texts().as_slice());
+    // Another message comes in: the line shows again, as in the log.
+    garden.write(&[&assistant("Planted.")]);
+    garden.look();
+    assert_eq!(
+        ["Plant the beans", "Plant the peas", "Planted."],
+        garden.texts().as_slice()
+    );
+}
+
+#[test]
+fn a_new_codex_thread_moves_the_conversation_to_its_terminal() {
+    let garden = Garden::new(&[&user("Plant the beans")]);
+    garden.look();
+    let mut agent = HerdrAgent::new("w1:p2");
+    agent.agent = Some("claude".into());
+    garden
+        .conversation
+        .follow_fresh_thread(&agent, kt::now_millis());
+    assert!(garden.conversation.moving());
+    let found = garden.look();
+    assert_eq!(
+        Some(AgentConversationTarget::Terminal(agent.id())),
+        found.moved_to
+    );
+    // The log isn't read while the conversation moves.
+    assert!(!found.has_session);
+    assert_eq!(None, found.live);
+}
+
+#[test]
+fn a_new_conversation_from_a_slash_command_is_looked_for_off_the_callers_thread() {
+    let garden = Garden::new(&[&user("Plant the beans")]);
+    garden.look();
+    let agent = HerdrAgent::new("w1:p3");
+    let follow = garden
+        .conversation
+        .follow_if_new(&agent, "/clear", kt::now_millis());
+    assert!(follow.is_some());
+    assert!(garden.conversation.moving());
+    assert!(garden.look().following);
+    // Given up without running: looks go on with the conversation it has.
+    drop(follow);
+    assert!(!garden.conversation.moving());
+    assert!(garden.look().has_session);
+    // An ordinary message begins nothing.
+    assert!(
+        garden
+            .conversation
+            .follow_if_new(&agent, "Water them", kt::now_millis())
+            .is_none()
+    );
+}
+
+#[test]
+fn earlier_text_asked_for_is_answered_on_the_next_look() {
+    let garden = Garden::new(&[&user("Plant the beans")]);
+    garden.look();
+    garden.conversation.want_earlier(None);
+    let found = garden.look();
+    // A short log was read whole: nothing comes before it.
+    assert_eq!(
+        Some(AgentConversationEarlier {
+            found: false,
+            error: None
+        }),
+        found.earlier
+    );
+    assert_eq!(None, garden.look().earlier);
+    drop(garden.dir);
+}
+
+// Moved from the web server's tests (SessionStreamsTest.kt, ViewsTest.kt).
+
+fn queued(id: i32, text: &str, state: AgentOutboxState) -> AgentOutboxMessage {
+    AgentOutboxMessage::new(id, text, state, 0)
+}
+
+#[test]
+fn the_queue_shows_only_what_was_not_sent_from_a_client() {
+    let mut transcript =
+        SessionTranscript::new(SessionTranscriptAgent::ClaudeCode, None, Vec::new());
+    transcript.queued = vec!["typed  at\nthe desk".into(), "Run the tests".into()];
+    let outbox = [queued(1, "Run the   tests", AgentOutboxState::Queued)];
+    assert_eq!(
+        AgentConversation::desk_queued(Some(&transcript), &outbox),
+        ["typed  at\nthe desk"]
+    );
+    // A message on its way but not read off the queue yet keeps the queue as
+    // it is.
+    let sending = [queued(1, "Run the tests", AgentOutboxState::Sending)];
+    assert_eq!(
+        AgentConversation::desk_queued(Some(&transcript), &sending),
+        transcript.queued
+    );
+    // The log keeps the start of a long message, cut with an ellipsis.
+    let mut long = transcript.clone();
+    long.queued = vec!["Please read the whole design doc and…".into()];
+    let typed = [queued(
+        2,
+        "Please read the whole design doc and tell me what is missing",
+        AgentOutboxState::Queued,
+    )];
+    assert!(AgentConversation::desk_queued(Some(&long), &typed).is_empty());
+}
+
+/// Codex's commands show where they were sent, in order, even two in a row.
+#[test]
+fn command_outputs_go_where_they_were_sent() {
+    use SessionTranscriptEntryKind as Kind;
+    let log = vec![
+        SessionTranscriptEntry::new(Kind::User, "Plant the beans"),
+        SessionTranscriptEntry::new(Kind::Assistant, "Planted."),
+        SessionTranscriptEntry::new(Kind::User, "Water them"),
+    ];
+    let output = |after: i32, command: &str, text: &str| AgentCommandOutput {
+        after,
+        command: command.into(),
+        text: text.into(),
+    };
+    let outputs = [
+        output(2, "/status", "Model: lantern-2"),
+        output(2, "/ps", "Background terminals"),
+        output(9, "/pwd", "~/garden"),
+    ];
+    let shown = AgentConversation::with_command_outputs(&log, &outputs);
+    let texts: Vec<&str> = shown.iter().map(|entry| entry.text.as_str()).collect();
+    assert_eq!(
+        [
+            "Plant the beans",
+            "Planted.",
+            "/status",
+            "Model: lantern-2",
+            "/ps",
+            "Background terminals",
+            "Water them",
+            "/pwd",
+            "~/garden"
+        ],
+        texts.as_slice()
+    );
+    assert_eq!(Kind::User, shown[2].kind);
+    assert_eq!(Kind::Note, shown[3].kind);
+    assert_eq!(log, AgentConversation::with_command_outputs(&log, &[]));
+}
+
+#[test]
+fn the_logs_line_is_the_message_typed_but_for_tags_and_spaces() {
+    assert!(AgentConversation::same_text(
+        "<pasted_content>Plant the\nbeans</pasted_content>",
+        "Plant the beans"
+    ));
+    assert!(!AgentConversation::same_text(
+        "Plant the beans",
+        "Plant the peas"
+    ));
+}

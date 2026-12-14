@@ -1,0 +1,1701 @@
+// No Kotlin file of its own: moved from the web server's streams.rs and
+// hosts.rs, so every client follows a conversation the same way. The apps'
+// session screens (Android's AgentSessionScreen, iOS's
+// AgentSessionViewController) still do this work in their own code until
+// they move onto this core.
+
+use crate::prelude::*;
+use std::sync::MutexGuard;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// A terminal whose agent began a new conversation from a client: Codex
+/// writes its log with the first message, so until then the client follows
+/// the terminal. Its log is not the conversation `cleared`, which Herdr may
+/// go on naming, and was begun since `since_ms`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentAwaiting {
+    pub cleared: Option<String>,
+    pub since_ms: i64,
+}
+
+/// What the clients of one server remember between looks, shared by every
+/// conversation open there: the terminals opened for sessions, the
+/// terminals that began a new conversation and wait for its log, when a
+/// terminal was started, Herdr's word on its hook, and the sessions whose
+/// idle tabs were closed. Blocking where it reads the server.
+pub struct AgentHostMemory {
+    remote: AgentRemote,
+    /// `kind|session` → the terminal opened for it.
+    opened: Mutex<IndexMap<String, String>>,
+    /// When a client started each terminal, by agent id.
+    started: Mutex<HashMap<String, i64>>,
+    /// Herdr's word on its hook, by agent, and when it was read.
+    integrations: Mutex<HashMap<AgentKind, (i64, Option<HerdrIntegrationState>)>>,
+    /// `kind/session` of the sessions whose idle tabs were closed.
+    closed_idle: Mutex<HashSet<String>>,
+    awaiting: Mutex<HashMap<String, AgentAwaiting>>,
+}
+
+impl AgentHostMemory {
+    /// How long Herdr's word on its hook holds.
+    pub const INTEGRATION_LOOK_MS: i64 = 60_000;
+    /// How long a terminal waits for the log of the conversation a client
+    /// began in it.
+    pub const AWAITING_MS: i64 = 12 * 60 * 60 * 1000;
+
+    pub fn new(remote: AgentRemote) -> AgentHostMemory {
+        AgentHostMemory {
+            remote,
+            opened: Mutex::new(IndexMap::new()),
+            started: Mutex::new(HashMap::new()),
+            integrations: Mutex::new(HashMap::new()),
+            closed_idle: Mutex::new(HashSet::new()),
+            awaiting: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn note_started(&self, agent_id: &str) {
+        lock(&self.started).insert(agent_id.to_string(), kt::now_millis());
+    }
+
+    /// A client started `agent_id` within the last minute.
+    pub fn started_recently(&self, agent_id: &str) -> bool {
+        lock(&self.started)
+            .get(agent_id)
+            .is_some_and(|at| kt::now_millis() - at < 60_000)
+    }
+
+    /// Whether Herdr's hook for `kind` is installed and current, asked again
+    /// after a while; None if Herdr didn't say. Blocking.
+    pub fn integration(&self, kind: AgentKind) -> Option<HerdrIntegrationState> {
+        let now = kt::now_millis();
+        if let Some((at, state)) = lock(&self.integrations).get(&kind)
+            && now - at < Self::INTEGRATION_LOOK_MS
+        {
+            return *state;
+        }
+        let state = self.remote.integration_state(kind).ok().flatten();
+        lock(&self.integrations).insert(kind, (now, state));
+        state
+    }
+
+    /// Runs `herdr integration install` for `kind`: only once the person has
+    /// read what it changes and said yes. Blocking.
+    pub fn install_integration(&self, kind: AgentKind) -> Result<()> {
+        self.remote.install_integration(kind)?;
+        lock(&self.integrations).insert(
+            kind,
+            (kt::now_millis(), Some(HerdrIntegrationState::Current)),
+        );
+        Ok(())
+    }
+
+    /// Notes the sessions whose idle tabs were just closed.
+    pub fn note_closed_idle(&self, kind: AgentKind, sessions: &[String]) {
+        let mut noted = lock(&self.closed_idle);
+        for session in sessions {
+            noted.insert(Self::closed_key(kind, session));
+        }
+    }
+
+    pub fn closed_idle(&self, kind: AgentKind, session: &str) -> bool {
+        lock(&self.closed_idle).contains(&Self::closed_key(kind, session))
+    }
+
+    pub fn forget_closed_idle(&self, kind: AgentKind, session: &str) {
+        lock(&self.closed_idle).remove(&Self::closed_key(kind, session));
+    }
+
+    fn closed_key(kind: AgentKind, session: &str) -> String {
+        format!("{}/{}", kind.raw_value(), session.to_lowercase())
+    }
+
+    /// `agents` of `kind` by the session each one runs: the one Herdr names,
+    /// or, for a terminal a client opened that Herdr names no session for,
+    /// the session it was opened on. herdr-core hears no session id from
+    /// Codex, so the terminal is the session's identity, as in XFiles'
+    /// apps. A Claude Code pane that a `/new` or `/clear` typed at the desk
+    /// moved on counts for the session it runs now, as in the apps:
+    /// otherwise the one before would look as if it still ran there. That
+    /// takes Claude Code's `home`; without it (a host whose homes can't be
+    /// read), Herdr's word stands. Blocking.
+    pub fn by_session(
+        &self,
+        kind: AgentKind,
+        agents: &[HerdrAgent],
+        home: Option<&AgentHome>,
+    ) -> IndexMap<String, HerdrAgent> {
+        let listed: HashSet<String> = agents.iter().map(HerdrAgent::id).collect();
+        let opened: Vec<(String, String)> = {
+            let mut opened = lock(&self.opened);
+            opened.retain(|_, agent| listed.contains(agent));
+            opened
+                .iter()
+                .map(|(key, agent)| (key.clone(), agent.clone()))
+                .collect()
+        };
+        let followed = match home {
+            Some(home) if kind == AgentKind::Claude && home.kind == kind => self
+                .remote
+                .follow_clears(home, agents, false, kt::now_millis()),
+            _ => agents.to_vec(),
+        };
+        let mine: Vec<&HerdrAgent> = followed
+            .iter()
+            .filter(|agent| agent.kind() == Some(kind))
+            .collect();
+        let mut found: IndexMap<String, HerdrAgent> = IndexMap::new();
+        for agent in &mine {
+            if let Some(session) = &agent.session_id {
+                found
+                    .entry(session.to_lowercase())
+                    .or_insert_with(|| (*agent).clone());
+            }
+        }
+        let prefix = format!("{}|", kind.raw_value());
+        for (key, agent_id) in opened {
+            let Some(session) = key.strip_prefix(&prefix) else {
+                continue;
+            };
+            if found.contains_key(session) {
+                continue;
+            }
+            if let Some(agent) = mine
+                .iter()
+                .find(|agent| agent.id() == agent_id && agent.session_id.is_none())
+            {
+                found.insert(session.to_string(), (*agent).clone());
+            }
+        }
+        found
+    }
+
+    /// Remembers that `agent` was opened to run `session_id`.
+    pub fn opened(&self, kind: AgentKind, session_id: &str, agent: &HerdrAgent) {
+        lock(&self.opened).insert(
+            format!("{}|{}", kind.raw_value(), session_id.to_lowercase()),
+            agent.id(),
+        );
+    }
+
+    /// The terminal opened for `session_id` runs another conversation now.
+    pub fn forget_opened(&self, kind: AgentKind, session_id: &str) {
+        lock(&self.opened).shift_remove(&format!(
+            "{}|{}",
+            kind.raw_value(),
+            session_id.to_lowercase()
+        ));
+    }
+
+    pub fn await_new(&self, agent_id: &str, cleared: Option<&str>, since_ms: i64) {
+        lock(&self.awaiting).insert(
+            agent_id.to_string(),
+            AgentAwaiting {
+                cleared: cleared.map(str::to_lowercase),
+                since_ms,
+            },
+        );
+    }
+
+    pub fn awaiting(&self, agent_id: &str) -> Option<AgentAwaiting> {
+        lock(&self.awaiting)
+            .get(agent_id)
+            .filter(|awaiting| kt::now_millis() - awaiting.since_ms < Self::AWAITING_MS)
+            .cloned()
+    }
+
+    pub fn awaited(&self, agent_id: &str) {
+        lock(&self.awaiting).remove(agent_id);
+    }
+}
+
+/// What a conversation shows: a session's log, or a terminal started from a
+/// client whose session is not known yet.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AgentConversationTarget {
+    Session(String),
+    /// The terminal's agent id.
+    Terminal(String),
+}
+
+/// What Codex's own slash commands sent from a client printed, and where
+/// each went: after the conversation's first `after` entries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentCommandOutput {
+    pub after: i32,
+    pub command: String,
+    pub text: String,
+}
+
+/// A message the agent took back after a Stop: its log line, where it sits,
+/// and the message sent in its place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TakenBack {
+    index: i32,
+    text: String,
+    replaced_by: Option<i32>,
+}
+
+/// What looks keep between them; one look at a time.
+#[derive(Default)]
+struct LookState {
+    looks: i32,
+    background_looked: bool,
+}
+
+/// What a message sent from a client needs, held only briefly so a send
+/// never waits for a look's reads: the conversation as last read, the
+/// messages on their way, and a revision that counts their changes.
+#[derive(Default)]
+struct Outgoing {
+    transcript: Option<Arc<SessionTranscript>>,
+    outbox: AgentOutbox,
+    /// Each message's name in its client, by outbox id.
+    tags: HashMap<i32, String>,
+    revision: i32,
+    /// Counts the changes to the rows shown: the log, the outputs of
+    /// commands, the line taken back.
+    rows: u64,
+    /// What Codex's own slash commands sent from a client printed, where
+    /// each went.
+    command_outputs: Vec<AgentCommandOutput>,
+    /// Stops the screen read for the last command's output, while it runs.
+    command_read: Option<Arc<AtomicBool>>,
+    /// The message the agent took back after a Stop, as its log line reads,
+    /// and where the line sits. The log keeps it until the next message
+    /// replaces it; it is left out meanwhile, as the agent's own screen
+    /// leaves it out.
+    taken_back: Option<TakenBack>,
+}
+
+impl Outgoing {
+    fn remove(&mut self, id: i32) {
+        self.outbox = self.outbox.removing(id);
+        self.tags.remove(&id);
+    }
+}
+
+/// What sends and looks read without waiting for each other. The lock is
+/// only ever held for a moment, and nothing else is locked while it is.
+#[derive(Default)]
+struct Flags {
+    /// The session shown; for a terminal started from a client, None until
+    /// its log is found.
+    session_id: Option<String>,
+    session: Option<AgentSession>,
+    /// Where the conversation goes next: the one a `/new` (or the like)
+    /// sent from a client began, or its terminal while that one has no log
+    /// yet.
+    moved_to: Option<AgentConversationTarget>,
+    /// A `/new` sent from a client is being followed; the conversation
+    /// before it is not looked at meanwhile.
+    following: bool,
+    /// Whether the agent sat at its prompt (or was gone) on the last look.
+    agent_idle: bool,
+    agent_working: bool,
+    /// Herdr's word on the agent at the last look, and since when a blocked
+    /// one has read unknown.
+    last_status: Option<HerdrAgentStatus>,
+    blocked_unknown_since: Option<i64>,
+    /// Stop went from a client: once the agent is back at its prompt, what
+    /// it put back in its own box goes to the client's.
+    take_back_after_stop: bool,
+    /// The last message sent from a client, exactly as typed.
+    last_sent: Option<String>,
+    /// What the agent put back in its box after a Stop, for the client's
+    /// box; given once.
+    take_back_text: Option<String>,
+    /// What Claude Code's screen last showed running in the background,
+    /// under its footer; None until a read found its box.
+    claude_background: Option<ClaudeScreensBackground>,
+    /// Codex's count of background terminals over its box, as last read at
+    /// rest.
+    codex_background: i32,
+    /// What a `/ps` sent from a client named; it holds while Codex's count
+    /// stays the same.
+    codex_background_commands: Vec<String>,
+    /// When a side question (`/btw`) went from a client: Claude Code's
+    /// panel for it is looked for even while Herdr calls the agent idle.
+    side_asked_at: Option<i64>,
+    /// Claude Code's side-question panel showed on the last read of its
+    /// screen.
+    side_shown: bool,
+    /// Earlier text a client asked for: `Some(words)` for the stretch that
+    /// holds them (Find), `Some(None)` for the stretch before.
+    earlier: Option<Option<String>>,
+}
+
+/// One conversation followed live: its log read from the end as the agent
+/// writes it, what Herdr shows of the agent running it, and the messages
+/// typed in a client that the log does not show yet. A client looks every
+/// [`AgentConversation::pause`] and draws what the look found; sends,
+/// Stops and the like go through it so the next look knows of them.
+///
+/// It starts no threads: [`look`](Self::look) takes Herdr's answer from
+/// the caller, who may read it while the log is read, and the slow work a
+/// send starts comes back as a job for the caller to run off its thread.
+///
+/// Locks are taken in one order: the look's, then the outgoing messages',
+/// then the flags'.
+pub struct AgentConversation {
+    memory: Arc<AgentHostMemory>,
+    remote: AgentRemote,
+    /// Whether Herdr keeps sessions running on this server.
+    uses_herdr: bool,
+    home: AgentHome,
+    opened: AgentConversationTarget,
+    kind: AgentKind,
+    opened_at: i64,
+    /// Made at the first look that reads the log: opening and closing a
+    /// conversation need none.
+    reader: OnceLock<AgentLogReader>,
+    look: Mutex<LookState>,
+    outgoing: Mutex<Outgoing>,
+    flags: Mutex<Flags>,
+}
+
+/// What one look found that a client draws. The conversation itself (the
+/// rows, the messages on their way) is read with
+/// [`AgentConversation::shown`] once [`AgentConversation::rows_revision`]
+/// or [`AgentConversation::revision`] moves.
+#[derive(Debug, Clone, Default)]
+pub struct AgentConversationLook {
+    /// The session of a terminal started from a client, found on this look.
+    pub found: Option<String>,
+    /// Where the conversation went: the client moves there.
+    pub moved_to: Option<AgentConversationTarget>,
+    /// A `/new` is being followed; nothing else was looked at.
+    pub following: bool,
+    /// Whether a session is known (none: its log is missing, or a terminal
+    /// still has none).
+    pub has_session: bool,
+    /// Earlier text came in: the rows before the ones shown changed too.
+    pub from_start: bool,
+    /// What Herdr shows of the agent; None while it holds as last given (a
+    /// blocked agent Herdr reads as unknown for a moment).
+    pub live: Option<AgentConversationLive>,
+    /// What the agent put back in its own box after a Stop from a client.
+    pub take_back: Option<String>,
+    /// The answer to earlier text asked for.
+    pub earlier: Option<AgentConversationEarlier>,
+}
+
+/// Whether earlier text asked for was found, or why it couldn't be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentConversationEarlier {
+    pub found: bool,
+    pub error: Option<String>,
+}
+
+/// What Herdr shows of a conversation's agent.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentConversationLive {
+    /// Herdr keeps no sessions running on this server.
+    Off,
+    /// Herdr couldn't be asked.
+    Unreachable(String),
+    /// Herdr isn't installed.
+    NotInstalled,
+    /// Herdr isn't running; `resumes`: a message resumes the session in a
+    /// new tab (its idle tab was closed).
+    NotRunning {
+        resumes: bool,
+    },
+    /// Herdr runs, but no agent there runs this conversation.
+    Running {
+        resumes: bool,
+    },
+    Agent(AgentConversationAgent),
+}
+
+/// The agent as its terminal shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgentConversationAgent {
+    pub agent: HerdrAgent,
+    /// Herdr's word, or blocked where the screen shows a question Herdr
+    /// reads as idle, or idle where only Claude Code's side panel is up.
+    pub status: HerdrAgentStatus,
+    /// The screen of a terminal with no log, nor a session to look for.
+    pub screen: Option<String>,
+    /// Whether Herdr's hook would tie this terminal to its log.
+    pub offer_hook: bool,
+    pub dialog: Option<AgentConversationDialog>,
+    /// The working line its log never holds.
+    pub working: Option<AgentConversationWorking>,
+    pub background: Option<AgentConversationBackground>,
+}
+
+/// What the agent waits at.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentConversationDialog {
+    /// Claude Code's side-question panel, which takes its box's place.
+    Side(ClaudeScreensSideQuestion),
+    /// A dialog, with the keys that answer it, and Claude Code's sorted for
+    /// a native card when it sorts cleanly.
+    Asked {
+        text: String,
+        keys: Vec<(String, String)>,
+        layout: Option<AgentDialogLayout>,
+    },
+}
+
+/// The line an agent draws over its box while it works. `ends_in_call`:
+/// the log ends in a call still running, so what the terminal draws under
+/// it (its progress) shows with it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgentConversationWorking {
+    pub activity: ClaudeScreensActivity,
+    pub ends_in_call: bool,
+}
+
+/// What the agent still runs in the background.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentConversationBackground {
+    /// Claude Code's screen counts the shell commands and lists the agents;
+    /// the log gives the commands' words.
+    Claude {
+        agents: Vec<ClaudeScreensBackgroundAgent>,
+        shells: i32,
+        titles: Vec<String>,
+    },
+    /// Codex's screen counts its background terminals; a `/ps` sent from a
+    /// client names them while the count holds.
+    Codex {
+        shells: i32,
+        commands: Option<Vec<String>>,
+    },
+}
+
+/// The conversation as a client shows it, read in one piece.
+#[derive(Debug, Clone, Default)]
+pub struct AgentConversationShown {
+    /// The log as last read.
+    pub transcript: Option<Arc<SessionTranscript>>,
+    pub session: Option<AgentSession>,
+    /// The messages on their way, each with its name in its client.
+    pub outbox: Vec<(AgentOutboxMessage, Option<String>)>,
+    /// Counts the changes to the messages on their way.
+    pub revision: i32,
+    /// Messages queued at the desk, without those sent from a client.
+    pub queued: Vec<String>,
+    /// The log goes back further than what was read.
+    pub has_earlier: bool,
+}
+
+impl AgentConversation {
+    /// Between looks while the agent works or a message is on its way, and
+    /// otherwise.
+    pub const FAST_LOOK: Duration = Duration::from_millis(700);
+    pub const SLOW_LOOK: Duration = Duration::from_millis(2_000);
+
+    /// How long after a side question went from a client its panel is
+    /// looked for while Claude Code rests.
+    pub const SIDE_WAIT_MS: i64 = 30_000;
+
+    /// Herdr reports a blocked agent as unknown for 3–4 s now and then
+    /// (seen ~20 s after a start): for up to this long the question stays.
+    pub const BLOCKED_UNKNOWN_MS: i64 = 5_000;
+
+    pub fn new(
+        memory: Arc<AgentHostMemory>,
+        remote: AgentRemote,
+        uses_herdr: bool,
+        home: AgentHome,
+        opened: AgentConversationTarget,
+    ) -> AgentConversation {
+        let flags = Flags {
+            session_id: match &opened {
+                AgentConversationTarget::Session(id) => Some(id.clone()),
+                AgentConversationTarget::Terminal(_) => None,
+            },
+            ..Flags::default()
+        };
+        AgentConversation {
+            memory,
+            remote,
+            uses_herdr,
+            kind: home.kind,
+            home,
+            opened,
+            opened_at: kt::now_millis(),
+            reader: OnceLock::new(),
+            look: Mutex::new(LookState::default()),
+            outgoing: Mutex::new(Outgoing::default()),
+            flags: Mutex::new(flags),
+        }
+    }
+
+    fn flags(&self) -> MutexGuard<'_, Flags> {
+        lock(&self.flags)
+    }
+
+    fn reader(&self) -> &AgentLogReader {
+        self.reader.get_or_init(|| {
+            AgentLogReader::new(AgentLogReader::FIRST_BYTES, AgentLogReader::PAGE_BYTES)
+        })
+    }
+
+    pub fn kind(&self) -> AgentKind {
+        self.kind
+    }
+
+    pub fn home(&self) -> &AgentHome {
+        &self.home
+    }
+
+    /// What the conversation was opened on.
+    pub fn opened(&self) -> &AgentConversationTarget {
+        &self.opened
+    }
+
+    /// The terminal followed until its session is known.
+    fn terminal(&self) -> Option<&str> {
+        match &self.opened {
+            AgentConversationTarget::Terminal(id) => Some(id),
+            AgentConversationTarget::Session(_) => None,
+        }
+    }
+
+    /// The session shown; for a terminal started from a client, None until
+    /// its log is found.
+    pub fn session_id(&self) -> Option<String> {
+        self.flags().session_id.clone()
+    }
+
+    /// Whether looks follow where the conversation went (a `/new`), and
+    /// leave it alone meanwhile: they read neither the log nor Herdr.
+    pub fn moving(&self) -> bool {
+        let flags = self.flags();
+        flags.moved_to.is_some() || flags.following
+    }
+
+    /// How long until the next look: sooner while the agent works or a
+    /// message is on its way.
+    pub fn pause(&self) -> Duration {
+        let working = self.flags().agent_working;
+        if working || !lock(&self.outgoing).outbox.is_empty() {
+            Self::FAST_LOOK
+        } else {
+            Self::SLOW_LOOK
+        }
+    }
+
+    /// A message typed in a client, shown at once as on its way until the
+    /// log has it. `tag` is the client's own name for it. Gives its id in
+    /// the outbox and the first revision that holds it.
+    pub fn add(&self, text: &str, tag: Option<&str>) -> (i32, i32) {
+        let mut guard = lock(&self.outgoing);
+        let out = &mut *guard;
+        // Sent since a command's output was asked for: the screen may show
+        // either.
+        if let Some(read) = out.command_read.take() {
+            read.store(true, Ordering::SeqCst);
+        }
+        let (next, id) = out
+            .outbox
+            .add(text, AgentOutboxState::Sending, out.transcript.as_deref());
+        out.outbox = next;
+        if let Some(tag) = tag {
+            out.tags.insert(id, tag.to_string());
+        }
+        // It replaces a message the agent took back: that one stays out
+        // until this one is in the log.
+        if let Some(back) = &mut out.taken_back {
+            back.replaced_by = Some(id);
+        }
+        out.revision += 1;
+        (id, out.revision)
+    }
+
+    /// A message from a client reached the agent.
+    pub fn note_sent(&self, text: &str) {
+        self.flags().last_sent = Some(text.to_string());
+    }
+
+    /// Stop went from a client, its box empty.
+    pub fn stopped(&self) {
+        self.flags().take_back_after_stop = true;
+    }
+
+    /// The client put what the agent took back after a Stop in its box: a
+    /// message still waiting in the agent's queue came back with it and is
+    /// no longer on its way, and the log's line for it is left out.
+    pub fn took_back(&self, text: &str) {
+        let mut guard = lock(&self.outgoing);
+        let out = &mut *guard;
+        let back: Vec<i32> = out
+            .outbox
+            .messages
+            .iter()
+            .filter(|message| {
+                (message.state == AgentOutboxState::Queued
+                    || message.state == AgentOutboxState::Sent)
+                    && Self::same_text(&message.text, text)
+            })
+            .map(|message| message.id)
+            .collect();
+        for id in back {
+            out.remove(id);
+        }
+        let all = out
+            .transcript
+            .as_deref()
+            .map_or(&[][..], |transcript| &transcript.entries[..]);
+        if let Some(last) = all.last()
+            && last.kind == SessionTranscriptEntryKind::User
+            && Self::same_text(&last.text, text)
+        {
+            out.taken_back = Some(TakenBack {
+                index: all.len() as i32 - 1,
+                text: last.text.clone(),
+                replaced_by: None,
+            });
+        }
+        out.revision += 1;
+        out.rows += 1;
+    }
+
+    /// Message `id` reached the agent.
+    pub fn sent(&self, id: i32) {
+        let mut guard = lock(&self.outgoing);
+        let out = &mut *guard;
+        if out.outbox.state(id) == Some(AgentOutboxState::Sending) {
+            out.outbox = out.outbox.with_state(AgentOutboxState::Sent, id);
+            out.revision += 1;
+        }
+    }
+
+    /// Message `id` did not reach the agent; the client puts it back in its
+    /// box.
+    pub fn unsent(&self, id: i32) {
+        let mut guard = lock(&self.outgoing);
+        let out = &mut *guard;
+        out.remove(id);
+        if let Some(back) = &mut out.taken_back
+            && back.replaced_by == Some(id)
+        {
+            back.replaced_by = None;
+        }
+        out.revision += 1;
+    }
+
+    /// A side question (`/btw`) went from a client: its panel shows on
+    /// Claude Code's screen only.
+    pub fn side_asked(&self) {
+        self.flags().side_asked_at = Some(kt::now_millis());
+    }
+
+    /// Asks the next look for the stretch of the log before what was read:
+    /// the one that holds `matching`, for Find, or else the one just
+    /// before.
+    pub fn want_earlier(&self, matching: Option<String>) {
+        self.flags().earlier = Some(matching);
+    }
+
+    /// How many entries the conversation had when last read: where a
+    /// command sent now goes.
+    pub fn entries(&self) -> i32 {
+        lock(&self.outgoing)
+            .transcript
+            .as_ref()
+            .map_or(0, |transcript| transcript.entries.len() as i32)
+    }
+
+    /// Counts the changes to the messages on their way.
+    pub fn revision(&self) -> i32 {
+        lock(&self.outgoing).revision
+    }
+
+    /// Counts the changes to the rows: the log, what commands printed, the
+    /// line taken back.
+    pub fn rows_revision(&self) -> u64 {
+        lock(&self.outgoing).rows
+    }
+
+    /// The log's entries as a client shows them: without the line the agent
+    /// took back after a Stop, and with what Codex's commands printed where
+    /// they were sent (as the person's message, then a note). Empty with
+    /// nothing read nor printed.
+    pub fn shown_entries(&self) -> Vec<SessionTranscriptEntry> {
+        let (shown, outputs, back) = {
+            let out = lock(&self.outgoing);
+            (
+                out.transcript.clone(),
+                out.command_outputs.clone(),
+                out.taken_back.clone(),
+            )
+        };
+        let mut entries = shown
+            .as_deref()
+            .map_or(&[][..], |transcript| &transcript.entries[..]);
+        if let Some(back) = &back
+            && entries.len() as i32 == back.index + 1
+            && entries.last().is_some_and(|last| last.text == back.text)
+        {
+            entries = &entries[..entries.len() - 1];
+        }
+        Self::with_command_outputs(entries, &outputs)
+    }
+
+    /// Whether the log was read, or a command printed something: a client
+    /// shows rows then.
+    pub fn has_rows(&self) -> bool {
+        let out = lock(&self.outgoing);
+        out.transcript.is_some() || !out.command_outputs.is_empty()
+    }
+
+    /// Whether a message is on its way or a command printed something.
+    pub fn waiting(&self) -> bool {
+        let out = lock(&self.outgoing);
+        !out.outbox.is_empty() || !out.command_outputs.is_empty()
+    }
+
+    /// The conversation as last read, with the messages on their way.
+    pub fn shown(&self) -> AgentConversationShown {
+        let (transcript, outbox, revision) = {
+            let out = lock(&self.outgoing);
+            let rows: Vec<(AgentOutboxMessage, Option<String>)> = out
+                .outbox
+                .messages
+                .iter()
+                .map(|message| (message.clone(), out.tags.get(&message.id).cloned()))
+                .collect();
+            (out.transcript.clone(), rows, out.revision)
+        };
+        let messages: Vec<AgentOutboxMessage> =
+            outbox.iter().map(|(message, _)| message.clone()).collect();
+        AgentConversationShown {
+            queued: Self::desk_queued(transcript.as_deref(), &messages),
+            transcript,
+            session: self.flags().session.clone(),
+            outbox,
+            revision,
+            has_earlier: self.reader().has_earlier(),
+        }
+    }
+
+    /// The log with what Codex's slash commands printed where they were
+    /// sent: the command as the person's message, its output as a note, as
+    /// Claude Code's own commands show and as the apps show them.
+    pub fn with_command_outputs(
+        entries: &[SessionTranscriptEntry],
+        outputs: &[AgentCommandOutput],
+    ) -> Vec<SessionTranscriptEntry> {
+        let mut out = entries.to_vec();
+        for output in outputs.iter().rev() {
+            let at = usize::try_from(output.after.max(0))
+                .unwrap_or(0)
+                .min(out.len());
+            let pair = [
+                SessionTranscriptEntry::new(
+                    SessionTranscriptEntryKind::User,
+                    output.command.clone(),
+                ),
+                SessionTranscriptEntry::new(SessionTranscriptEntryKind::Note, output.text.clone()),
+            ];
+            out.splice(at..at, pair);
+        }
+        out
+    }
+}
+
+/// Looks for the conversation a message sent from a client began, a few
+/// times over; [`run`](Self::run) blocks, so a client runs it off its
+/// thread and looks again once it returns. While it runs, looks leave the
+/// conversation before it alone.
+pub struct AgentConversationFollow {
+    conversation: Arc<AgentConversation>,
+    tries: usize,
+    find: Box<dyn Fn(&AgentConversation) -> Result<Option<String>> + Send>,
+}
+
+impl AgentConversationFollow {
+    /// The conversation found, which looks now show; None when none was
+    /// found, and the client goes on with the one it has.
+    pub fn run(self) -> Option<String> {
+        let mut found = None;
+        for attempt in 0..self.tries {
+            if attempt > 0 {
+                std::thread::sleep(Duration::from_millis(750));
+            }
+            found = (self.find)(&self.conversation).ok().flatten();
+            if found.is_some() {
+                break;
+            }
+        }
+        if let Some(target) = &found {
+            self.conversation
+                .move_to(AgentConversationTarget::Session(target.clone()));
+        }
+        found
+    }
+}
+
+impl Drop for AgentConversationFollow {
+    fn drop(&mut self) {
+        self.conversation.flags().following = false;
+    }
+}
+
+/// Reads what a Codex slash command sent from a client printed on its
+/// screen; [`run`](Self::run) blocks for up to 20 s. A message sent
+/// meanwhile cancels it.
+pub struct AgentConversationCommandRead {
+    conversation: Arc<AgentConversation>,
+    agent: HerdrAgent,
+    command: String,
+    before: Option<Vec<String>>,
+    outbox_id: Option<i32>,
+    at: i32,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl AgentConversationCommandRead {
+    /// Whether the output came in and the rows changed.
+    pub fn run(self) -> bool {
+        let asked = self.cancelled.clone();
+        let output = self
+            .conversation
+            .remote
+            .codex_command_output(
+                &self.agent,
+                &self.command,
+                self.before.as_deref(),
+                20_000,
+                move || asked.load(Ordering::SeqCst),
+            )
+            .ok()
+            .flatten();
+        let mut guard = lock(&self.conversation.outgoing);
+        if self.cancelled.load(Ordering::SeqCst) {
+            return false;
+        }
+        let out = &mut *guard;
+        out.command_read = None;
+        if let Some(output) = output {
+            if let Some(id) = self.outbox_id {
+                out.remove(id);
+            }
+            if self.command.split(' ').next() == Some("/ps") {
+                self.conversation.flags().codex_background_commands =
+                    CodexCommandOutput::background_commands(&output).unwrap_or_default();
+            }
+            out.command_outputs.push(AgentCommandOutput {
+                after: self.at,
+                command: self.command.clone(),
+                text: output,
+            });
+        }
+        out.revision += 1;
+        out.rows += 1;
+        true
+    }
+}
+
+impl AgentConversation {
+    /// Reads what a Codex slash command sent from a client
+    /// (`CodexCommandOutput`) printed on its screen, read `before` it was
+    /// sent too, and shows it where the command went (`at` entries in): the
+    /// command as the person's message from then on, its output as a note
+    /// under it. The read runs when the client runs the job.
+    pub fn read_command_output(
+        self: &Arc<Self>,
+        agent: HerdrAgent,
+        command: String,
+        before: Option<Vec<String>>,
+        outbox_id: Option<i32>,
+        at: i32,
+    ) -> AgentConversationCommandRead {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        if let Some(previous) = lock(&self.outgoing).command_read.replace(cancelled.clone()) {
+            previous.store(true, Ordering::SeqCst);
+        }
+        AgentConversationCommandRead {
+            conversation: self.clone(),
+            agent,
+            command,
+            before,
+            outbox_id,
+            at,
+            cancelled,
+        }
+    }
+
+    /// A message sent from a client that begins a new conversation in the
+    /// same process: Claude Code's `/new`, `/clear` or `/reset`, Grok
+    /// Build's `/new`, the Antigravity CLI's `/new` or `/clear`, Codex's
+    /// `/new`, `/clear` or `/fork`. The client moves to that conversation
+    /// once it is found, as the apps' screen gives way to it; the one before
+    /// stays in the list. Codex writes the new log with the first message,
+    /// so its client follows the terminal until then (and no job comes
+    /// back). Gives the job that looks for the new conversation.
+    pub fn follow_if_new(
+        self: &Arc<Self>,
+        agent: &HerdrAgent,
+        text: &str,
+        sent_at_ms: i64,
+    ) -> Option<AgentConversationFollow> {
+        let before = self.session_id();
+        if self.kind == AgentKind::Codex && CodexNewSession::starts(text) {
+            self.follow_fresh_thread(agent, sent_at_ms);
+            None
+        } else if AgentProcessSession::moves_on(self.kind)
+            && AgentProcessSession::starts_new(text, self.kind)
+        {
+            let old = before?;
+            let agent = agent.clone();
+            Some(self.follow(10, move |conversation| {
+                conversation.remote.session_after_new(&agent, &old)
+            }))
+        } else if self.kind == AgentKind::Claude && ClaudeNewSession::starts(text) {
+            let old = before?;
+            let log = self
+                .flags()
+                .session
+                .as_ref()
+                .map(|session| session.path.clone())?;
+            let agent = agent.clone();
+            // Claude Code writes the new log at once; a slow link gets a few
+            // looks.
+            Some(self.follow(8, move |conversation| {
+                conversation
+                    .remote
+                    .session_after_clear(&agent, &old, &log, sent_at_ms)
+            }))
+        } else {
+            None
+        }
+    }
+
+    /// Codex began a new thread in the same process: `/new`, `/clear` or
+    /// `/fork`, or "Yes, clear context and implement" under its plan. It
+    /// writes the new log with the thread's first message, so the client
+    /// follows the terminal until then.
+    pub fn follow_fresh_thread(&self, agent: &HerdrAgent, sent_at_ms: i64) {
+        let before = self.session_id();
+        self.memory
+            .await_new(&agent.id(), before.as_deref(), sent_at_ms);
+        if let Some(before) = &before {
+            self.memory.forget_opened(self.kind, before);
+        }
+        self.move_to(AgentConversationTarget::Terminal(agent.id()));
+    }
+
+    fn follow(
+        self: &Arc<Self>,
+        tries: usize,
+        find: impl Fn(&AgentConversation) -> Result<Option<String>> + Send + 'static,
+    ) -> AgentConversationFollow {
+        self.flags().following = true;
+        AgentConversationFollow {
+            conversation: self.clone(),
+            tries,
+            find: Box::new(find),
+        }
+    }
+
+    fn move_to(&self, target: AgentConversationTarget) {
+        self.flags().moved_to = Some(target);
+    }
+
+    /// One look: what the log, Herdr and the messages on their way show
+    /// now. `live` gives Herdr's answer, where the server keeps sessions
+    /// running in Herdr; a client may ask Herdr while the log is read and
+    /// hand the answer over here. Blocking.
+    pub fn look(
+        &self,
+        live: Option<impl FnOnce() -> Result<AgentLiveState>>,
+    ) -> Result<AgentConversationLook> {
+        let mut guard = lock(&self.look);
+        let look = &mut *guard;
+        let mut found = AgentConversationLook::default();
+        let (moved_to, following) = {
+            let flags = self.flags();
+            (flags.moved_to.clone(), flags.following)
+        };
+        if moved_to.is_some() {
+            found.moved_to = moved_to;
+            return Ok(found);
+        }
+        if following {
+            found.following = true;
+            return Ok(found);
+        }
+        if self.session_id().is_none()
+            && let Some(session) = self.find_session().ok().flatten()
+        {
+            found.found = Some(session);
+        }
+        let wanted = self.session_id();
+        let known = self.flags().session.is_some();
+        // Codex begins a new file when a thread is opened again, so its
+        // files are listed again now and then.
+        if let Some(wanted) = &wanted
+            && (!known || (self.kind == AgentKind::Codex && look.looks % 15 == 14))
+            && let Some(session) = self.remote.session(&self.home, wanted)?
+        {
+            self.flags().session = Some(session);
+        }
+        look.looks += 1;
+        let current = self.flags().session.clone();
+        found.has_session = current.is_some();
+        if let Some(current) = &current {
+            let run = |lines: &[String]| self.remote.run_packed(lines, 60);
+            let mut read_to_end = false;
+            match self.reader().read_more(&current.parts(), &run)? {
+                AgentLogReaderOutcome::Read { transcript, .. } => {
+                    self.read(transcript);
+                    read_to_end = true;
+                }
+                AgentLogReaderOutcome::Missing => self.flags().session = None,
+                AgentLogReaderOutcome::Unchanged => read_to_end = true,
+            }
+            let asked = self.flags().earlier.take();
+            if let Some(matching) = asked {
+                let mut error = None;
+                let earlier = match &matching {
+                    Some(matching) => self.reader().read_earlier_matching(&run, matching),
+                    None => self.reader().read_earlier(&run),
+                };
+                let earlier = earlier.unwrap_or_else(|failed| {
+                    error = Some(failed.message().to_string());
+                    None
+                });
+                // Find waits for this answer, even when nothing further back
+                // holds its words.
+                found.earlier = Some(AgentConversationEarlier {
+                    found: earlier.is_some(),
+                    error,
+                });
+                if let Some(earlier) = earlier {
+                    let before = {
+                        let mut out = lock(&self.outgoing);
+                        let before = users(out.transcript.as_deref());
+                        // What a command printed stays where it was sent.
+                        for output in &mut out.command_outputs {
+                            output.after += earlier.entries;
+                        }
+                        // The line taken back moves down with the rest.
+                        if let Some(back) = &mut out.taken_back {
+                            back.index += earlier.entries;
+                        }
+                        before
+                    };
+                    self.read(earlier.transcript);
+                    // What was sent from here still waits after the same
+                    // messages.
+                    let mut guard = lock(&self.outgoing);
+                    let out = &mut *guard;
+                    out.outbox = out
+                        .outbox
+                        .shifted(users(out.transcript.as_deref()) - before);
+                    found.from_start = true;
+                }
+            }
+            if read_to_end {
+                self.reconcile();
+                // The message sent after the one taken back is in the log
+                // now, in its place; or the log moved on.
+                self.forget_taken_back();
+            }
+        }
+        found.live = match live {
+            Some(live) if self.uses_herdr => self.live(look, live()),
+            _ => self.off(),
+        };
+        found.take_back = self.flags().take_back_text.take();
+        Ok(found)
+    }
+
+    /// Matches the messages on their way against the log just read.
+    fn reconcile(&self) {
+        let idle = self.flags().agent_idle;
+        let mut guard = lock(&self.outgoing);
+        let out = &mut *guard;
+        // A command whose output is being read waits for it, rather than
+        // leaving as a message the log never got.
+        let (next, landed) = out.outbox.reconciling(
+            out.transcript.as_deref(),
+            idle && out.command_read.is_none(),
+        );
+        if next != out.outbox {
+            out.revision += 1;
+        }
+        out.outbox = next;
+        for id in landed {
+            out.tags.remove(&id);
+        }
+    }
+
+    /// Lets go of the message taken back once the one sent in its place
+    /// has landed or the log moved on.
+    fn forget_taken_back(&self) {
+        let mut guard = lock(&self.outgoing);
+        let out = &mut *guard;
+        let Some(back) = &out.taken_back else {
+            return;
+        };
+        let all = out
+            .transcript
+            .as_deref()
+            .map_or(&[][..], |transcript| &transcript.entries[..]);
+        let gone = back
+            .replaced_by
+            .is_some_and(|id| out.outbox.state(id).is_none())
+            || all.len() as i32 != back.index + 1
+            || all.last().is_some_and(|last| last.text != back.text);
+        if gone {
+            out.taken_back = None;
+            out.rows += 1;
+        }
+    }
+
+    /// The session of the terminal started from a client, once there is
+    /// one: the one Herdr names, or for a Codex, which takes no session id,
+    /// the thread begun in its folder since it started that no other agent
+    /// runs; Herdr is then told, as its hook would. Blocking.
+    fn find_session(&self) -> Result<Option<String>> {
+        let Some(id) = self.terminal() else {
+            return Ok(None);
+        };
+        let AgentLiveState::Running { agents } = self.remote.live_state()? else {
+            return Ok(None);
+        };
+        let Some(agent) = agents.iter().find(|agent| agent.id() == id) else {
+            return Ok(None);
+        };
+        // After a /new sent from a client Herdr may go on naming the
+        // conversation before it.
+        let waiting = self.memory.awaiting(id);
+        let cleared = waiting.as_ref().and_then(|waiting| waiting.cleared.clone());
+        let named = agent
+            .session_id
+            .as_ref()
+            .map(|session| session.to_lowercase())
+            .filter(|session| cleared.as_ref() != Some(session));
+        let found = match named {
+            Some(found) => found,
+            None => {
+                let Some(cwd) = &agent.cwd else {
+                    return Ok(None);
+                };
+                if self.kind != AgentKind::Codex {
+                    return Ok(None);
+                }
+                // Only a thread begun since the /new, or for a Codex started
+                // from a client, since a little before it opened the
+                // conversation (its start comes first).
+                let since_ms = waiting
+                    .as_ref()
+                    .map_or(self.opened_at, |waiting| waiting.since_ms);
+                let since = (kt::now_millis() - since_ms) as f64 / 1000.0;
+                let mut claimed: IndexSet<String> = agents
+                    .iter()
+                    .filter_map(|agent| agent.session_id.as_ref().map(|id| id.to_lowercase()))
+                    .collect();
+                claimed.extend(cleared);
+                let born = if waiting.is_some() {
+                    since
+                } else {
+                    since + 10.0
+                };
+                let thread = self.remote.new_codex_session(
+                    &self.home,
+                    cwd,
+                    (since / 60.0) as i32 + 2,
+                    &claimed,
+                    Some(born),
+                )?;
+                let Some(thread) = thread.map(|thread| thread.to_lowercase()) else {
+                    return Ok(None);
+                };
+                // A pane that has a session moves on only with "clear".
+                let source = agent.session_id.as_ref().map(|_| "clear");
+                let _ = self.remote.report(agent, self.kind, &thread, source);
+                thread
+            }
+        };
+        self.memory.awaited(id);
+        self.memory.opened(self.kind, &found, agent);
+        self.flags().session_id = Some(found.clone());
+        Ok(Some(found))
+    }
+
+    fn read(&self, next: Option<SessionTranscript>) {
+        let mut out = lock(&self.outgoing);
+        out.transcript = next.map(Arc::new);
+        out.rows += 1;
+    }
+
+    fn live(
+        &self,
+        look: &mut LookState,
+        state: Result<AgentLiveState>,
+    ) -> Option<AgentConversationLive> {
+        let state = match state {
+            Ok(state) => state,
+            Err(error) => {
+                // Unknown, so a message on its way is not given up on.
+                {
+                    let mut flags = self.flags();
+                    flags.agent_idle = false;
+                    flags.agent_working = false;
+                }
+                return Some(AgentConversationLive::Unreachable(
+                    error.message().to_string(),
+                ));
+            }
+        };
+        let agent = match &state {
+            AgentLiveState::Running { agents } => self
+                .session_id()
+                .and_then(|id| {
+                    self.memory
+                        .by_session(self.kind, agents, Some(&self.home))
+                        .shift_remove(&id.to_lowercase())
+                })
+                .or_else(|| {
+                    let terminal = self.terminal()?;
+                    agents.iter().find(|agent| agent.id() == terminal).cloned()
+                }),
+            _ => None,
+        };
+        let status = agent.as_ref().map(|agent| agent.status);
+        let ended = {
+            let mut flags = self.flags();
+            // Herdr reports a blocked agent as unknown for 3–4 s now and then
+            // (seen ~20 s after a start): for up to 5 s the question stays.
+            if status == Some(HerdrAgentStatus::Unknown)
+                && flags.last_status == Some(HerdrAgentStatus::Blocked)
+            {
+                let now = kt::now_millis();
+                let since = *flags.blocked_unknown_since.get_or_insert(now);
+                if now - since < Self::BLOCKED_UNKNOWN_MS {
+                    return None;
+                }
+            } else {
+                flags.blocked_unknown_since = None;
+            }
+            flags.last_status = status;
+            // A turn that ended may have left work running in the background.
+            let ended = flags.agent_working && status.is_some_and(HerdrAgentStatus::accepts_prompt);
+            flags.agent_idle = status.is_none_or(HerdrAgentStatus::accepts_prompt);
+            flags.agent_working = status == Some(HerdrAgentStatus::Working);
+            ended
+        };
+        Some(match (&state, agent) {
+            (AgentLiveState::NotInstalled, _) => AgentConversationLive::NotInstalled,
+            (AgentLiveState::NotRunning, _) => AgentConversationLive::NotRunning {
+                resumes: self.resumes(),
+            },
+            (AgentLiveState::Running { .. }, Some(agent)) => {
+                AgentConversationLive::Agent(self.agent_live(look, agent, ended))
+            }
+            (AgentLiveState::Running { .. }, None) => AgentConversationLive::Running {
+                resumes: self.resumes(),
+            },
+        })
+    }
+
+    /// This server closed the session's tab after it sat idle past the
+    /// prompt cache: the box stays, as if the tab had, and a message resumes
+    /// the session in a new one, as in the apps.
+    fn resumes(&self) -> bool {
+        let Some(id) = self.session_id() else {
+            return false;
+        };
+        let folder = self
+            .flags()
+            .session
+            .as_ref()
+            .is_some_and(|session| session.cwd.is_some());
+        folder && self.memory.closed_idle(self.kind, &id)
+    }
+
+    /// What the agent put back in its own box after a Stop, to go back to
+    /// the client's; None if nothing should.
+    fn take_back(&self, input: Option<&ClaudeInputBox>) -> Option<String> {
+        let input = input.filter(|input| !input.is_empty())?;
+        let sent = self.flags().last_sent.clone();
+        match sent {
+            Some(sent) if input.shows(&sent) => Some(sent),
+            // Typed at the desk: as close as the screen shows it.
+            _ if !input.has_stand_ins() => Some(input.text.clone()),
+            _ => None,
+        }
+    }
+
+    fn off(&self) -> Option<AgentConversationLive> {
+        let mut flags = self.flags();
+        flags.agent_idle = true;
+        flags.agent_working = false;
+        Some(AgentConversationLive::Off)
+    }
+
+    /// The agent as its terminal shows it: the dialog it waits at, with the
+    /// keys that answer it, or the working line its log never holds.
+    fn agent_live(
+        &self,
+        look: &mut LookState,
+        agent: HerdrAgent,
+        ended: bool,
+    ) -> AgentConversationAgent {
+        let kind = self.kind;
+        let remote = &self.remote;
+        let mut status = agent.status;
+        let mut dialog: Option<String> = None;
+        let mut layout: Option<AgentDialogLayout> = None;
+        let mut working: Option<AgentConversationWorking> = None;
+        let mut side: Option<ClaudeScreensSideQuestion> = None;
+        if status == HerdrAgentStatus::Blocked {
+            if let Ok(read) = remote.dialog_read(&agent) {
+                layout = read.layout;
+                dialog = Some(read.text);
+            }
+        } else if status.accepts_prompt() && (kind == AgentKind::Codex || kind == AgentKind::Grok) {
+            // Codex's pickers and questions, Grok's trust question: Herdr
+            // reads them as idle.
+            let shown = remote.screen(&agent).ok();
+            if let Some(asked) = shown
+                .as_deref()
+                .and_then(|shown| AgentScreens::idle_dialog(kind, shown))
+            {
+                dialog = Some(asked);
+                status = HerdrAgentStatus::Blocked;
+            }
+            // Codex's line over its box: "1 background terminal running".
+            if kind == AgentKind::Codex
+                && let Some(count) = shown
+                    .as_deref()
+                    .and_then(CodexScreens::background_terminals)
+            {
+                let mut flags = self.flags();
+                // Another count: the list `/ps` gave no longer holds.
+                if usize::try_from(count).ok() != Some(flags.codex_background_commands.len()) {
+                    flags.codex_background_commands = Vec::new();
+                }
+                flags.codex_background = count;
+            }
+        } else if status.accepts_prompt()
+            && kind == AgentKind::Claude
+            && (self.watches_side() || self.watches_background(look, ended))
+        {
+            look.background_looked = true;
+            let shown = remote.screen(&agent).ok();
+            if let Some(background) = shown.as_deref().and_then(ClaudeScreens::background) {
+                self.flags().claude_background = Some(background);
+            }
+            if let Some(shown) = &shown {
+                side = self.note_side(ClaudeScreens::side_question(shown));
+            }
+        } else if status == HerdrAgentStatus::Working {
+            // Claude Code's screen with its colours: they tell the steps
+            // under way over the working line from calls that have ended.
+            let coloured = if kind == AgentKind::Claude {
+                remote.ansi_screen(&agent).ok()
+            } else {
+                None
+            };
+            let shown = match &coloured {
+                Some(coloured) => Some(ClaudeInputBox::plain_text(coloured)),
+                None => remote.screen(&agent).ok(),
+            };
+            if kind == AgentKind::Claude {
+                if let Some(background) = shown.as_deref().and_then(ClaudeScreens::background) {
+                    self.flags().claude_background = Some(background);
+                }
+                if let Some(shown) = &shown {
+                    side = self.note_side(ClaudeScreens::side_question(shown));
+                }
+            }
+            let read = coloured
+                .as_deref()
+                .and_then(ClaudeScreens::activity_from_ansi)
+                .or_else(|| {
+                    shown
+                        .as_deref()
+                        .and_then(|shown| AgentScreens::activity(kind, shown))
+                });
+            if let Some(activity) = read {
+                let log = lock(&self.outgoing).transcript.clone();
+                // What the terminal draws under a call still running shows
+                // with it.
+                let ends_in_call =
+                    log.as_ref()
+                        .and_then(|log| log.entries.last())
+                        .is_some_and(|last| {
+                            matches!(last.kind, SessionTranscriptEntryKind::Tool { .. })
+                        });
+                working = Some(AgentConversationWorking {
+                    activity,
+                    ends_in_call,
+                });
+            }
+            // Only the panel is up: the turn before it ended, and Claude Code
+            // waits there as at its prompt.
+            if side.is_some() && working.is_none() {
+                status = HerdrAgentStatus::Idle;
+            }
+        }
+        // After a Stop from a client, what the agent put back in its own box
+        // goes to the client's.
+        let take_back = {
+            let mut flags = self.flags();
+            let due = flags.take_back_after_stop && status.accepts_prompt();
+            if due {
+                flags.take_back_after_stop = false;
+            }
+            due
+        };
+        if take_back {
+            let input = remote.input_box(&agent).ok().flatten();
+            let text = self.take_back(input.as_ref());
+            self.flags().take_back_text = text;
+        }
+        // A terminal with no log, nor a session to look for, shows its
+        // screen, as in the apps.
+        let screen = match self.terminal() {
+            Some(terminal)
+                if self.session_id().is_none() && self.memory.awaiting(terminal).is_none() =>
+            {
+                remote.screen(&agent).ok()
+            }
+            _ => None,
+        };
+        let offer_hook = screen.is_some() && self.hook_helps(&agent);
+        // Claude Code's side-question panel takes its box's place, as a
+        // dialog does, with its own keys.
+        let dialog = match (side, dialog) {
+            (Some(panel), _) => Some(AgentConversationDialog::Side(panel)),
+            (None, Some(text)) => Some(AgentConversationDialog::Asked {
+                keys: AgentScreens::dialog_keys(kind, &text),
+                text,
+                layout,
+            }),
+            (None, None) => None,
+        };
+        AgentConversationAgent {
+            agent,
+            status,
+            screen,
+            offer_hook,
+            dialog,
+            working,
+            background: self.background(),
+        }
+    }
+
+    /// Whether Herdr's hook would tie this terminal to its log, as the apps
+    /// offer it: for Claude Code and Codex in Herdr's TUI (herdr-core and
+    /// Rex have no hooks), and not for a Codex started from a client, which
+    /// is being matched to its log, in its first minute.
+    fn hook_helps(&self, agent: &HerdrAgent) -> bool {
+        if self.kind != AgentKind::Claude && self.kind != AgentKind::Codex {
+            return false;
+        }
+        if agent.known_by_process() {
+            return false;
+        }
+        if self.kind == AgentKind::Codex && self.memory.started_recently(&agent.id()) {
+            return false;
+        }
+        matches!(
+            self.memory.integration(self.kind),
+            Some(HerdrIntegrationState::NotInstalled | HerdrIntegrationState::Outdated)
+        )
+    }
+
+    /// Whether a resting Claude Code's screen is read for its side-question
+    /// panel: while one shows, or was just asked.
+    fn watches_side(&self) -> bool {
+        let flags = self.flags();
+        flags.side_shown
+            || flags
+                .side_asked_at
+                .is_some_and(|at| kt::now_millis() - at < Self::SIDE_WAIT_MS)
+    }
+
+    /// Notes what a read of Claude Code's screen showed of its
+    /// side-question panel; gives the panel.
+    fn note_side(
+        &self,
+        side: Option<ClaudeScreensSideQuestion>,
+    ) -> Option<ClaudeScreensSideQuestion> {
+        self.flags().side_shown = side.is_some();
+        if side.is_some() {
+            self.flags().side_asked_at = None;
+            // The panel shows the side question sent from here; the log never
+            // will.
+            let mut guard = lock(&self.outgoing);
+            let out = &mut *guard;
+            let asked: Vec<i32> = out
+                .outbox
+                .messages
+                .iter()
+                .filter(|message| ClaudeScreens::is_side_question(&message.text))
+                .map(|message| message.id)
+                .collect();
+            for id in &asked {
+                out.remove(*id);
+            }
+            if !asked.is_empty() {
+                out.revision += 1;
+            }
+        }
+        side
+    }
+
+    /// Whether a resting Claude Code's screen is read for what it runs in
+    /// the background, as the apps read it: at first, when a turn ends, and
+    /// every other look while the log or the screen says work went there.
+    fn watches_background(&self, look: &LookState, ended: bool) -> bool {
+        if !look.background_looked || ended {
+            return true;
+        }
+        let logged = lock(&self.outgoing)
+            .transcript
+            .as_ref()
+            .is_some_and(|transcript| !transcript.background.is_empty());
+        let shown = self
+            .flags()
+            .claude_background
+            .as_ref()
+            .map_or(0, ClaudeScreensBackground::count);
+        look.looks % 2 == 0 && (logged || shown > 0)
+    }
+
+    /// What the agent still runs in the background, for the block under the
+    /// conversation; None when nothing. Claude Code's screen counts the
+    /// shell commands and lists the agents, and the log gives the commands'
+    /// words (the log alone can't tell work that ended with an earlier
+    /// process). Codex's screen counts its background terminals, and a
+    /// `/ps` sent from a client names them.
+    fn background(&self) -> Option<AgentConversationBackground> {
+        match self.kind {
+            AgentKind::Claude => {
+                let work = self
+                    .flags()
+                    .claude_background
+                    .clone()
+                    .filter(|work| work.count() > 0)?;
+                let titles: Vec<String> = if work.shells == 0 {
+                    Vec::new()
+                } else {
+                    lock(&self.outgoing)
+                        .transcript
+                        .as_ref()
+                        .map(|transcript| {
+                            transcript
+                                .background
+                                .iter()
+                                .filter(|task| {
+                                    task.kind == SessionTranscriptBackgroundTaskKind::Shell
+                                        && !task.title.is_empty()
+                                })
+                                .map(|task| task.title.clone())
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
+                Some(AgentConversationBackground::Claude {
+                    agents: work.agents.clone(),
+                    shells: work.shells,
+                    titles,
+                })
+            }
+            AgentKind::Codex => {
+                let (count, commands) = {
+                    let flags = self.flags();
+                    (
+                        flags.codex_background,
+                        flags.codex_background_commands.clone(),
+                    )
+                };
+                if count <= 0 {
+                    return None;
+                }
+                let named = usize::try_from(count).ok() == Some(commands.len());
+                Some(AgentConversationBackground::Codex {
+                    shells: count,
+                    commands: named.then_some(commands),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// The messages queued at the desk, as the log holds them, without the
+    /// ones sent from a client that wait in the agent's queue: a long one
+    /// the log cut with an ellipsis counts by its start.
+    pub fn desk_queued(
+        transcript: Option<&SessionTranscript>,
+        outbox: &[AgentOutboxMessage],
+    ) -> Vec<String> {
+        let mut queue: Vec<String> = transcript
+            .map(|transcript| transcript.queued.clone())
+            .unwrap_or_default();
+        for message in outbox {
+            if message.state != AgentOutboxState::Queued {
+                continue;
+            }
+            let typed = squashed(&message.text);
+            let index = queue.iter().position(|logged| {
+                let held = squashed(logged);
+                held == typed
+                    || (held.ends_with('…')
+                        && kt::utf16_len(&held) > 1
+                        && typed.starts_with(kt::trim(kt::drop_last(&held, 1))))
+            });
+            if let Some(index) = index {
+                queue.remove(index);
+            }
+        }
+        queue
+    }
+
+    /// Whether the log's line for a message is the message typed: the same
+    /// but for tags and white space.
+    pub fn same_text(logged: &str, typed: &str) -> bool {
+        static TAG: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new("<[^>\n]*>").expect("a valid pattern"));
+        let squeezed = |text: &str| -> String {
+            TAG.replace_all(text, "")
+                .chars()
+                .filter(|c| !kt::is_whitespace(*c))
+                .collect()
+        };
+        squeezed(logged) == squeezed(typed)
+    }
+}
+
+fn users(transcript: Option<&SessionTranscript>) -> i32 {
+    transcript.map_or(0, |transcript| {
+        transcript
+            .entries
+            .iter()
+            .filter(|entry| entry.kind == SessionTranscriptEntryKind::User)
+            .count() as i32
+    })
+}
+
+const JAVA_SPACE: &str = r"[ \t\n\x0B\f\r]";
+
+/// A message as the agent's queue shows it: without the tags of what was
+/// pasted, its white space squashed to single spaces.
+fn squashed(text: &str) -> String {
+    static PASTE_TAG: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(&format!(r"</?pasted_content({JAVA_SPACE}[^>]*)?>")).expect("a valid pattern")
+    });
+    static SPACES: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(&format!("{JAVA_SPACE}+")).expect("a valid pattern"));
+    let untagged = PASTE_TAG.replace_all(text, " ");
+    SPACES.replace_all(kt::trim(&untagged), " ").into_owned()
+}
