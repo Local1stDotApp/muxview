@@ -111,13 +111,18 @@ internal fun FfiException.toThrowable(): Throwable = when (this) {
  * original is thrown again, unchanged.
  */
 internal class HostFailure {
-    private var parked: Throwable? = null
+    /**
+     * The host's own failure while the core runs a call, per thread: the core
+     * calls the host back on the thread that called it, and a bridge that
+     * lives on (a conversation's) serves calls from several threads.
+     */
+    private val parked = ThreadLocal<Throwable?>()
 
     /** Runs [block] for the core; a throw becomes the core's failure. */
     fun <T> hosting(block: () -> T): T = try {
         block()
     } catch (e: Throwable) {
-        parked = e
+        parked.set(e)
         throw when (e) {
             is HerdrError -> FfiException.Herdr(e.code, e.message)
             is IOException -> FfiException.Io(e.message ?: e.toString())
@@ -127,11 +132,11 @@ internal class HostFailure {
 
     /** Calls the core; its failure is the host's own when that is what it was. */
     fun <T> calling(block: () -> T): T {
-        parked = null
+        parked.set(null)
         try {
             return block()
         } catch (e: FfiException) {
-            val parked = parked
+            val parked = parked.get()
             val reason = when (e) {
                 is FfiException.Herdr -> e.reason
                 is FfiException.Io -> e.reason
@@ -141,7 +146,7 @@ internal class HostFailure {
             if (parked != null && reason == (parked.message ?: parked.toString())) throw parked
             throw e.toThrowable()
         } finally {
-            parked = null
+            parked.set(null)
         }
     }
 }

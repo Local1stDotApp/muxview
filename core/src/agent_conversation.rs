@@ -655,6 +655,44 @@ impl AgentConversation {
         (id, out.revision)
     }
 
+    /// A message that waits for the agent to reach its prompt: the first
+    /// message of a session started from a client, or one that resumes a
+    /// session whose tab was closed. It shows as waiting until it goes
+    /// ([`Self::sending`]).
+    pub fn add_waiting(&self, text: &str, tag: Option<&str>) -> (i32, i32) {
+        let mut guard = lock(&self.outgoing);
+        let out = &mut *guard;
+        let (next, id) = out
+            .outbox
+            .add(text, AgentOutboxState::Waiting, out.transcript.as_deref());
+        out.outbox = next;
+        if let Some(tag) = tag {
+            out.tags.insert(id, tag.to_string());
+        }
+        out.texts.insert(id, text.to_string());
+        out.revision += 1;
+        (id, out.revision)
+    }
+
+    /// Message `id`, which waited, goes to the agent now.
+    pub fn sending(&self, id: i32) {
+        self.set_state(id, AgentOutboxState::Waiting, AgentOutboxState::Sending);
+    }
+
+    /// Message `id` waits again: the agent asked something before it went.
+    pub fn hold(&self, id: i32) {
+        self.set_state(id, AgentOutboxState::Sending, AgentOutboxState::Waiting);
+    }
+
+    fn set_state(&self, id: i32, from: AgentOutboxState, to: AgentOutboxState) {
+        let mut guard = lock(&self.outgoing);
+        let out = &mut *guard;
+        if out.outbox.state(id) == Some(from) {
+            out.outbox = out.outbox.with_state(to, id);
+            out.revision += 1;
+        }
+    }
+
     /// A message from a client reached the agent.
     pub fn note_sent(&self, text: &str) {
         let mut flags = self.flags();

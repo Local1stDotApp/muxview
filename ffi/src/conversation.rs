@@ -230,6 +230,16 @@ pub struct FfiTakenBack {
     pub text: String,
 }
 
+/// The messages on their way now, the line taken back and what commands
+/// printed: what changes when the app sends, between looks.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiOutboxNow {
+    pub messages: Vec<FfiOutboxMessage>,
+    pub revision: i32,
+    pub taken_back: Option<FfiTakenBack>,
+    pub command_outputs: Vec<AgentCommandOutput>,
+}
+
 /// One look, and the conversation as it stands after it.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiConversationLook {
@@ -249,8 +259,10 @@ pub struct FfiConversationLook {
     pub earlier: Option<FfiConversationEarlier>,
     /// How many turns sent from the app have ended with an answer.
     pub turns_finished: i32,
-    /// The log, as a change to what the app holds at `have`; null when it
-    /// holds the log as it is.
+    /// The log changed from what the app holds at `have`: `change` gives it
+    /// as a change to that, null when no log was read. Unchanged, the app
+    /// keeps what it holds.
+    pub log_changed: bool,
     pub change: Option<FfiTranscriptChange>,
     /// What the app holds after this look: its next `have`.
     pub version: i64,
@@ -403,17 +415,17 @@ impl FfiAgentConversation {
         let shown = self.conversation.shown();
         let version = rows as i64;
         // The log goes over only when it changed since what the app holds.
-        let change = {
+        let (log_changed, change) = {
             let mut sent = self.shown();
             let same = have.is_some()
                 && have == sent.rows.map(|rows| rows as i64)
                 && sent.rows == Some(rows);
             sent.rows = Some(rows);
             if same {
-                None
+                (false, None)
             } else {
-                self.sender
-                    .change(shown.transcript.as_deref().cloned(), have, version)
+                let transcript = shown.transcript.as_deref().cloned();
+                (true, self.sender.change(transcript, have, version))
             }
         };
         Ok(FfiConversationLook {
@@ -429,6 +441,7 @@ impl FfiAgentConversation {
                 error: earlier.error,
             }),
             turns_finished: found.turns_finished,
+            log_changed,
             change,
             version,
             session: shown.session.map(Into::into),
@@ -463,6 +476,42 @@ impl FfiAgentConversation {
     pub fn add(&self, text: String, tag: Option<String>) -> FfiAdded {
         let (id, revision) = self.conversation.add(&text, tag.as_deref());
         FfiAdded { id, revision }
+    }
+
+    /// A message that waits for the agent to reach its prompt (a session's
+    /// first message, or one that resumes a session whose tab was closed).
+    pub fn add_waiting(&self, text: String, tag: Option<String>) -> FfiAdded {
+        let (id, revision) = self.conversation.add_waiting(&text, tag.as_deref());
+        FfiAdded { id, revision }
+    }
+
+    /// Message `id`, which waited, goes to the agent now.
+    pub fn sending(&self, id: i32) {
+        self.conversation.sending(id);
+    }
+
+    /// Message `id` waits again: the agent asked something first.
+    pub fn hold(&self, id: i32) {
+        self.conversation.hold(id);
+    }
+
+    /// The messages on their way as they stand now, without a look: what a
+    /// send shows at once.
+    pub fn outbox(&self) -> FfiOutboxNow {
+        let shown = self.conversation.shown();
+        FfiOutboxNow {
+            messages: shown
+                .outbox
+                .into_iter()
+                .map(|(message, tag)| FfiOutboxMessage { message, tag })
+                .collect(),
+            revision: shown.revision,
+            taken_back: self
+                .conversation
+                .taken_back()
+                .map(|(index, text)| FfiTakenBack { index, text }),
+            command_outputs: self.conversation.command_outputs(),
+        }
     }
 
     /// A message from the app reached the agent.

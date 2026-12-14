@@ -1093,17 +1093,25 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_add(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_add_waiting(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_follow_fresh_thread(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_follow_if_new(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_hold(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_look(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_note_sent(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_outbox(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_pause_ms(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_command_output(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_sending(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_sent(
     ): Int
@@ -1347,18 +1355,26 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_add(`ptr`: Long,`text`: RustBuffer.ByValue,`tag`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_add_waiting(`ptr`: Long,`text`: RustBuffer.ByValue,`tag`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_follow_fresh_thread(`ptr`: Long,`agent`: RustBuffer.ByValue,`sentAtMs`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_follow_if_new(`ptr`: Long,`agent`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`sentAtMs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_hold(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_look(`ptr`: Long,`have`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_note_sent(`ptr`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_outbox(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_pause_ms(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_read_command_output(`ptr`: Long,`agent`: RustBuffer.ByValue,`command`: RustBuffer.ByValue,`before`: RustBuffer.ByValue,`outboxId`: RustBuffer.ByValue,`at`: Int,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_sending(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_sent(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_session_id(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -2405,10 +2421,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_add() and 0xFFFF) != 46847) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_add_waiting() and 0xFFFF) != 2956) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_follow_fresh_thread() and 0xFFFF) != 42207) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_follow_if_new() and 0xFFFF) != 45703) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_hold() and 0xFFFF) != 35559) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_look() and 0xFFFF) != 21973) {
@@ -2417,10 +2439,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_note_sent() and 0xFFFF) != 43910) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_outbox() and 0xFFFF) != 48021) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_pause_ms() and 0xFFFF) != 57747) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_command_output() and 0xFFFF) != 9360) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_sending() and 0xFFFF) != 33926) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_sent() and 0xFFFF) != 43066) {
@@ -3217,6 +3245,12 @@ public interface FfiAgentConversationInterface {
     fun `add`(`text`: kotlin.String, `tag`: kotlin.String?): FfiAdded
     
     /**
+     * A message that waits for the agent to reach its prompt (a session's
+     * first message, or one that resumes a session whose tab was closed).
+     */
+    fun `addWaiting`(`text`: kotlin.String, `tag`: kotlin.String?): FfiAdded
+    
+    /**
      * Codex began a new thread in the same process: looks follow the
      * terminal until its log is written.
      */
@@ -3230,6 +3264,11 @@ public interface FfiAgentConversationInterface {
     fun `followIfNew`(`agent`: HerdrAgent, `text`: kotlin.String, `sentAtMs`: kotlin.Long): kotlin.String?
     
     /**
+     * Message `id` waits again: the agent asked something first.
+     */
+    fun `hold`(`id`: kotlin.Int)
+    
+    /**
      * One look. Herdr is asked while the log is read; `have` is the version
      * of the log the app holds (null: none).
      */
@@ -3241,6 +3280,12 @@ public interface FfiAgentConversationInterface {
     fun `noteSent`(`text`: kotlin.String)
     
     /**
+     * The messages on their way as they stand now, without a look: what a
+     * send shows at once.
+     */
+    fun `outbox`(): FfiOutboxNow
+    
+    /**
      * How long to wait before the next look.
      */
     fun `pauseMs`(): kotlin.Long
@@ -3250,6 +3295,11 @@ public interface FfiAgentConversationInterface {
      * once it settles; blocks while it does. False when nothing came.
      */
     fun `readCommandOutput`(`agent`: HerdrAgent, `command`: kotlin.String, `before`: List<kotlin.String>?, `outboxId`: kotlin.Int?, `at`: kotlin.Int): kotlin.Boolean
+    
+    /**
+     * Message `id`, which waited, goes to the agent now.
+     */
+    fun `sending`(`id`: kotlin.Int)
     
     /**
      * Message `id` reached the agent.
@@ -3438,6 +3488,25 @@ open class FfiAgentConversation: Disposable, AutoCloseable, FfiAgentConversation
 
     
     /**
+     * A message that waits for the agent to reach its prompt (a session's
+     * first message, or one that resumes a session whose tab was closed).
+     */override fun `addWaiting`(`text`: kotlin.String, `tag`: kotlin.String?): FfiAdded {
+            return FfiConverterTypeFfiAdded.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentconversation_add_waiting(
+        it,
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterOptionalString.lower(`tag`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Codex began a new thread in the same process: looks follow the
      * terminal until its log is written.
      */override fun `followFreshThread`(`agent`: HerdrAgent, `sentAtMs`: kotlin.Long)
@@ -3477,6 +3546,22 @@ open class FfiAgentConversation: Disposable, AutoCloseable, FfiAgentConversation
 
     
     /**
+     * Message `id` waits again: the agent asked something first.
+     */override fun `hold`(`id`: kotlin.Int)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentconversation_hold(
+        it,
+        
+        FfiConverterInt.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * One look. Herdr is asked while the log is read; `have` is the version
      * of the log the app holds (null: none).
      */
@@ -3508,6 +3593,23 @@ open class FfiAgentConversation: Disposable, AutoCloseable, FfiAgentConversation
 }
     }
     
+    
+
+    
+    /**
+     * The messages on their way as they stand now, without a look: what a
+     * send shows at once.
+     */override fun `outbox`(): FfiOutboxNow {
+            return FfiConverterTypeFfiOutboxNow.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentconversation_outbox(
+        it,
+        _status)
+}
+    }
+    )
+    }
     
 
     
@@ -3546,6 +3648,22 @@ open class FfiAgentConversation: Disposable, AutoCloseable, FfiAgentConversation
     }
     )
     }
+    
+
+    
+    /**
+     * Message `id`, which waited, goes to the agent now.
+     */override fun `sending`(`id`: kotlin.Int)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentconversation_sending(
+        it,
+        
+        FfiConverterInt.lower(`id`),_status)
+}
+    }
+    
     
 
     
@@ -10198,9 +10316,12 @@ data class FfiConversationLook (
     val `turnsFinished`: kotlin.Int
     , 
     /**
-     * The log, as a change to what the app holds at `have`; null when it
-     * holds the log as it is.
+     * The log changed from what the app holds at `have`: `change` gives it
+     * as a change to that, null when no log was read. Unchanged, the app
+     * keeps what it holds.
      */
+    val `logChanged`: kotlin.Boolean
+    , 
     val `change`: FfiTranscriptChange?
     , 
     /**
@@ -10260,6 +10381,7 @@ public object FfiConverterTypeFfiConversationLook: FfiConverterRustBuffer<FfiCon
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalTypeFfiConversationEarlier.read(buf),
             FfiConverterInt.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterOptionalTypeFfiTranscriptChange.read(buf),
             FfiConverterLong.read(buf),
             FfiConverterOptionalTypeFfiAgentSession.read(buf),
@@ -10283,6 +10405,7 @@ public object FfiConverterTypeFfiConversationLook: FfiConverterRustBuffer<FfiCon
             FfiConverterOptionalString.allocationSize(value.`takeBack`) +
             FfiConverterOptionalTypeFfiConversationEarlier.allocationSize(value.`earlier`) +
             FfiConverterInt.allocationSize(value.`turnsFinished`) +
+            FfiConverterBoolean.allocationSize(value.`logChanged`) +
             FfiConverterOptionalTypeFfiTranscriptChange.allocationSize(value.`change`) +
             FfiConverterLong.allocationSize(value.`version`) +
             FfiConverterOptionalTypeFfiAgentSession.allocationSize(value.`session`) +
@@ -10305,6 +10428,7 @@ public object FfiConverterTypeFfiConversationLook: FfiConverterRustBuffer<FfiCon
             FfiConverterOptionalString.write(value.`takeBack`, buf)
             FfiConverterOptionalTypeFfiConversationEarlier.write(value.`earlier`, buf)
             FfiConverterInt.write(value.`turnsFinished`, buf)
+            FfiConverterBoolean.write(value.`logChanged`, buf)
             FfiConverterOptionalTypeFfiTranscriptChange.write(value.`change`, buf)
             FfiConverterLong.write(value.`version`, buf)
             FfiConverterOptionalTypeFfiAgentSession.write(value.`session`, buf)
@@ -11053,6 +11177,58 @@ public object FfiConverterTypeFfiOutboxMessage: FfiConverterRustBuffer<FfiOutbox
     override fun write(value: FfiOutboxMessage, buf: ByteBuffer) {
             FfiConverterTypeAgentOutboxMessage.write(value.`message`, buf)
             FfiConverterOptionalString.write(value.`tag`, buf)
+    }
+}
+
+
+
+/**
+ * The messages on their way now, the line taken back and what commands
+ * printed: what changes when the app sends, between looks.
+ */
+data class FfiOutboxNow (
+    val `messages`: List<FfiOutboxMessage>
+    , 
+    val `revision`: kotlin.Int
+    , 
+    val `takenBack`: FfiTakenBack?
+    , 
+    val `commandOutputs`: List<AgentCommandOutput>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiOutboxNow: FfiConverterRustBuffer<FfiOutboxNow> {
+    override fun read(buf: ByteBuffer): FfiOutboxNow {
+        return FfiOutboxNow(
+            FfiConverterSequenceTypeFfiOutboxMessage.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterOptionalTypeFfiTakenBack.read(buf),
+            FfiConverterSequenceTypeAgentCommandOutput.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiOutboxNow) = (
+            FfiConverterSequenceTypeFfiOutboxMessage.allocationSize(value.`messages`) +
+            FfiConverterInt.allocationSize(value.`revision`) +
+            FfiConverterOptionalTypeFfiTakenBack.allocationSize(value.`takenBack`) +
+            FfiConverterSequenceTypeAgentCommandOutput.allocationSize(value.`commandOutputs`)
+    )
+
+    override fun write(value: FfiOutboxNow, buf: ByteBuffer) {
+            FfiConverterSequenceTypeFfiOutboxMessage.write(value.`messages`, buf)
+            FfiConverterInt.write(value.`revision`, buf)
+            FfiConverterOptionalTypeFfiTakenBack.write(value.`takenBack`, buf)
+            FfiConverterSequenceTypeAgentCommandOutput.write(value.`commandOutputs`, buf)
     }
 }
 
