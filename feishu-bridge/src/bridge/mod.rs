@@ -57,7 +57,7 @@ use feishu::{Feishu, Threads, mark, post_card, post_markdown, uuid};
 use muxview_core::{
     AgentHome, AgentHost, AgentIdleTabs, AgentKind, AgentRemote, AgentScreenText, ClaudeInputBox,
     ClaudeNewSession, ClaudeScreens, ClaudeScreensSideQuestion, ClaudeScreensStep, HerdrAgent,
-    HerdrAgentStatus, HerdrCLI, PaneSessionMemory, PaneSessionMemoryLook,
+    HerdrAgentStatus, HerdrCLI, LoginEnvHost, PaneSessionMemory, PaneSessionMemoryLook,
 };
 use outbox::State as Sending;
 
@@ -3677,7 +3677,8 @@ pub async fn run(config: crate::config::Config, state_dir: &Path) -> Result<()> 
         systemd,
         default_dir: config.default_dir.clone(),
     };
-    let bridge = Bridge::new(api.clone(), LocalHost::default(), settings)?;
+    let host = LoginEnvHost::new(Arc::new(LocalHost));
+    let bridge = Bridge::new(api.clone(), host, settings)?;
     info!("bridge running for Herdr session {}", config.herdr_session);
     tokio::spawn(ws::run(api, Arc::new(Pushes(bridge.clone()))));
     loop {

@@ -297,7 +297,7 @@ impl AgentShell {
         format!("'{}'", text.replace('\'', r#"'\''"#))
     }
 
-    const LOGIN_PREFIX: &str = "exec ${SHELL:-/bin/sh} -lc ";
+    pub(crate) const LOGIN_PREFIX: &str = "exec ${SHELL:-/bin/sh} -lc ";
 
     /// The lines, after `PATH_EXPORT`, run by the login shell.
     pub fn login(lines: &[impl AsRef<str>]) -> String {
@@ -307,10 +307,10 @@ impl AgentShell {
     }
 
     /// The script a command from [`AgentShell::login`] hands the login
-    /// shell, `PATH_EXPORT` first; `None` for any other command. A host
-    /// that runs commands on its own computer can run it in `/bin/sh` with
-    /// the login shell's environment, read once, rather than start a login
-    /// shell for every command: the Feishu bridge looks every 2 seconds.
+    /// shell, `PATH_EXPORT` first; `None` for any other command.
+    /// [`LoginEnvHost`] runs it in `/bin/sh` with the login shell's
+    /// environment, read once, rather than start a login shell for every
+    /// command: the clients look every 2 seconds.
     pub fn login_script(command: &str) -> Option<String> {
         let script = Self::unquote(command.strip_prefix(Self::LOGIN_PREFIX)?)?;
         script.starts_with(Self::PATH_EXPORT).then_some(script)

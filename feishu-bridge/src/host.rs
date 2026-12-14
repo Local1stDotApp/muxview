@@ -5,131 +5,21 @@
 //!
 //! The core hands Herdr's commands to the person's login shell, so they
 //! find `herdr` and the agents' panes get the PATH and settings the person
-//! has at the desk. The bridge looks every 2 seconds, and a login shell
-//! reads the person's profile each time; so the login shell's environment
-//! is read once (again after `LOGIN_ENV_FOR`), and those commands run in
-//! `/bin/sh` with it. Should that read fail, they go to the login shell as
-//! they are.
+//! has at the desk. The bridge looks every 2 seconds, so it wraps this host
+//! in the core's `LoginEnvHost`: the login shell's environment is read once
+//! (again every 10 minutes), and those commands run in `/bin/sh` with it.
 
-use std::ffi::OsString;
 use std::io::Read;
-use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, mpsc};
-use std::time::{Duration, Instant};
+use std::sync::mpsc;
+use std::time::Duration;
 
-use muxview_core::{AgentError, AgentHost, AgentHostFiles, AgentShell};
-use tracing::warn;
+use muxview_core::{AgentError, AgentHost, AgentHostFiles};
 
-/// How long a read of the login shell's environment is used, so a change
-/// to the person's profile reaches the bridge without a restart.
-const LOGIN_ENV_FOR: Duration = Duration::from_secs(10 * 60);
-
-/// How long the login shell may take to start and print its environment.
-const LOGIN_ENV_MS: i64 = 10_000;
-
-/// The line the login shell prints before its environment: a profile may
-/// print text of its own first.
-const LOGIN_ENV_MARKER: &str = "xf-login-env";
-
-/// Variables the shell that printed them set for itself.
-const SHELL_OWN: &[&str] = &["PWD", "OLDPWD", "SHLVL", "_"];
-
-#[derive(Debug, Clone)]
-pub struct LocalHost {
-    /// The login shell's environment, shared by every clone.
-    login: Arc<Mutex<Option<LoginEnv>>>,
-    /// The command that prints it.
-    login_command: String,
-    login_for: Duration,
-}
-
-#[derive(Debug)]
-struct LoginEnv {
-    read_at: Instant,
-    /// `None` when the read failed.
-    vars: Option<Arc<Vec<(OsString, OsString)>>>,
-}
-
-impl Default for LocalHost {
-    fn default() -> Self {
-        LocalHost::with_login_shell("${SHELL:-/bin/sh}", LOGIN_ENV_FOR)
-    }
-}
-
-impl LocalHost {
-    /// `shell`, as `sh` reads it, stands for the person's login shell.
-    fn with_login_shell(shell: &str, login_for: Duration) -> Self {
-        let script = format!(r"printf '\n%s\n' {LOGIN_ENV_MARKER}; exec env -0");
-        LocalHost {
-            login: Arc::default(),
-            login_command: format!("exec {shell} -lc {}", AgentShell::quote(&script)),
-            login_for,
-        }
-    }
-
-    /// The login shell's environment, read again once `login_for` has
-    /// passed; `None` when it couldn't be read.
-    fn login_env(&self) -> Option<Arc<Vec<(OsString, OsString)>>> {
-        let mut login = self.login.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(env) = login
-            .as_ref()
-            .filter(|env| env.read_at.elapsed() < self.login_for)
-        {
-            return env.vars.clone();
-        }
-        let vars = match run(sh(&self.login_command), LOGIN_ENV_MS)
-            .map_err(|error| error.to_string())
-            .and_then(|output| login_vars(&output).ok_or_else(|| "no environment".into()))
-        {
-            Ok(vars) => Some(Arc::new(vars)),
-            Err(error) => {
-                warn!(
-                    "couldn't read the login shell's environment, using the login shell: {error}"
-                );
-                None
-            }
-        };
-        *login = Some(LoginEnv {
-            read_at: Instant::now(),
-            vars: vars.clone(),
-        });
-        vars
-    }
-}
-
-/// The variables `env -0` printed after the marker.
-fn login_vars(output: &[u8]) -> Option<Vec<(OsString, OsString)>> {
-    let marker = format!("\n{LOGIN_ENV_MARKER}\n");
-    let marker = marker.as_bytes();
-    let start = output
-        .windows(marker.len())
-        .position(|window| window == marker)?
-        + marker.len();
-    let vars: Vec<(OsString, OsString)> = output[start..]
-        .split(|&byte| byte == 0)
-        .filter_map(|pair| {
-            let equals = pair.iter().position(|&byte| byte == b'=')?;
-            let name = &pair[..equals];
-            (!name.is_empty() && !SHELL_OWN.iter().any(|own| own.as_bytes() == name)).then(|| {
-                (
-                    OsString::from_vec(name.to_vec()),
-                    OsString::from_vec(pair[equals + 1..].to_vec()),
-                )
-            })
-        })
-        .collect();
-    vars.iter().any(|(name, _)| name == "PATH").then_some(vars)
-}
-
-/// `script` in `/bin/sh -c`.
-fn sh(script: &str) -> Command {
-    let mut command = Command::new("/bin/sh");
-    command.arg("-c").arg(script);
-    command
-}
+#[derive(Debug, Clone, Copy)]
+pub struct LocalHost;
 
 impl AgentHost for LocalHost {
     fn id(&self) -> String {
@@ -152,14 +42,9 @@ impl AgentHost for LocalHost {
     /// What the command printed on stdout once it ends. Past the timeout its
     /// process group is killed and the call fails.
     fn exec(&self, command: &str, timeout_millis: i64) -> muxview_core::Result<Vec<u8>> {
-        if let Some(script) = AgentShell::login_script(command)
-            && let Some(vars) = self.login_env()
-        {
-            let mut process = sh(&script);
-            process.env_clear().envs(vars.iter().cloned());
-            return run(process, timeout_millis);
-        }
-        run(sh(command), timeout_millis)
+        let mut process = Command::new("/bin/sh");
+        process.arg("-c").arg(command);
+        run(process, timeout_millis)
     }
 
     fn with_files(
@@ -258,10 +143,12 @@ impl AgentHostFiles for LocalFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use muxview_core::{AgentShell, LoginEnvHost};
+    use std::sync::Arc;
 
     #[test]
     fn a_command_runs_in_sh_and_gives_its_stdout() {
-        let output = LocalHost::default()
+        let output = LocalHost
             .exec(
                 "printf 'a b'; echo ' c' >&2; printf '\\n%s' \"$((1 + 2))\"",
                 5_000,
@@ -273,9 +160,7 @@ mod tests {
     #[test]
     fn a_command_past_its_timeout_is_stopped() {
         let started = std::time::Instant::now();
-        let error = LocalHost::default()
-            .exec("sleep 5 & sleep 5; wait", 200)
-            .unwrap_err();
+        let error = LocalHost.exec("sleep 5 & sleep 5; wait", 200).unwrap_err();
         assert!(error.is_io(), "{error:?}");
         assert!(started.elapsed() < Duration::from_secs(3));
     }
@@ -288,26 +173,61 @@ mod tests {
         dir
     }
 
-    /// A stand-in login shell in `dir` that notes each start in
-    /// `dir/starts`, and sets and prints what a profile might; with `fails`,
-    /// it stops before running anything.
-    fn login_shell(dir: &std::path::Path, fails: bool) -> String {
-        use std::os::unix::fs::PermissionsExt;
-        let shell = dir.join("login-sh");
-        let starts = dir.join("starts");
-        let stop = if fails { "exit 1\n" } else { "" };
-        std::fs::write(
-            &shell,
-            format!(
-                "#!/bin/sh\necho >> '{}'\n[ \"$1\" = -lc ] || exit 2\n{stop}\
-                 export XF_PROFILE=read PATH=/profile/bin:$PATH\necho 'Welcome back'\n\
-                 exec /bin/sh -c \"$2\"\n",
-                starts.display()
-            ),
-        )
-        .unwrap();
-        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
-        AgentShell::quote(&shell.to_string_lossy())
+    /// This computer with a stand-in login shell in `dir` for `$SHELL`: it
+    /// notes each start in `dir/starts`, and sets and prints what a profile
+    /// might; with `no_env`, it stops before printing its environment, as
+    /// where `env` has no `-0`.
+    struct StandIn(String);
+
+    impl StandIn {
+        fn new(dir: &std::path::Path, no_env: bool) -> Arc<StandIn> {
+            use std::os::unix::fs::PermissionsExt;
+            let shell = dir.join("login-sh");
+            let starts = dir.join("starts");
+            let refuse = if no_env {
+                "case \"$2\" in *'env -0'*) exit 1 ;; esac\n"
+            } else {
+                ""
+            };
+            std::fs::write(
+                &shell,
+                format!(
+                    "#!/bin/sh\necho >> '{}'\n[ \"$1\" = -lc ] || exit 2\n{refuse}\
+                     export XF_PROFILE=read PATH=/profile/bin:$PATH\necho 'Welcome back'\n\
+                     exec /bin/sh -c \"$2\"\n",
+                    starts.display()
+                ),
+            )
+            .unwrap();
+            std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+            Arc::new(StandIn(AgentShell::quote(&shell.to_string_lossy())))
+        }
+    }
+
+    impl AgentHost for StandIn {
+        fn id(&self) -> String {
+            LocalHost.id()
+        }
+
+        fn name(&self) -> String {
+            LocalHost.name()
+        }
+
+        fn uses_herdr(&self) -> bool {
+            true
+        }
+
+        fn exec(&self, command: &str, timeout_millis: i64) -> muxview_core::Result<Vec<u8>> {
+            let command = format!("SHELL={}; export SHELL; {command}", self.0);
+            LocalHost.exec(&command, timeout_millis)
+        }
+
+        fn with_files(
+            &self,
+            block: &mut dyn FnMut(&dyn AgentHostFiles) -> muxview_core::Result<()>,
+        ) -> muxview_core::Result<()> {
+            LocalHost.with_files(block)
+        }
     }
 
     fn starts(dir: &std::path::Path) -> usize {
@@ -324,7 +244,7 @@ mod tests {
     #[test]
     fn login_commands_run_with_the_profile_read_once() {
         let dir = folder("login-once");
-        let host = LocalHost::with_login_shell(&login_shell(&dir, false), LOGIN_ENV_FOR);
+        let host = LoginEnvHost::new(StandIn::new(&dir, false));
         let shows = AgentShell::login(&[r#"printf '%s %s' "$XF_PROFILE" "$PATH""#]);
         for _ in 0..3 {
             let output = text(host.clone().exec(&shows, 5_000));
@@ -344,7 +264,7 @@ mod tests {
     #[test]
     fn the_profile_is_read_again_in_time() {
         let dir = folder("login-again");
-        let host = LocalHost::with_login_shell(&login_shell(&dir, false), Duration::ZERO);
+        let host = LoginEnvHost::reading_every(StandIn::new(&dir, false), Duration::ZERO);
         let command = AgentShell::login(&["echo hi"]);
         assert_eq!(text(host.exec(&command, 5_000)), "hi\n");
         assert_eq!(text(host.exec(&command, 5_000)), "hi\n");
@@ -355,27 +275,15 @@ mod tests {
     #[test]
     fn without_the_profile_commands_go_to_the_login_shell() {
         let dir = folder("login-fails");
-        let host = LocalHost::with_login_shell(&login_shell(&dir, true), LOGIN_ENV_FOR);
+        let host = LoginEnvHost::new(StandIn::new(&dir, true));
         let command = AgentShell::login(&["echo hi"]);
-        // The person's own login shell runs it, as before.
-        assert!(text(host.exec(&command, 20_000)).ends_with("hi\n"));
-        assert!(text(host.exec(&command, 20_000)).ends_with("hi\n"));
-        // The failed read is not tried again for every command.
-        assert_eq!(starts(&dir), 1);
+        // The login shell runs it, as before.
+        assert_eq!(text(host.exec(&command, 5_000)), "Welcome back\nhi\n");
+        assert_eq!(text(host.exec(&command, 5_000)), "Welcome back\nhi\n");
+        // The read, then the login shell for each command: the failed read
+        // is not tried again for every command.
+        assert_eq!(starts(&dir), 3);
         std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn the_environment_is_what_follows_the_marker() {
-        let output = b"Welcome\nxf-login-env\nPATH=/a:/b\0SHLVL=2\0EMPTY=\0X=a=b\nc\0_=/usr/bin/env\0PWD=/\0";
-        let vars = login_vars(output).unwrap();
-        let vars: Vec<(&str, &str)> = vars
-            .iter()
-            .map(|(name, value)| (name.to_str().unwrap(), value.to_str().unwrap()))
-            .collect();
-        assert_eq!(vars, [("PATH", "/a:/b"), ("EMPTY", ""), ("X", "a=b\nc")]);
-        assert!(login_vars(b"PATH=/a\0").is_none());
-        assert!(login_vars(b"\nxf-login-env\nHOME=/h\0").is_none());
     }
 
     #[test]
@@ -383,7 +291,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("feishu-bridge-host-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("a.txt").to_string_lossy().into_owned();
-        muxview_core::with_files(&LocalHost::default(), |files| {
+        muxview_core::with_files(&LocalHost, |files| {
             assert!(!files.exists(&path)?);
             files.create_new(&path, b"hi", 0o600)?;
             assert!(files.create_new(&path, b"again", 0o600).is_err());
