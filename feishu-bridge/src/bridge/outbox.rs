@@ -1,6 +1,7 @@
-//! Messages typed in Feishu that the session log does not show yet: the
-//! apps' `AgentOutbox` (apple/Sources/MuxviewCore/Agents/AgentOutbox.swift), kept
-//! in step with it.
+//! Messages typed in Feishu that the session log does not show yet, matched
+//! against the log by the core's `AgentOutbox`, as in every client; this
+//! keeps what only the bridge needs: the Feishu message each came from, the
+//! mark under it, and the looks that found Claude Code gone.
 //!
 //! The agent writes a message into its log only once it takes it: at once
 //! at its prompt, after its current step when it is busy. Until then the
@@ -9,6 +10,7 @@
 //! log's line says which of the log's messages came from Feishu, so they are
 //! not posted again as typed at the desk.
 
+use muxview_core::{AgentOutbox, AgentOutboxMessage, AgentOutboxState};
 use serde::{Deserialize, Serialize};
 
 use crate::transcript::{EntryKind, Transcript};
@@ -23,6 +25,26 @@ pub enum State {
     Sent,
     /// The agent is busy and holds it for its next step.
     Queued,
+}
+
+impl State {
+    fn core(self) -> AgentOutboxState {
+        match self {
+            State::Waiting => AgentOutboxState::Waiting,
+            State::Sending => AgentOutboxState::Sending,
+            State::Sent => AgentOutboxState::Sent,
+            State::Queued => AgentOutboxState::Queued,
+        }
+    }
+
+    fn of(state: AgentOutboxState) -> State {
+        match state {
+            AgentOutboxState::Waiting => State::Waiting,
+            AgentOutboxState::Sending => State::Sending,
+            AgentOutboxState::Sent => State::Sent,
+            AgentOutboxState::Queued => State::Queued,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,9 +85,20 @@ pub struct Outbox {
     pub messages: Vec<Message>,
 }
 
-/// A sent message the agent sat idle over this many reads in a row went
-/// somewhere the log does not show, and leaves.
-pub const MISS_LIMIT: usize = 3;
+impl Message {
+    /// The core's message, `id` its place in the outbox.
+    fn core(&self, id: i32) -> AgentOutboxMessage {
+        AgentOutboxMessage {
+            taken_back: count(self.taken_back),
+            misses: count(self.misses),
+            ..AgentOutboxMessage::new(id, self.text.as_str(), self.state.core(), count(self.after))
+        }
+    }
+}
+
+fn count(n: usize) -> i32 {
+    i32::try_from(n).unwrap_or(i32::MAX)
+}
 
 fn users(transcript: Option<&Transcript>) -> usize {
     transcript.map_or(0, |t| {
@@ -176,119 +209,53 @@ impl Outbox {
         if self.messages.is_empty() {
             return found;
         }
-        let taken_back = transcript.map_or(0, |t| t.taken_back_messages);
-        let earliest = |m: &Message| {
-            m.after
-                .saturating_sub(taken_back.saturating_sub(m.taken_back))
+        // The core's outbox, each message's id its place here plus one.
+        let core = AgentOutbox::of(
+            (1..)
+                .zip(&self.messages)
+                .map(|(id, message)| message.core(id))
+                .collect(),
+        );
+        let read = match transcript {
+            Some(t) => core.reconciled_log(
+                &t.entries,
+                &t.queued,
+                count(t.taken_back_messages),
+                agent_idle,
+            ),
+            None => core.reconciled_log(&[], &[], 0, agent_idle),
         };
-        let first = self.messages.iter().map(earliest).min().unwrap_or(0);
-        let mut logged: Vec<(usize, String)> = Vec::new();
-        let mut ordinal = 0;
-        for entry in transcript.map(|t| t.entries.as_slice()).unwrap_or_default() {
-            if entry.kind != EntryKind::User {
-                continue;
+        let mut mine: Vec<Option<Message>> = std::mem::take(&mut self.messages)
+            .into_iter()
+            .map(Some)
+            .collect();
+        let mut take = |id: i32| {
+            usize::try_from(id - 1)
+                .ok()
+                .and_then(|index| mine.get_mut(index))
+                .and_then(Option::take)
+        };
+        for (id, ordinal) in read.landed {
+            if let Some(message) = take(id) {
+                found
+                    .landed
+                    .push((message, usize::try_from(ordinal).unwrap_or(0)));
             }
-            if ordinal >= first {
-                logged.push((ordinal, normalized(&entry.text)));
-            }
-            ordinal += 1;
         }
-        let mut claimed: Vec<usize> = Vec::new();
-        let mut queue: Vec<String> = transcript
-            .map(|t| t.queued.iter().map(|q| normalized(q)).collect())
-            .unwrap_or_default();
-        let mut kept = Vec::new();
-        for mut message in std::mem::take(&mut self.messages) {
-            if message.state == State::Waiting {
-                kept.push(message);
-                continue;
+        for lost in read.lost {
+            if let Some(message) = take(lost.id) {
+                found.lost.push(message);
             }
-            let text = normalized(&message.text);
-            let place = earliest(&message);
-            if let Some((ordinal, _)) = logged
-                .iter()
-                .find(|(o, t)| *o >= place && !claimed.contains(o) && matches(t, &text))
-            {
-                // In the conversation now; the log's own line takes its place.
-                claimed.push(*ordinal);
-                found.landed.push((message, *ordinal));
-                continue;
-            }
-            if message.state != State::Sending
-                && let Some(index) = queue.iter().position(|q| matches(q, &text))
-            {
-                queue.remove(index);
-                message.state = State::Queued;
-                message.misses = 0;
-                kept.push(message);
-                continue;
-            }
-            if message.state == State::Queued {
-                // Read off the queue; its line in the conversation may be a read away.
-                message.state = State::Sent;
-            }
-            if message.state == State::Sent {
-                message.misses = if agent_idle { message.misses + 1 } else { 0 };
-                if message.misses >= MISS_LIMIT {
-                    found.lost.push(message);
-                    continue;
-                }
-            }
-            kept.push(message);
         }
-        self.messages = kept;
+        for next in read.outbox.messages {
+            if let Some(mut message) = take(next.id) {
+                message.state = State::of(next.state);
+                message.misses = usize::try_from(next.misses).unwrap_or(0);
+                self.messages.push(message);
+            }
+        }
         found
     }
-}
-
-/// Runs of spaces and line breaks as one space: the agent may keep what
-/// was typed with different spacing. Claude Code 2.1.3xx also logs a
-/// message Herdr types in, and its queue, inside `<pasted_content id="…">`
-/// tags; they are not part of what was typed.
-pub fn normalized(text: &str) -> String {
-    let mut text = text.to_string();
-    if text.contains("pasted_content") {
-        text = strip_pasted_tags(&text);
-    }
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// Without `<pasted_content …>` and `</pasted_content>`, each a space.
-fn strip_pasted_tags(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(start) = rest.find('<') {
-        out.push_str(&rest[..start]);
-        let tail = &rest[start..];
-        let name = tail.strip_prefix("</").unwrap_or(&tail[1..]);
-        let is_tag = name
-            .strip_prefix("pasted_content")
-            .is_some_and(|after| after.starts_with(|c: char| c == '>' || c.is_whitespace()));
-        match (is_tag, tail.find('>')) {
-            (true, Some(end)) => {
-                out.push(' ');
-                rest = &tail[end + 1..];
-            }
-            _ => {
-                out.push('<');
-                rest = &tail[1..];
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// The log keeps the start of a long message, cut with an ellipsis.
-pub fn matches(logged: &str, typed: &str) -> bool {
-    if logged == typed {
-        return true;
-    }
-    let Some(start) = logged.strip_suffix('…') else {
-        return false;
-    };
-    let start = start.trim();
-    !start.is_empty() && typed.starts_with(start)
 }
 
 #[cfg(test)]
@@ -337,7 +304,7 @@ mod tests {
     fn a_message_the_idle_agent_never_logs_is_lost() {
         let mut outbox = Outbox::default();
         outbox.add("om_1", "/clear", State::Sent, None);
-        for _ in 0..MISS_LIMIT - 1 {
+        for _ in 0..AgentOutbox::MISS_LIMIT - 1 {
             assert!(
                 outbox
                     .reconcile(Some(&transcript(&[], &[], 0)), true)
@@ -379,17 +346,20 @@ mod tests {
 
     #[test]
     fn normalizes_and_matches_as_the_apps_do() {
-        assert_eq!(normalized("a  b\n c "), "a b c");
+        assert_eq!(AgentOutbox::normalized("a  b\n c "), "a b c");
         assert_eq!(
-            normalized(r#"<pasted_content id="x">hello</pasted_content> there"#),
+            AgentOutbox::normalized(r#"<pasted_content id="x">hello</pasted_content> there"#),
             "hello there"
         );
         assert_eq!(
-            normalized("a <b> <pasted_contents> c"),
+            AgentOutbox::normalized("a <b> <pasted_contents> c"),
             "a <b> <pasted_contents> c"
         );
-        assert!(matches("long message…", "long message that goes on"));
-        assert!(!matches("other…", "long message"));
-        assert!(!matches("…", "anything"));
+        assert!(AgentOutbox::matches(
+            "long message…",
+            "long message that goes on"
+        ));
+        assert!(!AgentOutbox::matches("other…", "long message"));
+        assert!(!AgentOutbox::matches("…", "anything"));
     }
 }

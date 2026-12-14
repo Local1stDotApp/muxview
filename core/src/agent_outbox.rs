@@ -31,6 +31,17 @@ impl AgentOutbox {
     /// somewhere the log does not show (a command such as /clear), and leaves.
     pub const MISS_LIMIT: i32 = 3;
 
+    /// An outbox holding `messages`, as a client kept them; the next message
+    /// added takes an id none of them has.
+    pub fn of(messages: Vec<AgentOutboxMessage>) -> AgentOutbox {
+        let next_id = messages
+            .iter()
+            .map(|message| message.id)
+            .max()
+            .map_or(1, |id| id.wrapping_add(1));
+        AgentOutbox { messages, next_id }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.messages.is_empty()
     }
@@ -136,21 +147,51 @@ impl AgentOutbox {
         transcript: Option<&SessionTranscript>,
         agent_idle: bool,
     ) -> (AgentOutbox, IndexSet<i32>) {
+        let read = match transcript {
+            Some(transcript) => self.reconciled_log(
+                &transcript.entries,
+                &transcript.queued,
+                transcript.taken_back_messages,
+                agent_idle,
+            ),
+            None => self.reconciled_log(&[], &[], 0, agent_idle),
+        };
+        let landed = read.landed.iter().map(|(id, _)| *id).collect();
+        (read.outbox, landed)
+    }
+
+    /// Matches the outbox against a log read to `entries`, with `queued` the
+    /// messages the agent holds for later and `taken_back_messages` the ones
+    /// it took back so far: what is in the log now leaves, with the place
+    /// among the person's messages that holds it; what the agent holds is
+    /// marked queued; a sent message the idle agent missed `MISS_LIMIT`
+    /// reads in a row leaves as lost.
+    pub fn reconciled_log(
+        &self,
+        entries: &[SessionTranscriptEntry],
+        queued: &[String],
+        taken_back_messages: i32,
+        agent_idle: bool,
+    ) -> AgentOutboxRead {
+        let mut read = AgentOutboxRead {
+            outbox: self.clone(),
+            landed: Vec::new(),
+            lost: Vec::new(),
+        };
         if self.messages.is_empty() {
-            return (self.clone(), IndexSet::new());
+            return read;
         }
-        let taken_back = transcript.map_or(0, |transcript| transcript.taken_back_messages);
         let earliest = |message: &AgentOutboxMessage| {
             0.max(
                 message
                     .after
-                    .wrapping_sub(0.max(taken_back.wrapping_sub(message.taken_back))),
+                    .wrapping_sub(0.max(taken_back_messages.wrapping_sub(message.taken_back))),
             )
         };
         let first = self.messages.iter().map(earliest).min().unwrap_or(0);
         let mut users: Vec<(i32, String)> = Vec::new();
         let mut ordinal = 0;
-        for entry in transcript.map_or(&[][..], |transcript| &transcript.entries[..]) {
+        for entry in entries {
             if entry.kind != SessionTranscriptEntryKind::User {
                 continue;
             }
@@ -160,9 +201,7 @@ impl AgentOutbox {
             ordinal += 1;
         }
         let mut claimed: HashSet<i32> = HashSet::new();
-        let mut landed: IndexSet<i32> = IndexSet::new();
-        let mut queue: Vec<String> = transcript
-            .map_or(&[][..], |transcript| &transcript.queued[..])
+        let mut queue: Vec<String> = queued
             .iter()
             .map(|queued| Self::normalized(queued))
             .collect();
@@ -179,7 +218,7 @@ impl AgentOutbox {
             if let Some((at, _)) = found {
                 // In the conversation now; the log's own line takes its place.
                 claimed.insert(*at);
-                landed.insert(message.id);
+                read.landed.push((message.id, *at));
                 continue;
             }
             if message.state != AgentOutboxState::Sending {
@@ -210,12 +249,14 @@ impl AgentOutbox {
                     0
                 };
                 if next.misses >= Self::MISS_LIMIT {
+                    read.lost.push(next);
                     continue;
                 }
             }
             kept.push(next);
         }
-        (self.with_messages(kept), landed)
+        read.outbox = self.with_messages(kept);
+        read
     }
 
     fn with_messages(&self, messages: Vec<AgentOutboxMessage>) -> AgentOutbox {
@@ -267,6 +308,19 @@ impl AgentOutbox {
 static PASTE_TAG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"</?pasted_content(?:[ \t\n\x0B\x0C\r][^>]*)?>").expect("paste tag")
 });
+
+/// What one read of the log did to the outbox
+/// ([`AgentOutbox::reconciled_log`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentOutboxRead {
+    pub outbox: AgentOutbox,
+    /// The messages now in the log, by id, each with the place among the
+    /// person's messages that holds it.
+    pub landed: Vec<(i32, i32)>,
+    /// The sent messages that went somewhere the log does not show (a
+    /// command such as /clear), and left.
+    pub lost: Vec<AgentOutboxMessage>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AgentOutboxState {
