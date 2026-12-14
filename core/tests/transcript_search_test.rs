@@ -1,6 +1,7 @@
 // Port of agent/transcript/TranscriptSearchTest.kt in
 // android/agent-core/src/test/kotlin/app/local1st/muxview, itself a port of
-// `TranscriptSearchTests` in `apple/Tests/MuxviewCoreTests/ClaudeScreensTests.swift`.
+// `TranscriptSearchTests` in `apple/Tests/MuxviewCoreTests/ClaudeScreensTests.swift`,
+// with the samples in spec/find/cases.json, which iOS and the web page run too.
 
 use muxview_core::*;
 
@@ -143,4 +144,39 @@ fn ranges_for_highlighting() {
     assert_eq!(TranscriptSearch::ranges("cafe", "ｃａｆｅ!"), vec![0..4]);
     // A character outside the basic plane keeps its place.
     assert_eq!(TranscriptSearch::ranges("cat", "😀 cat"), vec![3..6]);
+}
+
+/// `this[key]!!`.
+fn member<'a>(value: &'a JsonVal, key: &str) -> &'a JsonVal {
+    value
+        .get(key)
+        .unwrap_or_else(|| panic!("the sample has no {key}"))
+}
+
+#[test]
+fn shared_samples() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/find/cases.json");
+    let text = std::fs::read_to_string(path).expect("spec/find is next to core/");
+    let spec = Json::parse(&text).expect("cases.json parses");
+    for sample in member(&spec, "cases").arr() {
+        let name = member(sample, "name").str();
+        let needle = member(sample, "needle").str();
+        let text = member(sample, "text").str();
+        let ranges: Vec<std::ops::Range<i32>> = member(sample, "ranges")
+            .arr()
+            .iter()
+            .map(|pair| pair.arr()[0].long() as i32..pair.arr()[1].long() as i32)
+            .collect();
+        assert_eq!(TranscriptSearch::ranges(&needle, &text), ranges, "{name}");
+        assert_eq!(
+            TranscriptSearch::count(&needle, &text),
+            ranges.len() as i32,
+            "{name}"
+        );
+        assert_eq!(
+            TranscriptSearch::matches_in(&needle, Some(&text), &[], &[]).len(),
+            ranges.len(),
+            "{name}"
+        );
+    }
 }

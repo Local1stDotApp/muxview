@@ -288,6 +288,24 @@ final class TranscriptSearchTests: XCTestCase {
         let ranges = TranscriptSearch.ranges(of: "ab", in: "abab xAB" as NSString)
         XCTAssertEqual(ranges.map(\.location), [0, 2, 6])
     }
+
+    /// The samples in spec/find/cases.json, which Android, the Rust core and the web page run too.
+    func testSharedSamples() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("spec/find/cases.json")
+        let spec = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        for sample in try XCTUnwrap(spec["cases"] as? [[String: Any]]) {
+            let name = try XCTUnwrap(sample["name"] as? String)
+            let needle = try XCTUnwrap(sample["needle"] as? String)
+            let text = try XCTUnwrap(sample["text"] as? String)
+            let ranges = try XCTUnwrap(sample["ranges"] as? [[Int]])
+            XCTAssertEqual(TranscriptSearch.ranges(of: needle, in: text as NSString).map { [$0.location, NSMaxRange($0)] }, ranges, name)
+            XCTAssertEqual(TranscriptSearch.count(of: needle, in: text), ranges.count, name)
+            let titled = SessionTranscript(agent: .claudeCode, title: text, entries: [])
+            XCTAssertEqual(TranscriptSearch.matches(of: needle, in: titled).count, ranges.count, name)
+        }
+    }
 }
 
 final class SessionTranscriptBackgroundTests: XCTestCase {

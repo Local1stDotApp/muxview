@@ -3,12 +3,17 @@ package app.local1st.muxview.agent.transcript
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry.Kind
 import app.local1st.muxview.agent.transcript.TranscriptSearch.Place
+import app.local1st.muxview.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
-/** Port of `TranscriptSearchTests` in `apple/Tests/MuxviewCoreTests/ClaudeScreensTests.swift`. */
+/**
+ * Port of `TranscriptSearchTests` in `apple/Tests/MuxviewCoreTests/ClaudeScreensTests.swift`, with the samples in
+ * spec/find/cases.json, which the Rust core, iOS and the web page run too.
+ */
 class TranscriptSearchTest {
     private val transcript = SessionTranscript(
         agent = SessionTranscript.Agent.CLAUDE_CODE,
@@ -71,5 +76,22 @@ class TranscriptSearchTest {
         assertEquals(listOf(0 until 4), TranscriptSearch.ranges("cafe", "ｃａｆｅ!"))
         // A character outside the basic plane keeps its place.
         assertEquals(listOf(3 until 6), TranscriptSearch.ranges("cat", "😀 cat"))
+    }
+
+    @Test
+    fun sharedSamples() {
+        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+        // Muxview's root: muxview/ inside XFiles, or the repository itself.
+        while (dir != null && !File(dir, "spec/find/cases.json").isFile) dir = dir.parentFile
+        val spec = File(requireNotNull(dir) { "spec/find not found above the test's folder" }, "spec/find/cases.json")
+        for (sample in Json.parse(spec.readText())["cases"]!!.arr()) {
+            val name = sample["name"]!!.str()
+            val needle = sample["needle"]!!.str()
+            val text = sample["text"]!!.str()
+            val ranges = sample["ranges"]!!.arr().map { pair -> pair.arr()[0].long().toInt() until pair.arr()[1].long().toInt() }
+            assertEquals(name, ranges, TranscriptSearch.ranges(needle, text))
+            assertEquals(name, ranges.size, TranscriptSearch.count(needle, text))
+            assertEquals(name, ranges.size, TranscriptSearch.matches(needle, text, emptyList()).size)
+        }
     }
 }

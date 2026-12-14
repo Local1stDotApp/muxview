@@ -1,5 +1,6 @@
-// Runs the shared samples in spec/completion/cases.json against the page's
-// completion code, as the Kotlin and Swift tests run them. `npm test`.
+// Runs the shared samples in spec/completion/cases.json and spec/find/cases.json
+// against the page's completion and Find code, as the Kotlin and Swift tests
+// run them, then the page's other checks. `npm test`.
 import { build } from "esbuild";
 import { readdirSync, readFileSync } from "node:fs";
 import { deepStrictEqual } from "node:assert";
@@ -22,6 +23,18 @@ for (const sample of cases.apply) {
 deepStrictEqual(token("😀 @sr", 6), { kind: "file", start: 3, end: 6, query: "sr" });
 deepStrictEqual(apply("😀 @sr", { kind: "file", start: 3, end: 6, query: "sr" }, "@src/"), { text: "😀 @src/", cursor: 8 });
 console.log(`completion: ${count + 2} samples pass`);
+
+// The shared samples in spec/find/cases.json against Find's matching
+// (fold.ts), as TranscriptSearch's tests run them in the apps: the ranges a
+// row marks, and the count find.ts makes of each place's matches.
+const foldBundle = await build({ entryPoints: ["src/core/fold.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
+const { ranges, countOf, needleOf } = await import("data:text/javascript," + encodeURIComponent(foldBundle.outputFiles[0].text));
+const findCases = JSON.parse(readFileSync(new URL("../../spec/find/cases.json", import.meta.url), "utf8")).cases;
+for (const sample of findCases) {
+  deepStrictEqual(ranges(sample.needle, sample.text), sample.ranges, sample.name);
+  deepStrictEqual(countOf(needleOf(sample.needle), sample.text), sample.ranges.length, sample.name);
+}
+console.log(`find: ${findCases.length} samples pass`);
 
 // An attachment's reference goes in with a space on each side, and the caret
 // past the space after it, never touching the path.
