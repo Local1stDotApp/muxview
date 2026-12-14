@@ -19,7 +19,9 @@ use serde_json::Value;
 use crate::lark::content;
 use crate::state::{HistoryPage, TurnView};
 use crate::transcript::{ADVISOR_DECLINED, Entry, EntryKind, time};
-use muxview_core::{ClaudeScreensStep, SessionTranscriptScanner, TranscriptFold};
+use muxview_core::{
+    ClaudeScreensStep, SessionTranscriptAgent, SessionTranscriptScanner, TranscriptFold,
+};
 
 /// What the core names a call to Claude Code's web-fetch agent.
 const WEB_FETCH_NAME: &str = SessionTranscriptScanner::WEB_FETCH_NAME;
@@ -725,182 +727,15 @@ fn tool_run_end(run: &[Entry], pairs: &Pairs, start: usize) -> usize {
         .unwrap_or(run.len())
 }
 
-/// A folded run's title, as the CLI words it, and how many calls failed.
+/// A folded run's title, as the CLI words it (the core's summary of a
+/// Claude Code run), and how many calls failed.
 fn tools_title(run: &[Entry]) -> String {
-    let mut title = group_summary(run, false);
+    let mut title = TranscriptFold::summary(run, SessionTranscriptAgent::ClaudeCode, false);
     let failed = TranscriptFold::failed_count(run);
     if failed > 0 {
         title.push_str(&format!(" · {failed} failed"));
     }
     title
-}
-
-/// A run of tool calls in one line, as Claude Code 2.1.327's main view folds
-/// it ("Read 3 files, ran 2 shell commands"; "Running 1 shell command" while
-/// it runs): its parts in Claude Code's order, the first capitalised,
-/// joined by commas. ctrl+o shows the calls themselves.
-fn group_summary(run: &[Entry], running: bool) -> String {
-    let verb = |done: &'static str, doing: &'static str| if running { doing } else { done };
-    let count =
-        |n: usize, noun: &str, nouns: &str| format!("{n} {}", if n == 1 { noun } else { nouns });
-    let calls: Vec<(&str, &str)> = run
-        .iter()
-        .filter_map(|entry| match &entry.kind {
-            EntryKind::Tool { name } => Some((name.as_str(), entry.text.as_str())),
-            _ => None,
-        })
-        .collect();
-    let of = |names: &[&str]| calls.iter().filter(|(n, _)| names.contains(n)).count();
-    let mut parts: Vec<String> = Vec::new();
-
-    // Edits: the files changed, and the lines added and removed.
-    let edited: std::collections::BTreeSet<&str> = calls
-        .iter()
-        .filter(|(n, _)| matches!(*n, "Edit" | "MultiEdit" | "Write" | "NotebookEdit"))
-        .map(|(_, input)| input.lines().next().unwrap_or(""))
-        .collect();
-    if !edited.is_empty() {
-        let (added, removed) = changed_lines(run);
-        let mut lines = Vec::new();
-        if added > 0 {
-            lines.push(format!("+{added}"));
-        }
-        if removed > 0 {
-            lines.push(format!("-{removed}"));
-        }
-        let mut part = format!(
-            "{} {}",
-            verb("edited", "editing"),
-            count(edited.len(), "file", "files")
-        );
-        if !lines.is_empty() {
-            part.push(' ');
-            part.push_str(&lines.join(" "));
-        }
-        parts.push(part);
-    }
-    let searches = of(&["Grep", "Glob"]);
-    if searches > 0 {
-        parts.push(format!(
-            "{} {}",
-            verb("searched for", "searching for"),
-            count(searches, "pattern", "patterns")
-        ));
-    }
-    let reads = of(&["Read"]);
-    if reads > 0 {
-        parts.push(format!(
-            "{} {}",
-            verb("read", "reading"),
-            count(reads, "file", "files")
-        ));
-    }
-    let lists = of(&["LS"]);
-    if lists > 0 {
-        parts.push(format!(
-            "{} {}",
-            verb("listed", "listing"),
-            count(lists, "directory", "directories")
-        ));
-    }
-    // Tool servers, by name: "called linear 2 times".
-    let mcp: Vec<&str> = calls
-        .iter()
-        .filter_map(|(n, _)| n.strip_prefix("mcp__"))
-        .map(|rest| rest.split("__").next().unwrap_or(rest))
-        .collect();
-    if !mcp.is_empty() {
-        let mut servers: Vec<&str> = Vec::new();
-        for server in &mcp {
-            if !servers.contains(server) {
-                servers.push(server);
-            }
-        }
-        let mut part = format!("{} {}", verb("called", "calling"), servers.join(", "));
-        if mcp.len() > 1 {
-            part.push_str(&format!(" {}", count(mcp.len(), "time", "times")));
-        }
-        parts.push(part);
-    }
-    let agents: Vec<&str> = calls
-        .iter()
-        .filter(|(n, _)| matches!(*n, "Task" | "Agent"))
-        .map(|(_, input)| input.lines().next().unwrap_or(""))
-        .collect();
-    match agents.as_slice() {
-        [] => {}
-        [description] if !description.is_empty() => {
-            parts.push(format!("{} agent · {description}", verb("ran", "running")));
-        }
-        _ => parts.push(format!(
-            "{} {}",
-            verb("ran", "running"),
-            count(agents.len(), "agent", "agents")
-        )),
-    }
-    let known = [
-        "Edit",
-        "MultiEdit",
-        "Write",
-        "NotebookEdit",
-        "Grep",
-        "Glob",
-        "Read",
-        "LS",
-        "Task",
-        "Agent",
-        "Bash",
-    ];
-    let other = calls
-        .iter()
-        .filter(|(n, _)| !known.contains(n) && !n.starts_with("mcp__"))
-        .count();
-    if other > 0 {
-        parts.push(format!(
-            "{} {}",
-            verb("called", "calling"),
-            count(other, "tool", "tools")
-        ));
-    }
-    let shell = of(&["Bash"]);
-    if shell > 0 {
-        parts.push(format!(
-            "{} {}",
-            verb("ran", "running"),
-            count(shell, "shell command", "shell commands")
-        ));
-    }
-    let mut summary = parts.join(", ");
-    if let Some(first) = summary.get(..1) {
-        summary = first.to_uppercase() + &summary[1..];
-    }
-    if summary.is_empty() {
-        "…".to_owned()
-    } else {
-        summary
-    }
-}
-
-/// The lines a run's edits added and removed, from what their results show
-/// ("Added 2 lines, removed 1 line", "Wrote 3 lines to …").
-fn changed_lines(run: &[Entry]) -> (usize, usize) {
-    let number = |text: &str, word: &str| -> usize {
-        text.split(", ")
-            .find_map(|part| part.strip_prefix(word))
-            .and_then(|rest| rest.trim().split(' ').next()?.parse().ok())
-            .unwrap_or(0)
-    };
-    let mut added = 0;
-    let mut removed = 0;
-    for entry in run {
-        if entry.kind != (EntryKind::ToolResult { failed: false }) {
-            continue;
-        }
-        let head = entry.text.lines().next().unwrap_or("");
-        added += number(head, "Added ") + number(head, "Wrote ");
-        removed += number(head, "removed ") + number(head, "Removed ");
-    }
-    (added, removed)
 }
 
 /// What a call's line shows of its input: all of it, on one line, but for
@@ -1430,10 +1265,11 @@ fn main_elements(
                         }
                         title
                     }
-                    None => {
-                        group_summary(&tools, under_way.is_some())
-                            + if under_way.is_some() { "…" } else { "" }
-                    }
+                    None => TranscriptFold::summary(
+                        &tools,
+                        SessionTranscriptAgent::ClaudeCode,
+                        under_way.is_some(),
+                    ),
                 };
                 // The screen's own line says nothing of failures; the run's
                 // line counts them once the terminal folds the step into it.
@@ -3157,41 +2993,6 @@ mod tests {
             assert!(count <= 200, "{view:?}: {count} elements");
             assert!(card.to_string().len() <= 30 * 1024);
         }
-    }
-
-    /// Claude Code 2.1.327's own words for a folded run of tools.
-    #[test]
-    fn a_run_of_tools_is_titled_as_claude_code_folds_it() {
-        let result = |text: &str| entry(EntryKind::ToolResult { failed: false }, text);
-        let run = [
-            tool("Edit", "/w/a.rs"),
-            result("Added 2 lines, removed 1 line\n…"),
-            tool("Write", "/w/b.rs"),
-            result("Wrote 3 lines to /w/b.rs\n…"),
-            tool("Grep", "fn main"),
-            tool("Glob", "**/*.rs"),
-            tool("Read", "/w/a.rs"),
-            tool("mcp__linear__get_issue", "LIN-1"),
-            tool("mcp__linear__list_comments", "LIN-1"),
-            tool("Task", "Check the docs"),
-            tool("Task", "Check the tests"),
-            tool("ToolSearch", "select:Read"),
-            tool("Bash", "cargo test"),
-            tool("Bash", "git status"),
-        ];
-        assert_eq!(
-            group_summary(&run, false),
-            "Edited 2 files +5 -1, searched for 2 patterns, read 1 file, called linear 2 times, \
-             ran 2 agents, called 1 tool, ran 2 shell commands"
-        );
-        assert_eq!(
-            group_summary(&[tool("Bash", "cargo test")], true),
-            "Running 1 shell command"
-        );
-        assert_eq!(
-            group_summary(&[tool("LS", "/w")], false),
-            "Listed 1 directory"
-        );
     }
 
     #[test]

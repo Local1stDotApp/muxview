@@ -197,7 +197,11 @@ fn a_folded_run_of_tools_reads_like_claude_code() {
         entry(tool("Bash"), "git status"),
         entry(result(false), "clean"),
     ];
-    assert_eq!("Bash  git status", TranscriptFold::summary(&one));
+    let claude = SessionTranscriptAgent::ClaudeCode;
+    assert_eq!(
+        "Ran 1 shell command",
+        TranscriptFold::summary(&one, claude, false)
+    );
     let many = vec![
         entry(tool("Read"), "a.swift"),
         entry(result(false), "…"),
@@ -207,9 +211,15 @@ fn a_folded_run_of_tools_reads_like_claude_code() {
         entry(tool("Bash"), "make again"),
         entry(tool("Edit"), "a.swift"),
     ];
-    assert_eq!("Read ×2 · Bash ×2 · Edit", TranscriptFold::summary(&many));
+    assert_eq!(
+        "Edited 1 file, read 2 files, ran 2 shell commands",
+        TranscriptFold::summary(&many, claude, false)
+    );
     assert_eq!(1, TranscriptFold::failed_count(&many));
-    assert_eq!("…", TranscriptFold::summary(&[entry(result(false), "x")]));
+    assert_eq!(
+        "…",
+        TranscriptFold::summary(&[entry(result(false), "x")], claude, false)
+    );
 
     let mut entries = vec![entry(Kind::User, "Build it")];
     entries.extend(many.iter().cloned());
@@ -611,7 +621,11 @@ fn a_tool_call_keeps_its_whole_input_and_folds_to_one_line() {
     assert!(folded.starts_with("echo step 1 ⏎ echo step 2 ⏎ "));
     assert!(!folded.contains("step 120"));
     assert_eq!("a ⏎ b", SessionTranscriptScanner::one_line("  a\n\n  b  "));
-    assert_eq!(format!("Bash  {folded}"), TranscriptFold::summary(&[call]));
+    // Claude Code's folded line says what the call did, not what it was given.
+    assert_eq!(
+        "Ran 1 shell command",
+        TranscriptFold::summary(&[call], SessionTranscriptAgent::ClaudeCode, false)
+    );
 
     // Only an odd log is cut.
     let huge = "x".repeat(SessionTranscriptScanner::TOOL_INPUT_LIMIT as usize + 10);

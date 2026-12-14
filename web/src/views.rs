@@ -8,7 +8,7 @@ use muxview_core::{
     AgentModelName, AgentPath, AgentProject, AgentRestingScreen, AgentSession, AgentSessionScan,
     AgentStartOptions, CodexModelCatalog, HerdrAgent, HerdrAgentStatus, MarkdownBlock,
     MarkdownBlockMarker, MarkdownDocument, MarkdownInline, SessionTranscript,
-    SessionTranscriptEntry, SessionTranscriptEntryKind, TranscriptFold, kt,
+    SessionTranscriptAgent, SessionTranscriptEntry, SessionTranscriptEntryKind, TranscriptFold, kt,
 };
 
 use crate::config::HostConfig;
@@ -364,9 +364,14 @@ pub fn project(project: &AgentProject) -> JsonVal {
     }
 }
 
-/// The conversation as rows: each run of tool calls is one, folded the way
-/// Claude Code folds it.
-pub fn items(entries: &[SessionTranscriptEntry]) -> Vec<JsonVal> {
+/// The conversation as rows: each run of tool calls is one, summed up in
+/// `agent`'s words (`TranscriptFold::summary`); the run that starts at
+/// `under_way` (`TranscriptFold::run_under_way`) reads as running.
+pub fn items(
+    entries: &[SessionTranscriptEntry],
+    agent: SessionTranscriptAgent,
+    under_way: Option<i32>,
+) -> Vec<JsonVal> {
     let mut items = Vec::new();
     let mut index = 0;
     while index < entries.len() {
@@ -376,9 +381,10 @@ pub fn items(entries: &[SessionTranscriptEntry]) -> Vec<JsonVal> {
                 index += 1;
             }
             let run = &entries[start..index];
+            let running = under_way == Some(start as i32);
             items.push(obj! {
                 "t" => "tools",
-                "summary" => TranscriptFold::summary(run),
+                "summary" => TranscriptFold::summary(run, agent, running),
                 "failed" => TranscriptFold::failed_count(run),
                 "steps" => run.iter().map(entry).collect::<Vec<_>>(),
             });

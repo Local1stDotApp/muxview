@@ -1,0 +1,217 @@
+{
+  "about": [
+    "A folded run of tool calls in one line, and which run is under way, run by all three cores' tests",
+    "(core/tests/transcript_fold_test.rs, android/.../TranscriptFoldTest.kt, apple/Tests/MuxviewCoreTests/TranscriptFoldTests.swift).",
+    "A Claude Code run reads as Claude Code's main view folds it (2.1.327), as the Feishu bridge shows it too. The other",
+    "agents' screens head each call on a line of its own, so their runs keep a tally of their own tool names.",
+    "Entries are written as in spec/transcripts/cases.json (user, assistant, tool:<name>, result, failed result, ...);",
+    "a call's third element is the id the log gave it. The words are made up."
+  ],
+  "summaries": [
+    {
+      "name": "A run reads as Claude Code's main view folds it, its parts in Claude Code's order",
+      "agent": "claudeCode",
+      "running": false,
+      "entries": [
+        ["tool:Edit", "/w/a.rs"], ["result", "Added 2 lines, removed 1 line\n12 -let old = 1;\n12 +let new = 2;\n13 +let more = 3;"],
+        ["tool:Write", "/w/b.rs"], ["result", "Wrote 3 lines to /w/b.rs\n1 one\n2 two\n3 three"],
+        ["tool:Grep", "fn main"], ["tool:Glob", "**/*.rs"], ["tool:Read", "/w/a.rs"],
+        ["tool:mcp__tracker__get_issue", "TRK-1"], ["tool:mcp__tracker__list_comments", "TRK-1"],
+        ["tool:Task", "Check the docs"], ["tool:Task", "Check the tests"],
+        ["tool:ToolSearch", "select:Read"], ["tool:Bash", "cargo test"], ["tool:Bash", "git status"]
+      ],
+      "summary": "Edited 2 files +5 -1, searched for 2 patterns, read 1 file, called tracker 2 times, ran 2 agents, called 1 tool, ran 2 shell commands"
+    },
+    {
+      "name": "One call reads as a run of one",
+      "agent": "claudeCode",
+      "running": false,
+      "entries": [["tool:Bash", "git status"], ["result", "nothing to commit"]],
+      "summary": "Ran 1 shell command"
+    },
+    {
+      "name": "While it runs, the words are the ones for work under way",
+      "agent": "claudeCode",
+      "running": true,
+      "entries": [["tool:Bash", "cargo test"]],
+      "summary": "Running 1 shell command…"
+    },
+    {
+      "name": "Every part of a run under way reads as under way",
+      "agent": "claudeCode",
+      "running": true,
+      "entries": [
+        ["tool:Grep", "TODO"], ["result", "src/main.rs:3: // TODO"],
+        ["tool:Read", "src/main.rs"], ["result", "fn main() {}"], ["tool:Read", "src/lib.rs"],
+        ["tool:Bash", "cargo build"]
+      ],
+      "summary": "Searching for 1 pattern, reading 2 files, running 1 shell command…"
+    },
+    {
+      "name": "Reads and shell commands are counted by the call, failed ones too",
+      "agent": "claudeCode",
+      "running": false,
+      "entries": [
+        ["tool:Read", "a.swift"], ["result", "…"], ["tool:Bash", "make"], ["failed result", "error"],
+        ["tool:Read", "b.swift"], ["tool:Bash", "make again"], ["tool:Edit", "a.swift"]
+      ],
+      "summary": "Edited 1 file, read 2 files, ran 2 shell commands"
+    },
+    {
+      "name": "A listing",
+      "agent": "claudeCode",
+      "running": false,
+      "entries": [["tool:LS", "/w"]],
+      "summary": "Listed 1 directory"
+    },
+    {
+      "name": "Edits count the files they changed and add up their lines",
+      "agent": "claudeCode",
+      "running": false,
+      "entries": [
+        ["tool:Edit", "notes.md"], ["result", "Added 1 line\n4 +- plant the beans"],
+        ["tool:Edit", "notes.md"], ["result", "Removed 2 lines\n7 -- water\n8 -- wait"]
+      ],
+      "summary": "Edited 1 file +1 -2"
+    },
+    {
+      "name": "Only a count of lines is a change of lines, not what a shell command printed",
+      "agent": "claudeCode",
+      "running": false,
+      "entries": [
+        ["tool:Edit", "notes.md"], ["result", "Added 2 lines, removed 1 line"],
+        ["tool:Bash", "npm install"], ["result", "added 3 packages, removed 1 package in 2s"]
+      ],
+      "summary": "Edited 1 file +2 -1, ran 1 shell command"
+    },
+    {
+      "name": "A lone agent goes by its description, without its prompt",
+      "agent": "claudeCode",
+      "running": false,
+      "entries": [
+        ["tool:Agent", "Read the API docs\n\nPrompt:\nList the body fields."],
+        ["result", "Done (5 tool uses · 12.4k tokens · 31s)\n\nThe body takes three fields."]
+      ],
+      "summary": "Ran agent · Read the API docs"
+    },
+    {
+      "name": "An agent with no description is counted",
+      "agent": "claudeCode",
+      "running": false,
+      "entries": [["tool:Task", ""]],
+      "summary": "Ran 1 agent"
+    },
+    {
+      "name": "A tool server called once goes by its name alone",
+      "agent": "claudeCode",
+      "running": false,
+      "entries": [["tool:mcp__tracker__get_issue", "TRK-7"], ["result", "Open: the map stutters"]],
+      "summary": "Called tracker"
+    },
+    {
+      "name": "Tools Claude Code names by nothing else are counted together",
+      "agent": "claudeCode",
+      "running": false,
+      "entries": [
+        ["tool:Skill", "release-notes"], ["result", "Launching skill: release-notes"],
+        ["tool:TodoWrite", "Plant the beans"]
+      ],
+      "summary": "Called 2 tools"
+    },
+    {
+      "name": "With no call there is nothing to say",
+      "agent": "claudeCode",
+      "running": true,
+      "entries": [["result", "x"]],
+      "summary": "…"
+    },
+    {
+      "name": "A Codex run keeps the tally of its own words",
+      "agent": "codex",
+      "running": false,
+      "entries": [
+        ["tool:Ran", "cargo test"], ["result", "ok\n✓ • 1.20s"], ["tool:Explored", "Read README.md"],
+        ["tool:Ran", "git status"]
+      ],
+      "summary": "Ran ×2 · Explored"
+    },
+    {
+      "name": "One Grok Build call shows what it was given, on one line",
+      "agent": "grok",
+      "running": false,
+      "entries": [["tool:Ran", "make\nmake test"], ["result", "ok"]],
+      "summary": "Ran  make ⏎ make test"
+    },
+    {
+      "name": "A Grok Build run reads the same while it runs",
+      "agent": "grok",
+      "running": true,
+      "entries": [
+        ["tool:Ran", "swift test"], ["result", "ok"], ["tool:read_file", "Sources/Map/TileDecoder.swift · lines 1-80"],
+        ["tool:list_dir", "notes"], ["tool:list_dir", "notes/old"]
+      ],
+      "summary": "Ran · read_file · list_dir ×2"
+    },
+    {
+      "name": "An Antigravity CLI run keeps its own tool names",
+      "agent": "antigravity",
+      "running": false,
+      "entries": [["tool:Ran", "curl -s localhost:8080/healthz"], ["result", "ok"], ["tool:view_file", "/srv/garden/main.go"]],
+      "summary": "Ran · view_file"
+    }
+  ],
+  "underWay": [
+    {
+      "name": "A call logged as it starts is under way while the agent works",
+      "entries": [["user", "Run the tests."], ["tool:Bash", "cargo test", "c1"]],
+      "openCalls": ["c1"],
+      "working": true,
+      "start": 1
+    },
+    {
+      "name": "Not while the agent rests",
+      "entries": [["user", "Run the tests."], ["tool:Bash", "cargo test", "c1"]],
+      "openCalls": ["c1"],
+      "working": false,
+      "start": null
+    },
+    {
+      "name": "A call that came back is not under way",
+      "entries": [["user", "Run the tests."], ["tool:Bash", "cargo test", "c1"], ["result", "ok"]],
+      "openCalls": [],
+      "working": true,
+      "start": null
+    },
+    {
+      "name": "Calls made together end in any order: one still out keeps the run under way",
+      "entries": [
+        ["user", "Look around."], ["tool:Bash", "cargo build", "c1"], ["tool:Read", "src/lib.rs", "c2"],
+        ["result", "pub fn parse() {}"]
+      ],
+      "openCalls": ["c1"],
+      "working": true,
+      "start": 1
+    },
+    {
+      "name": "A run the conversation went on from is not under way, though its call never came back",
+      "entries": [["user", "Run the tests."], ["tool:Bash", "cargo test", "c1"], ["user", "Go on."]],
+      "openCalls": ["c1"],
+      "working": true,
+      "start": null
+    },
+    {
+      "name": "A call the log gave no id is under way while it ends the run",
+      "entries": [["user", "Build it."], ["tool:Bash", "make"]],
+      "openCalls": [],
+      "working": true,
+      "start": 1
+    },
+    {
+      "name": "A call the log gave no id is done once a result follows it",
+      "entries": [["user", "Build it."], ["tool:Bash", "make"], ["result", "done"]],
+      "openCalls": [],
+      "working": true,
+      "start": null
+    }
+  ]
+}

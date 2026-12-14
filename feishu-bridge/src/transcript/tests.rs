@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use muxview_core::{
-    ClaudeTranscriptRules, Json, JsonVal, SessionTranscriptBackgroundTaskKind,
-    SessionTranscriptScanner, TranscriptFold, kt,
+    ClaudeTranscriptRules, Json, JsonVal, SessionTranscriptAgent,
+    SessionTranscriptBackgroundTaskKind, SessionTranscriptScanner, TranscriptFold, kt,
 };
 use serde_json::{Value, json};
 
@@ -361,9 +361,11 @@ fn log_times_read_as_iso_8601() {
 
 #[test]
 fn a_folded_run_of_tools_reads_like_claude_code() {
+    let summary =
+        |run: &[Entry]| TranscriptFold::summary(run, SessionTranscriptAgent::ClaudeCode, false);
     let one = [tool("Bash", "git status"), result(false, "clean")];
-    assert_eq!(TranscriptFold::summary(&one), "Bash  git status");
-    assert_eq!(TranscriptFold::summary(&[tool("Bash", "")]), "Bash");
+    assert_eq!(summary(&one), "Ran 1 shell command");
+    assert_eq!(summary(&[tool("Bash", "")]), "Ran 1 shell command");
     let many = [
         tool("Read", "a.swift"),
         result(false, "…"),
@@ -373,9 +375,12 @@ fn a_folded_run_of_tools_reads_like_claude_code() {
         tool("Bash", "make again"),
         tool("Edit", "a.swift"),
     ];
-    assert_eq!(TranscriptFold::summary(&many), "Read ×2 · Bash ×2 · Edit");
+    assert_eq!(
+        summary(&many),
+        "Edited 1 file, read 2 files, ran 2 shell commands"
+    );
     assert_eq!(TranscriptFold::failed_count(&many), 1);
-    assert_eq!(TranscriptFold::summary(&[result(false, "x")]), "…");
+    assert_eq!(summary(&[result(false, "x")]), "…");
 }
 
 #[test]
@@ -468,9 +473,14 @@ fn a_tool_call_keeps_its_whole_input_and_folds_to_one_line() {
         SessionTranscriptScanner::one_line("a\r\nb\u{2028}c"),
         "a ⏎ b ⏎ c"
     );
+    // Claude Code's folded line says what the call did, not what it was given.
     assert_eq!(
-        TranscriptFold::summary(std::slice::from_ref(call)),
-        format!("Bash  {folded}")
+        TranscriptFold::summary(
+            std::slice::from_ref(call),
+            SessionTranscriptAgent::ClaudeCode,
+            false
+        ),
+        "Ran 1 shell command"
     );
 
     // Only an odd log is cut.

@@ -226,6 +226,17 @@ pub enum AgentConversationTarget {
     Terminal(String),
 }
 
+/// The rows a client shows, as [`AgentConversation::rows`] gives them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AgentConversationRows {
+    pub entries: Vec<SessionTranscriptEntry>,
+    /// Whose words sum up a run of tool calls (`TranscriptFold::summary`).
+    pub agent: SessionTranscriptAgent,
+    /// Where the run the agent is still in starts
+    /// (`TranscriptFold::run_under_way`): it reads as running.
+    pub under_way: Option<i32>,
+}
+
 /// What Codex's own slash commands sent from a client printed, and where
 /// each went: after the conversation's first `after` entries.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -745,6 +756,28 @@ impl AgentConversation {
         Self::with_command_outputs(entries, &outputs)
     }
 
+    /// The rows a client shows ([`AgentConversation::shown_entries`]), with
+    /// the agent whose words sum up each run of tool calls and, while it
+    /// works, where the run under way starts.
+    pub fn rows(&self) -> AgentConversationRows {
+        let entries = self.shown_entries();
+        let working = self.flags().agent_working;
+        let transcript = lock(&self.outgoing).transcript.clone();
+        let agent = transcript
+            .as_deref()
+            .map_or(SessionTranscriptAgent::of(self.kind), |transcript| {
+                transcript.agent
+            });
+        let under_way = transcript.as_deref().and_then(|transcript| {
+            TranscriptFold::run_under_way(&entries, &transcript.open_calls, working)
+        });
+        AgentConversationRows {
+            entries,
+            agent,
+            under_way,
+        }
+    }
+
     /// Whether the log was read, or a command printed something: a client
     /// shows rows then.
     pub fn has_rows(&self) -> bool {
@@ -1244,11 +1277,12 @@ impl AgentConversation {
             Ok(state) => state,
             Err(error) => {
                 // Unknown, so a message on its way is not given up on.
-                {
+                let was = {
                     let mut flags = self.flags();
                     flags.agent_idle = false;
-                    flags.agent_working = false;
-                }
+                    std::mem::replace(&mut flags.agent_working, false)
+                };
+                self.working_changed(was, false);
                 return Some(AgentConversationLive::Unreachable(
                     error.message().to_string(),
                 ));
@@ -1288,9 +1322,12 @@ impl AgentConversation {
             // A turn that ended may have left work running in the background.
             let ended = flags.agent_working && status.is_some_and(HerdrAgentStatus::accepts_prompt);
             flags.agent_idle = status.is_none_or(HerdrAgentStatus::accepts_prompt);
-            flags.agent_working = status == Some(HerdrAgentStatus::Working);
-            ended
+            let working = status == Some(HerdrAgentStatus::Working);
+            let was = std::mem::replace(&mut flags.agent_working, working);
+            (ended, was, working)
         };
+        let (ended, was, working) = ended;
+        self.working_changed(was, working);
         Some(match (&state, agent) {
             (AgentLiveState::NotInstalled, _) => AgentConversationLive::NotInstalled,
             (AgentLiveState::NotRunning, _) => AgentConversationLive::NotRunning {
@@ -1334,10 +1371,21 @@ impl AgentConversation {
     }
 
     fn off(&self) -> Option<AgentConversationLive> {
-        let mut flags = self.flags();
-        flags.agent_idle = true;
-        flags.agent_working = false;
+        let was = {
+            let mut flags = self.flags();
+            flags.agent_idle = true;
+            std::mem::replace(&mut flags.agent_working, false)
+        };
+        self.working_changed(was, false);
         Some(AgentConversationLive::Off)
+    }
+
+    /// Herdr's word on whether the agent works changed: the run under way
+    /// reads as running, or no longer, so the rows are made again.
+    fn working_changed(&self, was: bool, working: bool) {
+        if was != working {
+            lock(&self.outgoing).rows += 1;
+        }
     }
 
     /// The agent as its terminal shows it: the dialog it waits at, with the

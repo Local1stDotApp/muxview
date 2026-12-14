@@ -371,7 +371,8 @@ impl SessionStream {
         if sent.rendered != Some(rows) {
             sent.rendered = Some(rows);
             sent.items = Arc::new(if self.conversation.has_rows() {
-                views::items(&self.conversation.shown_entries())
+                let rows = self.conversation.rows();
+                views::items(&rows.entries, rows.agent, rows.under_way)
                     .iter()
                     .map(Json::stringify)
                     .collect()

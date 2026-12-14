@@ -192,9 +192,256 @@ impl TranscriptFold {
         rows
     }
 
-    /// "Bash  git status" for one call; "Bash ×2 · Read ×3" for more, in the
-    /// order they first ran. Tool names are the agent's own words.
-    pub fn summary(run: &[SessionTranscriptEntry]) -> String {
+    /// A folded run of tool calls in one line, in the words of the agent's
+    /// own screen. Claude Code's main view folds a run as "Read 3 files, ran
+    /// 2 shell commands" (2.1.327), and words it as under way while
+    /// `running` ("Running 1 shell command…"). The other agents' screens
+    /// fold nothing: they head each call on a line of its own
+    /// (`SessionTranscript::step_headings`), so their runs are summed up in
+    /// their own tool names, "Ran  git status" for one call and "Ran ×2 ·
+    /// read_file" for more, whether running or not. Claude Code's words
+    /// would count those names only as "called 3 tools".
+    pub fn summary(
+        run: &[SessionTranscriptEntry],
+        agent: SessionTranscriptAgent,
+        running: bool,
+    ) -> String {
+        match agent {
+            SessionTranscriptAgent::ClaudeCode => Self::claude_code_summary(run, running),
+            SessionTranscriptAgent::Codex
+            | SessionTranscriptAgent::Grok
+            | SessionTranscriptAgent::Antigravity => Self::tally(run),
+        }
+    }
+
+    /// Where the run of tool calls under way starts in `entries`: the run
+    /// the conversation ends in, while the agent is `working` and a call of
+    /// that run has no result yet. Claude Code writes most calls with their
+    /// result, as they end (2.1.333), and some as they start (2.1.334); a
+    /// call without its result is one whose id the transcript's
+    /// `open_calls` still holds. Calls made together end in any order, so
+    /// any of them counts. A call the log gave no id is under way while it
+    /// ends the run.
+    pub fn run_under_way(
+        entries: &[SessionTranscriptEntry],
+        open_calls: &IndexSet<String>,
+        working: bool,
+    ) -> Option<i32> {
+        let end = entries.len();
+        if !working || !entries.last().is_some_and(Self::is_tool) {
+            return None;
+        }
+        let start = entries
+            .iter()
+            .rposition(|entry| !Self::is_tool(entry))
+            .map_or(0, |before| before + 1);
+        let out = entries[start..].iter().enumerate().any(|(offset, entry)| {
+            let SessionTranscriptEntryKind::Tool { .. } = entry.kind else {
+                return false;
+            };
+            match &entry.call {
+                Some(id) => open_calls.contains(id),
+                None => start + offset + 1 == end,
+            }
+        });
+        out.then_some(start as i32)
+    }
+
+    /// A Claude Code run as its main view folds it (2.1.327): what the calls
+    /// did, in Claude Code's order, the first part capitalised and the
+    /// rest joined by commas ("Edited 2 files +5 -1, read 1 file, ran 2
+    /// shell commands"). Edits count the files changed and the lines added
+    /// and removed, a tool server goes by its name ("called tracker 2
+    /// times"), a lone agent by its description. While `running` the verbs
+    /// are the ones for work under way and the line ends in "…". Its
+    /// detailed view (ctrl+o) shows the calls themselves.
+    fn claude_code_summary(run: &[SessionTranscriptEntry], running: bool) -> String {
+        let verb = |done: &'static str, doing: &'static str| if running { doing } else { done };
+        let count = |n: usize, noun: &str, nouns: &str| {
+            format!("{n} {}", if n == 1 { noun } else { nouns })
+        };
+        let calls: Vec<(&str, &str)> = run
+            .iter()
+            .filter_map(|entry| match &entry.kind {
+                SessionTranscriptEntryKind::Tool { name } => {
+                    Some((name.as_str(), entry.text.as_str()))
+                }
+                _ => None,
+            })
+            .collect();
+        if calls.is_empty() {
+            return "…".to_string();
+        }
+        let of = |names: &[&str]| {
+            calls
+                .iter()
+                .filter(|(name, _)| names.contains(name))
+                .count()
+        };
+        let mut parts: Vec<String> = Vec::new();
+
+        // Edits: the files changed, and the lines added and removed.
+        let edited: IndexSet<&str> = calls
+            .iter()
+            .filter(|(name, _)| Self::EDIT_TOOLS.contains(name))
+            .map(|(_, input)| first_line(input))
+            .collect();
+        if !edited.is_empty() {
+            let (added, removed) = Self::changed_lines(run);
+            let mut part = format!(
+                "{} {}",
+                verb("edited", "editing"),
+                count(edited.len(), "file", "files")
+            );
+            if added > 0 {
+                part.push_str(&format!(" +{added}"));
+            }
+            if removed > 0 {
+                part.push_str(&format!(" -{removed}"));
+            }
+            parts.push(part);
+        }
+        let searches = of(Self::SEARCH_TOOLS);
+        if searches > 0 {
+            parts.push(format!(
+                "{} {}",
+                verb("searched for", "searching for"),
+                count(searches, "pattern", "patterns")
+            ));
+        }
+        let reads = of(&["Read"]);
+        if reads > 0 {
+            parts.push(format!(
+                "{} {}",
+                verb("read", "reading"),
+                count(reads, "file", "files")
+            ));
+        }
+        let lists = of(&["LS"]);
+        if lists > 0 {
+            parts.push(format!(
+                "{} {}",
+                verb("listed", "listing"),
+                count(lists, "directory", "directories")
+            ));
+        }
+        // Tool servers, by name: "called tracker 2 times".
+        let servers: Vec<&str> = calls
+            .iter()
+            .filter_map(|(name, _)| name.strip_prefix("mcp__"))
+            .map(|rest| rest.split("__").next().unwrap_or(rest))
+            .collect();
+        if !servers.is_empty() {
+            let named: IndexSet<&str> = servers.iter().copied().collect();
+            let mut part = format!(
+                "{} {}",
+                verb("called", "calling"),
+                named.into_iter().collect::<Vec<_>>().join(", ")
+            );
+            if servers.len() > 1 {
+                part.push_str(&format!(" {}", count(servers.len(), "time", "times")));
+            }
+            parts.push(part);
+        }
+        let agents: Vec<&str> = calls
+            .iter()
+            .filter(|(name, _)| Self::AGENT_TOOLS.contains(name))
+            .map(|(_, input)| first_line(input))
+            .collect();
+        match agents.as_slice() {
+            [] => {}
+            [description] if !description.is_empty() => {
+                parts.push(format!("{} agent · {description}", verb("ran", "running")));
+            }
+            _ => parts.push(format!(
+                "{} {}",
+                verb("ran", "running"),
+                count(agents.len(), "agent", "agents")
+            )),
+        }
+        let other = calls
+            .iter()
+            .filter(|(name, _)| !Self::NAMED_TOOLS.contains(name) && !name.starts_with("mcp__"))
+            .count();
+        if other > 0 {
+            parts.push(format!(
+                "{} {}",
+                verb("called", "calling"),
+                count(other, "tool", "tools")
+            ));
+        }
+        let shell = of(&["Bash"]);
+        if shell > 0 {
+            parts.push(format!(
+                "{} {}",
+                verb("ran", "running"),
+                count(shell, "shell command", "shell commands")
+            ));
+        }
+        let joined = parts.join(", ");
+        let mut chars = joined.chars();
+        let mut summary: String = chars
+            .next()
+            .map(|first| first.to_ascii_uppercase())
+            .into_iter()
+            .collect();
+        summary.push_str(chars.as_str());
+        if running {
+            summary.push('…');
+        }
+        summary
+    }
+
+    /// Edits, counted by the files they changed.
+    const EDIT_TOOLS: &[&str] = &["Edit", "MultiEdit", "Write", "NotebookEdit"];
+    /// Searches, counted as patterns.
+    const SEARCH_TOOLS: &[&str] = &["Grep", "Glob"];
+    /// Agents, named by their description when there is one.
+    const AGENT_TOOLS: &[&str] = &["Task", "Agent"];
+    /// The tools Claude Code's line names by what they did; a call to any
+    /// other, but for a tool server's, counts as one of "called N tools".
+    const NAMED_TOOLS: &[&str] = &[
+        "Edit",
+        "MultiEdit",
+        "Write",
+        "NotebookEdit",
+        "Grep",
+        "Glob",
+        "Read",
+        "LS",
+        "Task",
+        "Agent",
+        "Bash",
+    ];
+
+    /// The lines a run's edits added and removed, from what their results
+    /// say first ("Added 2 lines, removed 1 line", "Wrote 3 lines to …").
+    /// Only a count of lines counts: a shell command's output ("added 3
+    /// packages, removed 1 package") says nothing of the edits.
+    fn changed_lines(run: &[SessionTranscriptEntry]) -> (usize, usize) {
+        let mut added = 0;
+        let mut removed = 0;
+        for entry in run {
+            if entry.kind != (SessionTranscriptEntryKind::ToolResult { failed: false }) {
+                continue;
+            }
+            let parts: Vec<&str> = first_line(&entry.text).split(", ").collect();
+            let count = |word: &str| -> usize {
+                parts
+                    .iter()
+                    .find_map(|part| part.strip_prefix(word))
+                    .map_or(0, line_count)
+            };
+            added += count("Added ") + count("Wrote ");
+            removed += count("removed ") + count("Removed ");
+        }
+        (added, removed)
+    }
+
+    /// A run in the agent's own tool names, for the agents whose screens
+    /// head each step: "Ran  git status" for one call; "Ran ×2 · read_file"
+    /// for more, in the order they first ran.
+    fn tally(run: &[SessionTranscriptEntry]) -> String {
         let mut counts: IndexMap<&str, i32> = IndexMap::new();
         let mut only = "";
         for entry in run {
@@ -248,4 +495,23 @@ impl TranscriptFold {
             SessionTranscriptEntryKind::Tool { .. } | SessionTranscriptEntryKind::ToolResult { .. }
         )
     }
+}
+
+/// The text before its first line feed, without a carriage return before
+/// that: a path, an agent's description, a result's first line.
+fn first_line(text: &str) -> &str {
+    text.lines().next().unwrap_or("")
+}
+
+/// The number of lines in what follows "Added " ("2 lines"), or 0 when
+/// what follows is not a count of lines.
+fn line_count(rest: &str) -> usize {
+    let mut words = rest.split(' ');
+    let (Some(number), Some("line" | "lines")) = (words.next(), words.next()) else {
+        return 0;
+    };
+    if number.is_empty() || number.len() > 9 || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return 0;
+    }
+    number.parse().unwrap_or(0)
 }

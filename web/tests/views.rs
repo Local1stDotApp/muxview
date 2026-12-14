@@ -104,15 +104,23 @@ fn kinds(rows: &[JsonVal]) -> Vec<String> {
     rows.iter().map(|row| field(row, "t").str()).collect()
 }
 
+/// The rows of a Claude Code conversation, with nothing under way.
+fn claude_items(entries: &[SessionTranscriptEntry]) -> Vec<JsonVal> {
+    items(entries, SessionTranscriptAgent::ClaudeCode, None)
+}
+
 #[test]
 fn a_run_of_tool_calls_is_one_row_with_claude_codes_summary() {
-    let items = items(&entries());
+    let items = claude_items(&entries());
     assert_eq!(
         ["user", "thinking", "tools", "assistant", "turn"],
         kinds(&items).as_slice()
     );
     let tools = &items[2];
-    assert_eq!("Bash · Read", field(tools, "summary").str());
+    assert_eq!(
+        "Read 1 file, ran 1 shell command",
+        field(tools, "summary").str()
+    );
     assert_eq!(1, field(tools, "failed").long());
     let steps = field(tools, "steps");
     let steps = steps.arr();
@@ -127,23 +135,43 @@ fn a_run_of_tool_calls_is_one_row_with_claude_codes_summary() {
 }
 
 #[test]
-fn one_call_is_summed_up_with_what_it_ran() {
-    let items = items(&[
-        SessionTranscriptEntry::new(
-            Kind::Tool {
-                name: "Bash".into(),
-            },
-            "git status",
-        ),
-        SessionTranscriptEntry::new(Kind::ToolResult { failed: false }, "clean"),
-    ]);
-    assert_eq!(1, items.len());
-    assert_eq!("Bash  git status", field(&items[0], "summary").str());
+fn one_call_reads_in_its_agents_words() {
+    let call = |name: &str, text: &str| {
+        vec![
+            SessionTranscriptEntry::new(Kind::Tool { name: name.into() }, text),
+            SessionTranscriptEntry::new(Kind::ToolResult { failed: false }, "clean"),
+        ]
+    };
+    let claude = claude_items(&call("Bash", "git status"));
+    assert_eq!(1, claude.len());
+    assert_eq!("Ran 1 shell command", field(&claude[0], "summary").str());
+    // Grok Build heads each call with what it ran; it folds nothing.
+    let grok = items(
+        &call("Ran", "git status"),
+        SessionTranscriptAgent::Grok,
+        None,
+    );
+    assert_eq!("Ran  git status", field(&grok[0], "summary").str());
+}
+
+/// The run the agent is still in reads as Claude Code words it meanwhile.
+#[test]
+fn the_run_under_way_reads_as_running() {
+    let rows = items(&entries(), SessionTranscriptAgent::ClaudeCode, Some(2));
+    assert_eq!(
+        "Reading 1 file, running 1 shell command…",
+        field(&rows[2], "summary").str()
+    );
+    let elsewhere = items(&entries(), SessionTranscriptAgent::ClaudeCode, Some(0));
+    assert_eq!(
+        "Read 1 file, ran 1 shell command",
+        field(&elsewhere[2], "summary").str()
+    );
 }
 
 #[test]
 fn an_answer_is_sent_as_markdown_blocks_with_its_time_and_model() {
-    let answer = items(&entries()).swap_remove(3);
+    let answer = claude_items(&entries()).swap_remove(3);
     assert_eq!(1_000, field(&answer, "at").long());
     // Named as the header names it.
     assert_eq!("Opus 5.5", field(&answer, "model").str());
@@ -177,7 +205,7 @@ fn only_web_and_mail_links_can_be_opened() {
 fn the_turn_line_keeps_when_the_turn_ended() {
     assert_eq!(
         r#"{"t":"turn","at":2000,"text":"Cogitated for 12s"}"#,
-        json(items(&entries()).last().unwrap())
+        json(claude_items(&entries()).last().unwrap())
     );
 }
 
@@ -268,7 +296,7 @@ fn command_outputs_go_where_they_were_sent() {
             "user",
             "note"
         ],
-        kinds(&items(&shown)).as_slice()
+        kinds(&claude_items(&shown)).as_slice()
     );
     assert_eq!(log, AgentConversation::with_command_outputs(&log, &[]));
 }
