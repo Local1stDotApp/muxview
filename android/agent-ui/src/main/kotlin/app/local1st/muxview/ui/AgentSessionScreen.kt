@@ -319,9 +319,6 @@ internal fun AgentSessionScreen(
     // "clear context" under a plan): its log comes with its first message, and
     // is a thread begun no earlier than this.
     val awaitingNew = newConversationAtMs
-    // A /new went to the agent; the screen moves to the conversation it starts
-    // once that is found, and the old one is not polled meanwhile.
-    var followingClear by remember { mutableStateOf(false) }
     var session by remember { mutableStateOf(initialSession) }
     var agent by remember { mutableStateOf(initialAgent) }
     // With its Herdr session: pane ids repeat across sessions.
@@ -625,9 +622,12 @@ internal fun AgentSessionScreen(
         } else if (live.status != HerdrAgentStatus.WORKING) {
             screenWorking = null
         }
-        (live.background as? AgentConversation.Background.Codex)?.let {
-            codexBackground = it.shells
-            codexBackgroundCommands = it.commands.orEmpty()
+        if (context.kind == AgentKind.CODEX) {
+            // Codex's line over its box, and the commands its `/ps` named; none
+            // once its background terminals end.
+            val background = live.background as? AgentConversation.Background.Codex
+            codexBackground = background?.shells ?: 0
+            codexBackgroundCommands = background?.commands.orEmpty()
         }
         live.codexFooter?.let { read ->
             // Noted once two looks agree: Codex redraws it in steps after a Plan mode change.
@@ -673,8 +673,8 @@ internal fun AgentSessionScreen(
             }
             return@withLock
         }
-        // A /new is being followed: the conversation before it is not looked at.
-        followingClear = found.following
+        // A /new is being followed: the conversation before it is not looked
+        // at, and the screen moves once the new one is found.
         if (found.following) return@withLock
         found.found?.let { discoveredId = it }
         found.session?.let { session = it }

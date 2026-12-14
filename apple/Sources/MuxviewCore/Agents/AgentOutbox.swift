@@ -154,3 +154,24 @@ public struct AgentOutbox: Equatable, Sendable {
         return !start.isEmpty && typed.hasPrefix(start)
     }
 }
+
+extension AgentOutbox {
+    /// One message as Muxview's core holds it for a conversation.
+    struct CoreMessage {
+        let id: Int
+        let text: String
+        let state: State
+        let after: Int
+        let takenBack: Int
+        let misses: Int
+    }
+
+    /// The messages on their way as Muxview's core holds them for a
+    /// conversation (`AgentConversation`).
+    init(core messages: [CoreMessage]) {
+        self.messages = messages.map {
+            Message(id: $0.id, text: $0.text, state: $0.state, after: $0.after, takenBack: $0.takenBack, misses: $0.misses)
+        }
+        nextId = (messages.map(\.id).max() ?? 0) + 1
+    }
+}

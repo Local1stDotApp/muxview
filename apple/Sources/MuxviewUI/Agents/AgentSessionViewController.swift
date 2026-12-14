@@ -12,7 +12,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// The pane this screen was opened on, for an agent Herdr cannot tie to a
     /// session; with its Herdr session, because pane ids repeat across sessions.
     private let openedAgentId: String?
-    /// When the screen opened, to look for a new Codex log no older than that.
+    /// When the screen opened: a Codex started here is matched to its log
+    /// in its first minute.
     private let openedUptime = ProcessInfo.processInfo.systemUptime
     /// The log of a Codex started from here, once found in its sessions folder.
     private var discoveredSessionId: String?
@@ -24,31 +25,32 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// while Herdr still names the one before it for the pane.
     private let followedSessionId: String?
     /// What a resting Codex's screen showed on the last look: how many
-    /// commands it runs in the background, and whether it waits at a picker
-    /// Herdr reads as idle (shown as its question).
+    /// commands it runs in the background.
     private var codexBackground = 0
     /// The commands Codex's `/ps` last listed, shown while their count holds.
     private var codexBackgroundCommands: [String] = []
-    private var codexAsking = false
-    /// Grok Build shows its trust question while Herdr calls it idle.
-    private var restingAsks = false
     /// What slash commands sent from here printed, read off Codex's screen
     /// (Codex keeps none of it in its log): where each goes in the log (the
     /// number of entries it had when the command went), the command, and
     /// its output. Codex's own screen keeps them only until it restarts too.
-    private var commandOutputs: [(after: Int, command: String, text: String)] = []
-    /// Stops reading a command's output once another message goes.
-    private var commandRead: AgentStopFlag?
+    private var commandOutputs: [AgentConversation.CommandOutput] = []
     /// The footer the look before read; one is noted when two looks agree,
     /// as Codex redraws it in steps after a Plan mode change.
     private var lookedCodexFooter: CodexScreens.Footer?
-    /// When the logs were last searched for a message that did not reach
-    /// this conversation's log (see `codexMessageToFind`).
-    private var searchedForMessageAt: Date?
 
-    /// The log from its end: what the agent appends, and earlier stretches
-    /// as the reader scrolls up. A weak network carries only what is shown.
-    private let reader = AgentLogReader()
+    /// The conversation as Muxview's core follows it: its log (from its end,
+    /// and earlier stretches as the reader scrolls up), the agent's screen,
+    /// the messages on their way. This screen holds the loop: it looks while
+    /// it shows (the poll timer) and the conversation goes with it.
+    private let conversation: AgentConversation?
+    /// The log goes back further than what was read.
+    private var hasEarlier = false
+    /// A read further back asked of the conversation; the look that reads it
+    /// answers.
+    private var earlierAnswer: ((AgentConversation.Earlier) -> Void)?
+    /// How many turns sent from here ended with the agent's answer: leaving
+    /// after one is a calm moment for the rating prompt.
+    private var turnsFinished = 0
     /// An earlier stretch of the log is being read.
     private var loadingEarlier = false
     /// Told when the stretch being read is in (Find asked while a scroll read).
@@ -57,9 +59,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private var findingEarlier = false
     /// Text to find once the conversation shows: the session was opened from a search.
     private var findOnOpen: String?
-    /// The reader's version of the transcript on screen; a reading that
-    /// arrives after a newer one (a poll overtaken by an earlier stretch) is dropped.
-    private var shownVersion = 0
     private var pollCount = 0
     private var transcriptView: TranscriptView?
     private var dialogText = ""
@@ -67,9 +66,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// screen. Its log never holds it; like the panel in place of the box,
     /// the card stands in for the message field until Esc closes it.
     private var sideQuestion: ClaudeScreens.SideQuestion?
-    /// When a side question went from here: its panel is looked for even
-    /// while Herdr calls the agent idle.
-    private var sideAskedAt: Date?
     /// The side question's copy key shows ✓ for a moment once it has copied.
     private var copiedAt: Date?
     /// Claude Code's working line as last read off its screen, and when.
@@ -82,6 +78,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private var shownLog: SessionTranscript?
     private var screenText = ""
     private var polling = false
+    /// A look was asked while one was out: it comes right after.
+    private var pollAgain = false
     private var busy = false
     /// Keys tapped under a question, sent in order.
     private var pendingKeys: [String] = []
@@ -93,8 +91,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// unanswered for the moment in between.
     private var answerLandedAt: Date?
     private static let movingKeys: Set<String> = ["up", "down", "shift+left", "shift+right"]
-    /// Polls in a row that did not list this session's agent.
-    private var missedPolls = 0
     private var pollTimer: Timer?
     private var didScrollToEnd = false
 
@@ -143,8 +139,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private let dialogScroll = UIScrollView()
     /// When a message was last sent from here.
     private var lastSentAt: Date?
-    /// When Herdr began to call a blocked agent unknown.
-    private var blockedUnknownSince: Date?
     /// A new question waits for the card's layout to open where it asks.
     private var questionPending = false
     /// The native card's wrapped lines settle over a pass or two, so it
@@ -183,9 +177,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private var outbox = AgentOutbox()
     /// The first message's place in the outbox.
     private var firstMessageId: Int?
-    /// Turns sent from here, and how many ended with the agent's answer:
-    /// leaving after one is a calm moment for the rating prompt.
-    private var turns = AgentTurnWatch()
     /// The screen is going for good (popped, replaced, or the agent app
     /// closed), not just covered; and the navigation it was in.
     private var leaving = false
@@ -211,21 +202,12 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private let sendButton = AgentSendButton(type: .system)
     /// A typed message is on its way to the agent.
     private var sendingMessage = false
-    /// The last message sent from here, exactly as typed.
-    private var lastSent: String?
     private let clearedFrom: String?
-    /// A `/new` went to the agent; the screen moves to the conversation it
-    /// starts once that is found, and the old one is not polled meanwhile.
-    private var followingClear = false
-    /// Stop was tapped: once the agent is back at its prompt, what Claude
-    /// Code put back in its own box comes back to the field, as at the desk.
-    private var takeBackAfterStop = false
-    /// The message Claude Code took back, as its log line reads, and where
-    /// the line sits. The log keeps it until the next message replaces it;
-    /// it is left out meanwhile, as Claude Code's own screen leaves it out.
-    /// `replacedBy` is the outbox message sent after it: once the log has
-    /// that one, the taken-back line is gone from the log as well.
-    private var takenBack: (index: Int, text: String, replacedBy: Int?)?
+    /// The message Claude Code took back after a Stop, as its log line reads,
+    /// and where the line sits. The log keeps it until the next message
+    /// replaces it; it is left out meanwhile, as Claude Code's own screen
+    /// leaves it out. The conversation lets it go once the log moves on.
+    private var takenBack: AgentConversation.TakenBack?
     private let continueButton = UIButton(configuration: AgentSessionViewController.prominentConfiguration())
     private let continueNote = UILabel()
     /// Five lines; past them the field keeps this height and scrolls.
@@ -239,7 +221,11 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private lazy var draftKey: String? = sessionId ?? openedAgentId
 
     /// A switch of the running session's mode, model or effort is under way.
-    private var switching = false
+    private var switching = false {
+        // While a switch from here drives the agent's own pickers, the look
+        // leaves its screen at rest alone: a picker is not a question to show.
+        didSet { if switching != oldValue { conversation?.setSwitching(switching) } }
+    }
     /// What a switch from here set, shown until the log has an answer at it:
     /// the log names a model and effort only on answers.
     private var switchedModel: String?
@@ -325,9 +311,25 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         self.followedSessionId = clearedFrom == nil ? nil : agent?.sessionId?.lowercased()
         self.startedWith = prompt
         self.firstMessage = prompt
+        // The session shown: the one opened, the one a /new handed over, or
+        // the one Herdr names for the agent unless it is the one before a
+        // /new; else the terminal's, once the conversation finds it.
+        let named = agent?.sessionId?.lowercased()
+        let known = session?.id
+            ?? (clearedFrom == nil ? nil : named)
+            ?? (named == clearedFrom?.lowercased() ? nil : named)
+        self.conversation = context.remote.map { remote in
+            let memory = AgentHostMemory.of(remote.host)
+            if let known, let agent { memory.opened(context.kind, sessionId: known, agent: agent) }
+            if startedAt != nil, let agent { memory.noteStarted(agent.id) }
+            return AgentConversation(
+                remote: remote, home: context.home, target: known.map { .session($0) } ?? .terminal(agent?.id ?? "")
+            )
+        }
         super.init(nibName: nil, bundle: nil)
         if let prompt, sessionId != nil {
-            firstMessageId = outbox.add(prompt, state: .waiting, after: nil)
+            firstMessageId = conversation?.addWaiting(prompt)
+            syncOutgoing()
         }
     }
 
@@ -404,8 +406,12 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         super.viewWillAppear(animated)
         poll()
         pollTimer?.invalidate()
+        // Every 2 s; a tick while a look is out (a slow link) waits for the next.
         pollTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.poll() }
+            Task { @MainActor in
+                guard let self, !self.polling else { return }
+                self.poll()
+            }
         }
     }
 
@@ -429,7 +435,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// due. Not while the agent waits at a question, and not when another
     /// conversation took this one's place.
     private func askForReviewOnLeaving() {
-        guard leaving, turns.finished > 0, agent?.status != .blocked, dialogText.isEmpty else { return }
+        guard leaving, turnsFinished > 0, agent?.status != .blocked, dialogText.isEmpty else { return }
         let nav = leftFrom
         context.host.sessionLeft(from: nav) { [weak nav] in
             // Back in the agent app's lists, not in another conversation.
@@ -769,12 +775,12 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// Whether the title bar holds the button to the person's previous
     /// message: once the conversation has rows, or more to read before them.
     private var offersMine: Bool {
-        transcriptView != nil && (shownLog?.entries.isEmpty == false || reader.hasEarlier)
+        transcriptView != nil && (shownLog?.entries.isEmpty == false || hasEarlier)
     }
 
     /// Whether that button has somewhere to go from where the reader is.
     private var mineHasSomewhere: Bool {
-        reader.hasEarlier || transcriptView?.hasUserMessageAbove == true
+        hasEarlier || transcriptView?.hasUserMessageAbove == true
     }
 
     /// Shows the jump to the end once the reader is a little way up, and
@@ -806,7 +812,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     @objc private func mineTapped() {
         guard !seekingMine, let transcriptView else { return }
         if transcriptView.scrollToUserMessageAbove() { return }
-        guard reader.hasEarlier else { return }
+        guard hasEarlier else { return }
         seekingMine = true
         updateScrollButtons()
         seekMine(reads: 1)
@@ -816,7 +822,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         loadEarlier { [weak self] read in
             guard let self, self.seekingMine, let transcriptView = self.transcriptView else { return }
             if !transcriptView.scrollToUserMessageAbove() {
-                if read, self.reader.hasEarlier, reads < Self.mineReads {
+                if read, self.hasEarlier, reads < Self.mineReads {
                     self.seekMine(reads: reads + 1)
                     return
                 }
@@ -967,12 +973,12 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         updateFindCount()
         let query = (findField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         // Only the log's end was read: the match may be further back.
-        if count == 0, !query.isEmpty, reader.hasEarlier { findEarlier(stepping: false) }
+        if count == 0, !query.isEmpty, hasEarlier { findEarlier(stepping: false) }
     }
 
     private func stepFind(_ delta: Int) {
         // Up from the oldest match read so far: read further back first.
-        if delta < 0, transcriptView?.findPosition?.index == 1, reader.hasEarlier {
+        if delta < 0, transcriptView?.findPosition?.index == 1, hasEarlier {
             findEarlier(stepping: true)
             return
         }
@@ -1003,7 +1009,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
                 } else {
                     self.runFind()
                 }
-            } else if read, self.reader.hasEarlier {
+            } else if read, self.hasEarlier {
                 self.findEarlier(stepping: stepping)
             } else if stepping {
                 // The log begins here: round to the newest match, as Find does.
@@ -1025,7 +1031,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         findCount.isHidden = findCount.text == nil
         let canStep = (transcriptView?.findPosition?.count ?? 0) > 1
         // Up from the oldest match goes on into what is not read yet.
-        findPrevious.isEnabled = canStep || (transcriptView?.findPosition != nil && reader.hasEarlier)
+        findPrevious.isEnabled = canStep || (transcriptView?.findPosition != nil && hasEarlier)
         findNext.isEnabled = canStep
     }
 
@@ -2421,15 +2427,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// The log as Claude Code's own screen shows it: a message it took back
     /// stays out until the log moves on.
     private func visible(_ read: SessionTranscript) -> SessionTranscript {
-        guard let takenBack else { return read }
-        if let id = takenBack.replacedBy, outbox.state(of: id) == nil {
-            // The message sent after it is in the log now, in its place.
-            self.takenBack = nil
-            return read
-        }
-        guard read.entries.count == takenBack.index + 1, read.entries.last?.text == takenBack.text else {
-            // The log moved on.
-            self.takenBack = nil
+        guard let takenBack, read.entries.count == takenBack.index + 1, read.entries.last?.text == takenBack.text else {
             return read
         }
         return SessionTranscript(
@@ -2524,459 +2522,268 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             if let done { earlierWaiters.append(done) }
             return
         }
-        guard reader.hasEarlier, let remote = context.remote else {
+        guard hasEarlier, let conversation else {
             done?(false)
             return
         }
         loadingEarlier = true
         earlierState = .loading
-        let done: (Bool) -> Void = { [weak self] read in
-            done?(read)
-            guard let self else { return }
-            let waiters = self.earlierWaiters
-            self.earlierWaiters = []
-            for waiter in waiters { waiter(read) }
-        }
-        let reader = self.reader
-        Task { [weak self] in
-            let result: Result<AgentLogReader.Earlier?, Error>
-            do {
-                result = .success(try await BlockingWork.run(priority: .userInitiated) {
-                    let run: AgentLogReader.Runner = { try remote.runPacked($0, timeout: 120) }
-                    if let query { return try reader.readEarlier(run: run, matching: query) }
-                    return try reader.readEarlier(run: run)
-                })
-            } catch {
-                result = .failure(error)
-            }
+        // The look that reads it answers; the rows came in with that look.
+        earlierAnswer = { [weak self] earlier in
             guard let self else { return }
             self.loadingEarlier = false
-            switch result {
-            case .success(let earlier?):
-                self.earlierState = reader.hasEarlier ? .available : .none
-                self.shownVersion = max(self.shownVersion, earlier.version)
-                if let read = earlier.transcript {
-                    // What points into the conversation moves down with it.
-                    self.outbox.shift(userMessages: earlier.userMessages)
-                    if let taken = self.takenBack { self.takenBack = (taken.index + earlier.entries, taken.text, taken.replacedBy) }
-                    if let mark = self.switchedAt { self.switchedAt = mark + earlier.entries }
-                    self.commandOutputs = self.commandOutputs.map { ($0.after + earlier.entries, $0.command, $0.text) }
-                    self.logTranscript = read
-                    self.render(prepended: earlier.entries)
-                }
-                done(true)
-            case .success(nil):
-                // The log begins here, or (for Find) nothing before holds the text.
-                self.earlierState = reader.hasEarlier ? .available : .none
-                done(false)
-            case .failure:
+            if earlier.error != nil {
                 self.earlierState = .failed
-                done(false)
+            } else {
+                // The log begins here, or (for Find) nothing before holds the text.
+                self.earlierState = self.hasEarlier ? .available : .none
             }
+            done?(earlier.found)
+            let waiters = self.earlierWaiters
+            self.earlierWaiters = []
+            for waiter in waiters { waiter(earlier.found) }
         }
+        conversation.wantEarlier(matching: query)
+        poll()
     }
 
     // MARK: - Follow
 
+    /// One look at the conversation (`AgentConversation.look()`), and the
+    /// screen brought up to it. A look asked while one is out comes right
+    /// after it.
     private func poll() {
-        guard !polling, !followingClear, let remote = context.remote else { return }
-        polling = true
-        let lookedAt = Date()
-        let home = context.home
-        let kind = context.kind
-        let wantedId = sessionId
-        let openedId = openedAgentId
-        let clearedFrom = self.clearedFrom
-        let knownSession = session
-        let reader = self.reader
-        let hasHerdr = remote.liveAllowed
-        let readsBox = takeBackAfterStop
-        let awaitingNew = newConversationAt
-        let startedHere = startedWith != nil || startedAt != nil
-        let startedAt = self.startedAt
-        let openedAt = self.openedAt
-        pollCount += 1
-        // The screen's first look follows a /new typed at the desk at once.
-        let followNow = pollCount == 1
-        // A resting Codex's screen: a picker Herdr reads as idle, work in the
-        // background, its footer. Every other poll, every poll while a picker
-        // shows, and as soon as a turn ends; not while a switch from here
-        // drives one of its pickers.
-        let looksAtCodex = kind == .codex && !switching && presentedViewController == nil
-            && (pollCount % 2 == 0 || codexAsking || agent?.status == .working)
-        // Grok Build's trust question at its start, which Herdr reads as idle.
-        let looksAtResting = kind == .grok && !switching && presentedViewController == nil
-            && (pollCount % 2 == 0 || restingAsks)
-        let findMessage = codexMessageToFind()
-        let findSentAt = lastSentAt ?? Date()
-        if findMessage != nil { searchedForMessageAt = Date() }
-        // Codex's desktop app writes a thread it opens again into a new file;
-        // while the session runs, the list of its files is read again now and then.
-        let lookAgain = kind == .codex && pollCount % 5 == 0
-        // Claude Code's `/btw` panel is on its screen only. Herdr calls the
-        // agent working while it is up, when the screen is read anyway; it
-        // is looked for at rest too while one shows or was just asked.
-        let watchesSide = kind == .claude
-            && (sideQuestion != nil || sideAskedAt.map { Date().timeIntervalSince($0) < 30 } == true)
-        let knownDiscovered = discoveredSessionId
-        let openedUptime = self.openedUptime
-
-        /// Reads what is new in the log; nil outcome when nothing was read.
-        @Sendable func readLog(_ parts: [String]) async -> (outcome: AgentLogReader.Outcome?, error: String?, cancelled: Bool) {
-            guard !parts.isEmpty else { return (nil, nil, false) }
-            do {
-                let outcome = try await BlockingWork.run(priority: .userInitiated) {
-                    try reader.readMore(parts: parts, run: { try remote.runPacked($0) })
-                }
-                return (outcome, nil, false)
-            } catch is CancellationError {
-                return (nil, nil, true)
-            } catch {
-                return (nil, error.localizedDescription, false)
-            }
+        guard let conversation else { return }
+        guard !polling else {
+            pollAgain = true
+            return
         }
-        // A session whose files are known is read while Herdr is asked about
-        // it: on a slow network the two waits overlap instead of adding up.
-        let knownParts = knownSession.flatMap { known in
-            known.cwd != nil && known.displayTitle != nil && !lookAgain ? known.parts : nil
-        } ?? []
-
+        polling = true
+        pollCount += 1
+        let lookedAt = Date()
         Task { [weak self] in
-            async let early = readLog(knownParts)
-            // 1. What Herdr says about this session.
-            var liveKnown = false
-            var herdrMissing = false
-            var found: HerdrAgent?
-            var dialog = ""
-            var layout: AgentDialogLayout?
-            var screen = ""
-            var box: ClaudeInputBox??
-            var look: CodexScreens.Look?
-            var restingAsked: Bool?
-            var working: ClaudeScreens.Activity?
-            var side: ClaudeScreens.SideQuestion?
-            var liveSeen: AgentLiveLook?
-            var claimed: Set<String> = []
-            if hasHerdr, let state = try? await BlockingWork.run(priority: .userInitiated, { try remote.liveState() }) {
-                liveKnown = true
-                herdrMissing = state == .notInstalled
-                if case .running(let listed) = state {
-                    // A /new typed at the desk leaves Herdr, without its hook, naming the
-                    // session before: this session may be what such a pane runs now, or
-                    // no longer what the pane Herdr names for it runs.
-                    let agents = kind == .claude
-                        ? (try? await BlockingWork.run(priority: .userInitiated) {
-                            remote.followClears(home: home, in: listed, force: followNow)
-                        }) ?? listed
-                        : listed
-                    claimed = Set(agents.compactMap { $0.sessionId?.lowercased() })
-                    let mine = agents.filter { $0.kind == kind }
-                    if let wantedId {
-                        found = mine.first { $0.sessionId?.lowercased() == wantedId }
-                    }
-                    if found == nil, let openedId {
-                        // Without the hook Herdr has no session id; the pane is the identity.
-                        // After a /new it may still name the session before it.
-                        found = mine.first {
-                            $0.id == openedId && ($0.sessionId == nil || wantedId == nil || $0.sessionId?.lowercased() == clearedFrom)
-                        }
-                    }
-                }
-                if looksAtCodex, let resting = found, resting.status.acceptsPrompt {
-                    look = try? await BlockingWork.run(priority: .userInitiated) { try remote.codexScreen(resting) }
-                    if let asked = look?.dialog {
-                        found = resting.with(status: .blocked)
-                        dialog = asked
-                    }
-                }
-                if looksAtResting, let resting = found, resting.status.acceptsPrompt {
-                    let shown = (try? await BlockingWork.run(priority: .userInitiated) { try remote.screen(resting) }) ?? ""
-                    let asked = AgentScreens.idleDialog(kind: kind, screen: shown)
-                    restingAsked = asked != nil
-                    liveSeen = AgentRemote.liveLook(kind: kind, screen: shown)
-                    if let asked {
-                        found = resting.with(status: .blocked)
-                        dialog = asked
-                    }
-                }
-                if let found {
-                    if found.status == .working {
-                        // The working line over the box ("✽ Processing… (2m 5s · ↓ 9.2k
-                        // tokens)", Codex's "• Working (12s • esc to interrupt)") and
-                        // the tip under it are on the screen only.
-                        if kind == .claude {
-                            // With its colours: they tell the steps under way over
-                            // the working line from calls that have ended.
-                            let coloured = (try? await BlockingWork.run(priority: .userInitiated) { try remote.ansiScreen(found) }) ?? ""
-                            let shown = ClaudeInputBox.plainText(screen: coloured)
-                            working = ClaudeScreens.activity(ansiScreen: coloured)
-                            side = ClaudeScreens.sideQuestion(screen: shown)
-                            liveSeen = AgentRemote.liveLook(kind: kind, screen: shown)
-                        } else {
-                            let shown = (try? await BlockingWork.run(priority: .userInitiated) { try remote.screen(found) }) ?? ""
-                            working = AgentScreens.activity(kind: kind, screen: shown)
-                            liveSeen = AgentRemote.liveLook(kind: kind, screen: shown)
-                        }
-                    } else if watchesSide, found.status.acceptsPrompt {
-                        let shown = (try? await BlockingWork.run(priority: .userInitiated) { try remote.screen(found) }) ?? ""
-                        side = ClaudeScreens.sideQuestion(screen: shown)
-                    }
-                    if found.status == .blocked, dialog.isEmpty {
-                        let read = try? await BlockingWork.run(priority: .userInitiated) { try remote.dialogRead(found) }
-                        dialog = read?.text ?? ""
-                        layout = read?.layout
-                    }
-                    // A new conversation's screen is Codex's welcome; its log comes with the first message.
-                    if wantedId == nil, knownSession == nil, awaitingNew == nil {
-                        screen = (try? await BlockingWork.run(priority: .userInitiated) { try remote.screen(found) }) ?? ""
-                    }
-                    if readsBox, found.status.acceptsPrompt {
-                        box = try? await BlockingWork.run(priority: .userInitiated) { try remote.inputBox(found) }
-                    }
-                }
-                if side != nil, working == nil, let current = found, current.status == .working {
-                    // Only the panel is up: the turn before it ended, and Claude
-                    // Code waits there as it does at its prompt.
-                    found = current.with(status: .idle)
-                }
+            let result: Result<AgentConversation.Look, Error>
+            do {
+                result = .success(try await BlockingWork.run(priority: .userInitiated) { try conversation.look() })
+            } catch {
+                result = .failure(error)
             }
-
-            // A Codex started here takes no session id and, without Herdr's
-            // hook, reports none: its log is the newest one in its folder
-            // that no other agent runs. Herdr is then told, as the hook would.
-            // After a /new Herdr still names the conversation before it, and
-            // the new one is a thread begun since the /new.
-            var discovered = knownDiscovered
-            if kind == .codex, wantedId == nil, discovered == nil, knownSession == nil,
-               let found, found.sessionId == nil || found.sessionId?.lowercased() == clearedFrom, let cwd = found.cwd {
-                let minutes = Int(ProcessInfo.processInfo.systemUptime - openedUptime) / 60 + 2
-                let others = claimed
-                // Only a thread begun since: the /new, or for a Codex started here,
-                // since a little before this screen opened (its start comes first).
-                // The newest log in the folder may be another conversation.
-                // Since Start was tapped, with a few seconds for the clocks: a thread
-                // another session began in the same folder a minute before is not this one.
-                let bornWithin = awaitingNew.map { Date().timeIntervalSince($0) }
-                    ?? startedAt.map { Date().timeIntervalSince($0) + 10 }
-                    ?? (startedHere ? Date().timeIntervalSince(openedAt) + Self.startSlack : nil)
-                discovered = try? await BlockingWork.run(priority: .userInitiated) {
-                    try remote.newCodexSession(home: home, cwd: cwd, withinMinutes: minutes, excluding: others, bornWithin: bornWithin)
-                } ?? nil
-                if let discovered {
-                    // A pane that has a session moves on only with "clear".
-                    let source = found.sessionId == nil ? nil : "clear"
-                    _ = try? await BlockingWork.run(priority: .utility) {
-                        try remote.report(found, kind: kind, sessionId: discovered, startSource: source)
-                    }
-                }
-            }
-
-            // A message sent from here that this conversation's log does not
-            // have went to the conversation the pane runs now: after a /new at
-            // the desk Herdr still names this one. That one is followed.
-            var movedTo: String?
-            if let findMessage, let found, let cwd = found.cwd, let current = wantedId {
-                let others = claimed.union([current])
-                movedTo = try? await BlockingWork.run(priority: .utility) {
-                    try remote.codexSessionHolding(
-                        home: home, text: findMessage, cwd: cwd, excluding: others, sentAt: findSentAt, withinMinutes: 10
-                    )
-                } ?? nil
-                if let movedTo {
-                    _ = try? await BlockingWork.run(priority: .utility) {
-                        try remote.report(found, kind: kind, sessionId: movedTo, startSource: "clear")
-                    }
-                }
-            }
-
-            // 2. The log: find it once the agent has written it, then read what is new.
-            // A log found before its first message has no folder or title
-            // yet (a session started here); it is read again until it has.
-            var session = knownSession
-            let unfinished = session.map { $0.cwd == nil || $0.displayTitle == nil } ?? true
-            // After a /new Herdr may still name the conversation before it: not this one.
-            let named = found?.sessionId?.lowercased()
-            let liveId = named == clearedFrom ? nil : named
-            if let id = liveId ?? wantedId ?? discovered, unfinished || (found != nil && lookAgain),
-               let fresh = try? await BlockingWork.run(priority: .userInitiated, { try remote.session(home: home, id: id) }) {
-                if let known = session, fresh.parts == known.parts, !unfinished {
-                    // Same files; the list's details stay.
-                } else {
-                    session = fresh
-                }
-            }
-            let parts = session?.parts ?? []
-            var read = await early
-            if parts != knownParts {
-                // The session's files were found or changed meanwhile.
-                read = await readLog(parts)
-            }
-            if read.cancelled { return }
-            let outcome = read.outcome
-            let readError = read.error
-            var transcript: SessionTranscript??
-            var readVersion = 0
-            if case .read(let read, let version) = outcome {
-                transcript = .some(read)
-                readVersion = version
-            }
-            let logMissing = parts.isEmpty || outcome == .missing
-            let hasEarlier = reader.hasEarlier
-
             guard let self else { return }
             self.polling = false
-            // Taken before the answer landed: one more look, at once.
-            if let landed = self.answerLandedAt, lookedAt <= landed {
-                DispatchQueue.main.async { [weak self] in self?.poll() }
+            switch result {
+            case .success(let look): self.show(look, lookedAt: lookedAt)
+            case .failure(let error): self.showLookFailure(error)
             }
-            if let movedTo, let found {
-                self.show(conversation: movedTo, in: found)
-                return
+            if self.pollAgain {
+                self.pollAgain = false
+                self.poll()
             }
-            if let discovered { self.discoveredSessionId = discovered }
-            if let session, self.session != session {
-                let menuChanges = self.session == nil || self.session?.cwd != session.cwd
-                self.session = session
-                self.updateTitle()
-                // Show in Files and the folder need the session's details.
-                if menuChanges { self.updateMenu() }
-            }
-            if readVersion > 0, readVersion < self.shownVersion {
-                // Overtaken by a reading that is already on screen.
-                transcript = nil
-            } else if readVersion > 0 {
-                self.shownVersion = readVersion
-            }
-            if !self.loadingEarlier {
-                // A failed read keeps its "tap to try again" until tapped.
-                if !hasEarlier {
-                    self.earlierState = .none
-                } else if self.earlierState != .failed {
-                    self.earlierState = .available
-                }
-            }
-            if liveKnown {
-                self.context.herdrMissing = herdrMissing
-                // One answer without the agent (Herdr mid-update, a pane that has
-                // not reported its session yet) must not take the composer and
-                // the keyboard away; the second one in a row is believed.
-                // Herdr reports a blocked agent as unknown for 3–4 s now and then
-                // (seen ~20 s after a start): for up to 5 s the question stays on
-                // screen instead of the composer.
-                var flicker = false
-                if found?.status == .unknown, self.agent?.status == .blocked {
-                    let since = self.blockedUnknownSince ?? Date()
-                    self.blockedUnknownSince = since
-                    flicker = Date().timeIntervalSince(since) < 5
-                } else {
-                    self.blockedUnknownSince = nil
-                }
-                if found == nil, self.agent != nil, self.missedPolls == 0 {
-                    self.missedPolls = 1
-                } else if flicker {
-                    // The question stays as it is.
-                } else {
-                    self.missedPolls = 0
-                    let changed = found != self.agent
-                    // A Claude Code that came up (opened, continued, restarted) may
-                    // run in another mode than the log's last record: a resumed one
-                    // logs its mode only with its next turn. Its footer says.
-                    let newPane = found.map { $0.id != self.agent?.id } ?? false
-                    self.agent = found
-                    self.dialogText = dialog
-                    self.dialogLayout = layout
-                    if let landed = self.answerLandedAt, lookedAt > landed {
-                        self.answerLandedAt = nil
-                        self.answerQueued = false
-                    }
-                    self.sideQuestion = found == nil ? nil : side
-                    if side != nil { self.sideAskedAt = nil }
-                    if let working {
-                        self.screenWorking = (working, Date())
-                    } else if found?.status != .working {
-                        self.screenWorking = nil
-                    }
-                    if changed {
-                        self.updateTitle()
-                        self.updateMenu()
-                    }
-                    if newPane, kind == .claude, found?.status != .blocked {
-                        self.refreshFooter()
-                    } else if kind == .codex, !self.codexFooterAsked, found?.status.acceptsPrompt == true {
-                        // Opened on a running Codex: its footer names the model as Codex does.
-                        self.refreshCodexFooter()
-                    } else if changed, found?.status.acceptsPrompt == true, kind == .claude {
-                        // A turn ended: Claude Code says what it left running ("2 shells still running").
-                        self.refreshFooter(tries: 1)
-                    }
-                    if let liveSeen, !self.switching {
-                        self.noteLiveLook(liveSeen)
-                    } else if kind.switchesLive, found?.status.acceptsPrompt == true, changed || !self.liveLookAsked {
-                        // Opened on it, or a turn ended: what its screen says it runs now.
-                        self.refreshLiveLook()
-                    }
-                }
-            }
-            if let look {
-                self.codexAsking = look.dialog != nil
-                if let count = look.background {
-                    // Another count: the list `/ps` gave no longer holds.
-                    if count != self.codexBackgroundCommands.count { self.codexBackgroundCommands = [] }
-                    self.codexBackground = count
-                }
-                if let footer = look.footer {
-                    if footer == self.lookedCodexFooter, footer != self.codexFresh { self.noteCodexFooter(footer) }
-                    self.lookedCodexFooter = footer
-                }
-            } else if kind == .codex, found == nil || found?.status == .working {
-                self.codexAsking = false
-            }
-            if let restingAsked {
-                self.restingAsks = restingAsked
-            } else if found == nil || found?.status == .working {
-                self.restingAsks = false
-            }
-            // What was sent from here and is in the log now leaves the outbox.
-            // The agent idle over a message that is nowhere counts only on a
-            // read that reached the log's end.
-            let fresh: SessionTranscript? = transcript ?? nil
-            if let fresh { self.logTranscript = fresh }
-            let outboxBefore = self.outbox
-            if self.sideQuestion != nil {
-                // The panel shows the side question sent from here; the log never will.
-                for message in self.outbox.messages where ClaudeScreens.isSideQuestion(message.text) {
-                    self.outbox.remove(message.id)
-                }
-            }
-            let idle = readError == nil && (self.agent.map { $0.status.acceptsPrompt } ?? true)
-            let landed = self.outbox.reconcile(with: self.logTranscript, agentIdle: idle)
-            if readError == nil, self.turns.look(status: self.agent?.status, transcript: self.logTranscript, landed: landed) {
-                self.context.host.turnFinished()
-            }
-            if fresh != nil || self.outbox != outboxBefore { self.render() }
-            if let transcript {
-                if transcript == nil, self.transcriptView == nil {
-                    self.placeholder.text = MuxviewL10n.string("agent_no_log")
-                }
-            } else if self.transcriptView == nil {
-                if !screen.isEmpty {
-                    // No log to read: show what the agent's terminal shows.
-                    self.screenText = screen
-                    self.showScreen()
-                    self.mirror.isHidden = false
-                    self.placeholder.isHidden = true
-                } else if let readError {
-                    self.placeholder.text = readError
-                } else if logMissing, self.mirror.isHidden {
-                    self.placeholder.text = MuxviewL10n.string("agent_no_log")
-                }
-            }
-            if let box { self.takeBack(box) }
-            if self.watchesBackground, self.pollCount % 2 == 0, self.agent?.status != .blocked {
-                self.refreshFooter(tries: 1)
-            }
-            self.updateBottom()
         }
+    }
+
+    /// The conversation as one look found it.
+    private func show(_ look: AgentConversation.Look, lookedAt: Date) {
+        // Taken before the answer landed: one more look, at once.
+        if let landed = answerLandedAt, lookedAt <= landed { pollAgain = true }
+        if let moved = look.movedTo {
+            guard let live = agent else { return }
+            switch moved {
+            // The conversation a /new began, or the one that took a message after a /new at the desk.
+            case .session(let id): show(conversation: id, in: live)
+            // Codex's new thread, whose log comes with its first message.
+            case .terminal: showNewCodexConversation(in: live, since: Date())
+            }
+            return
+        }
+        // A /new is being followed: the conversation before it is not looked
+        // at, and the screen moves once the new one is found.
+        if look.following { return }
+        if let found = look.found { discoveredSessionId = found }
+        if let session = look.session, self.session != session {
+            let menuChanges = self.session == nil || self.session?.cwd != session.cwd
+            self.session = session
+            updateTitle()
+            // Show in Files and the folder need the session's details.
+            if menuChanges { updateMenu() }
+        }
+        hasEarlier = look.hasEarlier
+        if !loadingEarlier {
+            // A failed read keeps its "tap to try again" until tapped.
+            if !look.hasEarlier {
+                earlierState = .none
+            } else if earlierState != .failed {
+                earlierState = .available
+            }
+        }
+        let shownBefore = (outbox, takenBack, commandOutputs)
+        take(look.outgoing)
+        if look.logChanged { logTranscript = look.transcript }
+        // Earlier text came in: what points into the conversation moves down
+        // with it. The core moved the messages on their way, the line taken
+        // back and what commands printed.
+        var prepended = 0
+        if let earlier = look.earlier, earlier.found, earlier.entries > 0 {
+            prepended = earlier.entries
+            if let mark = switchedAt { switchedAt = mark + earlier.entries }
+        }
+        switch look.live {
+        // Held as last shown: Herdr reads a blocked agent as unknown for a
+        // moment, or left its pane out once.
+        case nil: break
+        case .agent(let live): showAgent(live, lookedAt: lookedAt)
+        case .notInstalled:
+            context.herdrMissing = true
+            showNoAgent(lookedAt: lookedAt)
+        // Herdr couldn't be asked, or keeps no sessions running here: what shows stays.
+        case .unreachable, .off: break
+        case .notRunning, .running:
+            context.herdrMissing = false
+            showNoAgent(lookedAt: lookedAt)
+        }
+        // A turn sent from here ended with its answer: leaving after one is a
+        // calm moment for the rating prompt.
+        if look.turnsFinished > turnsFinished { context.host.turnFinished() }
+        turnsFinished = look.turnsFinished
+        if look.logChanged || prepended > 0 || shownBefore.0 != outbox || shownBefore.1 != takenBack
+            || shownBefore.2 != commandOutputs {
+            render(prepended: prepended)
+        }
+        if transcriptView == nil {
+            if !screenText.isEmpty, agent != nil {
+                // No log to read: show what the agent's terminal shows.
+                showScreen()
+                mirror.isHidden = false
+                placeholder.isHidden = true
+            } else if look.hasSession || look.logChanged, logTranscript == nil, mirror.isHidden {
+                placeholder.text = MuxviewL10n.string("agent_no_log")
+            }
+        }
+        if let text = look.takeBack { takeBack(text) }
+        if let earlier = look.earlier, let answer = earlierAnswer {
+            earlierAnswer = nil
+            answer(earlier)
+        }
+        if watchesBackground, pollCount % 2 == 0, agent?.status != .blocked {
+            refreshFooter(tries: 1)
+        }
+        updateBottom()
+    }
+
+    /// A look that failed: the log couldn't be read. Its reason shows while
+    /// there is nothing else to show.
+    private func showLookFailure(_ error: Error) {
+        if let answer = earlierAnswer {
+            earlierAnswer = nil
+            answer(AgentConversation.Earlier(found: false, error: error.localizedDescription, entries: 0))
+        }
+        if transcriptView == nil, mirror.isHidden {
+            placeholder.text = error.localizedDescription
+        }
+    }
+
+    /// The agent as one look found it.
+    private func showAgent(_ live: AgentConversation.Agent, lookedAt: Date) {
+        let kind = context.kind
+        let found = live.agent.with(status: live.status)
+        context.herdrMissing = false
+        let changed = found != agent
+        // A Claude Code that came up (opened, continued, restarted) may run in
+        // another mode than the log's last record: a resumed one logs its mode
+        // only with its next turn. Its footer says.
+        let newPane = found.id != agent?.id
+        agent = found
+        switch live.dialog {
+        case .asked(let text, _, let layout)?:
+            dialogText = text
+            dialogLayout = layout
+            sideQuestion = nil
+        case .side(let panel)?:
+            dialogText = ""
+            dialogLayout = nil
+            sideQuestion = panel
+        case nil:
+            dialogText = ""
+            dialogLayout = nil
+            sideQuestion = nil
+        }
+        if let landed = answerLandedAt, lookedAt > landed {
+            answerLandedAt = nil
+            answerQueued = false
+        }
+        if let working = live.working {
+            screenWorking = (working.activity, Date())
+        } else if found.status != .working {
+            screenWorking = nil
+        }
+        // A new conversation's screen (Codex's welcome) shows until its log comes.
+        screenText = live.screen ?? ""
+        if kind == .codex {
+            // Codex's line over its box, and the commands its `/ps` named.
+            if case .codex(let shells, let commands)? = live.background {
+                codexBackground = shells
+                codexBackgroundCommands = commands ?? []
+            } else {
+                codexBackground = 0
+                codexBackgroundCommands = []
+            }
+            if let footer = live.codexFooter {
+                // Noted once two looks agree: Codex redraws it in steps after a Plan mode change.
+                if footer == lookedCodexFooter, footer != codexFresh { noteCodexFooter(footer) }
+                lookedCodexFooter = footer
+            }
+        }
+        if changed {
+            updateTitle()
+            updateMenu()
+        }
+        if newPane, kind == .claude, found.status != .blocked {
+            refreshFooter()
+        } else if kind == .codex, !codexFooterAsked, found.status.acceptsPrompt {
+            // Opened on a running Codex: its footer names the model as Codex does.
+            refreshCodexFooter()
+        } else if changed, found.status.acceptsPrompt, kind == .claude {
+            // A turn ended: Claude Code says what it left running ("2 shells still running").
+            refreshFooter(tries: 1)
+        }
+        if let seen = live.liveLook, !switching {
+            noteLiveLook(seen)
+        } else if kind.switchesLive, found.status.acceptsPrompt, changed || !liveLookAsked {
+            // Opened on it, or a turn ended: what its screen says it runs now.
+            refreshLiveLook()
+        }
+    }
+
+    /// No agent runs the conversation now.
+    private func showNoAgent(lookedAt: Date) {
+        let changed = agent != nil
+        agent = nil
+        dialogText = ""
+        dialogLayout = nil
+        sideQuestion = nil
+        screenText = ""
+        screenWorking = nil
+        codexBackground = 0
+        if let landed = answerLandedAt, lookedAt > landed {
+            answerLandedAt = nil
+            answerQueued = false
+        }
+        if changed {
+            updateTitle()
+            updateMenu()
+        }
+    }
+
+    /// The messages on their way, the line taken back and what commands
+    /// printed, as the conversation holds them after a send.
+    private func syncOutgoing() {
+        guard let conversation else { return }
+        take(conversation.outgoing())
+    }
+
+    private func take(_ outgoing: AgentConversation.Outgoing) {
+        outbox = outgoing.outbox
+        takenBack = outgoing.takenBack
+        commandOutputs = outgoing.commandOutputs
     }
 
     /// The agent's screen in the mirror, unless the reader has hold of it: a
@@ -3076,7 +2883,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         let codexCommand = context.kind == .codex && CodexCommandOutput.isCommand(text)
         let commandAt = logTranscript?.entries.count ?? 0
         let id = firstMessageId
-        if let id { outbox.setState(.sending, of: id) }
+        if let id { conversation?.sending(id) }
+        syncOutgoing()
         render()
         updateBottom()
         Task { [weak self] in
@@ -3094,29 +2902,30 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             guard let self else { return }
             self.busy = false
             self.sendingMessage = false
-            if failure == nil { self.lastSent = text }
             if let failure {
                 if (failure as? HerdrError)?.code == HerdrError.agentBlocked {
                     // A question came up first; the message waits for its answer.
                     self.firstMessage = text
-                    if let id { self.outbox.setState(.waiting, of: id) }
+                    if let id { self.conversation?.hold(id) }
                 } else {
                     // Not sent: it goes back in the field, to send again.
-                    if let id { self.outbox.remove(id) }
+                    if let id { self.conversation?.unsent(id) }
                     self.firstMessageId = nil
                     self.putBack(text)
                     self.report(self.sendFailure(failure))
                 }
             } else {
+                self.lastSentAt = sentAt
+                self.conversation?.noteSent(text)
                 // Gone from the outbox while it was sent: the log has it already.
-                self.turns.sent(text, outboxId: id, inLog: id.map { self.outbox.state(of: $0) == nil } ?? false)
                 if let id {
                     self.firstMessageId = nil
-                    if self.outbox.state(of: id) == .sending { self.outbox.setState(.sent, of: id) }
+                    self.conversation?.sent(id)
                 }
                 self.followIfNewConversation(text, agent: agent, sentAt: sentAt)
                 if codexCommand { self.readCommandOutput(text, agent: agent, before: before, at: commandAt, sent: id) }
             }
+            self.syncOutgoing()
             self.render()
             self.updateBottom()
             self.poll()
@@ -3124,87 +2933,49 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     }
 
     /// Reads what a slash command sent to Codex printed, and shows it in
-    /// the conversation where the command went (see `CodexCommandOutput`).
+    /// the conversation where the command went (see `CodexCommandOutput`):
+    /// the command as the person's message from then on, its output under
+    /// it. Another message sent meanwhile stops the read.
     private func readCommandOutput(_ text: String, agent: HerdrAgent, before: [String]?, at index: Int, sent id: Int?) {
-        guard let remote = context.remote else { return }
+        guard let conversation else { return }
         let command = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let stop = AgentStopFlag()
-        commandRead = stop
         Task { [weak self] in
-            let output = try? await BlockingWork.run(priority: .userInitiated) {
-                try remote.codexCommandOutput(agent, command: command, before: before, cancelled: { stop.isStopped })
-            }
-            guard let self, !stop.isStopped else { return }
-            if self.commandRead === stop { self.commandRead = nil }
-            guard let output else { return }
-            // The command shows as the person's message from here on.
-            if let id { self.outbox.remove(id) }
-            self.commandOutputs.append((index, command, output))
-            if command.split(separator: " ").first == "/ps" {
-                self.codexBackgroundCommands = CodexCommandOutput.backgroundCommands(output) ?? []
-                self.updateActivity()
-            }
+            let read = (try? await BlockingWork.run(priority: .userInitiated) {
+                conversation.readCommandOutput(agent, command: command, before: before, outboxId: id, at: index)
+            }) ?? false
+            guard let self, read else { return }
             let follows = self.transcriptView?.isAtEnd ?? true
+            self.syncOutgoing()
             self.render()
             if follows { self.transcriptView?.scrollToEnd(animated: true) }
+            // The commands `/ps` named come with the next look.
+            self.poll()
         }
     }
 
     /// Claude Code puts a message stopped before its answer back in its own
     /// box; it comes back to the field here, so it can be fixed and sent
     /// again. The box is emptied before the next message goes.
-    private func takeBack(_ box: ClaudeInputBox?) {
-        takeBackAfterStop = false
-        guard let box, !box.isEmpty, field.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        let text: String
-        if let lastSent, box.shows(lastSent) {
-            text = lastSent
-        } else if !box.hasStandIns {
-            // Typed at the desk: as close as the screen shows it.
-            text = box.text
-        } else {
-            return
-        }
+    private func takeBack(_ text: String) {
+        guard field.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         field.text = text
         fitField()
         if let draftKey { context.setDraft(text, session: draftKey) }
         followCompletion()
         // A message still waiting in Claude Code's queue came back with it,
-        // and is no longer on its way.
-        for message in outbox.messages where message.state == .queued || message.state == .sent {
-            if Self.sameText(message.text, text) { outbox.remove(message.id) }
-        }
-        if let read = logTranscript, let last = read.entries.last, last.kind == .user, Self.sameText(last.text, text) {
-            takenBack = (read.entries.count - 1, last.text, nil)
-        }
+        // and is no longer on its way; the log's line for it stays out.
+        conversation?.tookBack(text)
+        syncOutgoing()
         render()
-    }
-
-    /// A message went out with no outbox to follow it: the next line in the
-    /// log is that one, even if it reads the same as the one taken back.
-    private func forgetTakenBack() {
-        guard takenBack != nil else { return }
-        takenBack = nil
-        render()
-    }
-
-    /// A log line and what was typed, give or take spacing and the tags
-    /// Claude Code wraps around some messages.
-    private static func sameText(_ logged: String, _ typed: String) -> Bool {
-        func squeezed(_ text: String) -> String {
-            text.replacingOccurrences(of: #"<[^>\n]*>"#, with: "", options: .regularExpression)
-                .unicodeScalars.filter { !CharacterSet.whitespacesAndNewlines.contains($0) }
-                .map(String.init).joined()
-        }
-        return squeezed(logged) == squeezed(typed)
     }
 
     @objc private func sendTapped() {
         let text = field.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty {
             if agent?.status == .working {
-                takeBackAfterStop = true
-                turns.cancel()
+                // Once the agent is back at its prompt, what Claude Code put
+                // back in its own box comes back to the field, as at the desk.
+                conversation?.stopped()
                 send(keys: ["esc"])
             }
             return
@@ -3217,8 +2988,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         busy = true
         sendingMessage = true
         let sentAt = Date()
-        commandRead?.stop()
-        commandRead = nil
         // Codex prints what its own commands (/status, /ps, /diff) show on
         // its screen only: the conversation is read before and after.
         let codexCommand = context.kind == .codex && CodexCommandOutput.isCommand(text)
@@ -3227,12 +2996,12 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         // marked as on its way, until the agent writes it into its log; the
         // keyboard stays up for the next one, and it goes back in the field
         // if it is not sent.
+        // A message Claude Code took back stays out until this one is in the
+        // log; a command whose output was being read gives way to it.
         let typed = field.text ?? ""
-        let id = readsLog ? outbox.add(text, state: .sending, after: logTranscript) : nil
+        let id = readsLog ? conversation?.add(text) : nil
         lastSentAt = Date()
-        // It replaces a message Claude Code took back: that one stays out
-        // until this one is in the log.
-        if let id { takenBack?.replacedBy = id }
+        syncOutgoing()
         field.text = ""
         fitField()
         if let draftKey { context.setDraft("", session: draftKey) }
@@ -3260,29 +3029,19 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             self.busy = false
             self.sendingMessage = false
             if let failure {
-                if let id {
-                    if self.takenBack?.replacedBy == id { self.takenBack?.replacedBy = nil }
-                    self.outbox.remove(id)
-                }
+                if let id { self.conversation?.unsent(id) }
                 self.putBack(typed)
                 // Blocked means a dialog came up first; the poll shows it.
                 if (failure as? HerdrError)?.code != HerdrError.agentBlocked { self.report(self.sendFailure(failure)) }
             } else {
-                self.lastSent = text
-                if self.context.kind == .claude, ClaudeScreens.isSideQuestion(text) {
-                    // Answered in Claude Code's panel, beside any turn under way.
-                    self.sideAskedAt = Date()
-                } else {
-                    self.turns.sent(text, outboxId: id, inLog: id.map { self.outbox.state(of: $0) == nil } ?? false)
-                }
-                if let id {
-                    if self.outbox.state(of: id) == .sending { self.outbox.setState(.sent, of: id) }
-                } else {
-                    self.forgetTakenBack()
-                }
+                self.conversation?.noteSent(text)
+                // Answered in Claude Code's panel, beside any turn under way.
+                if self.context.kind == .claude, ClaudeScreens.isSideQuestion(text) { self.conversation?.sideAsked() }
+                if let id { self.conversation?.sent(id) }
                 self.followIfNewConversation(text, agent: agent, sentAt: sentAt)
                 if codexCommand { self.readCommandOutput(text, agent: agent, before: before, at: commandAt, sent: id) }
             }
+            self.syncOutgoing()
             self.render()
             self.updateBottom()
             self.poll()
@@ -3292,80 +3051,18 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     // MARK: - /new
 
     /// `/new`, `/clear` and `/reset` start a new conversation in the same
-    /// Claude Code, as at the desk; the tab stays. Once the new log is found
-    /// (or Herdr's hook reports it), this screen gives way to that
-    /// conversation. The old one stays in the list.
+    /// agent, as at the desk; the tab stays. The conversation looks for it
+    /// (Claude Code's next log, the session Grok Build's or the Antigravity
+    /// CLI's process runs now, Codex's new thread) and the next look moves
+    /// this screen to it. The old one stays in the list.
     private func followIfNewConversation(_ text: String, agent: HerdrAgent, sentAt: Date) {
-        if context.kind == .codex {
-            if CodexNewSession.starts(text) { showNewCodexConversation(in: agent, since: sentAt) }
-            return
-        }
-        if AgentProcessSession.movesOn(context.kind) {
-            if AgentProcessSession.startsNew(text, kind: context.kind) { followNewSessionOfProcess(in: agent) }
-            return
-        }
-        guard context.kind == .claude, ClaudeNewSession.starts(text),
-              let oldId = sessionId, let oldPath = session?.path, let remote = context.remote
-        else { return }
-        followingClear = true
+        guard let conversation else { return }
         Task { [weak self] in
-            var found: String?
-            // Claude Code writes the new log at once; a slow link gets a few looks.
-            for attempt in 0..<8 {
-                if attempt > 0 { try? await Task.sleep(nanoseconds: 750_000_000) }
-                guard self != nil else { return }
-                found = (try? await BlockingWork.run(priority: .userInitiated) {
-                    try remote.sessionAfterClear(agent, oldSessionId: oldId, oldLogPath: oldPath, sentAt: sentAt)
-                }) ?? nil
-                if found != nil { break }
+            _ = try? await BlockingWork.run(priority: .userInitiated) {
+                conversation.followIfNew(agent, text: text, sentAt: sentAt)
             }
-            guard let self else { return }
-            self.followingClear = false
-            guard let found else {
-                self.poll()
-                return
-            }
-            self.show(conversation: found, in: agent)
+            self?.poll()
         }
-    }
-
-    /// Grok Build's `/new`, the Antigravity CLI's `/new` or `/clear`: the
-    /// same tab, a new session, which the process names at once (see
-    /// `AgentProcessSession`). Once it does, this screen gives way to that
-    /// session; the old one stays in the list.
-    private func followNewSessionOfProcess(in agent: HerdrAgent) {
-        guard let oldId = sessionId ?? agent.sessionId, let remote = context.remote else { return }
-        followingClear = true
-        Task { [weak self] in
-            var found: String?
-            for attempt in 0..<10 {
-                if attempt > 0 { try? await Task.sleep(nanoseconds: 750_000_000) }
-                guard self != nil else { return }
-                found = (try? await BlockingWork.run(priority: .userInitiated) {
-                    try remote.sessionAfterNew(agent, oldSessionId: oldId)
-                }) ?? nil
-                if found != nil { break }
-            }
-            guard let self else { return }
-            self.followingClear = false
-            guard let found else {
-                self.poll()
-                return
-            }
-            self.show(conversation: found, in: agent)
-        }
-    }
-
-    /// The message sent from here a while ago that this conversation's log
-    /// still does not have, to look for in the others (Codex only, at most
-    /// every few seconds).
-    private func codexMessageToFind() -> String? {
-        guard context.kind == .codex, agent != nil, session != nil, let lastSent, let lastSentAt else { return nil }
-        let age = Date().timeIntervalSince(lastSentAt)
-        guard age > 6, age < 120, Date().timeIntervalSince(searchedForMessageAt ?? .distantPast) > 5 else { return nil }
-        let logged = logTranscript?.entries.suffix(30).contains { $0.kind == .user && Self.sameText($0.text, lastSent) } ?? false
-        // A slash command never reaches the log; its output is read off the screen.
-        return logged || CodexNewSession.starts(lastSent) || CodexCommandOutput.isCommand(lastSent) ? nil : lastSent
     }
 
     /// `/new`, `/clear` or `/fork` in Codex, or "clear context" under its
@@ -3408,7 +3105,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private func resumeAndSend(_ text: String) {
         let typed = field.text ?? ""
         firstMessage = text
-        firstMessageId = readsLog ? outbox.add(text, state: .waiting, after: logTranscript) : nil
+        firstMessageId = readsLog ? conversation?.addWaiting(text) : nil
+        syncOutgoing()
         field.text = ""
         fitField()
         if let draftKey { context.setDraft("", session: draftKey) }
@@ -3419,7 +3117,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         startContinuing { [weak self] started in
             guard let self, !started else { return }
             // Not reopened: the message goes back in the field.
-            if let id = self.firstMessageId { self.outbox.remove(id) }
+            if let id = self.firstMessageId { self.conversation?.unsent(id) }
+            self.syncOutgoing()
             self.firstMessageId = nil
             self.firstMessage = nil
             self.putBack(typed)
@@ -3478,6 +3177,9 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             }
             if let failure { self.report(failure) }
             if failure == nil, startsFresh, let answered {
+                // The new screen's conversation follows the terminal until
+                // Codex writes the new thread's log.
+                self.conversation?.followFreshThread(answered, sentAt: sentAt)
                 self.showNewCodexConversation(in: answered, since: sentAt)
                 return
             }
@@ -3575,6 +3277,13 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             self.busy = false
             if let started {
                 self.agent = started
+                if let remote = self.context.remote {
+                    // Until Herdr names the session in the new pane, the pane is it.
+                    let memory = AgentHostMemory.of(remote.host)
+                    memory.noteStarted(started.id)
+                    memory.opened(self.context.kind, sessionId: session.id, agent: started)
+                    memory.forgetClosedIdle(self.context.kind, session: session.id)
+                }
                 self.context.forgetClosedIdle(session: session.id)
                 self.updateMenu()
                 // A tab was just opened: a good moment to close the idle ones.

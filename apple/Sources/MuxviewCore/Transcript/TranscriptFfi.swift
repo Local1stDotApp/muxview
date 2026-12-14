@@ -127,7 +127,15 @@ func coreError(_ error: FfiError) -> Error {
 /// sees it as one of its own failures, and when that failure comes back out
 /// the original is thrown again, unchanged.
 final class HostFailure: @unchecked Sendable {
-    private var parked: Error?
+    /// The host's own failure while the core runs a call, per thread: the
+    /// core calls the host back on the thread that called it, and a bridge
+    /// that lives on (a conversation's) serves calls from several threads.
+    private let key = "MuxviewHostFailure.\(UUID().uuidString)"
+
+    private var parked: Error? {
+        get { Thread.current.threadDictionary[key] as? Error }
+        set { Thread.current.threadDictionary[key] = newValue }
+    }
 
     /// Runs `body` for the core; a throw becomes the core's failure.
     func hosting<T>(_ body: () throws -> T) throws -> T {
