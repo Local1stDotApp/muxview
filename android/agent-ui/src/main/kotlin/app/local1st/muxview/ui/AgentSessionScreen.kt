@@ -8,7 +8,6 @@ import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.DisposableEffect
-import app.local1st.muxview.agent.AgentTurnWatch
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
@@ -18,6 +17,8 @@ import app.local1st.muxview.agent.AgentRemote
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.outlined.ExpandCircleDown
 import app.local1st.muxview.agent.AgentAttachments
+import app.local1st.muxview.agent.AgentConversation
+import app.local1st.muxview.agent.AgentHostMemory
 import app.local1st.muxview.agent.transcript.TranscriptFold
 import android.text.format.DateFormat
 import android.text.format.DateUtils
@@ -299,6 +300,21 @@ internal fun AgentSessionScreen(
     // The conversation a `/new` handed this screen (Claude Code), kept while
     // Herdr still names the one before it for the pane.
     val followedId = remember { if (clearedFrom != null) initialAgent?.sessionId?.lowercase() else null }
+    // The conversation as Muxview's core follows it: its log, the agent's
+    // screen, the messages on their way. This screen holds the loop: it looks
+    // while it shows and closes the conversation when it goes.
+    val conversation = remember {
+        val known = initialSession?.id ?: followedId ?: initialAgent?.sessionId?.lowercase()?.takeIf { it != cleared }
+        val memory = AgentHostMemory.of(context.remote.host)
+        if (known != null && initialAgent != null) memory.opened(context.kind, known, initialAgent)
+        if (startedAtMs != null && initialAgent != null) memory.noteStarted(initialAgent.id)
+        AgentConversation(
+            context.remote,
+            context.home,
+            if (known != null) AgentConversation.Target.Session(known) else AgentConversation.Target.Terminal(initialAgent?.id.orEmpty()),
+        )
+    }
+    DisposableEffect(conversation) { onDispose { conversation.close() } }
     // A Codex here moved on to a new conversation at this time (`/new`, or
     // "clear context" under a plan): its log comes with its first message, and
     // is a thread begun no earlier than this.
@@ -316,8 +332,6 @@ internal fun AgentSessionScreen(
     var discoveredId by remember { mutableStateOf<String?>(null) }
     // When a message was last sent from here.
     var lastSentAt by remember { mutableStateOf<Long?>(null) }
-    // When Herdr began to call a blocked agent unknown.
-    var blockedUnknownSince by remember { mutableStateOf<Long?>(null) }
     // The log as last read.
     var transcript by remember { mutableStateOf<SessionTranscript?>(null) }
     // The conversation comes from a log, or will once it has one; without one
@@ -330,39 +344,31 @@ internal fun AgentSessionScreen(
     var codexBackground by remember { mutableIntStateOf(0) }
     // The commands Codex's `/ps` last listed, shown while their count holds.
     var codexBackgroundCommands by remember { mutableStateOf(emptyList<String>()) }
-    var codexAsking by remember { mutableStateOf(false) }
-    // Grok Build shows its trust question while Herdr calls it idle.
-    var restingAsks by remember { mutableStateOf(false) }
     // What slash commands sent from here printed, read off Codex's screen
     // (Codex keeps none of it in its log): where each goes in the log (the
     // number of entries it had when the command went), the command, and its
     // output. Codex's own screen keeps them only until it restarts too.
     var commandOutputs by remember { mutableStateOf(emptyList<CommandOutput>()) }
-    // Reading a command's output; stopped once another message goes.
-    var commandRead by remember { mutableStateOf<Job?>(null) }
     // The footer the look before read; one is noted when two looks agree, as
     // Codex redraws it in steps after a Plan mode change.
     var lookedCodexFooter by remember { mutableStateOf<CodexScreens.Footer?>(null) }
-    // When the logs were last searched for a message that did not reach this
-    // conversation's log.
-    var searchedForMessageAt by remember { mutableStateOf(0L) }
     // Messages sent from here that the log does not show yet; the conversation
     // shows them after the log's own, marked as on their way. A session XFiles
     // just started opens as the conversation it will be: the message it was
     // given, then the agent at work.
-    val initialOutbox = remember {
+    val initialFirstId = remember {
         if (startedWith != null && (initialSession?.id ?: initialAgent?.sessionId) != null) {
-            AgentOutbox().add(startedWith, AgentOutbox.State.WAITING, null)
+            conversation.addWaiting(startedWith).first
         } else {
-            AgentOutbox() to null
+            null
         }
     }
-    var outbox by remember { mutableStateOf(initialOutbox.first) }
+    var outbox by remember { mutableStateOf(conversation.outgoing().outbox) }
     // The first message's place in the outbox.
-    var firstMessageId by remember { mutableStateOf(initialOutbox.second) }
+    var firstMessageId by remember { mutableStateOf(initialFirstId) }
     // Turns sent from here, and how many ended with the agent's answer: leaving after one
     // is a calm moment for the rating prompt.
-    var turns by remember { mutableStateOf(AgentTurnWatch()) }
+    var turnsFinished by remember { mutableIntStateOf(0) }
     // The message the agent was started for, until it is sent: the agent takes
     // it once it is at its prompt, after a first question if one comes.
     var firstMessage by remember { mutableStateOf(startedWith) }
@@ -380,9 +386,6 @@ internal fun AgentSessionScreen(
     // never holds it; like the panel in place of the box, the card stands in for the
     // message field until Esc closes it.
     var sideQuestion by remember { mutableStateOf<ClaudeScreens.SideQuestion?>(null) }
-    // When a side question went from here: its panel is looked for even while Herdr
-    // calls the agent idle.
-    var sideAskedAt by remember { mutableStateOf<Long?>(null) }
     // The side question's copy key shows ✓ for a moment once it has copied.
     var copiedAt by remember { mutableStateOf(0L) }
     // Leaving after a turn sent from here ended with its answer is a calm moment for the
@@ -393,7 +396,7 @@ internal fun AgentSessionScreen(
         AgentSessionScreens.shown++
         onDispose {
             AgentSessionScreens.shown--
-            if (hostActivity != null && turns.finished > 0 && agent?.status != HerdrAgentStatus.BLOCKED && dialogText.isEmpty()) {
+            if (hostActivity != null && turnsFinished > 0 && agent?.status != HerdrAgentStatus.BLOCKED && dialogText.isEmpty()) {
                 context.app.sessionLeft(hostActivity) { AgentSessionScreens.shown == 0 }
             }
         }
@@ -509,11 +512,14 @@ internal fun AgentSessionScreen(
     val localContext = LocalContext.current
     val resources = localContext.resources
     var pollNow by remember { mutableIntStateOf(0) }
-    // The log from its end: what the agent appends, and earlier stretches as
-    // the reader scrolls up. A weak network carries only what is shown.
-    val reader = remember { AgentLogReader() }
-    // The newest reading shown, so one that arrives late does not replace it.
-    var shownVersion by remember { mutableStateOf(0L) }
+    // The log goes back further than what was read (the core reads it from
+    // its end, and earlier stretches as the reader scrolls up).
+    var hasEarlier by remember { mutableStateOf(false) }
+    // A read further back asked of the conversation; the look that reads it answers.
+    var earlierAnswer by remember { mutableStateOf<((AgentConversation.Earlier) -> Unit)?>(null) }
+    // The row on screen and how far below the top, as `contentAnchor` gives it;
+    // the look takes it before earlier entries come in front (declared below).
+    val anchorNow = remember { arrayOfNulls<() -> Pair<String, Int>?>(1) }
     var earlierState by remember { mutableStateOf(EarlierState.NONE) }
     var loadingEarlier by remember { mutableStateOf(false) }
     // Entries read in from before the first reading: the rows' keys stay put
@@ -538,12 +544,7 @@ internal fun AgentSessionScreen(
     var linkDone by remember { mutableStateOf(false) }
     // When the log was last written, while Continue asks whether to go on.
     var continueAfter by remember { mutableStateOf<Long?>(null) }
-    // One answer without the agent must not take the composer away; the second in a row is believed.
-    val missedOnce = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val pollMutex = remember { Mutex() }
-    val pollCount = remember { java.util.concurrent.atomic.AtomicInteger() }
-    // The screen's first look follows a /new typed at the desk at once.
-    val followedOnce = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val listState = rememberLazyListState()
     // The reader follows the end, as in Messages, until they scroll up themselves;
     // only their own scrolling changes it, and sending a message brings them back.
@@ -576,298 +577,123 @@ internal fun AgentSessionScreen(
     val pendingKeys = remember { ArrayList<String>() }
     var sendingKeys by remember { mutableStateOf(false) }
 
-    // The last message sent from here, exactly as typed.
-    var lastSent by remember { mutableStateOf<String?>(null) }
-    // Stop was tapped: once the agent is back at its prompt, what Claude Code
-    // put back in its own box comes back to the field, as at the desk.
-    var takeBackAfterStop by remember { mutableStateOf(false) }
     // The message Claude Code took back, as its log line reads, and where the
     // line sits. The log keeps it until the next message replaces it; it is
     // left out meanwhile, as Claude Code's own screen leaves it out.
     var takenBack by remember { mutableStateOf<TakenBack?>(null) }
     val inputNotEmpty = stringResource(R.string.agent_input_not_empty)
 
+    // The messages on their way, the line taken back and what commands printed,
+    // as the conversation holds them now: a send shows at once.
+    fun syncOutgoing() {
+        val now = conversation.outgoing()
+        outbox = now.outbox
+        takenBack = now.takenBack?.let { TakenBack(it.index, it.text) }
+        commandOutputs = now.commandOutputs.map { CommandOutput(it.after, it.command, it.text) }
+    }
+
     // Claude Code puts a message stopped before its answer back in its own box;
     // it comes back to the field here, so it can be fixed and sent again. The
     // box is emptied before the next message goes.
-    fun takeBack(box: ClaudeInputBox?) {
-        takeBackAfterStop = false
-        if (box == null || box.isEmpty || message.isNotBlank()) return
-        val sent = lastSent
-        val text = when {
-            sent != null && box.shows(sent) -> sent
-            // Typed at the desk: as close as the screen shows it.
-            !box.hasStandIns -> box.text
-            else -> return
-        }
+    fun takeBack(text: String) {
+        if (message.isNotBlank()) return
         setMessage(text)
-        // A message still waiting in Claude Code's queue came back with it,
-        // and is no longer on its way.
-        outbox.messages
-            .filter { (it.state == AgentOutbox.State.QUEUED || it.state == AgentOutbox.State.SENT) && sameText(it.text, text) }
-            .forEach { outbox = outbox.removing(it.id) }
-        val all = transcript?.entries.orEmpty()
-        val last = all.lastOrNull()
-        if (last != null && last.kind == SessionTranscript.Entry.Kind.User && sameText(last.text, text)) {
-            takenBack = TakenBack(all.size - 1, last.text)
+        conversation.tookBack(text)
+        syncOutgoing()
+    }
+
+    // The agent as one look found it.
+    fun showAgent(live: AgentConversation.Live.Agent, lookedAt: Long) {
+        val before = agent
+        val now = live.agent.withStatus(live.status)
+        // A turn ended: Claude Code says what it left running ("2 shells still running").
+        if (before != null && now.id == before.id && now.status != before.status && now.status.acceptsPrompt) turnEnded = true
+        context.herdrMissing = false
+        agent = now
+        val asked = live.dialog as? AgentConversation.Dialog.Asked
+        dialogText = asked?.text.orEmpty()
+        dialogLayout = asked?.layout
+        sideQuestion = (live.dialog as? AgentConversation.Dialog.Side)?.panel
+        if (answerLanded && lookedAt > answerLandedAt) {
+            answerLanded = false
+            answerQueued = false
+        }
+        screenText = live.screen.orEmpty()
+        val working = live.working
+        if (working != null) {
+            screenWorking = working.activity to System.currentTimeMillis()
+        } else if (live.status != HerdrAgentStatus.WORKING) {
+            screenWorking = null
+        }
+        (live.background as? AgentConversation.Background.Codex)?.let {
+            codexBackground = it.shells
+            codexBackgroundCommands = it.commands.orEmpty()
+        }
+        live.codexFooter?.let { read ->
+            // Noted once two looks agree: Codex redraws it in steps after a Plan mode change.
+            val run = transcript?.run
+            val fresh = codexFooter.takeIf { codexFooterRun?.model == run?.model && codexFooterRun?.effort == run?.effort }
+            if (read == lookedCodexFooter && read != fresh) {
+                codexFooter = read
+                codexFooterRun = run
+            }
+            lookedCodexFooter = read
+        }
+        live.liveLook?.let { if (!switching) liveLook = it }
+    }
+
+    // No agent runs the conversation now.
+    fun showNoAgent(lookedAt: Long) {
+        agent = null
+        dialogText = ""
+        dialogLayout = null
+        sideQuestion = null
+        screenText = ""
+        screenWorking = null
+        codexBackground = 0
+        if (answerLanded && lookedAt > answerLandedAt) {
+            answerLanded = false
+            answerQueued = false
         }
     }
 
     suspend fun poll() = pollMutex.withLock {
-        if (followingClear) return@withLock
         val lookedAt = System.nanoTime()
-        val remote = context.remote
-        val wantedId = session?.id ?: agent?.sessionId?.lowercase()?.takeIf { it != cleared } ?: followedId ?: discoveredId
-        // A resting Codex's screen: a picker Herdr reads as idle, work in the
-        // background, its footer. Every other poll, every poll while a picker
-        // shows, and as soon as a turn ends; not while a switch from here drives
-        // one of its pickers.
-        val looksAtCodex = context.kind == AgentKind.CODEX && !switching && codexStep == null &&
-            (polls % 2 == 0 || codexAsking || agent?.status == HerdrAgentStatus.WORKING)
-        var look: CodexScreens.Look? = null
-        // Grok Build's trust question at its start, which Herdr reads as idle.
-        val looksAtResting = context.kind == AgentKind.GROK && !switching && (polls % 2 == 0 || restingAsks)
-        var restingAsked: Boolean? = null
-        var liveSeen: AgentLiveLook? = null
-        // The message sent from here a while ago that this conversation's log
-        // still does not have, to look for in the others (Codex only, at most
-        // every few seconds). After a /new at the desk Herdr still names this
-        // conversation, and the message went to the one the pane runs now.
-        val findMessage = run {
-            val sent = lastSent
-            val at = lastSentAt
-            if (context.kind != AgentKind.CODEX || agent == null || session == null || sent == null || at == null) return@run null
-            val age = System.currentTimeMillis() - at
-            if (age <= 6_000 || age >= 120_000 || System.currentTimeMillis() - searchedForMessageAt <= 5_000) return@run null
-            val logged = transcript?.entries.orEmpty().takeLast(30)
-                .any { it.kind == SessionTranscript.Entry.Kind.User && sameText(it.text, sent) }
-            // A slash command never reaches the log; its output is read off the screen.
-            if (logged || CodexNewSession.starts(sent) || CodexCommandOutput.isCommand(sent)) null else sent
-        }
-        val findSentAt = lastSentAt ?: System.currentTimeMillis()
-        if (findMessage != null) searchedForMessageAt = System.currentTimeMillis()
-        // Claude Code's `/btw` panel is on its screen only. Herdr calls the agent
-        // working while it is up, when the screen is read anyway; it is looked for
-        // at rest too while one shows or was just asked.
-        val watchesSide = context.kind == AgentKind.CLAUDE &&
-            (sideQuestion != null || sideAskedAt?.let { System.currentTimeMillis() - it < 30_000 } == true)
-        var side: ClaudeScreens.SideQuestion? = null
-        var movedTo: String? = null
-        var found: HerdrAgent? = null
-        var claimed: Set<String> = emptySet()
-        var discovered = discoveredId
-        var liveKnown = false
-        var herdrMissing = false
-        var dialog = ""
-        var layout: AgentDialogLayout? = null
-        var screen = ""
-        var working: ClaudeScreens.Activity? = null
-        var nextSession = session
-        val nextTranscript = transcript
-        var readFailed = false
-        var readOutcome: AgentLogReader.Outcome? = null
-        // Codex's desktop app writes a thread it opens again into a new file;
-        // while the session runs, its files are listed again now and then.
-        val lookAgainTurn = context.kind == AgentKind.CODEX && pollCount.incrementAndGet() % 5 == 0
-        val readsBox = takeBackAfterStop
-        var boxRead = false
-        var box: ClaudeInputBox? = null
-        // Reads what is new in the log; null when nothing could be read.
-        fun readLog(parts: List<String>): Result<AgentLogReader.Outcome>? =
-            if (parts.isEmpty()) null else runCatching { reader.readMore(parts) { remote.runPacked(it) } }
-        // A session whose files are known is read while Herdr is asked about
-        // it: on a slow network the two waits overlap instead of adding up.
-        val knownParts = nextSession?.takeIf { it.cwd != null && it.displayTitle != null && !lookAgainTurn }?.parts.orEmpty()
-        withContext(Dispatchers.IO) { coroutineScope {
-            val early = async { readLog(knownParts) }
-            if (remote.liveAllowed) {
-                val state = runCatching { remote.liveState() }.getOrNull()
-                if (state != null) {
-                    liveKnown = true
-                    herdrMissing = state == AgentLiveState.NotInstalled
-                    val listed = (state as? AgentLiveState.Running)?.agents.orEmpty()
-                    // A /new typed at the desk leaves Herdr, without its hook, naming the
-                    // session before: this session may be what such a pane runs now, or no
-                    // longer what the pane Herdr names for it runs.
-                    val everyone = if (context.kind == AgentKind.CLAUDE && listed.isNotEmpty()) {
-                        remote.followClears(context.home, listed, force = !followedOnce.getAndSet(true))
-                    } else {
-                        listed
-                    }
-                    claimed = everyone.mapNotNull { it.sessionId?.lowercase() }.toSet()
-                    val mine = everyone.filter { it.kind == context.kind }
-                    if (wantedId != null) found = mine.firstOrNull { it.sessionId?.lowercase() == wantedId }
-                    if (found == null && openedAgentId != null) {
-                        // Without the hook Herdr has no session id; the pane is the identity.
-                        // After a /new it may still name the session before it.
-                        found = mine.firstOrNull {
-                            it.id == openedAgentId &&
-                                (it.sessionId == null || wantedId == null || it.sessionId?.lowercase() == clearedFrom?.lowercase())
-                        }
-                    }
-                    if (found == null && agent != null && session == null) {
-                        // Started from here a moment ago: the name is ours.
-                        found = mine.firstOrNull { it.name != null && it.name == agent?.name }
-                    }
-                    found?.takeIf { looksAtCodex && it.status.acceptsPrompt }?.let { resting ->
-                        look = runCatching { remote.codexScreen(resting) }.getOrNull()
-                        look?.dialog?.let { asked ->
-                            found = resting.withStatus(HerdrAgentStatus.BLOCKED)
-                            dialog = asked
-                        }
-                    }
-                    found?.takeIf { looksAtResting && it.status.acceptsPrompt }?.let { resting ->
-                        val shown = runCatching { remote.screen(resting) }.getOrDefault("")
-                        val asked = AgentScreens.idleDialog(context.kind, shown)
-                        restingAsked = asked != null
-                        liveSeen = AgentLive.look(context.kind, shown)
-                        if (asked != null) {
-                            found = resting.withStatus(HerdrAgentStatus.BLOCKED)
-                            dialog = asked
-                        }
-                    }
-                    found?.let { live ->
-                        if (live.status == HerdrAgentStatus.BLOCKED && dialog.isEmpty()) {
-                            val read = runCatching { remote.dialogRead(live) }.getOrNull()
-                            dialog = read?.text.orEmpty()
-                            layout = read?.layout
-                        }
-                        // A new conversation's screen is Codex's welcome; its log comes with the first message.
-                        if (nextTranscript == null && wantedId == null && nextSession == null && awaitingNew == null) {
-                            screen = runCatching { remote.screen(live) }.getOrDefault("")
-                        }
-                        if (readsBox && live.status.acceptsPrompt) {
-                            box = runCatching { remote.inputBox(live) }.getOrNull()
-                            boxRead = true
-                        }
-                        if (live.status == HerdrAgentStatus.WORKING) {
-                            // The working line over the box ("✽ Processing… (2m 5s · ↓ 9.2k
-                            // tokens)", Codex's "• Working (12s • esc to interrupt)") and
-                            // the tip under it are on the screen only.
-                            if (context.kind == AgentKind.CLAUDE) {
-                                // With its colours: they tell the steps under way over the
-                                // working line from calls that have ended.
-                                val coloured = runCatching { remote.ansiScreen(live) }.getOrDefault("")
-                                val shown = ClaudeInputBox.plainText(coloured)
-                                working = ClaudeScreens.activityFromAnsi(coloured)
-                                side = ClaudeScreens.sideQuestion(shown)
-                                liveSeen = AgentLive.look(context.kind, shown)
-                            } else {
-                                val shown = runCatching { remote.screen(live) }.getOrDefault("")
-                                working = AgentScreens.activity(context.kind, shown)
-                                liveSeen = AgentLive.look(context.kind, shown)
-                            }
-                        } else if (watchesSide && live.status.acceptsPrompt) {
-                            side = ClaudeScreens.sideQuestion(runCatching { remote.screen(live) }.getOrDefault(""))
-                        }
-                        if (side != null && working == null && live.status == HerdrAgentStatus.WORKING) {
-                            // Only the panel is up: the turn before it ended, and Claude Code
-                            // waits there as it does at its prompt.
-                            found = live.withStatus(HerdrAgentStatus.IDLE)
-                        }
-                    }
-                }
+        val found = withContext(Dispatchers.IO) { runCatching { conversation.look() }.getOrNull() } ?: return@withLock
+        found.movedTo?.let { target ->
+            val live = agent ?: return@withLock
+            val oldId = session?.id ?: live.sessionId?.lowercase() ?: discoveredId
+            when (target) {
+                // The conversation a /new began, or the one that took a message after a /new at the desk.
+                is AgentConversation.Target.Session -> onReplace(AgentPage.Session(null, live.running(target.id), clearedFrom = oldId))
+                // Codex's new thread, whose log comes with its first message.
+                is AgentConversation.Target.Terminal -> onReplace(
+                    AgentPage.Session(null, live.withoutSession(), clearedFrom = oldId, newConversationAtMs = System.currentTimeMillis()),
+                )
             }
-            // A Codex started here takes no session id and, without Herdr's
-            // hook, reports none: its log is the newest one in its folder
-            // that no other agent runs. Herdr is then told, as the hook would.
-            val live = found
-            val liveCwd = live?.cwd
-            // After a /new Herdr still names the conversation before it, and the
-            // new one is a thread begun since the /new.
-            if (context.kind == AgentKind.CODEX && wantedId == null && discovered == null && nextSession == null &&
-                live != null && (live.sessionId == null || live.sessionId?.lowercase() == cleared) && liveCwd != null
-            ) {
-                val minutes = ((android.os.SystemClock.elapsedRealtime() - openedUptime) / 60_000).toInt() + 2
-                // Only a thread begun since: the /new, or for a Codex started here,
-                // since a little before this screen opened (its start comes first).
-                // The newest log in the folder may be another conversation.
-                // Since Start was tapped, with a few seconds for the clocks: a thread
-                // another session began in the same folder a minute before is not this one.
-                val bornWithin = awaitingNew?.let { (System.currentTimeMillis() - it) / 1000.0 }
-                    ?: startedAtMs?.let { (System.currentTimeMillis() - it) / 1000.0 + 10 }
-                    ?: if (startedWith != null) (System.currentTimeMillis() - openedAt) / 1000.0 + 120 else null
-                discovered = runCatching { remote.newCodexSession(context.home, liveCwd, minutes, claimed, bornWithin) }.getOrNull()
-                // A pane that has a session moves on only with "clear".
-                val source = if (live.sessionId == null) null else "clear"
-                discovered?.let { id -> runCatching { remote.report(live, context.kind, id, startSource = source) } }
-            }
-            val holder = found
-            val holderCwd = holder?.cwd
-            if (findMessage != null && holder != null && holderCwd != null && wantedId != null) {
-                movedTo = runCatching {
-                    remote.codexSessionHolding(context.home, findMessage, holderCwd, claimed + wantedId, findSentAt, 10)
-                }.getOrNull()
-                movedTo?.let { id -> runCatching { remote.report(holder, context.kind, id, startSource = "clear") } }
-            }
-            val lookAgain = lookAgainTurn && found != null
-            // A log found before its first message has no folder or title yet
-            // (a session started here); it is read again until it has.
-            val unfinished = nextSession.let { it == null || it.cwd == null || it.displayTitle == null }
-            if (unfinished || lookAgain) {
-                // After a /new Herdr may still name the conversation before it: not this one.
-                val id = found?.sessionId?.lowercase()?.takeIf { it != cleared } ?: wantedId ?: discovered
-                val fresh = id?.let { runCatching { remote.session(context.home, it) }.getOrNull() }
-                // Same files: the list's details stay.
-                if (fresh != null && (unfinished || fresh.parts != nextSession?.parts)) nextSession = fresh
-            }
-            val parts = nextSession?.parts.orEmpty()
-            var read = early.await()
-            // The session's files were found or changed meanwhile.
-            if (parts != knownParts) read = readLog(parts)
-            read?.onSuccess { readOutcome = it }?.onFailure { readFailed = true }
-        } }
-        if (readOutcome != null) readOnce = true
-        val moved = movedTo
-        val holder = found
-        if (moved != null && holder != null) {
-            onReplace(AgentPage.Session(null, holder.running(moved), clearedFrom = session?.id))
             return@withLock
         }
-        if (discovered != null) discoveredId = discovered
-        val looked = look
-        if (looked != null) {
-            codexAsking = looked.dialog != null
-            looked.background?.let {
-                // Another count: the list `/ps` gave no longer holds.
-                if (it != codexBackgroundCommands.size) codexBackgroundCommands = emptyList()
-                codexBackground = it
-            }
-            looked.footer?.let { now ->
-                val run = nextTranscript?.run
-                val fresh = codexFooter.takeIf { codexFooterRun?.model == run?.model && codexFooterRun?.effort == run?.effort }
-                if (now == lookedCodexFooter && now != fresh) {
-                    codexFooter = now
-                    codexFooterRun = run
-                }
-                lookedCodexFooter = now
-            }
-        } else if (context.kind == AgentKind.CODEX && (found == null || found?.status == HerdrAgentStatus.WORKING)) {
-            codexAsking = false
-        }
-        liveSeen?.let { if (!switching) liveLook = it }
-        val askedAtRest = restingAsked
-        if (askedAtRest != null) {
-            restingAsks = askedAtRest
-        } else if (found == null || found?.status == HerdrAgentStatus.WORKING) {
-            restingAsks = false
-        }
-        session = nextSession
-        (readOutcome as? AgentLogReader.Outcome.Read)?.let { read ->
-            // An earlier stretch read meanwhile is in a newer reading.
-            if (read.version > shownVersion) {
-                shownVersion = read.version
-                transcript = read.transcript
-            }
-        }
+        // A /new is being followed: the conversation before it is not looked at.
+        followingClear = found.following
+        if (found.following) return@withLock
+        found.found?.let { discoveredId = it }
+        found.session?.let { session = it }
+        // The row the reader was on, before earlier entries come in front of it.
+        found.earlier?.let { earlier -> if (earlier.found && earlier.entries > 0 && !followsEnd) restoreAnchor = anchorNow[0]?.invoke() }
+        if (found.logChanged) transcript = found.transcript
+        if (found.hasSession || found.logChanged) readOnce = true
+        hasEarlier = found.hasEarlier
         // A failed read waits for a tap rather than trying again every poll.
         if (!loadingEarlier) {
             earlierState = when {
-                !reader.hasEarlier -> EarlierState.NONE
+                !found.hasEarlier -> EarlierState.NONE
                 earlierState == EarlierState.FAILED -> EarlierState.FAILED
                 else -> EarlierState.AVAILABLE
             }
         }
+        outbox = found.outbox
+        takenBack = found.takenBack?.let { TakenBack(it.index, it.text) }
+        commandOutputs = found.commandOutputs.map { CommandOutput(it.after, it.command, it.text) }
         switchedAt?.let { mark ->
             // An answer since the switch: the log names what it ran at.
             if (transcript?.entries.orEmpty().drop(mark).any { it.kind == SessionTranscript.Entry.Kind.Assistant }) {
@@ -876,66 +702,31 @@ internal fun AgentSessionScreen(
                 switchedEffort = null
             }
         }
-        if (liveKnown) {
-            context.herdrMissing = herdrMissing
-            val before = agent
-            found?.let { now ->
-                // A turn ended: Claude Code says what it left running ("2 shells still running").
-                if (before != null && now.id == before.id && now.status != before.status && now.status.acceptsPrompt) turnEnded = true
+        when (val live = found.live) {
+            // Held as last shown: Herdr reads a blocked agent as unknown for a moment, or left its pane out once.
+            null -> Unit
+            is AgentConversation.Live.Agent -> showAgent(live, lookedAt)
+            AgentConversation.Live.NotInstalled -> {
+                context.herdrMissing = true
+                showNoAgent(lookedAt)
             }
-            // Herdr reports a blocked agent as unknown for 3–4 s now and then
-            // (seen ~20 s after a start): for up to 5 s the question stays.
-            var flicker = false
-            if (found?.status == HerdrAgentStatus.UNKNOWN && before?.status == HerdrAgentStatus.BLOCKED) {
-                val since = blockedUnknownSince ?: System.currentTimeMillis()
-                blockedUnknownSince = since
-                flicker = System.currentTimeMillis() - since < 5_000
-            } else {
-                blockedUnknownSince = null
-            }
-            if (!flicker) {
-                agent = found ?: agent?.takeIf { missedOnce.compareAndSet(false, true) }
-                if (found != null) missedOnce.set(false)
-                dialogText = dialog
-                dialogLayout = layout
-                if (answerLanded && lookedAt > answerLandedAt) {
-                    answerLanded = false
-                    answerQueued = false
-                }
-                if (found != null || agent == null) sideQuestion = side
-                if (side != null) sideAskedAt = null
+            // Herdr couldn't be asked: what shows stays.
+            is AgentConversation.Live.Unreachable -> Unit
+            AgentConversation.Live.Off, is AgentConversation.Live.NotRunning, is AgentConversation.Live.Running -> {
+                context.herdrMissing = false
+                showNoAgent(lookedAt)
             }
         }
-        screenText = screen
-        val readWorking = working
-        if (readWorking != null) {
-            screenWorking = readWorking to System.currentTimeMillis()
-        } else if (found?.status != HerdrAgentStatus.WORKING) {
-            screenWorking = null
+        // A turn sent from here ended with its answer: leaving after one is a calm moment for the rating prompt.
+        if (found.turnsFinished > turnsFinished) context.app.turnFinished()
+        turnsFinished = found.turnsFinished
+        found.takeBack?.let(::takeBack)
+        found.earlier?.let { earlier ->
+            earlierAnswer?.let { answer ->
+                earlierAnswer = null
+                answer(earlier)
+            }
         }
-        // What was sent from here and is in the log now leaves the outbox. The
-        // agent idle over a message that is nowhere counts only on a read that
-        // reached the log's end.
-        val idle = !readFailed && (agent?.status?.acceptsPrompt ?: true)
-        val (reconciled, landed) = outbox.reconciling(transcript, idle)
-        outbox = reconciled
-        if (sideQuestion != null) {
-            // The panel shows the side question sent from here; the log never will.
-            outbox.messages.filter { ClaudeScreens.isSideQuestion(it.text) }.forEach { outbox = outbox.removing(it.id) }
-        }
-        if (!readFailed) {
-            val watched = turns.looked(agent?.status, transcript, landed)
-            if (watched.finished > turns.finished) context.app.turnFinished()
-            turns = watched
-        }
-        takenBack?.let { back ->
-            val all = transcript?.entries.orEmpty()
-            // The message sent after it is in the log now, in its place.
-            val replaced = back.replacedBy?.let { outbox.state(it) == null } ?: false
-            // Or the log moved on.
-            if (replaced || all.size != back.index + 1 || all.last().text != back.text) takenBack = null
-        }
-        if (boxRead) takeBack(box)
         polls++
     }
 
@@ -945,6 +736,10 @@ internal fun AgentSessionScreen(
             delay(2_000)
         }
     }
+
+    // While a switch from here drives the agent's own pickers, the look leaves
+    // its screen at rest alone: a picker is not a question to show.
+    LaunchedEffect(switching, codexStep) { conversation.setSwitching(switching || codexStep != null) }
 
     // Looks that keep failing don't hold the question dimmed for good.
     LaunchedEffect(answerLanded) {
@@ -1043,6 +838,7 @@ internal fun AgentSessionScreen(
             }
             failure?.let { error = it.message }
             if (failure == null && startsFresh) {
+                conversation.followFreshThread(live, sentAt)
                 onReplace(AgentPage.Session(null, live.withoutSession(), clearedFrom = oldId, newConversationAtMs = sentAt))
                 return@launch
             }
@@ -1058,70 +854,15 @@ internal fun AgentSessionScreen(
         return agent == null && known.cwd != null && context.canStart && context.closedIdle(known.id)
     }
 
-    // Grok Build's /new, the Antigravity CLI's /new or /clear: the same process
-    // runs a new session at once. Herdr goes on naming the old one, so the
-    // process says which (AgentProcessSession); this screen then gives way to
-    // it. The old one stays in the list.
-    fun followNewSessionOfProcess(live: HerdrAgent) {
-        val oldId = session?.id ?: live.sessionId?.lowercase() ?: return
-        followingClear = true
-        scope.launch {
-            var found: String? = null
-            for (attempt in 0 until 10) {
-                if (attempt > 0) delay(750)
-                found = withContext(Dispatchers.IO) { runCatching { context.remote.sessionAfterNew(live, oldId) }.getOrNull() }
-                if (found != null) break
-            }
-            followingClear = false
-            val id = found
-            if (id == null) {
-                pollNow++
-            } else {
-                onReplace(AgentPage.Session(null, live.running(id), clearedFrom = oldId))
-            }
-        }
-    }
-
-    // /new, /clear and /reset start a new conversation in the same Claude Code,
-    // as at the desk; the tab stays. Once the new log is found (or Herdr's hook
-    // reports it), this screen gives way to that conversation. The old one
-    // stays in the list.
+    // /new, /clear and /reset start a new conversation in the same agent, as at
+    // the desk; the tab stays. The core looks for it (Claude Code's next log, the
+    // session Grok Build's or the Antigravity CLI's process runs now, Codex's new
+    // thread) and the next look moves this screen to it. The old one stays in
+    // the list.
     fun followIfNewConversation(text: String, live: HerdrAgent, sentAtMs: Long) {
-        if (context.kind == AgentKind.CODEX) {
-            // `/new`, `/clear` or `/fork` in Codex: the same tab, a new
-            // conversation, which has no log until its first message (Codex
-            // writes it then). This screen gives way to one that waits for that
-            // log; the old conversation stays in the list.
-            if (!CodexNewSession.starts(text)) return
-            val oldId = session?.id ?: live.sessionId?.lowercase() ?: discoveredId
-            onReplace(AgentPage.Session(null, live.withoutSession(), clearedFrom = oldId, newConversationAtMs = sentAtMs))
-            return
-        }
-        if (AgentProcessSession.movesOn(context.kind)) {
-            if (AgentProcessSession.startsNew(text, context.kind)) followNewSessionOfProcess(live)
-            return
-        }
-        if (context.kind != AgentKind.CLAUDE || !ClaudeNewSession.starts(text)) return
-        val oldId = session?.id ?: agent?.sessionId?.lowercase() ?: discoveredId ?: return
-        val oldPath = session?.path ?: return
-        followingClear = true
         scope.launch {
-            var found: String? = null
-            // Claude Code writes the new log at once; a slow link gets a few looks.
-            for (attempt in 0 until 8) {
-                if (attempt > 0) delay(750)
-                found = withContext(Dispatchers.IO) {
-                    runCatching { context.remote.sessionAfterClear(live, oldId, oldPath, sentAtMs) }.getOrNull()
-                }
-                if (found != null) break
-            }
-            followingClear = false
-            val id = found
-            if (id == null) {
-                pollNow++
-            } else {
-                onReplace(AgentPage.Session(null, live.running(id), clearedFrom = oldId))
-            }
+            withContext(Dispatchers.IO) { runCatching { conversation.followIfNew(live, text, sentAtMs) } }
+            pollNow++
         }
     }
 
@@ -1137,29 +878,31 @@ internal fun AgentSessionScreen(
         busy = true
         val sentAt = System.currentTimeMillis()
         val id = firstMessageId
-        id?.let { outbox = outbox.withState(AgentOutbox.State.SENDING, it) }
+        id?.let { conversation.sending(it) }
+        syncOutgoing()
         scope.launch {
             val failure = withContext(Dispatchers.IO) { runCatching { context.remote.prompt(live, text) }.exceptionOrNull() }
             busy = false
             when {
                 failure == null -> {
-                    lastSent = text
-                    // Gone from the outbox while it was sent: the log has it already.
-                    turns = turns.sent(text, id, inLog = id != null && outbox.state(id) == null)
+                    lastSentAt = sentAt
+                    conversation.noteSent(text)
                     firstMessageId = null
-                    if (id != null && outbox.state(id) == AgentOutbox.State.SENDING) {
-                        outbox = outbox.withState(AgentOutbox.State.SENT, id)
-                    }
+                    // Gone from the outbox while it was sent: the log has it already.
+                    id?.let { conversation.sent(it) }
+                    syncOutgoing()
                     followIfNewConversation(text, live, sentAt)
                 }
                 // A question came up first; the message waits for its answer.
                 (failure as? HerdrError)?.code == HerdrError.AGENT_BLOCKED -> {
                     firstMessage = text
-                    id?.let { outbox = outbox.withState(AgentOutbox.State.WAITING, it) }
+                    id?.let { conversation.hold(it) }
+                    syncOutgoing()
                 }
                 // Not sent: it goes back in the field, to send again.
                 else -> {
-                    id?.let { outbox = outbox.removing(it) }
+                    id?.let { conversation.unsent(it) }
+                    syncOutgoing()
                     firstMessageId = null
                     restoreUnsent(text)
                     error = if ((failure as? HerdrError)?.code == HerdrError.INPUT_NOT_EMPTY) inputNotEmpty else failure.message
@@ -1184,6 +927,10 @@ internal fun AgentSessionScreen(
             busy = false
             result.onSuccess { started ->
                 agent = started
+                val memory = AgentHostMemory.of(context.remote.host)
+                memory.noteStarted(started.id)
+                memory.opened(context.kind, known.id, started)
+                memory.forgetClosedIdle(context.kind, known.id)
                 context.forgetClosedIdle(known.id)
                 // A tab was just opened: a good moment to close the idle ones.
                 scope.launch(Dispatchers.IO) { context.closeIdleTabs(setOf(started.id, known.id), force = true) }
@@ -1199,13 +946,8 @@ internal fun AgentSessionScreen(
         val text = message.trim()
         if (text.isEmpty()) return
         completion.dropSuggestion()
-        val id = if (readsLog) {
-            val (next, added) = outbox.add(text, AgentOutbox.State.WAITING, transcript)
-            outbox = next
-            added
-        } else {
-            null
-        }
+        val id = if (readsLog) conversation.addWaiting(text).first else null
+        syncOutgoing()
         firstMessageId = id
         firstMessage = text
         setMessage("")
@@ -1214,7 +956,8 @@ internal fun AgentSessionScreen(
         startContinuing { started ->
             if (started) return@startContinuing
             // Not reopened: the message goes back in the field.
-            id?.let { outbox = outbox.removing(it) }
+            id?.let { conversation.unsent(it) }
+            syncOutgoing()
             firstMessageId = null
             firstMessage = null
             restoreUnsent(text)
@@ -1231,8 +974,8 @@ internal fun AgentSessionScreen(
         val sentAt = System.currentTimeMillis()
         if (text.isEmpty()) {
             if (live.status == HerdrAgentStatus.WORKING) {
-                takeBackAfterStop = true
-                turns = turns.cancelled()
+                // Once the agent is back at its prompt, what Claude Code put back in its own box comes back to the field.
+                conversation.stopped()
                 sendKeys(listOf("esc"))
             }
             return
@@ -1242,8 +985,6 @@ internal fun AgentSessionScreen(
         followsEnd = true
         seekingMine = false
         completion.dropSuggestion()
-        commandRead?.cancel()
-        commandRead = null
         // Codex prints what its own commands (/status, /ps, /diff) show on its
         // screen only: the conversation is read before and after.
         val codexCommand = context.kind == AgentKind.CODEX && CodexCommandOutput.isCommand(text)
@@ -1251,17 +992,11 @@ internal fun AgentSessionScreen(
         // The message leaves the field at once and shows in the conversation,
         // marked as on its way, until the agent writes it into its log. The
         // field stays free for the next one.
-        val id = if (readsLog) {
-            val (next, added) = outbox.add(text, AgentOutbox.State.SENDING, transcript)
-            lastSentAt = System.currentTimeMillis()
-            outbox = next
-            added
-        } else {
-            null
-        }
-        // It replaces a message Claude Code took back: that one stays out
-        // until this one is in the log.
-        if (id != null) takenBack = takenBack?.copy(replacedBy = id)
+        // A message Claude Code took back stays out until this one is in the log;
+        // a command whose output was being read gives way to it.
+        val id = if (readsLog) conversation.add(text).first else null
+        if (id != null) lastSentAt = System.currentTimeMillis()
+        syncOutgoing()
         setMessage("")
         scope.launch {
             var before: List<String>? = null
@@ -1273,10 +1008,8 @@ internal fun AgentSessionScreen(
             }
             busy = false
             if (failure != null) {
-                id?.let {
-                    if (takenBack?.replacedBy == it) takenBack = takenBack?.copy(replacedBy = null)
-                    outbox = outbox.removing(it)
-                }
+                id?.let { conversation.unsent(it) }
+                syncOutgoing()
                 restoreUnsent(text)
                 when ((failure as? HerdrError)?.code) {
                     // Blocked means a dialog came up first; the poll shows it.
@@ -1285,35 +1018,23 @@ internal fun AgentSessionScreen(
                     else -> error = failure.message
                 }
             } else {
-                lastSent = text
-                if (context.kind == AgentKind.CLAUDE && ClaudeScreens.isSideQuestion(text)) {
-                    // Answered in Claude Code's panel, beside any turn under way.
-                    sideAskedAt = System.currentTimeMillis()
-                } else {
-                    turns = turns.sent(text, id, inLog = id != null && outbox.state(id) == null)
-                }
-                if (id != null) {
-                    if (outbox.state(id) == AgentOutbox.State.SENDING) outbox = outbox.withState(AgentOutbox.State.SENT, id)
-                } else {
-                    // The next line in the log is this message, even if it reads the same.
-                    takenBack = null
-                }
+                conversation.noteSent(text)
+                // Answered in Claude Code's panel, beside any turn under way.
+                if (context.kind == AgentKind.CLAUDE && ClaudeScreens.isSideQuestion(text)) conversation.sideAsked()
+                id?.let { conversation.sent(it) }
+                syncOutgoing()
                 followIfNewConversation(text, live, sentAt)
                 if (codexCommand) {
-                    // Reads what the command printed and shows it where the command went.
+                    // Reads what the command printed and shows it where the command went:
+                    // the command as the person's message, its output under it.
                     val command = text.trim()
                     val seen = before
-                    commandRead = scope.launch {
-                        val output = withContext(Dispatchers.IO) {
-                            runCatching { context.remote.codexCommandOutput(live, command, seen, cancelled = { !isActive }) }.getOrNull()
+                    scope.launch {
+                        val read = withContext(Dispatchers.IO) {
+                            runCatching { conversation.readCommandOutput(live, command, seen, id, commandAt) }.getOrDefault(false)
                         }
-                        if (!isActive) return@launch
-                        commandRead = null
-                        if (output == null) return@launch
-                        // The command shows as the person's message from here on.
-                        id?.let { outbox = outbox.removing(it) }
-                        commandOutputs = commandOutputs + CommandOutput(commandAt, command, output)
-                        if (command.split(" ").first() == "/ps") codexBackgroundCommands = CodexCommandOutput.backgroundCommands(output).orEmpty()
+                        if (read) syncOutgoing()
+                        pollNow++
                     }
                 }
             }
@@ -1935,6 +1656,7 @@ internal fun AgentSessionScreen(
             ?: return null
         return (item.key as String) to item.offset
     }
+    anchorNow[0] = ::contentAnchor
 
     // Reads the stretch of the log before what is shown; for Find ([matching]),
     // back to the newest earlier line that holds the words, in one read.
@@ -1945,57 +1667,45 @@ internal fun AgentSessionScreen(
             earlierWaiters += { loadEarlier(matching, done) }
             return
         }
-        if (loadingEarlier || !reader.hasEarlier) {
+        if (loadingEarlier || !hasEarlier) {
             done?.invoke(false)
             return
         }
         loadingEarlier = true
         earlierState = EarlierState.LOADING
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val run = AgentLogReader.Runner { context.remote.runPacked(it) }
-                    if (matching != null) reader.readEarlier(run, matching) else reader.readEarlier(run)
-                }
-            }
+        earlierAnswer = { earlier ->
             loadingEarlier = false
-            val earlier = result.getOrNull()
             lastEarlierEntries.set(0)
-            when {
-                result.isFailure -> earlierState = EarlierState.FAILED
+            earlierState = when {
+                earlier.error != null -> EarlierState.FAILED
                 // Find found nothing further back; the log may still go back.
-                earlier == null -> earlierState = if (reader.hasEarlier) EarlierState.AVAILABLE else EarlierState.NONE
-                else -> {
-                    earlierState = if (reader.hasEarlier) EarlierState.AVAILABLE else EarlierState.NONE
-                    val read = earlier.transcript
-                    if (read != null && earlier.version > shownVersion) {
-                        // What points into the conversation moves down with it.
-                        val moved = earlier.entries
-                        lastEarlierEntries.set(moved)
-                        if (!followsEnd) restoreAnchor = contentAnchor()
-                        outbox = outbox.shifted(earlier.userMessages)
-                        takenBack = takenBack?.let { it.copy(index = it.index + moved) }
-                        switchedAt = switchedAt?.let { it + moved }
-                        commandOutputs = commandOutputs.map { it.copy(after = it.after + moved) }
-                        expandedRuns = expandedRuns.map { it + moved }.toSet()
-                        openOutputs = openOutputs.map { it + moved }.toSet()
-                        openInputs = openInputs.map { it + moved }.toSet()
-                        findMatches = findMatches.map { match ->
-                            val place = match.place as? TranscriptSearch.Place.Entry ?: return@map match
-                            match.copy(place = TranscriptSearch.Place.Entry(place.index + moved))
-                        }
-                        matchRect = null
-                        keyBase += moved
-                        shownVersion = earlier.version
-                        transcript = read
-                    }
-                }
+                hasEarlier -> EarlierState.AVAILABLE
+                else -> EarlierState.NONE
             }
-            done?.invoke(earlier != null)
+            val moved = earlier.entries
+            if (earlier.found && moved > 0) {
+                // What points into the conversation moves down with it. The core
+                // moved the messages on their way, the line taken back and what
+                // commands printed.
+                lastEarlierEntries.set(moved)
+                switchedAt = switchedAt?.let { it + moved }
+                expandedRuns = expandedRuns.map { it + moved }.toSet()
+                openOutputs = openOutputs.map { it + moved }.toSet()
+                openInputs = openInputs.map { it + moved }.toSet()
+                findMatches = findMatches.map { match ->
+                    val place = match.place as? TranscriptSearch.Place.Entry ?: return@map match
+                    match.copy(place = TranscriptSearch.Place.Entry(place.index + moved))
+                }
+                matchRect = null
+                keyBase += moved
+            }
+            done?.invoke(earlier.found)
             val waiting = earlierWaiters.toList()
             earlierWaiters.clear()
             waiting.forEach { it() }
         }
+        conversation.wantEarlier(matching)
+        pollNow++
     }
 
     // Finds what the field holds and shows the match nearest what is on screen.
@@ -2005,7 +1715,7 @@ internal fun AgentSessionScreen(
         findMatches = TranscriptSearch.matches(findQuery, transcript?.title, entries, outgoing.map { it.text })
         findCurrent = TranscriptSearch.startIndex(findMatches, placeOnScreen())
         findCurrent?.let { reveal(findMatches[it]) }
-        if (findMatches.isEmpty() && findQuery.isNotEmpty() && reader.hasEarlier && !findingEarlier) {
+        if (findMatches.isEmpty() && findQuery.isNotEmpty() && hasEarlier && !findingEarlier) {
             findingEarlier = true
             val query = findQuery
             loadEarlier(query) { read -> findingEarlier = false; findAfterEarlier = FindAfterEarlier(false, 0, read, query, ++findTick) }
@@ -2017,7 +1727,7 @@ internal fun AgentSessionScreen(
     fun stepFind(delta: Int) {
         val current = findCurrent ?: return
         if (findMatches.isEmpty()) return
-        if (delta < 0 && current == 0 && reader.hasEarlier) {
+        if (delta < 0 && current == 0 && hasEarlier) {
             if (findingEarlier) return
             findingEarlier = true
             val query = findQuery
@@ -2051,7 +1761,7 @@ internal fun AgentSessionScreen(
                 findCurrent = TranscriptSearch.startIndex(matches, placeOnScreen())
                 findCurrent?.let { reveal(matches[it]) }
             }
-            job.read && reader.hasEarlier -> {
+            job.read && hasEarlier -> {
                 findingEarlier = true
                 loadEarlier(job.query) { read -> findingEarlier = false; findAfterEarlier = job.copy(read = read, tick = ++findTick) }
             }
@@ -2210,7 +1920,7 @@ internal fun AgentSessionScreen(
         val row = foldedRows.indexOfLast {
             it is TranscriptFold.Row.Message && it.entry.kind == SessionTranscript.Entry.Kind.User && it.index < read.moved
         }
-        if (row < 0 && read.moved > 0 && reader.hasEarlier && read.reads < MINE_READS) {
+        if (row < 0 && read.moved > 0 && hasEarlier && read.reads < MINE_READS) {
             seekMine(read.reads + 1)
             return@LaunchedEffect
         }
