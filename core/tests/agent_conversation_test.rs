@@ -92,6 +92,40 @@ impl Garden {
         garden
     }
 
+    /// The same garden on a server where Herdr keeps sessions running; each
+    /// look is given Herdr's answer.
+    fn with_herdr(lines: &[&str]) -> Garden {
+        let garden = Garden::new(&[]);
+        let host = Arc::new(LocalShell {
+            home: garden.dir.text().to_string(),
+        });
+        let remote = AgentRemote::new(host);
+        let home = AgentHome {
+            kind: AgentKind::Claude,
+            path: format!("{}/.claude", garden.dir.text()),
+            binary_installed: true,
+        };
+        let conversation = Arc::new(AgentConversation::new(
+            Arc::new(AgentHostMemory::new(remote.clone())),
+            remote,
+            true,
+            home,
+            AgentConversationTarget::Session(SESSION.into()),
+        ));
+        let garden = Garden {
+            conversation,
+            ..garden
+        };
+        garden.write(lines);
+        garden
+    }
+
+    fn look_live(&self, agents: Vec<HerdrAgent>) -> AgentConversationLook {
+        self.conversation
+            .look(Some(move || Ok(AgentLiveState::Running { agents })))
+            .expect("a look")
+    }
+
     fn write(&self, lines: &[&str]) {
         let mut file = std::fs::OpenOptions::new()
             .append(true)
@@ -343,4 +377,90 @@ fn the_logs_line_is_the_message_typed_but_for_tags_and_spaces() {
         "Plant the beans",
         "Plant the peas"
     ));
+}
+
+/// Claude Code in a pane of its own, running the garden's session.
+fn gardener(status: HerdrAgentStatus) -> HerdrAgent {
+    HerdrAgent {
+        pane_id: "w1:p1".into(),
+        name: None,
+        agent: Some("claude".into()),
+        status,
+        cwd: Some("/home/sam/garden".into()),
+        title: None,
+        session_id: Some(SESSION.into()),
+        session_path: None,
+        session: None,
+        tab_id: None,
+        focused: false,
+        process_id: None,
+    }
+}
+
+#[test]
+fn one_look_without_the_agent_holds_what_was_shown() {
+    let garden = Garden::with_herdr(&[&user("Plant the beans"), &assistant("Planted.")]);
+    let found = garden.look_live(vec![gardener(HerdrAgentStatus::Idle)]);
+    assert!(
+        matches!(found.live, Some(AgentConversationLive::Agent(_))),
+        "{:?}",
+        found.live
+    );
+    // Herdr leaves the pane out once: what was shown holds.
+    assert_eq!(None, garden.look_live(vec![]).live);
+    // Twice: the agent is gone.
+    assert_eq!(
+        Some(AgentConversationLive::Running { resumes: false }),
+        garden.look_live(vec![]).live
+    );
+}
+
+#[test]
+fn a_turn_sent_from_a_client_counts_once_its_answer_is_in() {
+    let garden = Garden::with_herdr(&[&user("Plant the beans"), &assistant("Planted.")]);
+    assert_eq!(
+        0,
+        garden
+            .look_live(vec![gardener(HerdrAgentStatus::Idle)])
+            .turns_finished
+    );
+    let (id, _) = garden.conversation.add("Water them", None);
+    garden.conversation.sent(id);
+    garden.write(&[&user("Water them")]);
+    assert_eq!(
+        0,
+        garden
+            .look_live(vec![gardener(HerdrAgentStatus::Working)])
+            .turns_finished
+    );
+    garden.write(&[&assistant("Watered.")]);
+    assert_eq!(
+        1,
+        garden
+            .look_live(vec![gardener(HerdrAgentStatus::Idle)])
+            .turns_finished
+    );
+    // A turn counts once.
+    assert_eq!(
+        1,
+        garden
+            .look_live(vec![gardener(HerdrAgentStatus::Idle)])
+            .turns_finished
+    );
+}
+
+#[test]
+fn a_turn_stopped_from_a_client_does_not_count() {
+    let garden = Garden::with_herdr(&[&user("Plant the beans"), &assistant("Planted.")]);
+    garden.look_live(vec![gardener(HerdrAgentStatus::Idle)]);
+    let (id, _) = garden.conversation.add("Water them", None);
+    garden.conversation.sent(id);
+    garden.conversation.stopped();
+    garden.write(&[&user("Water them"), &assistant("Watered.")]);
+    assert_eq!(
+        0,
+        garden
+            .look_live(vec![gardener(HerdrAgentStatus::Idle)])
+            .turns_finished
+    );
 }

@@ -260,6 +260,11 @@ struct TakenBack {
 struct LookState {
     looks: i32,
     background_looked: bool,
+    /// The last look found the conversation's agent; one look without it
+    /// holds what was shown, as Herdr leaves a pane out of a list now and
+    /// then.
+    had_agent: bool,
+    missed: bool,
 }
 
 /// What a message sent from a client needs, held only briefly so a send
@@ -285,6 +290,10 @@ struct Outgoing {
     /// replaces it; it is left out meanwhile, as the agent's own screen
     /// leaves it out.
     taken_back: Option<TakenBack>,
+    /// The turn a message from a client started, followed to its end.
+    turns: AgentTurnWatch,
+    /// What each message on its way said, until it reached the agent.
+    texts: HashMap<i32, String>,
 }
 
 impl Outgoing {
@@ -319,8 +328,14 @@ struct Flags {
     /// Stop went from a client: once the agent is back at its prompt, what
     /// it put back in its own box goes to the client's.
     take_back_after_stop: bool,
-    /// The last message sent from a client, exactly as typed.
+    /// The last message sent from a client, exactly as typed, and when.
     last_sent: Option<String>,
+    last_sent_at: Option<i64>,
+    /// When the threads were last searched for the last message (Codex).
+    holder_searched_at: i64,
+    /// A client is switching the agent's mode, model or effort through its
+    /// own pickers: the screen at rest is left to it.
+    switching: bool,
     /// What the agent put back in its box after a Stop, for the client's
     /// box; given once.
     take_back_text: Option<String>,
@@ -397,6 +412,8 @@ pub struct AgentConversationLook {
     pub take_back: Option<String>,
     /// The answer to earlier text asked for.
     pub earlier: Option<AgentConversationEarlier>,
+    /// How many turns started from a client have ended so far.
+    pub turns_finished: i32,
 }
 
 /// Whether earlier text asked for was found, or why it couldn't be read.
@@ -442,6 +459,11 @@ pub struct AgentConversationAgent {
     /// The working line its log never holds.
     pub working: Option<AgentConversationWorking>,
     pub background: Option<AgentConversationBackground>,
+    /// Codex's footer at rest: its model, effort and plan mode.
+    pub codex_footer: Option<CodexScreensFooter>,
+    /// What a Grok Build or an Antigravity CLI shows it runs: its mode,
+    /// model and effort.
+    pub live_look: Option<AgentLiveLook>,
 }
 
 /// What the agent waits at.
@@ -510,6 +532,12 @@ impl AgentConversation {
     /// How long after a side question went from a client its panel is
     /// looked for while Claude Code rests.
     pub const SIDE_WAIT_MS: i64 = 30_000;
+    /// A message the log still lacks this long after it went is looked for
+    /// in Codex's newer threads, for up to [`Self::HOLDER_UNTIL_MS`], at
+    /// most every [`Self::HOLDER_SEARCH_MS`].
+    pub const HOLDER_AFTER_MS: i64 = 6_000;
+    pub const HOLDER_UNTIL_MS: i64 = 120_000;
+    pub const HOLDER_SEARCH_MS: i64 = 5_000;
 
     /// Herdr reports a blocked agent as unknown for 3–4 s now and then
     /// (seen ~20 s after a start): for up to this long the question stays.
@@ -617,6 +645,7 @@ impl AgentConversation {
         if let Some(tag) = tag {
             out.tags.insert(id, tag.to_string());
         }
+        out.texts.insert(id, text.to_string());
         // It replaces a message the agent took back: that one stays out
         // until this one is in the log.
         if let Some(back) = &mut out.taken_back {
@@ -628,12 +657,23 @@ impl AgentConversation {
 
     /// A message from a client reached the agent.
     pub fn note_sent(&self, text: &str) {
-        self.flags().last_sent = Some(text.to_string());
+        let mut flags = self.flags();
+        flags.last_sent = Some(text.to_string());
+        flags.last_sent_at = Some(kt::now_millis());
     }
 
     /// Stop went from a client, its box empty.
     pub fn stopped(&self) {
         self.flags().take_back_after_stop = true;
+        let mut out = lock(&self.outgoing);
+        out.turns = out.turns.cancelled();
+    }
+
+    /// A client is switching the agent's mode, model or effort through the
+    /// agent's own pickers, or no longer: while it does, the screen at rest
+    /// is not read, nor its pickers taken for a dialog.
+    pub fn set_switching(&self, on: bool) {
+        self.flags().switching = on;
     }
 
     /// The client put what the agent took back after a Stop in its box: a
@@ -678,9 +718,13 @@ impl AgentConversation {
     pub fn sent(&self, id: i32) {
         let mut guard = lock(&self.outgoing);
         let out = &mut *guard;
+        let in_log = out.outbox.state(id).is_none();
         if out.outbox.state(id) == Some(AgentOutboxState::Sending) {
             out.outbox = out.outbox.with_state(AgentOutboxState::Sent, id);
             out.revision += 1;
+        }
+        if let Some(text) = out.texts.remove(&id) {
+            out.turns = out.turns.sent(&text, Some(id), in_log);
         }
     }
 
@@ -690,6 +734,7 @@ impl AgentConversation {
         let mut guard = lock(&self.outgoing);
         let out = &mut *guard;
         out.remove(id);
+        out.texts.remove(&id);
         if let Some(back) = &mut out.taken_back
             && back.replaced_by == Some(id)
         {
@@ -1080,6 +1125,7 @@ impl AgentConversation {
         look.looks += 1;
         let current = self.flags().session.clone();
         found.has_session = current.is_some();
+        let mut landed: Option<IndexSet<i32>> = None;
         if let Some(current) = &current {
             let run = |lines: &[String]| self.remote.run_packed(lines, 60);
             let mut read_to_end = false;
@@ -1134,7 +1180,7 @@ impl AgentConversation {
                 }
             }
             if read_to_end {
-                self.reconcile();
+                landed = Some(self.reconcile());
                 // The message sent after the one taken back is in the log
                 // now, in its place; or the log moved on.
                 self.forget_taken_back();
@@ -1145,11 +1191,20 @@ impl AgentConversation {
             _ => self.off(),
         };
         found.take_back = self.flags().take_back_text.take();
+        // A turn a client started is followed to its end once the log was
+        // read to its end.
+        let status = self.flags().last_status;
+        let mut guard = lock(&self.outgoing);
+        let out = &mut *guard;
+        if let Some(landed) = landed {
+            out.turns = out.turns.looked(status, out.transcript.as_deref(), &landed);
+        }
+        found.turns_finished = out.turns.finished;
         Ok(found)
     }
 
     /// Matches the messages on their way against the log just read.
-    fn reconcile(&self) {
+    fn reconcile(&self) -> IndexSet<i32> {
         let idle = self.flags().agent_idle;
         let mut guard = lock(&self.outgoing);
         let out = &mut *guard;
@@ -1163,9 +1218,11 @@ impl AgentConversation {
             out.revision += 1;
         }
         out.outbox = next;
-        for id in landed {
-            out.tags.remove(&id);
+        for id in &landed {
+            out.tags.remove(id);
+            out.texts.remove(id);
         }
+        landed
     }
 
     /// Lets go of the message taken back once the one sent in its place
@@ -1302,6 +1359,20 @@ impl AgentConversation {
                 }),
             _ => None,
         };
+        // One look without the agent holds what was shown: Herdr leaves a
+        // pane out of its list now and then.
+        let running = matches!(state, AgentLiveState::Running { .. });
+        if agent.is_none() && running && look.had_agent && !look.missed {
+            look.missed = true;
+            return None;
+        }
+        look.had_agent = agent.is_some();
+        look.missed = false;
+        if let (AgentLiveState::Running { agents }, Some(agent)) = (&state, &agent)
+            && self.kind == AgentKind::Codex
+        {
+            self.find_holder(agents, agent);
+        }
         let status = agent.as_ref().map(|agent| agent.status);
         let ended = {
             let mut flags = self.flags();
@@ -1340,6 +1411,66 @@ impl AgentConversation {
                 resumes: self.resumes(),
             },
         })
+    }
+
+    /// After a `/new` typed at Codex's desk Herdr goes on naming the
+    /// conversation before it, and a message sent from a client meanwhile
+    /// went to the new one. A message the log still lacks after a few
+    /// seconds is looked for in the threads begun since; the conversation
+    /// moves to the one that holds it, and Herdr is told, as its hook would.
+    fn find_holder(&self, agents: &[HerdrAgent], agent: &HerdrAgent) {
+        let now = kt::now_millis();
+        let (sent, at) = {
+            let flags = self.flags();
+            if now - flags.holder_searched_at <= Self::HOLDER_SEARCH_MS {
+                return;
+            }
+            match (&flags.last_sent, flags.last_sent_at) {
+                (Some(sent), Some(at)) => (sent.clone(), at),
+                _ => return,
+            }
+        };
+        let age = now - at;
+        if age <= Self::HOLDER_AFTER_MS || age >= Self::HOLDER_UNTIL_MS {
+            return;
+        }
+        // A slash command never reaches the log; its output is read off the
+        // screen.
+        if CodexNewSession::starts(&sent) || CodexCommandOutput::is_command(&sent) {
+            return;
+        }
+        let (Some(wanted), Some(cwd)) = (self.session_id(), agent.cwd.clone()) else {
+            return;
+        };
+        if self.flags().session.is_none() {
+            return;
+        }
+        let logged = lock(&self.outgoing)
+            .transcript
+            .as_deref()
+            .is_some_and(|log| {
+                log.entries.iter().rev().take(30).any(|entry| {
+                    entry.kind == SessionTranscriptEntryKind::User
+                        && Self::same_text(&entry.text, &sent)
+                })
+            });
+        if logged {
+            return;
+        }
+        self.flags().holder_searched_at = now;
+        let mut claimed: IndexSet<String> = agents
+            .iter()
+            .filter_map(|agent| agent.session_id.as_ref().map(|id| id.to_lowercase()))
+            .collect();
+        claimed.insert(wanted.to_lowercase());
+        let Ok(Some(holder)) = self
+            .remote
+            .codex_session_holding(&self.home, &sent, &cwd, &claimed, at, 10)
+        else {
+            return;
+        };
+        let _ = self.remote.report(agent, self.kind, &holder, Some("clear"));
+        self.flags().moved_to = Some(AgentConversationTarget::Session(holder));
     }
 
     /// This server closed the session's tab after it sat idle past the
@@ -1403,15 +1534,28 @@ impl AgentConversation {
         let mut layout: Option<AgentDialogLayout> = None;
         let mut working: Option<AgentConversationWorking> = None;
         let mut side: Option<ClaudeScreensSideQuestion> = None;
+        let mut codex_footer: Option<CodexScreensFooter> = None;
+        let mut live_look: Option<AgentLiveLook> = None;
+        let switching = self.flags().switching;
         if status == HerdrAgentStatus::Blocked {
             if let Ok(read) = remote.dialog_read(&agent) {
                 layout = read.layout;
                 dialog = Some(read.text);
             }
-        } else if status.accepts_prompt() && (kind == AgentKind::Codex || kind == AgentKind::Grok) {
+        } else if status.accepts_prompt()
+            && !switching
+            && (kind == AgentKind::Codex || kind == AgentKind::Grok)
+        {
             // Codex's pickers and questions, Grok's trust question: Herdr
             // reads them as idle.
             let shown = remote.screen(&agent).ok();
+            if let Some(shown) = shown.as_deref() {
+                if kind == AgentKind::Codex {
+                    codex_footer = CodexScreens::footer(shown);
+                } else {
+                    live_look = AgentLive::look(kind, shown);
+                }
+            }
             if let Some(asked) = shown
                 .as_deref()
                 .and_then(|shown| AgentScreens::idle_dialog(kind, shown))
@@ -1463,6 +1607,9 @@ impl AgentConversation {
                 if let Some(shown) = &shown {
                     side = self.note_side(ClaudeScreens::side_question(shown));
                 }
+            }
+            if let Some(shown) = shown.as_deref() {
+                live_look = AgentLive::look(kind, shown);
             }
             let read = coloured
                 .as_deref()
@@ -1538,6 +1685,8 @@ impl AgentConversation {
             dialog,
             working,
             background: self.background(),
+            codex_footer,
+            live_look,
         }
     }
 
