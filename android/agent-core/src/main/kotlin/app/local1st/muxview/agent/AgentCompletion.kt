@@ -1,13 +1,27 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.FfiAgentKind
+import app.local1st.muxview.ffi.completionApply
+import app.local1st.muxview.ffi.completionBuiltIn
+import app.local1st.muxview.ffi.completionCommandItems
+import app.local1st.muxview.ffi.completionFileItems
+import app.local1st.muxview.ffi.completionLimit
+import app.local1st.muxview.ffi.completionMerged
+import app.local1st.muxview.ffi.completionNearScore
+import app.local1st.muxview.ffi.completionToken
 import java.io.IOException
+import app.local1st.muxview.ffi.AgentCommand as FfiAgentCommand
+import app.local1st.muxview.ffi.AgentCommandSource as FfiAgentCommandSource
+import app.local1st.muxview.ffi.AgentCompletionItem as FfiAgentCompletionItem
+import app.local1st.muxview.ffi.AgentCompletionItemKind as FfiAgentCompletionItemKind
+import app.local1st.muxview.ffi.AgentCompletionKind as FfiAgentCompletionKind
+import app.local1st.muxview.ffi.AgentCompletionToken as FfiAgentCompletionToken
 
 /**
  * Completion in the message box, as the CLIs complete what is typed into
  * their own: `/` at the start of a message offers the agent's commands, and
  * `@` before a word offers files and folders in the session's folder.
- * Mirrors `AgentCompletion` on iOS; spec/completion/cases.json holds the
- * samples both run.
+ * spec/completion/cases.json holds the samples every client runs.
  *
  * The CLI's own box is never typed into to ask it: the person's half-typed
  * words would show at the desk, and every key would cost a round trip. The
@@ -15,311 +29,44 @@ import java.io.IOException
  * (spec/completion/commands.json) and the files on the server.
  *
  * Positions are UTF-16 offsets, as Android's text fields, iOS's `NSRange`
- * and the web page count them.
+ * and the web page count them. The completing is Muxview's Rust core
+ * (`AgentCompletion`).
  */
 object AgentCompletion {
     /** The most rows a list shows; a longer word narrows it. */
-    const val LIMIT = 50
+    val LIMIT: Int by lazy { completionLimit() }
 
     /**
      * The word at [cursor] that would complete, or null. A command is the
      * first word of a message that starts with `/`, while the cursor is in
      * it; a file is a word that starts with `@`, from just after the `@`.
      */
-    fun token(text: String, cursor: Int): AgentCompletionToken? {
-        if (cursor < 0 || cursor > text.length) return null
-        if (text.startsWith("/")) {
-            val firstEnd = text.indexOfFirst { it.isWhitespace() }.let { if (it < 0) text.length else it }
-            if (cursor in 1..firstEnd) {
-                val query = text.substring(1, cursor)
-                // `/usr/lib` is a path, not a command.
-                if (!query.contains('/')) return AgentCompletionToken(AgentCompletionKind.COMMAND, 0, firstEnd, query)
-            }
-        }
-        var start = cursor
-        while (start > 0 && !text[start - 1].isWhitespace()) start--
-        if (start < cursor && text[start] == '@') {
-            var end = cursor
-            while (end < text.length && !text[end].isWhitespace()) end++
-            return AgentCompletionToken(AgentCompletionKind.FILE, start, end, text.substring(start + 1, cursor))
-        }
-        return null
-    }
+    fun token(text: String, cursor: Int): AgentCompletionToken? = completionToken(text, cursor)?.toToken()
 
-    /** The commands [kind]'s CLI offers by itself, in its menu's order. */
-    fun builtIn(kind: AgentKind): List<AgentCommand> = when (kind) {
-        AgentKind.CLAUDE -> AgentCommandList.claude
-        AgentKind.CODEX -> AgentCommandList.codex
-        AgentKind.GROK -> AgentCommandList.grok
-        AgentKind.AGY -> AgentCommandList.agy
-    }
+    /** The agent's own commands, as its CLI lists them. */
+    fun builtIn(kind: AgentKind): List<AgentCommand> = completionBuiltIn(kind.toFfi()).map { it.toCommand() }
+
+    /** The agent's commands with the server's own ([custom]) among them. */
+    fun merged(kind: AgentKind, custom: List<AgentCommand>): List<AgentCommand> =
+        completionMerged(kind.toFfi(), custom.map { it.toFfi() }).map { it.toCommand() }
+
+    /** The commands that match [query], best first. */
+    fun commandItems(commands: List<AgentCommand>, query: String, kind: AgentKind, limit: Int = LIMIT): List<AgentCompletionItem> =
+        completionCommandItems(commands.map { it.toFfi() }, query, kind.toFfi(), limit).map { it.toItem() }
+
+    /** The files and folders that match [query], best first. */
+    fun fileItems(paths: List<String>, query: String, kind: AgentKind, limit: Int = LIMIT): List<AgentCompletionItem> =
+        completionFileItems(paths, query, kind.toFfi(), limit).map { it.toItem() }
 
     /**
-     * The CLI's own commands, then those from files: the project's, the
-     * person's, the plugins'. A name comes once, the first one found, as the
-     * CLI runs one command per name.
+     * How near [text] is to [query] when the letters are in order but apart;
+     * null when they aren't all there.
      */
-    fun merged(kind: AgentKind, custom: List<AgentCommand>): List<AgentCommand> {
-        val seen = HashSet<String>()
-        val order = listOf(AgentCommandSource.PROJECT, AgentCommandSource.USER, AgentCommandSource.PLUGIN)
-        val files = custom.sortedBy { order.indexOf(it.source) }
-        return (builtIn(kind) + files).filter { seen.add(it.name.lowercase()) }
-    }
+    internal fun nearScore(query: String, text: String): Double? = completionNearScore(query, text)
 
-    /**
-     * The commands that match [query] (the word after the `/`), best first,
-     * ranked the way Claude Code 2.1.337 ranks its menu: the name itself, an
-     * alias itself, then names that start with it (shorter first, so `mo`
-     * puts `/model` before `/mobile`), aliases that do, near matches in a
-     * name, its parts or its aliases (`stats` also finds `/status`), and last
-     * the commands with a word in their description that starts with it.
-     * Codex 0.172 keeps its menu's order and only takes names that start with
-     * what is typed. Grok Build and the Antigravity CLI are ranked like
-     * Claude Code, without the descriptions.
-     */
-    fun commandItems(commands: List<AgentCommand>, query: String, kind: AgentKind, limit: Int = LIMIT): List<AgentCompletionItem> {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) return commands.take(limit).map { item(it, null) }
-        if (kind == AgentKind.CODEX) {
-            return commands.filter { it.name.lowercase().startsWith(q) }.take(limit).map { item(it, null) }
-        }
-        val word = q.filter(::isWordChar)
-        val ranked = ArrayList<Pair<List<Double>, AgentCompletionItem>>()
-        commands.forEachIndexed { index, command ->
-            val name = command.name.lowercase()
-            val aliases = command.aliases.map { it.lowercase() }
-            val parts = name.split(':', '_', '-').filter { it.isNotEmpty() }
-            val keys = listOf(name) + (if (parts.size > 1) parts else emptyList()) + aliases
-            val near = keys.mapNotNull { nearScore(q, it) }.minOrNull()
-            var hits = 0
-            if (near == null) {
-                if (kind != AgentKind.CLAUDE || word.isEmpty()) return@forEachIndexed
-                hits = descriptionHits(command.description, word)
-                if (hits == 0) return@forEachIndexed
-            }
-            val prefixAlias = aliases.firstOrNull { it.startsWith(q) }
-            val key = listOf(
-                if (name == q) 0.0 else 1.0,
-                if (q in aliases) 0.0 else 1.0,
-                if (name.startsWith(q)) name.length.toDouble() else Double.MAX_VALUE,
-                prefixAlias?.length?.toDouble() ?: Double.MAX_VALUE,
-                near ?: 10.0,
-                -hits.toDouble(),
-                index.toDouble(),
-            )
-            val shownAlias = if (!name.startsWith(q)) prefixAlias else null
-            ranked += key to item(command, shownAlias?.let { command.aliases[aliases.indexOf(it)] })
-        }
-        val order = Comparator<List<Double>> { a, b ->
-            a.indices.firstOrNull { a[it] != b[it] }?.let { a[it].compareTo(b[it]) } ?: 0
-        }
-        return ranked.sortedWith(compareBy(order) { it.first }).take(limit).map { it.second }
-    }
-
-    /**
-     * How well [query] appears in [text], as the fuzzy search Claude Code
-     * uses scores it: the typos per letter plus a hundredth for each
-     * character before the match; null past 0.3. Up to three letters must
-     * appear as typed.
-     */
-    internal fun nearScore(query: String, text: String): Double? {
-        val m = query.length
-        val n = text.length
-        if (m == 0) return 0.0
-        val most = (0.3 * m).toInt()
-        // Edit distance from the query to a part of the text that may start
-        // anywhere, keeping where the best match starts.
-        var cost = IntArray(n + 1)
-        var from = IntArray(n + 1) { it }
-        for (i in 1..m) {
-            val next = IntArray(n + 1)
-            val nextFrom = IntArray(n + 1)
-            next[0] = i
-            nextFrom[0] = 0
-            for (j in 1..n) {
-                val same = query[i - 1] == text[j - 1]
-                var best = cost[j - 1] + if (same) 0 else 1
-                var start = from[j - 1]
-                if (cost[j] + 1 < best || (cost[j] + 1 == best && from[j] < start)) {
-                    best = cost[j] + 1
-                    start = from[j]
-                }
-                if (next[j - 1] + 1 < best || (next[j - 1] + 1 == best && nextFrom[j - 1] < start)) {
-                    best = next[j - 1] + 1
-                    start = nextFrom[j - 1]
-                }
-                next[j] = best
-                nextFrom[j] = start
-            }
-            cost = next
-            from = nextFrom
-        }
-        var score: Double? = null
-        for (j in 0..n) {
-            if (cost[j] > most) continue
-            val value = cost[j].toDouble() / m + from[j] / 100.0
-            if (value <= 0.3 && (score == null || value < score)) score = value
-        }
-        return score
-    }
-
-    /**
-     * The words of [description] that start with [word], counted once each,
-     * with words such as `claude.md` also read without their dots.
-     */
-    internal fun descriptionHits(description: String, word: String): Int {
-        val lower = description.lowercase()
-        val text = StringBuilder(lower)
-        for (match in COMPOUND.findAll(lower)) text.append(' ').append(match.value.filter(::isWordChar))
-        val found = HashSet<String>()
-        var at = text.indexOf(word)
-        while (at >= 0) {
-            var end = at + word.length
-            while (end < text.length && isWordChar(text[end])) end++
-            if (at == 0 || !isWordChar(text[at - 1])) found += text.substring(at, end)
-            at = text.indexOf(word, end)
-        }
-        return found.size
-    }
-
-    private val COMPOUND = Regex("(?:^|[^a-z0-9])[a-z0-9]+(?:[^a-z0-9\\s]+[a-z0-9]+)+")
-
-    private fun isWordChar(char: Char): Boolean = char in 'a'..'z' || char in '0'..'9'
-
-    /**
-     * Files and folders under the session's folder that match [query] (the
-     * word after the `@`), best first: a name that starts with it, a path that
-     * starts with it, a name or path that holds it, then the letters in order
-     * (`btn` finds `Button.tsx`), as the CLIs search. Shallower paths
-     * first, folders before files, then shorter ones. [paths] are relative, a folder with a `/` after it; the
-     * folders around each file are offered too. An empty query lists the top
-     * of the folder, folders first.
-     */
-    fun fileItems(paths: List<String>, query: String, kind: AgentKind, limit: Int = LIMIT): List<AgentCompletionItem> {
-        val candidates = LinkedHashSet<String>()
-        for (raw in paths) {
-            val path = raw.removePrefix("./")
-            if (path.isEmpty() || path == "/") continue
-            candidates += path
-            // Every folder above a file: `src/`, `src/components/`.
-            var slash = path.indexOf('/')
-            while (slash in 0 until path.length - 1) {
-                candidates += path.substring(0, slash + 1)
-                slash = path.indexOf('/', slash + 1)
-            }
-        }
-        val q = query.lowercase()
-        if (q.isEmpty()) {
-            val top = candidates.filter { it.trimEnd('/').indexOf('/') < 0 }
-            val sorted = top.sortedWith(
-                compareBy<String>({ it.startsWith(".") }, { !it.endsWith("/") }, { it.lowercase() }),
-            )
-            return sorted.take(limit).map { fileItem(it, kind) }
-        }
-        val scored = ArrayList<Pair<Int, String>>()
-        for (path in candidates) {
-            val lower = path.lowercase()
-            // `@src/` lists what is in the folder, not the folder again.
-            if (q.endsWith("/") && lower == q) continue
-            val bare = lower.trimEnd('/')
-            val base = bare.substringAfterLast('/')
-            val tier = when {
-                bare == q.trimEnd('/') -> 0
-                !q.contains('/') && base.startsWith(q) -> 1
-                lower.startsWith(q) -> 1
-                base.contains(q) -> 2
-                lower.contains(q) -> 3
-                inOrder(q, lower) -> 4
-                else -> continue
-            }
-            scored += tier to path
-        }
-        return scored
-            .sortedWith(
-                compareBy<Pair<Int, String>>(
-                    { it.first },
-                    { it.second.trimEnd('/').count { c -> c == '/' } },
-                    { !it.second.endsWith("/") },
-                    { it.second.length },
-                    { it.second.lowercase() },
-                ),
-            )
-            .take(limit)
-            .map { fileItem(it.second, kind) }
-    }
-
-    /**
-     * The text with [item] in place of [token], and where the cursor goes:
-     * after the item and the space that ends it. A space already after the
-     * word is not doubled.
-     */
-    fun apply(text: String, token: AgentCompletionToken, item: AgentCompletionItem): AgentCompletionEdit {
-        val end = token.end.coerceIn(0, text.length)
-        val head = text.substring(0, token.start.coerceIn(0, end))
-        val tail = text.substring(end)
-        var insert = item.insert
-        var step = 0
-        if (insert.endsWith(" ") && tail.firstOrNull()?.isWhitespace() == true) {
-            insert = insert.dropLast(1)
-            step = 1
-        }
-        return AgentCompletionEdit(head + insert + tail, head.length + insert.length + step)
-    }
-
-    private fun item(command: AgentCommand, alias: String?): AgentCompletionItem = AgentCompletionItem(
-        label = "/" + command.name + (alias?.let { " ($it)" } ?: ""),
-        detail = command.description,
-        insert = "/" + command.name + " ",
-        kind = AgentCompletionItem.Kind.COMMAND,
-        tag = when (command.source) {
-            AgentCommandSource.BUILT_IN -> null
-            AgentCommandSource.PROJECT -> "project"
-            AgentCommandSource.USER -> "user"
-            AgentCommandSource.PLUGIN -> command.plugin
-        },
-        hint = command.hint,
-    )
-
-    /**
-     * What a pick inserts. Claude Code, Grok and the Antigravity CLI keep the
-     * `@`; Codex puts the bare path in its place. A Claude Code folder keeps
-     * its `/` and the list goes on inside it; Codex ends the word there.
-     */
-    private fun fileItem(path: String, kind: AgentKind): AgentCompletionItem {
-        val folder = path.endsWith("/")
-        val insert = when {
-            kind == AgentKind.CODEX -> path.trimEnd('/') + " "
-            folder -> "@$path"
-            else -> "@$path "
-        }
-        return AgentCompletionItem(
-            label = path,
-            detail = "",
-            insert = insert,
-            kind = if (folder) AgentCompletionItem.Kind.FOLDER else AgentCompletionItem.Kind.FILE,
-        )
-    }
-
-    /** A word in [text] starts with [query]. */
-    private fun wordStarts(text: String, query: String): Boolean {
-        var index = text.indexOf(query)
-        while (index >= 0) {
-            if (index == 0 || !text[index - 1].isLetterOrDigit()) return true
-            index = text.indexOf(query, index + 1)
-        }
-        return false
-    }
-
-    /** The characters of [query] appear in [text] in order. */
-    private fun inOrder(query: String, text: String): Boolean {
-        var at = 0
-        for (char in query) {
-            at = text.indexOf(char, at)
-            if (at < 0) return false
-            at += 1
-        }
-        return true
-    }
+    /** The text with [item] in place of [token], and where the cursor goes. */
+    fun apply(text: String, token: AgentCompletionToken, item: AgentCompletionItem): AgentCompletionEdit =
+        completionApply(text, token.toFfi(), item.toFfi()).let { AgentCompletionEdit(it.text, it.cursor) }
 }
 
 /** Where a slash command comes from. */
@@ -633,3 +380,80 @@ object AgentFileSearch {
         if (char.length == 1 && char[0] in ".[]*^$\\") "\\$char" else char
     }
 }
+
+// The completion records as they cross to the Rust core and back.
+
+internal fun AgentKind.toFfi(): FfiAgentKind = when (this) {
+    AgentKind.CLAUDE -> FfiAgentKind.CLAUDE
+    AgentKind.CODEX -> FfiAgentKind.CODEX
+    AgentKind.GROK -> FfiAgentKind.GROK
+    AgentKind.AGY -> FfiAgentKind.AGY
+}
+
+private fun AgentCommand.toFfi() = FfiAgentCommand(
+    name = name,
+    description = description,
+    hint = hint,
+    aliases = aliases,
+    source = when (source) {
+        AgentCommandSource.BUILT_IN -> FfiAgentCommandSource.BUILT_IN
+        AgentCommandSource.PROJECT -> FfiAgentCommandSource.PROJECT
+        AgentCommandSource.USER -> FfiAgentCommandSource.USER
+        AgentCommandSource.PLUGIN -> FfiAgentCommandSource.PLUGIN
+    },
+    plugin = plugin,
+)
+
+private fun FfiAgentCommand.toCommand() = AgentCommand(
+    name = name,
+    description = description,
+    hint = hint,
+    aliases = aliases,
+    source = when (source) {
+        FfiAgentCommandSource.BUILT_IN -> AgentCommandSource.BUILT_IN
+        FfiAgentCommandSource.PROJECT -> AgentCommandSource.PROJECT
+        FfiAgentCommandSource.USER -> AgentCommandSource.USER
+        FfiAgentCommandSource.PLUGIN -> AgentCommandSource.PLUGIN
+    },
+    plugin = plugin,
+)
+
+private fun AgentCompletionToken.toFfi() = FfiAgentCompletionToken(
+    kind = if (kind == AgentCompletionKind.COMMAND) FfiAgentCompletionKind.COMMAND else FfiAgentCompletionKind.FILE,
+    start = start,
+    end = end,
+    query = query,
+)
+
+private fun FfiAgentCompletionToken.toToken() = AgentCompletionToken(
+    kind = if (kind == FfiAgentCompletionKind.COMMAND) AgentCompletionKind.COMMAND else AgentCompletionKind.FILE,
+    start = start,
+    end = end,
+    query = query,
+)
+
+private fun AgentCompletionItem.toFfi() = FfiAgentCompletionItem(
+    label = label,
+    detail = detail,
+    insert = insert,
+    kind = when (kind) {
+        AgentCompletionItem.Kind.COMMAND -> FfiAgentCompletionItemKind.COMMAND
+        AgentCompletionItem.Kind.FILE -> FfiAgentCompletionItemKind.FILE
+        AgentCompletionItem.Kind.FOLDER -> FfiAgentCompletionItemKind.FOLDER
+    },
+    tag = tag,
+    hint = hint,
+)
+
+private fun FfiAgentCompletionItem.toItem() = AgentCompletionItem(
+    label = label,
+    detail = detail,
+    insert = insert,
+    kind = when (kind) {
+        FfiAgentCompletionItemKind.COMMAND -> AgentCompletionItem.Kind.COMMAND
+        FfiAgentCompletionItemKind.FILE -> AgentCompletionItem.Kind.FILE
+        FfiAgentCompletionItemKind.FOLDER -> AgentCompletionItem.Kind.FOLDER
+    },
+    tag = tag,
+    hint = hint,
+)

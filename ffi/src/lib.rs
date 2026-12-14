@@ -6,11 +6,43 @@
 
 use muxview_core::agent_kind::AgentKind;
 
+pub mod completion;
 pub mod error;
 pub mod log_reader;
 pub mod transcript;
 
 uniffi::setup_scaffolding!("muxview");
+
+/// One of the agents, as the functions that differ by agent take it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum FfiAgentKind {
+    Claude,
+    Codex,
+    Grok,
+    Agy,
+}
+
+impl From<FfiAgentKind> for AgentKind {
+    fn from(kind: FfiAgentKind) -> Self {
+        match kind {
+            FfiAgentKind::Claude => AgentKind::Claude,
+            FfiAgentKind::Codex => AgentKind::Codex,
+            FfiAgentKind::Grok => AgentKind::Grok,
+            FfiAgentKind::Agy => AgentKind::Agy,
+        }
+    }
+}
+
+impl From<AgentKind> for FfiAgentKind {
+    fn from(kind: AgentKind) -> Self {
+        match kind {
+            AgentKind::Claude => FfiAgentKind::Claude,
+            AgentKind::Codex => FfiAgentKind::Codex,
+            AgentKind::Grok => FfiAgentKind::Grok,
+            AgentKind::Agy => FfiAgentKind::Agy,
+        }
+    }
+}
 
 /// What the apps need to know about one agent, read once when they start.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

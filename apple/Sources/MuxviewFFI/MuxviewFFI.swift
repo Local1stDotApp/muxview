@@ -493,6 +493,22 @@ private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
+    typealias FfiType = UInt32
+    typealias SwiftType = UInt32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
     typealias FfiType = Int32
     typealias SwiftType = Int32
@@ -1328,6 +1344,262 @@ public func FfiConverterTypeFfiTranscriptScanner_lift(_ handle: UInt64) throws -
 
 
 
+public struct AgentCommand: Equatable, Hashable {
+    public let name: String
+    public let description: String
+    public let hint: String?
+    public let aliases: [String]
+    public let source: AgentCommandSource
+    public let plugin: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, description: String, hint: String?, aliases: [String], source: AgentCommandSource, plugin: String?) {
+        self.name = name
+        self.description = description
+        self.hint = hint
+        self.aliases = aliases
+        self.source = source
+        self.plugin = plugin
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentCommand: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentCommand: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentCommand {
+        return
+            try AgentCommand(
+                name: FfiConverterString.read(from: &buf), 
+                description: FfiConverterString.read(from: &buf), 
+                hint: FfiConverterOptionString.read(from: &buf), 
+                aliases: FfiConverterSequenceString.read(from: &buf), 
+                source: FfiConverterTypeAgentCommandSource.read(from: &buf), 
+                plugin: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentCommand, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.description, into: &buf)
+        FfiConverterOptionString.write(value.hint, into: &buf)
+        FfiConverterSequenceString.write(value.aliases, into: &buf)
+        FfiConverterTypeAgentCommandSource.write(value.source, into: &buf)
+        FfiConverterOptionString.write(value.plugin, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentCommand_lift(_ buf: RustBuffer) throws -> AgentCommand {
+    return try FfiConverterTypeAgentCommand.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentCommand_lower(_ value: AgentCommand) -> RustBuffer {
+    return FfiConverterTypeAgentCommand.lower(value)
+}
+
+
+public struct AgentCompletionEdit: Equatable, Hashable {
+    public let text: String
+    public let cursor: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, cursor: Int32) {
+        self.text = text
+        self.cursor = cursor
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentCompletionEdit: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentCompletionEdit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentCompletionEdit {
+        return
+            try AgentCompletionEdit(
+                text: FfiConverterString.read(from: &buf), 
+                cursor: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentCompletionEdit, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterInt32.write(value.cursor, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentCompletionEdit_lift(_ buf: RustBuffer) throws -> AgentCompletionEdit {
+    return try FfiConverterTypeAgentCompletionEdit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentCompletionEdit_lower(_ value: AgentCompletionEdit) -> RustBuffer {
+    return FfiConverterTypeAgentCompletionEdit.lower(value)
+}
+
+
+public struct AgentCompletionItem: Equatable, Hashable {
+    public let label: String
+    public let detail: String
+    public let insert: String
+    public let kind: AgentCompletionItemKind
+    public let tag: String?
+    public let hint: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(label: String, detail: String, insert: String, kind: AgentCompletionItemKind, tag: String?, hint: String?) {
+        self.label = label
+        self.detail = detail
+        self.insert = insert
+        self.kind = kind
+        self.tag = tag
+        self.hint = hint
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentCompletionItem: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentCompletionItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentCompletionItem {
+        return
+            try AgentCompletionItem(
+                label: FfiConverterString.read(from: &buf), 
+                detail: FfiConverterString.read(from: &buf), 
+                insert: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeAgentCompletionItemKind.read(from: &buf), 
+                tag: FfiConverterOptionString.read(from: &buf), 
+                hint: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentCompletionItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+        FfiConverterString.write(value.insert, into: &buf)
+        FfiConverterTypeAgentCompletionItemKind.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.tag, into: &buf)
+        FfiConverterOptionString.write(value.hint, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentCompletionItem_lift(_ buf: RustBuffer) throws -> AgentCompletionItem {
+    return try FfiConverterTypeAgentCompletionItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentCompletionItem_lower(_ value: AgentCompletionItem) -> RustBuffer {
+    return FfiConverterTypeAgentCompletionItem.lower(value)
+}
+
+
+public struct AgentCompletionToken: Equatable, Hashable {
+    public let kind: AgentCompletionKind
+    public let start: Int32
+    public let end: Int32
+    public let query: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: AgentCompletionKind, start: Int32, end: Int32, query: String) {
+        self.kind = kind
+        self.start = start
+        self.end = end
+        self.query = query
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentCompletionToken: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentCompletionToken: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentCompletionToken {
+        return
+            try AgentCompletionToken(
+                kind: FfiConverterTypeAgentCompletionKind.read(from: &buf), 
+                start: FfiConverterInt32.read(from: &buf), 
+                end: FfiConverterInt32.read(from: &buf), 
+                query: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentCompletionToken, into buf: inout [UInt8]) {
+        FfiConverterTypeAgentCompletionKind.write(value.kind, into: &buf)
+        FfiConverterInt32.write(value.start, into: &buf)
+        FfiConverterInt32.write(value.end, into: &buf)
+        FfiConverterString.write(value.query, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentCompletionToken_lift(_ buf: RustBuffer) throws -> AgentCompletionToken {
+    return try FfiConverterTypeAgentCompletionToken.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentCompletionToken_lower(_ value: AgentCompletionToken) -> RustBuffer {
+    return FfiConverterTypeAgentCompletionToken.lower(value)
+}
+
+
 /**
  * What the apps need to know about one agent, read once when they start.
  */
@@ -1494,6 +1766,67 @@ public func FfiConverterTypeAgentKindInfo_lift(_ buf: RustBuffer) throws -> Agen
 #endif
 @Sendable public func FfiConverterTypeAgentKindInfo_lower(_ value: AgentKindInfo) -> RustBuffer {
     return FfiConverterTypeAgentKindInfo.lower(value)
+}
+
+
+/**
+ * Where uploaded attachments go, their file mode, and the largest one.
+ */
+public struct FfiAttachmentConstants: Equatable, Hashable {
+    public let directory: String
+    public let fileMode: UInt32
+    public let maxBytes: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(directory: String, fileMode: UInt32, maxBytes: Int32) {
+        self.directory = directory
+        self.fileMode = fileMode
+        self.maxBytes = maxBytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiAttachmentConstants: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiAttachmentConstants: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiAttachmentConstants {
+        return
+            try FfiAttachmentConstants(
+                directory: FfiConverterString.read(from: &buf), 
+                fileMode: FfiConverterUInt32.read(from: &buf), 
+                maxBytes: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiAttachmentConstants, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.directory, into: &buf)
+        FfiConverterUInt32.write(value.fileMode, into: &buf)
+        FfiConverterInt32.write(value.maxBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiAttachmentConstants_lift(_ buf: RustBuffer) throws -> FfiAttachmentConstants {
+    return try FfiConverterTypeFfiAttachmentConstants.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiAttachmentConstants_lower(_ value: FfiAttachmentConstants) -> RustBuffer {
+    return FfiConverterTypeFfiAttachmentConstants.lower(value)
 }
 
 
@@ -1864,6 +2197,63 @@ public func FfiConverterTypeFfiInlineRun_lift(_ buf: RustBuffer) throws -> FfiIn
 #endif
 @Sendable public func FfiConverterTypeFfiInlineRun_lower(_ value: FfiInlineRun) -> RustBuffer {
     return FfiConverterTypeFfiInlineRun.lower(value)
+}
+
+
+/**
+ * `text` with `reference` in place of `start..end` (UTF-16 units).
+ */
+public struct FfiInserted: Equatable, Hashable {
+    public let text: String
+    public let cursor: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, cursor: Int32) {
+        self.text = text
+        self.cursor = cursor
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiInserted: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiInserted: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiInserted {
+        return
+            try FfiInserted(
+                text: FfiConverterString.read(from: &buf), 
+                cursor: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiInserted, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterInt32.write(value.cursor, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiInserted_lift(_ buf: RustBuffer) throws -> FfiInserted {
+    return try FfiConverterTypeFfiInserted.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiInserted_lower(_ value: FfiInserted) -> RustBuffer {
+    return FfiConverterTypeFfiInserted.lower(value)
 }
 
 
@@ -2518,6 +2908,308 @@ public func FfiConverterTypeFfiTranscriptRun_lift(_ buf: RustBuffer) throws -> F
 @Sendable public func FfiConverterTypeFfiTranscriptRun_lower(_ value: FfiTranscriptRun) -> RustBuffer {
     return FfiConverterTypeFfiTranscriptRun.lower(value)
 }
+
+
+
+public enum AgentCommandSource: Equatable, Hashable {
+    
+    case builtIn
+    case project
+    case user
+    case plugin
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AgentCommandSource: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentCommandSource: FfiConverterRustBuffer {
+    typealias SwiftType = AgentCommandSource
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentCommandSource {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .builtIn
+        
+        case 2: return .project
+        
+        case 3: return .user
+        
+        case 4: return .plugin
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AgentCommandSource, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .builtIn:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .project:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .user:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .plugin:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentCommandSource_lift(_ buf: RustBuffer) throws -> AgentCommandSource {
+    return try FfiConverterTypeAgentCommandSource.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentCommandSource_lower(_ value: AgentCommandSource) -> RustBuffer {
+    return FfiConverterTypeAgentCommandSource.lower(value)
+}
+
+
+
+
+public enum AgentCompletionItemKind: Equatable, Hashable {
+    
+    case command
+    case file
+    case folder
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AgentCompletionItemKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentCompletionItemKind: FfiConverterRustBuffer {
+    typealias SwiftType = AgentCompletionItemKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentCompletionItemKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .command
+        
+        case 2: return .file
+        
+        case 3: return .folder
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AgentCompletionItemKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .command:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .file:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .folder:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentCompletionItemKind_lift(_ buf: RustBuffer) throws -> AgentCompletionItemKind {
+    return try FfiConverterTypeAgentCompletionItemKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentCompletionItemKind_lower(_ value: AgentCompletionItemKind) -> RustBuffer {
+    return FfiConverterTypeAgentCompletionItemKind.lower(value)
+}
+
+
+
+
+public enum AgentCompletionKind: Equatable, Hashable {
+    
+    case command
+    case file
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AgentCompletionKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentCompletionKind: FfiConverterRustBuffer {
+    typealias SwiftType = AgentCompletionKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentCompletionKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .command
+        
+        case 2: return .file
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AgentCompletionKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .command:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .file:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentCompletionKind_lift(_ buf: RustBuffer) throws -> AgentCompletionKind {
+    return try FfiConverterTypeAgentCompletionKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentCompletionKind_lower(_ value: AgentCompletionKind) -> RustBuffer {
+    return FfiConverterTypeAgentCompletionKind.lower(value)
+}
+
+
+
+/**
+ * One of the agents, as the functions that differ by agent take it.
+ */
+
+public enum FfiAgentKind: Equatable, Hashable {
+    
+    case claude
+    case codex
+    case grok
+    case agy
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiAgentKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiAgentKind: FfiConverterRustBuffer {
+    typealias SwiftType = FfiAgentKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiAgentKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .claude
+        
+        case 2: return .codex
+        
+        case 3: return .grok
+        
+        case 4: return .agy
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiAgentKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .claude:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .codex:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .grok:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .agy:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiAgentKind_lift(_ buf: RustBuffer) throws -> FfiAgentKind {
+    return try FfiConverterTypeFfiAgentKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiAgentKind_lower(_ value: FfiAgentKind) -> RustBuffer {
+    return FfiConverterTypeFfiAgentKind.lower(value)
+}
+
 
 
 
@@ -3448,6 +4140,30 @@ fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
+    typealias SwiftType = Double?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDouble.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDouble.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -3464,6 +4180,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeAgentCompletionToken: FfiConverterRustBuffer {
+    typealias SwiftType = AgentCompletionToken?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAgentCompletionToken.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAgentCompletionToken.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -3682,6 +4422,56 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAgentCommand: FfiConverterRustBuffer {
+    typealias SwiftType = [AgentCommand]
+
+    public static func write(_ value: [AgentCommand], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAgentCommand.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AgentCommand] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AgentCommand]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAgentCommand.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeAgentCompletionItem: FfiConverterRustBuffer {
+    typealias SwiftType = [AgentCompletionItem]
+
+    public static func write(_ value: [AgentCompletionItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAgentCompletionItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AgentCompletionItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AgentCompletionItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAgentCompletionItem.read(from: &buf))
         }
         return seq
     }
@@ -3993,6 +4783,170 @@ public func agentKinds() -> [AgentKindInfo]  {
     return try!  FfiConverterSequenceTypeAgentKindInfo.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_func_agent_kinds(uniffiCallStatus
+    )
+})
+}
+public func attachmentConstants() -> FfiAttachmentConstants  {
+    return try!  FfiConverterTypeFfiAttachmentConstants_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_attachment_constants(uniffiCallStatus
+    )
+})
+}
+public func attachmentInserting(reference: String, text: String, start: Int32, end: Int32) -> FfiInserted  {
+    return try!  FfiConverterTypeFfiInserted_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_attachment_inserting(
+        FfiConverterString.lower(reference),
+        FfiConverterString.lower(text),
+        FfiConverterInt32.lower(start),
+        FfiConverterInt32.lower(end),uniffiCallStatus
+    )
+})
+}
+/**
+ * Where each of `names` goes in `directory`.
+ */
+public func attachmentPlan(directory: String, names: [String], token: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_attachment_plan(
+        FfiConverterString.lower(directory),
+        FfiConverterSequenceString.lower(names),
+        FfiConverterString.lower(token),uniffiCallStatus
+    )
+})
+}
+/**
+ * How the agent's message box refers to a file (`@/tmp/…`).
+ */
+public func attachmentReference(path: String, kind: FfiAgentKind) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_attachment_reference(
+        FfiConverterString.lower(path),
+        FfiConverterTypeFfiAgentKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * A name for a file on the server, from the one the person's file has.
+ */
+public func attachmentRemoteName(preferred: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_attachment_remote_name(
+        FfiConverterString.lower(preferred),uniffiCallStatus
+    )
+})
+}
+/**
+ * A random token that keeps one upload's names apart from another's.
+ */
+public func attachmentToken() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_attachment_token(uniffiCallStatus
+    )
+})
+}
+/**
+ * The text with `item` in place of `token`, and where the cursor goes.
+ */
+public func completionApply(text: String, token: AgentCompletionToken, item: AgentCompletionItem) -> AgentCompletionEdit  {
+    return try!  FfiConverterTypeAgentCompletionEdit_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_completion_apply(
+        FfiConverterString.lower(text),
+        FfiConverterTypeAgentCompletionToken_lower(token),
+        FfiConverterTypeAgentCompletionItem_lower(item),uniffiCallStatus
+    )
+})
+}
+/**
+ * The agent's own commands.
+ */
+public func completionBuiltIn(kind: FfiAgentKind) -> [AgentCommand]  {
+    return try!  FfiConverterSequenceTypeAgentCommand.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_completion_built_in(
+        FfiConverterTypeFfiAgentKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * The commands that match `query`, best first.
+ */
+public func completionCommandItems(commands: [AgentCommand], query: String, kind: FfiAgentKind, limit: Int32) -> [AgentCompletionItem]  {
+    return try!  FfiConverterSequenceTypeAgentCompletionItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_completion_command_items(
+        FfiConverterSequenceTypeAgentCommand.lower(commands),
+        FfiConverterString.lower(query),
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+/**
+ * The files and folders that match `query`, best first.
+ */
+public func completionFileItems(paths: [String], query: String, kind: FfiAgentKind, limit: Int32) -> [AgentCompletionItem]  {
+    return try!  FfiConverterSequenceTypeAgentCompletionItem.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_completion_file_items(
+        FfiConverterSequenceString.lower(paths),
+        FfiConverterString.lower(query),
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+/**
+ * How many items a list offers at most.
+ */
+public func completionLimit() -> Int32  {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_completion_limit(uniffiCallStatus
+    )
+})
+}
+/**
+ * The agent's commands with the server's own (`custom`) among them.
+ */
+public func completionMerged(kind: FfiAgentKind, custom: [AgentCommand]) -> [AgentCommand]  {
+    return try!  FfiConverterSequenceTypeAgentCommand.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_completion_merged(
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterSequenceTypeAgentCommand.lower(custom),uniffiCallStatus
+    )
+})
+}
+/**
+ * How near `text` is to `query` when the letters are in order but apart;
+ * null when they aren't all there.
+ */
+public func completionNearScore(query: String, text: String) -> Double?  {
+    return try!  FfiConverterOptionDouble.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_completion_near_score(
+        FfiConverterString.lower(query),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The word being completed at `cursor`: a `/` command at the start, or an
+ * `@` file anywhere.
+ */
+public func completionToken(text: String, cursor: Int32) -> AgentCompletionToken?  {
+    return try!  FfiConverterOptionTypeAgentCompletionToken.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_completion_token(
+        FfiConverterString.lower(text),
+        FfiConverterInt32.lower(cursor),uniffiCallStatus
     )
 })
 }
@@ -4408,6 +5362,48 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_muxview_ffi_checksum_func_agent_kinds() != 32935) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_attachment_constants() != 62408) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_attachment_inserting() != 46574) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_attachment_plan() != 34725) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_attachment_reference() != 33907) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_attachment_remote_name() != 32599) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_attachment_token() != 30847) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_completion_apply() != 37899) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_completion_built_in() != 41206) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_completion_command_items() != 13556) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_completion_file_items() != 5141) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_completion_limit() != 46777) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_completion_merged() != 24268) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_completion_near_score() != 52658) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_completion_token() != 6820) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_func_log_reader_constants() != 40546) {

@@ -757,6 +757,34 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_muxview_ffi_checksum_func_agent_kinds(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_func_attachment_constants(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_attachment_inserting(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_attachment_plan(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_attachment_reference(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_attachment_remote_name(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_attachment_token(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_completion_apply(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_completion_built_in(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_completion_command_items(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_completion_file_items(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_completion_limit(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_completion_merged(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_completion_near_score(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_completion_token(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_func_log_reader_constants(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_fold_failed_count(
@@ -936,6 +964,34 @@ internal object UniffiLib {
     external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_title(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_agent_kinds(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_attachment_constants(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_attachment_inserting(`reference`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`start`: Int,`end`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_attachment_plan(`directory`: RustBuffer.ByValue,`names`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_attachment_reference(`path`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_attachment_remote_name(`preferred`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_attachment_token(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_completion_apply(`text`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`item`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_completion_built_in(`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_completion_command_items(`commands`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_completion_file_items(`paths`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_completion_limit(uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_muxview_ffi_fn_func_completion_merged(`kind`: RustBuffer.ByValue,`custom`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_completion_near_score(`query`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_completion_token(`text`: RustBuffer.ByValue,`cursor`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_log_reader_constants(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1127,6 +1183,48 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_agent_kinds() and 0xFFFF) != 32935) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_attachment_constants() and 0xFFFF) != 62408) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_attachment_inserting() and 0xFFFF) != 46574) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_attachment_plan() and 0xFFFF) != 34725) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_attachment_reference() and 0xFFFF) != 33907) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_attachment_remote_name() and 0xFFFF) != 32599) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_attachment_token() and 0xFFFF) != 30847) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_completion_apply() and 0xFFFF) != 37899) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_completion_built_in() and 0xFFFF) != 41206) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_completion_command_items() and 0xFFFF) != 13556) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_completion_file_items() and 0xFFFF) != 5141) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_completion_limit() and 0xFFFF) != 46777) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_completion_merged() and 0xFFFF) != 24268) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_completion_near_score() and 0xFFFF) != 52658) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_completion_token() and 0xFFFF) != 6820) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_log_reader_constants() and 0xFFFF) != 40546) {
@@ -1448,6 +1546,29 @@ private class UniffiJnaCleanable(
 
 private fun UniffiCleaner.Companion.create(): UniffiCleaner = UniffiJnaCleaner()
 
+
+/**
+ * @suppress
+ */
+public object FfiConverterUInt: FfiConverter<UInt, Int> {
+    override fun lift(value: Int): UInt {
+        return value.toUInt()
+    }
+
+    override fun read(buf: ByteBuffer): UInt {
+        return lift(buf.getInt())
+    }
+
+    override fun lower(value: UInt): Int {
+        return value.toInt()
+    }
+
+    override fun allocationSize(value: UInt) = 4UL
+
+    override fun write(value: UInt, buf: ByteBuffer) {
+        buf.putInt(value.toInt())
+    }
+}
 
 /**
  * @suppress
@@ -2797,6 +2918,208 @@ public object FfiConverterTypeFfiTranscriptScanner: FfiConverter<FfiTranscriptSc
 
 
 
+data class AgentCommand (
+    val `name`: kotlin.String
+    , 
+    val `description`: kotlin.String
+    , 
+    val `hint`: kotlin.String?
+    , 
+    val `aliases`: List<kotlin.String>
+    , 
+    val `source`: AgentCommandSource
+    , 
+    val `plugin`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAgentCommand: FfiConverterRustBuffer<AgentCommand> {
+    override fun read(buf: ByteBuffer): AgentCommand {
+        return AgentCommand(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterTypeAgentCommandSource.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AgentCommand) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`description`) +
+            FfiConverterOptionalString.allocationSize(value.`hint`) +
+            FfiConverterSequenceString.allocationSize(value.`aliases`) +
+            FfiConverterTypeAgentCommandSource.allocationSize(value.`source`) +
+            FfiConverterOptionalString.allocationSize(value.`plugin`)
+    )
+
+    override fun write(value: AgentCommand, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`description`, buf)
+            FfiConverterOptionalString.write(value.`hint`, buf)
+            FfiConverterSequenceString.write(value.`aliases`, buf)
+            FfiConverterTypeAgentCommandSource.write(value.`source`, buf)
+            FfiConverterOptionalString.write(value.`plugin`, buf)
+    }
+}
+
+
+
+data class AgentCompletionEdit (
+    val `text`: kotlin.String
+    , 
+    val `cursor`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAgentCompletionEdit: FfiConverterRustBuffer<AgentCompletionEdit> {
+    override fun read(buf: ByteBuffer): AgentCompletionEdit {
+        return AgentCompletionEdit(
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AgentCompletionEdit) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterInt.allocationSize(value.`cursor`)
+    )
+
+    override fun write(value: AgentCompletionEdit, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterInt.write(value.`cursor`, buf)
+    }
+}
+
+
+
+data class AgentCompletionItem (
+    val `label`: kotlin.String
+    , 
+    val `detail`: kotlin.String
+    , 
+    val `insert`: kotlin.String
+    , 
+    val `kind`: AgentCompletionItemKind
+    , 
+    val `tag`: kotlin.String?
+    , 
+    val `hint`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAgentCompletionItem: FfiConverterRustBuffer<AgentCompletionItem> {
+    override fun read(buf: ByteBuffer): AgentCompletionItem {
+        return AgentCompletionItem(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeAgentCompletionItemKind.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AgentCompletionItem) = (
+            FfiConverterString.allocationSize(value.`label`) +
+            FfiConverterString.allocationSize(value.`detail`) +
+            FfiConverterString.allocationSize(value.`insert`) +
+            FfiConverterTypeAgentCompletionItemKind.allocationSize(value.`kind`) +
+            FfiConverterOptionalString.allocationSize(value.`tag`) +
+            FfiConverterOptionalString.allocationSize(value.`hint`)
+    )
+
+    override fun write(value: AgentCompletionItem, buf: ByteBuffer) {
+            FfiConverterString.write(value.`label`, buf)
+            FfiConverterString.write(value.`detail`, buf)
+            FfiConverterString.write(value.`insert`, buf)
+            FfiConverterTypeAgentCompletionItemKind.write(value.`kind`, buf)
+            FfiConverterOptionalString.write(value.`tag`, buf)
+            FfiConverterOptionalString.write(value.`hint`, buf)
+    }
+}
+
+
+
+data class AgentCompletionToken (
+    val `kind`: AgentCompletionKind
+    , 
+    val `start`: kotlin.Int
+    , 
+    val `end`: kotlin.Int
+    , 
+    val `query`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAgentCompletionToken: FfiConverterRustBuffer<AgentCompletionToken> {
+    override fun read(buf: ByteBuffer): AgentCompletionToken {
+        return AgentCompletionToken(
+            FfiConverterTypeAgentCompletionKind.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AgentCompletionToken) = (
+            FfiConverterTypeAgentCompletionKind.allocationSize(value.`kind`) +
+            FfiConverterInt.allocationSize(value.`start`) +
+            FfiConverterInt.allocationSize(value.`end`) +
+            FfiConverterString.allocationSize(value.`query`)
+    )
+
+    override fun write(value: AgentCompletionToken, buf: ByteBuffer) {
+            FfiConverterTypeAgentCompletionKind.write(value.`kind`, buf)
+            FfiConverterInt.write(value.`start`, buf)
+            FfiConverterInt.write(value.`end`, buf)
+            FfiConverterString.write(value.`query`, buf)
+    }
+}
+
+
+
 /**
  * What the apps need to know about one agent, read once when they start.
  */
@@ -2919,6 +3242,52 @@ public object FfiConverterTypeAgentKindInfo: FfiConverterRustBuffer<AgentKindInf
             FfiConverterString.write(value.`instructionsFileName`, buf)
             FfiConverterString.write(value.`settingsFileName`, buf)
             FfiConverterBoolean.write(value.`takesSessionId`, buf)
+    }
+}
+
+
+
+/**
+ * Where uploaded attachments go, their file mode, and the largest one.
+ */
+data class FfiAttachmentConstants (
+    val `directory`: kotlin.String
+    , 
+    val `fileMode`: kotlin.UInt
+    , 
+    val `maxBytes`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiAttachmentConstants: FfiConverterRustBuffer<FfiAttachmentConstants> {
+    override fun read(buf: ByteBuffer): FfiAttachmentConstants {
+        return FfiAttachmentConstants(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiAttachmentConstants) = (
+            FfiConverterString.allocationSize(value.`directory`) +
+            FfiConverterUInt.allocationSize(value.`fileMode`) +
+            FfiConverterInt.allocationSize(value.`maxBytes`)
+    )
+
+    override fun write(value: FfiAttachmentConstants, buf: ByteBuffer) {
+            FfiConverterString.write(value.`directory`, buf)
+            FfiConverterUInt.write(value.`fileMode`, buf)
+            FfiConverterInt.write(value.`maxBytes`, buf)
     }
 }
 
@@ -3202,6 +3571,47 @@ public object FfiConverterTypeFfiInlineRun: FfiConverterRustBuffer<FfiInlineRun>
             FfiConverterBoolean.write(value.`code`, buf)
             FfiConverterBoolean.write(value.`strike`, buf)
             FfiConverterOptionalString.write(value.`link`, buf)
+    }
+}
+
+
+
+/**
+ * `text` with `reference` in place of `start..end` (UTF-16 units).
+ */
+data class FfiInserted (
+    val `text`: kotlin.String
+    , 
+    val `cursor`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiInserted: FfiConverterRustBuffer<FfiInserted> {
+    override fun read(buf: ByteBuffer): FfiInserted {
+        return FfiInserted(
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiInserted) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterInt.allocationSize(value.`cursor`)
+    )
+
+    override fun write(value: FfiInserted, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterInt.write(value.`cursor`, buf)
     }
 }
 
@@ -3708,6 +4118,158 @@ public object FfiConverterTypeFfiTranscriptRun: FfiConverterRustBuffer<FfiTransc
             FfiConverterOptionalLong.write(value.`promptAtMillis`, buf)
     }
 }
+
+
+
+
+enum class AgentCommandSource {
+    
+    BUILT_IN,
+    PROJECT,
+    USER,
+    PLUGIN;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAgentCommandSource: FfiConverterRustBuffer<AgentCommandSource> {
+    override fun read(buf: ByteBuffer) = try {
+        
+        AgentCommandSource.entries[buf.getInt() - 1]
+        
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: AgentCommandSource) = 4UL
+
+    override fun write(value: AgentCommandSource, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class AgentCompletionItemKind {
+    
+    COMMAND,
+    FILE,
+    FOLDER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAgentCompletionItemKind: FfiConverterRustBuffer<AgentCompletionItemKind> {
+    override fun read(buf: ByteBuffer) = try {
+        
+        AgentCompletionItemKind.entries[buf.getInt() - 1]
+        
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: AgentCompletionItemKind) = 4UL
+
+    override fun write(value: AgentCompletionItemKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class AgentCompletionKind {
+    
+    COMMAND,
+    FILE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAgentCompletionKind: FfiConverterRustBuffer<AgentCompletionKind> {
+    override fun read(buf: ByteBuffer) = try {
+        
+        AgentCompletionKind.entries[buf.getInt() - 1]
+        
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: AgentCompletionKind) = 4UL
+
+    override fun write(value: AgentCompletionKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * One of the agents, as the functions that differ by agent take it.
+ */
+
+enum class FfiAgentKind {
+    
+    CLAUDE,
+    CODEX,
+    GROK,
+    AGY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiAgentKind: FfiConverterRustBuffer<FfiAgentKind> {
+    override fun read(buf: ByteBuffer) = try {
+        
+        FfiAgentKind.entries[buf.getInt() - 1]
+        
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FfiAgentKind) = 4UL
+
+    override fun write(value: FfiAgentKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -4915,6 +5477,38 @@ public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalDouble: FfiConverterRustBuffer<kotlin.Double?> {
+    override fun read(buf: ByteBuffer): kotlin.Double? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterDouble.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Double?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterDouble.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Double?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterDouble.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -4937,6 +5531,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeAgentCompletionToken: FfiConverterRustBuffer<AgentCompletionToken?> {
+    override fun read(buf: ByteBuffer): AgentCompletionToken? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeAgentCompletionToken.read(buf)
+    }
+
+    override fun allocationSize(value: AgentCompletionToken?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeAgentCompletionToken.allocationSize(value)
+        }
+    }
+
+    override fun write(value: AgentCompletionToken?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeAgentCompletionToken.write(value, buf)
         }
     }
 }
@@ -5217,6 +5843,62 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeAgentCommand: FfiConverterRustBuffer<List<AgentCommand>> {
+    override fun read(buf: ByteBuffer): List<AgentCommand> {
+        val len = buf.getInt()
+        return List<AgentCommand>(len) {
+            FfiConverterTypeAgentCommand.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AgentCommand>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAgentCommand.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AgentCommand>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAgentCommand.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeAgentCompletionItem: FfiConverterRustBuffer<List<AgentCompletionItem>> {
+    override fun read(buf: ByteBuffer): List<AgentCompletionItem> {
+        val len = buf.getInt()
+        return List<AgentCompletionItem>(len) {
+            FfiConverterTypeAgentCompletionItem.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AgentCompletionItem>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAgentCompletionItem.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AgentCompletionItem>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAgentCompletionItem.write(it, buf)
         }
     }
 }
@@ -5564,6 +6246,212 @@ public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<Li
     UniffiLib.uniffi_muxview_ffi_fn_func_agent_kinds(
     
         _status)
+}
+    )
+    }
+    
+ fun `attachmentConstants`(): FfiAttachmentConstants {
+            return FfiConverterTypeFfiAttachmentConstants.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_attachment_constants(
+    
+        _status)
+}
+    )
+    }
+    
+ fun `attachmentInserting`(`reference`: kotlin.String, `text`: kotlin.String, `start`: kotlin.Int, `end`: kotlin.Int): FfiInserted {
+            return FfiConverterTypeFfiInserted.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_attachment_inserting(
+    
+        
+        FfiConverterString.lower(`reference`),
+        FfiConverterString.lower(`text`),
+        FfiConverterInt.lower(`start`),
+        FfiConverterInt.lower(`end`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Where each of `names` goes in `directory`.
+         */ fun `attachmentPlan`(`directory`: kotlin.String, `names`: List<kotlin.String>, `token`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_attachment_plan(
+    
+        
+        FfiConverterString.lower(`directory`),
+        FfiConverterSequenceString.lower(`names`),
+        FfiConverterString.lower(`token`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How the agent's message box refers to a file (`@/tmp/…`).
+         */ fun `attachmentReference`(`path`: kotlin.String, `kind`: FfiAgentKind): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_attachment_reference(
+    
+        
+        FfiConverterString.lower(`path`),
+        FfiConverterTypeFfiAgentKind.lower(`kind`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A name for a file on the server, from the one the person's file has.
+         */ fun `attachmentRemoteName`(`preferred`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_attachment_remote_name(
+    
+        
+        FfiConverterString.lower(`preferred`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A random token that keeps one upload's names apart from another's.
+         */ fun `attachmentToken`(): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_attachment_token(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The text with `item` in place of `token`, and where the cursor goes.
+         */ fun `completionApply`(`text`: kotlin.String, `token`: AgentCompletionToken, `item`: AgentCompletionItem): AgentCompletionEdit {
+            return FfiConverterTypeAgentCompletionEdit.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_completion_apply(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterTypeAgentCompletionToken.lower(`token`),
+        FfiConverterTypeAgentCompletionItem.lower(`item`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The agent's own commands.
+         */ fun `completionBuiltIn`(`kind`: FfiAgentKind): List<AgentCommand> {
+            return FfiConverterSequenceTypeAgentCommand.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_completion_built_in(
+    
+        
+        FfiConverterTypeFfiAgentKind.lower(`kind`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The commands that match `query`, best first.
+         */ fun `completionCommandItems`(`commands`: List<AgentCommand>, `query`: kotlin.String, `kind`: FfiAgentKind, `limit`: kotlin.Int): List<AgentCompletionItem> {
+            return FfiConverterSequenceTypeAgentCompletionItem.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_completion_command_items(
+    
+        
+        FfiConverterSequenceTypeAgentCommand.lower(`commands`),
+        FfiConverterString.lower(`query`),
+        FfiConverterTypeFfiAgentKind.lower(`kind`),
+        FfiConverterInt.lower(`limit`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The files and folders that match `query`, best first.
+         */ fun `completionFileItems`(`paths`: List<kotlin.String>, `query`: kotlin.String, `kind`: FfiAgentKind, `limit`: kotlin.Int): List<AgentCompletionItem> {
+            return FfiConverterSequenceTypeAgentCompletionItem.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_completion_file_items(
+    
+        
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterString.lower(`query`),
+        FfiConverterTypeFfiAgentKind.lower(`kind`),
+        FfiConverterInt.lower(`limit`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How many items a list offers at most.
+         */ fun `completionLimit`(): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_completion_limit(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * The agent's commands with the server's own (`custom`) among them.
+         */ fun `completionMerged`(`kind`: FfiAgentKind, `custom`: List<AgentCommand>): List<AgentCommand> {
+            return FfiConverterSequenceTypeAgentCommand.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_completion_merged(
+    
+        
+        FfiConverterTypeFfiAgentKind.lower(`kind`),
+        FfiConverterSequenceTypeAgentCommand.lower(`custom`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How near `text` is to `query` when the letters are in order but apart;
+         * null when they aren't all there.
+         */ fun `completionNearScore`(`query`: kotlin.String, `text`: kotlin.String): kotlin.Double? {
+            return FfiConverterOptionalDouble.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_completion_near_score(
+    
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The word being completed at `cursor`: a `/` command at the start, or an
+         * `@` file anywhere.
+         */ fun `completionToken`(`text`: kotlin.String, `cursor`: kotlin.Int): AgentCompletionToken? {
+            return FfiConverterOptionalTypeAgentCompletionToken.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_completion_token(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterInt.lower(`cursor`),_status)
 }
     )
     }
