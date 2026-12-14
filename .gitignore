@@ -11,3 +11,6 @@ DerivedData/
 node_modules/
 __pycache__/
 /target
+
+# Built by apple/Scripts/build-ffi.sh
+apple/MuxviewRust.xcframework/

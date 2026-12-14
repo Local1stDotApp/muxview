@@ -1,5 +1,6 @@
 # Only what the image is built from: the Rust workspace (of the Feishu
-# bridge, only its manifest) and the apps' strings, which the page shares. Build outputs and installed packages stay
+# bridge and the apps' native library, only their manifests) and the apps'
+# strings, which the page shares. Build outputs and installed packages stay
 # out.
 *
 !Cargo.toml
@@ -7,6 +8,8 @@
 !core/
 !web/
 !feishu-bridge/Cargo.toml
+!ffi/Cargo.toml
+!ffi/bindgen/Cargo.toml
 !spec/l10n/strings.json
 **/target/
 **/node_modules/

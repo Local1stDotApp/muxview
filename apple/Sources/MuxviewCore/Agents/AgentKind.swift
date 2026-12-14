@@ -1,7 +1,9 @@
 import Foundation
+import MuxviewFFI
 
 /// A coding agent whose home folder XFiles opens as an app instead of a tree
-/// of files.
+/// of files. What each one is called and where it keeps its files comes from
+/// the Rust core, read once.
 public enum AgentKind: String, CaseIterable, Sendable, Codable {
     case claude
     case codex
@@ -10,85 +12,54 @@ public enum AgentKind: String, CaseIterable, Sendable, Codable {
     /// Google's Antigravity CLI (`agy`).
     case agy
 
+    private static let infos: [AgentKind: AgentKindInfo] = {
+        var infos: [AgentKind: AgentKindInfo] = [:]
+        for info in agentKinds() {
+            if let kind = AgentKind(rawValue: info.rawValue) { infos[kind] = info }
+        }
+        return infos
+    }()
+
+    // The core lists every kind this enum has (MuxviewCoreTests checks it).
+    private var info: AgentKindInfo { Self.infos[self]! }
+
     /// The agent's own folder, relative to the login's home directory. The
     /// Antigravity CLI keeps its own inside `~/.gemini`, which it shares
     /// with Google's other tools.
-    public var folderName: String {
-        switch self {
-        case .claude: return ".claude"
-        case .codex: return ".codex"
-        case .grok: return ".grok"
-        case .agy: return ".gemini/antigravity-cli"
-        }
-    }
+    public var folderName: String { info.folderName }
 
     /// The folder's own name, the last part of `folderName`.
     public var folderLeafName: String { (folderName as NSString).lastPathComponent }
 
     /// Product name; not translated.
-    public var displayName: String {
-        switch self {
-        case .claude: return "Claude Code"
-        case .codex: return "Codex"
-        case .grok: return "Grok Build"
-        case .agy: return "Antigravity CLI"
-        }
-    }
+    public var displayName: String { info.displayName }
 
     /// Who speaks in a conversation; not translated.
-    public var speakerName: String {
-        switch self {
-        case .claude: return "Claude"
-        case .codex: return "Codex"
-        case .grok: return "Grok"
-        case .agy: return "Antigravity"
-        }
-    }
+    public var speakerName: String { info.speakerName }
 
     /// `herdr agent start --kind`, and the label Herdr reports for a pane.
-    public var herdrKind: String { rawValue }
+    public var herdrKind: String { info.herdrKind }
 
     /// The source name the agent's Herdr integration hook reports a session
     /// under; Herdr takes a session only from it.
-    public var herdrSource: String {
-        self == .agy ? "herdr:antigravity_cli" : "herdr:" + herdrKind
-    }
+    public var herdrSource: String { info.herdrSource }
 
     /// The command that starts the agent.
-    public var binaryName: String { rawValue }
+    public var binaryName: String { info.binaryName }
 
     /// Folders that hold session logs, as a glob under the home folder.
     /// Claude Code keeps one folder per project; Codex one per day; Grok one
     /// per session inside one per working folder; the Antigravity CLI one
     /// per conversation.
-    var sessionDirGlob: String {
-        switch self {
-        case .claude: return "projects/*/"
-        case .codex: return "sessions/*/*/*/"
-        case .grok: return "sessions/*/*/"
-        case .agy: return "brain/*/.system_generated/logs/"
-        }
-    }
+    var sessionDirGlob: String { info.sessionDirGlob }
 
     /// The log file in each of those folders, as a glob: every `.jsonl` for
     /// Claude Code and Codex, the one conversation file for Grok and the
     /// Antigravity CLI (their folders also hold event logs).
-    var sessionFileGlob: String {
-        switch self {
-        case .claude, .codex: return "*.jsonl"
-        case .grok: return "chat_history.jsonl"
-        case .agy: return "transcript_full.jsonl"
-        }
-    }
+    var sessionFileGlob: String { info.sessionFileGlob }
 
     /// The agent's own instructions file in its home folder.
-    public var instructionsFileName: String {
-        switch self {
-        case .claude: return "CLAUDE.md"
-        case .codex, .grok: return "AGENTS.md"
-        case .agy: return "GEMINI.md"
-        }
-    }
+    public var instructionsFileName: String { info.instructionsFileName }
 
     /// Where the instructions file is, for the agent at `home`. The
     /// Antigravity CLI reads `~/.gemini/GEMINI.md`, next to its folder, as
@@ -98,17 +69,12 @@ public enum AgentKind: String, CaseIterable, Sendable, Codable {
         return (folder as NSString).appendingPathComponent(instructionsFileName)
     }
 
-    public var settingsFileName: String {
-        switch self {
-        case .claude, .agy: return "settings.json"
-        case .codex, .grok: return "config.toml"
-        }
-    }
+    public var settingsFileName: String { info.settingsFileName }
 
     /// Whether a new session takes its id from XFiles at start
     /// (`--session-id`), so its log is known before it is written. Codex and
     /// the Antigravity CLI pick their own.
-    public var takesSessionId: Bool { self == .claude || self == .grok }
+    public var takesSessionId: Bool { info.takesSessionId }
 
     /// The kind whose folder is named `name`, the folder's own name (not a
     /// path). A cheap first check; `AgentAppStore.kind(ofFolder:conn:)` says

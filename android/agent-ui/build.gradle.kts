@@ -27,6 +27,7 @@ android {
 
 dependencies {
     api(project(":muxview-agent-core"))
+    api(project(":muxview-agent-native"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
@@ -38,4 +39,5 @@ dependencies {
     implementation(libs.androidx.activity.compose)
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation(testFixtures(project(":muxview-agent-core")))
 }

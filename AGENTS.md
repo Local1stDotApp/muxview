@@ -23,7 +23,7 @@ the clients may and may not do.
 | `android/agent-ssh/` | Plain JVM: `SshHost`, an `AgentHost` over one sshj connection, with host keys pinned, asked about (`UnknownHostKey`) or kept in a `known_hosts` file. The example uses it. |
 | `android/example/` | A minimal Android app around `agent-ui`: add a host, trust its key, open an agent. |
 | `spec/l10n/` | The screens' strings in 18 languages (`strings.json`, iOS format specifiers) and the generator that writes them for each platform. |
-| `apple/Sources/MuxviewCore/` | Swift, the `MuxviewCore` library of `Package.swift` (at the repository's root, so the package can be added by the repository's URL): the same work as `agent-core`, for iOS. Reaches a server only through `AgentHost`. Words its failures in English with a code; a client puts them in its own language. |
+| `apple/Sources/MuxviewCore/` | Swift, the `MuxviewCore` library of `Package.swift` (at the repository's root; used from a checkout, after `apple/Scripts/build-ffi.sh` builds the Rust core it links): the same work as `agent-core`, for iOS. Reaches a server only through `AgentHost`. Words its failures in English with a code; a client puts them in its own language. |
 | `apple/Sources/MuxviewUI/` | Swift, the `MuxviewUI` library: the agent app's UIKit screens, entry point `AgentApp.viewController(home:host:)`. Reaches the app around it only through `AgentAppHost` (memory, files, and the optional file browser, file opener, terminal, keep-sessions setting and rating moments). `Support/VisualTokens.swift`, `Support/FloatingGlassChrome.swift` and `Attachments/AgentPasteboard.swift` are copies of XFiles' code; keep them in step. Its files are empty outside iOS. |
 | `apple/Example/` | A minimal iOS app around `MuxviewUI`: add a host, trust its key, open an agent. SSH over Apple's SwiftNIO SSH; its own XcodeGen project, with a UI test that walks it against the fixture. |
 | `web/` | The web client: a Rust server (hyper, russh) built on `core/` (its Rex side is not checked yet), with an SSH `AgentHost`, and one TypeScript page in `web/ui`. Ships as a Docker image (`web/Dockerfile`, built from the repository's root). |
@@ -40,10 +40,14 @@ cd feishu-bridge && cargo fmt --check && cargo clippy --all-targets -- -D warnin
 python3 spec/l10n/generate.py                  # after editing strings.json
 python3 spec/l10n/generate.py --check          # CI: generated strings are current
 
-cd android && ./gradlew :muxview-agent-core:test   # JDK 17+
+ffi/generate.sh                                # after changing what ffi/src exports (Kotlin and Swift bindings)
+ffi/generate.sh --check                        # CI: the bindings are current
+
+cd android && ./gradlew :muxview-agent-core:test   # JDK 17+ and Rust (rustup): Gradle builds the core
 cd android && ./gradlew :muxview-agent-ssh:test :muxview-agent-ui:testDebugUnitTest :muxview-example:assembleDebug
                                                # plus the Android SDK with platform 37.2 (ANDROID_HOME)
 
+apple/Scripts/build-ffi.sh                     # the Rust core for iOS and the Mac, before swift test or Xcode
 swift test                                     # MuxviewCore, on macOS (Xcode 16+)
 xcodebuild -scheme MuxviewUI -destination 'generic/platform=iOS Simulator' build
                                                # the iOS screens
@@ -101,9 +105,9 @@ PORT=2251 NAME=agent-host-rex fixtures/agent-host/start.sh --mux rex   # the sam
 - The web page loads nothing from elsewhere and sets no inline styles or
   scripts: the server's Content-Security-Policy refuses them. Every API call
   that changes something needs the `X-Muxview: 1` header.
-- `MuxviewCore` depends on Foundation alone and builds for macOS too, so
-  `swift test` runs without a simulator. Keep it free of UIKit and of other
-  packages.
+- `MuxviewCore` depends on Foundation and the Rust core alone and builds for
+  macOS too, so `swift test` runs without a simulator. Keep it free of UIKit
+  and of other packages.
 - The `MuxviewUI` product carries its own copy of the core. An app that also
   links `MuxviewCore` into a framework of its own builds the screens' sources
   as a framework itself (XFiles does), so `MuxviewUI` finds its strings

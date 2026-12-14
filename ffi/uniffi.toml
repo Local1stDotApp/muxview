@@ -1,0 +1,14 @@
+[bindings.kotlin]
+package_name = "app.local1st.muxview.ffi"
+# The apps run from Android 8 (API 26): no java.lang.ref.Cleaner (API 33)
+# and no reachabilityFence (API 28), so the bindings use JNA's cleaner.
+java_8_compatible = true
+generate_immutable_records = true
+kotlin_target_version = "2.4.20"
+
+[bindings.swift]
+module_name = "MuxviewFFI"
+# The C module inside MuxviewRust.xcframework, named apart from the Swift
+# module: macOS disks ignore case, and muxviewFFI.h would meet MuxviewFFI.
+ffi_module_name = "MuxviewRust"
+generate_immutable_records = true

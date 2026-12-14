@@ -27,6 +27,8 @@ rootProject.name = "muxview"
 // in both.
 include(":muxview-agent-core")
 project(":muxview-agent-core").projectDir = file("agent-core")
+include(":muxview-agent-native")
+project(":muxview-agent-native").projectDir = file("agent-native")
 include(":muxview-agent-ui")
 project(":muxview-agent-ui").projectDir = file("agent-ui")
 include(":muxview-agent-ssh")

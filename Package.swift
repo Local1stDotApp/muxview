@@ -1,8 +1,9 @@
 // swift-tools-version: 6.0
 // Muxview's Swift package: the agent core the iOS apps build on, and the
 // agent screens (UIKit, iOS only). The Swift code lives under apple/, beside
-// the Android code under android/; the manifest sits at the root so the
-// package can be added by the repository's URL.
+// the Android code under android/. It links the Rust core, which
+// apple/Scripts/build-ffi.sh builds into apple/MuxviewRust.xcframework, so
+// the package is used from a checkout (a local package), not by its URL.
 
 import PackageDescription
 
@@ -21,8 +22,17 @@ let package = Package(
         .library(name: "MuxviewUI", targets: ["MuxviewUI"]),
     ],
     targets: [
+        // The Rust core (ffi/), built by apple/Scripts/build-ffi.sh, and its
+        // Swift bindings, written by ffi/generate.sh.
+        .binaryTarget(name: "MuxviewRust", path: "apple/MuxviewRust.xcframework"),
+        .target(
+            name: "MuxviewFFI",
+            dependencies: ["MuxviewRust"],
+            path: "apple/Sources/MuxviewFFI"
+        ),
         .target(
             name: "MuxviewCore",
+            dependencies: ["MuxviewFFI"],
             path: "apple/Sources/MuxviewCore"
         ),
         // UIKit: its files are empty outside iOS, so `swift test` on a Mac

@@ -24,14 +24,18 @@ password.
 
 ## Run it
 
-From this folder, with Docker, XcodeGen (`brew install xcodegen`) and Xcode 26
-or later:
+From this folder, on a Mac with Apple silicon, with Docker, XcodeGen
+(`brew install xcodegen`), Xcode 26 or later and Rust (rustup):
 
 ```bash
 ../../fixtures/agent-host/start.sh   # a throwaway host on 127.0.0.1:2223
+../Scripts/build-ffi.sh              # builds Muxview's Rust core; rerun after the Rust code changes
 xcodegen                             # makes MuxviewExample.xcodeproj
 open MuxviewExample.xcodeproj        # run the MuxviewExample scheme on a simulator
 ```
+
+`build-ffi.sh` builds `apple/MuxviewRust.xcframework`, which git doesn't keep
+and Xcode needs before it can resolve the Swift package.
 
 Add a host at `127.0.0.1`, port `2223`, user `xfiles`, password `xfiles`. The
 app shows the host's key the first time; compare it with

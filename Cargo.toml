@@ -1,7 +1,15 @@
 [workspace]
-members = ["core", "web", "feishu-bridge"]
+members = ["core", "web", "feishu-bridge", "ffi", "ffi/bindgen"]
 resolver = "3"
 
 [workspace.package]
 edition = "2024"
 license = "MPL-2.0"
+
+# The apps' native library (ffi/): small and fast, with line tables for
+# crash reports. The web server and the bridge keep the plain release profile.
+[profile.ffi]
+inherits = "release"
+lto = true
+codegen-units = 1
+debug = "line-tables-only"

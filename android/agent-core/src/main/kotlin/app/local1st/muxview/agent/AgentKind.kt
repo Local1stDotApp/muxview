@@ -1,12 +1,15 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.AgentKindInfo
+import app.local1st.muxview.ffi.agentKinds
 import java.text.BreakIterator
 import java.text.Normalizer
 import java.util.Locale
 
 /**
  * A coding agent whose home folder XFiles opens as an app instead of a tree
- * of files.
+ * of files. What each one is called and where it keeps its files comes from
+ * the Rust core, read once.
  */
 enum class AgentKind(val rawValue: String) {
     CLAUDE("claude"),
@@ -19,51 +22,36 @@ enum class AgentKind(val rawValue: String) {
     AGY("agy"),
     ;
 
+    // The core lists every kind this enum has (AgentKindTest checks it).
+    private val info: AgentKindInfo get() = infos.getValue(this)
+
     /**
      * The agent's own folder, relative to the login's home directory. The
      * Antigravity CLI keeps its own inside `~/.gemini`, which it shares with
      * Google's other tools.
      */
-    val folderName: String
-        get() = when (this) {
-            CLAUDE -> ".claude"
-            CODEX -> ".codex"
-            GROK -> ".grok"
-            AGY -> ".gemini/antigravity-cli"
-        }
+    val folderName: String get() = info.folderName
 
     /** The folder's own name, the last part of [folderName]. */
     val folderLeafName: String get() = folderName.substringAfterLast('/')
 
     /** Product name; not translated. */
-    val displayName: String
-        get() = when (this) {
-            CLAUDE -> "Claude Code"
-            CODEX -> "Codex"
-            GROK -> "Grok Build"
-            AGY -> "Antigravity CLI"
-        }
+    val displayName: String get() = info.displayName
 
     /** Who speaks in a conversation; not translated. */
-    val speakerName: String
-        get() = when (this) {
-            CLAUDE -> "Claude"
-            CODEX -> "Codex"
-            GROK -> "Grok"
-            AGY -> "Antigravity"
-        }
+    val speakerName: String get() = info.speakerName
 
     /** `herdr agent start --kind`, and the label Herdr reports for a pane. */
-    val herdrKind: String get() = rawValue
+    val herdrKind: String get() = info.herdrKind
 
     /**
      * The source name the agent's Herdr integration hook reports a session
      * under; Herdr takes a session only from it.
      */
-    val herdrSource: String get() = if (this == AGY) "herdr:antigravity_cli" else "herdr:$herdrKind"
+    val herdrSource: String get() = info.herdrSource
 
     /** The command that starts the agent. */
-    val binaryName: String get() = rawValue
+    val binaryName: String get() = info.binaryName
 
     /**
      * Folders that hold session logs, as a glob under the home folder.
@@ -71,33 +59,17 @@ enum class AgentKind(val rawValue: String) {
      * per session inside one per working folder; the Antigravity CLI one per
      * conversation.
      */
-    internal val sessionDirGlob: String
-        get() = when (this) {
-            CLAUDE -> "projects/*/"
-            CODEX -> "sessions/*/*/*/"
-            GROK -> "sessions/*/*/"
-            AGY -> "brain/*/.system_generated/logs/"
-        }
+    internal val sessionDirGlob: String get() = info.sessionDirGlob
 
     /**
      * The log file in each of those folders, as a glob: every `.jsonl` for
      * Claude Code and Codex, the one conversation file for Grok and the
      * Antigravity CLI (their folders also hold event logs).
      */
-    internal val sessionFileGlob: String
-        get() = when (this) {
-            CLAUDE, CODEX -> "*.jsonl"
-            GROK -> "chat_history.jsonl"
-            AGY -> "transcript_full.jsonl"
-        }
+    internal val sessionFileGlob: String get() = info.sessionFileGlob
 
     /** The agent's own instructions file in its home folder. */
-    val instructionsFileName: String
-        get() = when (this) {
-            CLAUDE -> "CLAUDE.md"
-            CODEX, GROK -> "AGENTS.md"
-            AGY -> "GEMINI.md"
-        }
+    val instructionsFileName: String get() = info.instructionsFileName
 
     /**
      * Where the instructions file is, for the agent at [home]. The
@@ -109,20 +81,20 @@ enum class AgentKind(val rawValue: String) {
         return "$folder/$instructionsFileName"
     }
 
-    val settingsFileName: String
-        get() = when (this) {
-            CLAUDE, AGY -> "settings.json"
-            CODEX, GROK -> "config.toml"
-        }
+    val settingsFileName: String get() = info.settingsFileName
 
     /**
      * Whether a new session takes its id from XFiles at start
      * (`--session-id`), so its log is known before it is written. Codex and
      * the Antigravity CLI pick their own.
      */
-    val takesSessionId: Boolean get() = this == CLAUDE || this == GROK
+    val takesSessionId: Boolean get() = info.takesSessionId
 
     companion object {
+        private val infos: Map<AgentKind, AgentKindInfo> by lazy {
+            agentKinds().mapNotNull { info -> fromRawValue(info.rawValue)?.let { it to info } }.toMap()
+        }
+
         fun fromRawValue(rawValue: String): AgentKind? = entries.firstOrNull { it.rawValue == rawValue }
 
         /**

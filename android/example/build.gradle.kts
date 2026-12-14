@@ -18,6 +18,8 @@ android {
         val build = (findProperty("buildNumber") as String?)?.toInt()
         versionCode = build ?: 1
         versionName = if (build != null) "0.1.$build" else "0.1"
+        // The ABIs the Rust core is built for; JNA also brings armeabi and MIPS copies.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64") }
     }
 
     // The published APK is signed with Muxview's own key, which CI passes in; without

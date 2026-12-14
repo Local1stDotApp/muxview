@@ -14,7 +14,7 @@ permissions:
 jobs:
   spec:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,6 +27,8 @@ jobs:
         run: python3 spec/completion/generate.py --check
       - name: The web page's icons match the mark
         run: python3 web/ui/icons.py --check
+      - name: Generated bindings match ffi/src
+        run: ffi/generate.sh --check
 
   feishu-bridge:
     runs-on: ubuntu-latest
@@ -43,7 +45,7 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: android
@@ -55,7 +57,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      # The runner's Android SDK (ANDROID_HOME); Gradle fetches platform 37.2 if it is missing.
+      # The runner's Android SDK (ANDROID_HOME); Gradle fetches platform 37.2
+      # and the NDK if they are missing, and builds the Rust core with the
+      # runner's rustup (the tests' copy for Linux, the example's for Android).
       - name: Core, SSH and screen tests
         run: ./gradlew :muxview-agent-core:test :muxview-agent-ssh:test :muxview-agent-ui:testDebugUnitTest
       - name: Screens library and example app
@@ -108,7 +112,8 @@ jobs:
              git diff --quiet "$BEFORE" HEAD -- web ':!web/README.md' ':!web/install.sh' \
                ':!web/compose.yaml' ':!web/muxview.example.json' ':!web/.gitignore' \
                core spec/l10n/strings.json Cargo.toml Cargo.lock rust-toolchain.toml \
-               feishu-bridge/Cargo.toml .github/workflows/ci.yml; then
+               feishu-bridge/Cargo.toml ffi/Cargo.toml ffi/bindgen/Cargo.toml \
+               .github/workflows/ci.yml; then
             echo changed=false >>"$GITHUB_OUTPUT"
           else
             echo changed=true >>"$GITHUB_OUTPUT"
@@ -193,11 +198,13 @@ jobs:
 
   apple:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Rust core (MuxviewRust.xcframework)
+        run: apple/Scripts/build-ffi.sh
       - name: MuxviewCore tests
         run: swift test
       - name: MuxviewUI (iOS)

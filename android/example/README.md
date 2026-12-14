@@ -18,8 +18,12 @@ From `android/`, with an emulator running:
 
 ```bash
 ../fixtures/agent-host/start.sh                 # a throwaway host on 127.0.0.1:2223 (Docker)
-./gradlew :muxview-example:installDebug         # JDK 17+, Android SDK platform 37.2
+./gradlew :muxview-example:installDebug         # JDK 17+, Android SDK platform 37.2, Rust (rustup)
 ```
+
+Gradle builds Muxview's Rust core with rustup's cargo and the Android NDK; if
+the NDK is missing and Android SDK licenses are accepted, the first build
+installs it.
 
 Add a host at `10.0.2.2`, port `2223`, user `xfiles`, password `xfiles`. The
 app shows the host's key the first time; compare it with
