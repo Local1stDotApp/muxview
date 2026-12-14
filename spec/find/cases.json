@@ -1,9 +1,12 @@
 {
   "about": [
-    "Find in a conversation: where a needle sits in a text. Case, accents and full/half width are ignored, as Find in Safari does;",
-    "the needle is trimmed, a blank one finds nothing, and matches don't overlap. Each case's ranges are [start, end) in UTF-16",
-    "units, in reading order. Run by the TranscriptSearch tests of core/, android/agent-core and apple/ (ranges, count, and the",
-    "matches in a title of that text) and by web/ui/test.mjs (fold.ts). Made-up words only."
+    "Find in a conversation: where a needle sits in a text. It compares as Find on iOS does (Foundation's case-, accent- and",
+    "width-insensitive search): case is folded fully (ß is ss, ς is σ); accents and the marks iOS ignores go, but Hindi, Bengali",
+    "and Gujarati vowel signs and the kana voicing marks stay; full- and half-width forms and numbers written in digits (², ①)",
+    "read as their plain forms; and a match takes whole characters, never part of ß, ﬁ, ガ or a Korean syllable. The needle is",
+    "trimmed, a blank one finds nothing, and matches don't overlap. Each case's ranges are [start, end) in UTF-16 units, in",
+    "reading order. Run by the TranscriptSearch tests of core/, android/agent-core and apple/ (ranges, count, and the matches",
+    "in a title of that text) and by web/ui/test.mjs (fold.ts). Made-up words only."
   ],
   "cases": [
     {"name": "Case is ignored both ways", "needle": "Zorvex", "text": "zorvex ZORVEX ZorVex", "ranges": [[0, 6], [7, 13], [14, 20]]},
@@ -60,6 +63,32 @@
     {"name": "Ideographic spaces around the needle are trimmed", "needle": "\u3000日志\u3000", "text": "查看日志", "ranges": [[2, 4]]},
     {"name": "An empty needle finds nothing", "needle": "", "text": "zorvex", "ranges": []},
     {"name": "A blank needle finds nothing", "needle": "   ", "text": "zorvex   ", "ranges": []},
-    {"name": "Empty text has nothing", "needle": "zorvex", "text": "", "ranges": []}
+    {"name": "Empty text has nothing", "needle": "zorvex", "text": "", "ranges": []},
+    {"name": "ß finds ss", "needle": "ss", "text": "aßb", "ranges": [[1, 2]]},
+    {"name": "ss finds ß", "needle": "ß", "text": "assb", "ranges": [[1, 3]]},
+    {"name": "Half of ß is no match", "needle": "s", "text": "aßb", "ranges": []},
+    {"name": "The capital ẞ finds ss", "needle": "ss", "text": "ẞ", "ranges": [[0, 1]]},
+    {"name": "A capital sigma finds a final sigma", "needle": "ΔΑΡΟΣ", "text": "δάρος", "ranges": [[0, 5]]},
+    {"name": "A sigma finds a final sigma", "needle": "δαροσ", "text": "δάρος", "ranges": [[0, 5]]},
+    {"name": "A voiced kana is a letter of its own, in the text", "needle": "カモル", "text": "ガモル", "ranges": []},
+    {"name": "A voiced kana is a letter of its own, in the needle", "needle": "ガモル", "text": "カモル", "ranges": []},
+    {"name": "A semi-voiced kana is a letter of its own", "needle": "ハモル", "text": "パモル", "ranges": []},
+    {"name": "A voiced kana finds itself", "needle": "ガモル", "text": "ガモル ガモル", "ranges": [[0, 3], [4, 7]]},
+    {"name": "A small kana is a letter of its own", "needle": "アモル", "text": "ァモル", "ranges": []},
+    {"name": "Part of a Korean syllable is no match", "needle": "하", "text": "한", "ranges": []},
+    {"name": "A Hindi vowel sign counts", "needle": "कर", "text": "क\u0941र", "ranges": []},
+    {"name": "A Hindi consonant matches before its vowel sign", "needle": "क", "text": "क\u0947", "ranges": [[0, 1]]},
+    {"name": "A Hindi nukta is ignored", "needle": "कर", "text": "क\u093cर", "ranges": [[0, 3]]},
+    {"name": "A Hindi letter written with its nukta", "needle": "जर", "text": "\u095bर", "ranges": [[0, 2]]},
+    {"name": "Thai tone marks are ignored", "needle": "มาล", "text": "ม\u0e49าล", "ranges": [[0, 4]]},
+    {"name": "A combining accent after the last letter is part of the match", "needle": "brele", "text": "brele\u0301 x", "ranges": [[0, 6]]},
+    {"name": "Part of a ligature is no match", "needle": "ilbor", "text": "\ufb01lbor", "ranges": []},
+    {"name": "A ligature's first letter alone is no match", "needle": "f", "text": "\ufb01lbor", "ranges": []},
+    {"name": "Hebrew points are ignored", "needle": "זרקם", "text": "ז\u05b8ר\u05b6קם", "ranges": [[0, 6]]},
+    {"name": "An Arabic letter with hamza is a letter of its own", "needle": "افل", "text": "أفل", "ranges": []},
+    {"name": "A circled number is its digits", "needle": "1", "text": "①", "ranges": [[0, 1]]},
+    {"name": "Other compatibility forms stay as they are", "needle": "zor...", "text": "zor…", "ranges": []},
+    {"name": "A trademark sign is not letters", "needle": "zortm", "text": "zor™", "ranges": []},
+    {"name": "The micro sign is mu", "needle": "5μs", "text": "took 5\u00b5s", "ranges": [[5, 8]]}
   ]
 }

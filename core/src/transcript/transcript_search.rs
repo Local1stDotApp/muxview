@@ -3,12 +3,14 @@
 
 use crate::prelude::*;
 use std::ops::Range;
-use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfkd_quick};
+use unicode_normalization::char::{decompose_canonical, decompose_compatible};
+use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfc_quick};
 
 /// Find in a session's conversation: every place a word turns up, in the
 /// title, the messages, the tool calls and their output, and the summaries
 /// that replaced compacted parts. Matching ignores case, accents and
-/// full/half width, as Find in Safari does.
+/// full/half width as Find on iOS does (Foundation's search), and takes whole
+/// characters: spec/find/cases.json has the rules.
 pub struct TranscriptSearch;
 
 /// Where a match is.
@@ -65,7 +67,7 @@ impl TranscriptSearch {
         entries: &[SessionTranscriptEntry],
         outgoing: &[String],
     ) -> Vec<TranscriptSearchMatch> {
-        let needle = Self::fold(kt::trim(query)).text;
+        let needle = Self::needle(query);
         if needle.is_empty() {
             return Vec::new();
         }
@@ -107,7 +109,7 @@ impl TranscriptSearch {
     /// Where `needle` sits in `text`, for highlighting what a row shows, in
     /// UTF-16 units as on the screens (Kotlin's `start until end`).
     pub fn ranges(needle: &str, text: &str) -> Vec<Range<i32>> {
-        let folded = Self::fold(kt::trim(needle)).text;
+        let folded = Self::needle(needle);
         if folded.is_empty() || text.is_empty() {
             return Vec::new();
         }
@@ -154,7 +156,19 @@ impl TranscriptSearch {
 
     // ---- Folding ----
 
-    /// `needle` is already folded. Matches do not overlap, as Find's do not.
+    /// The words looked for, folded: trimmed, and composed first, so a needle
+    /// pasted as a letter and its mark finds the letter.
+    fn needle(query: &str) -> String {
+        let trimmed = kt::trim(query);
+        if trimmed.is_ascii() {
+            return trimmed.to_ascii_lowercase();
+        }
+        Self::fold(&trimmed.nfc().collect::<String>()).text
+    }
+
+    /// `needle` is already folded. Matches do not overlap, as Find's do not,
+    /// and take whole characters of the text: never half of ß or ﬁ, nor the カ
+    /// of ガ.
     fn folded_ranges(needle: &str, text: &str) -> Vec<Range<i32>> {
         if needle.is_empty() || text.is_empty() {
             return Vec::new();
@@ -168,8 +182,12 @@ impl TranscriptSearch {
             // `find` stops only where a character starts.
             let first = haystack.offsets.partition_point(|&offset| offset < at);
             let last = first + length - 1;
-            found.push(haystack.starts[first]..haystack.ends[last]);
-            from = at + needle.len();
+            if haystack.starts_character(first) && haystack.ends_character(last) {
+                found.push(haystack.starts[first]..haystack.ends[last]);
+                from = at + needle.len();
+            } else {
+                from = at + haystack.text[at..].chars().next().map_or(1, char::len_utf8);
+            }
         }
         found
     }
@@ -184,42 +202,23 @@ impl TranscriptSearch {
         let mut index = 0i32;
         for c in text.chars() {
             let next = index + c.len_utf16() as i32;
-            Self::fold_code_point(c, &mut |out| {
+            let before = folded.starts.len();
+            fold_character(c, &mut |out| {
                 folded.offsets.push(folded.text.len());
                 folded.text.push(out);
                 folded.starts.push(index);
                 folded.ends.push(next);
             });
+            // A mark of its own belongs to the letter before it: a match that
+            // ends on that letter takes it along.
+            if folded.starts.len() == before
+                && let Some(end) = folded.ends.last_mut()
+            {
+                *end = next;
+            }
             index = next;
         }
         folded
-    }
-
-    fn fold_code_point(c: char, push: &mut impl FnMut(char)) {
-        if c.is_ascii() {
-            push(c.to_ascii_lowercase());
-            return;
-        }
-        // Most characters fold to themselves; this only saves the work.
-        let mut lower = c.to_lowercase();
-        if lower.len() == 1
-            && lower.next() == Some(c)
-            && is_nfkd_quick(std::iter::once(c)) == IsNormalized::Yes
-        {
-            if !is_non_spacing_mark(c) {
-                push(c);
-            }
-            return;
-        }
-        // Compatibility forms (full width `ｃ`) to their plain letters,
-        // accents to marks of their own…
-        let decomposed: String = c.nfkd().collect();
-        // …which are dropped.
-        for out in decomposed.to_lowercase().nfkd() {
-            if !is_non_spacing_mark(out) {
-                push(out);
-            }
-        }
     }
 }
 
@@ -233,18 +232,141 @@ struct TranscriptSearchFolded {
     ends: Vec<i32>,
 }
 
-/// Java's `Character.getType(c) == NON_SPACING_MARK` for one UTF-16 unit,
-/// which Kotlin asks of each unit of the folded text: a character outside the
-/// basic plane is a pair of surrogates there, never a mark.
+impl TranscriptSearchFolded {
+    /// Whether the character at `at` is the first of what one character of
+    /// the original folded to (ß gives two): those share their start.
+    fn starts_character(&self, at: usize) -> bool {
+        at == 0 || self.starts[at - 1] != self.starts[at]
+    }
+
+    fn ends_character(&self, at: usize) -> bool {
+        at + 1 == self.starts.len() || self.starts[at + 1] != self.starts[at]
+    }
+}
+
+/// What one character of a text folds to, which is nothing for a mark Find
+/// ignores.
+fn fold_character(c: char, push: &mut impl FnMut(char)) {
+    if c.is_ascii() {
+        push(c.to_ascii_lowercase());
+        return;
+    }
+    // Han characters fold to themselves: the common case in Chinese text,
+    // without the lookups.
+    if matches!(c, '\u{4E00}'..='\u{9FFF}' | '\u{3400}'..='\u{4DBF}') {
+        push(c);
+        return;
+    }
+    // The spaces that differ from the plain one only in width or in not
+    // breaking a line, as on iOS.
+    if matches!(
+        c,
+        '\u{A0}' | '\u{2000}'..='\u{200A}' | '\u{202F}' | '\u{205F}' | '\u{3000}'
+    ) {
+        push(' ');
+        return;
+    }
+    if is_ignored_mark(c) {
+        return;
+    }
+    if is_nfc_quick(std::iter::once(c)) == IsNormalized::Yes {
+        fold_letter(c, push);
+        return;
+    }
+    // A character that NFC takes apart (the ohm sign, ਫ਼ as ਫ and its mark)
+    // folds as those parts.
+    for (at, part) in std::iter::once(c).nfc().enumerate() {
+        if at == 0 || !is_ignored_mark(part) {
+            fold_letter(part, push);
+        }
+    }
+}
+
+/// Full- and half-width forms, and numbers written with digits (², ①, ½),
+/// read as their compatibility forms; other compatibility forms (™, …) stay
+/// as they are, as on iOS. ﬁ comes apart in case folding.
+fn fold_letter(c: char, push: &mut impl FnMut(char)) {
+    if matches!(c, '\u{FF00}'..='\u{FFEF}') || (c.is_numeric() && has_compatible_digits(c)) {
+        decompose_compatible(c, |part| fold_decomposed(part, push));
+    } else {
+        fold_decomposed(c, push);
+    }
+}
+
+fn has_compatible_digits(c: char) -> bool {
+    let mut digits = false;
+    decompose_compatible(c, |part| digits |= part.is_ascii_digit());
+    digits
+}
+
+/// `c` taken apart: a Latin, Greek or Cyrillic letter drops its accents (≠
+/// too, an equals sign with a stroke), and a Devanagari or Bengali letter its
+/// nukta, as on iOS. Other letters keep theirs: ガ is not カ, nor أ ا. A
+/// Korean syllable comes apart into the letters it is spelled with.
+fn fold_decomposed(c: char, push: &mut impl FnMut(char)) {
+    // A canonical decomposition is at most four characters long.
+    let mut parts = ['\0'; 4];
+    let mut count = 0;
+    decompose_canonical(c, |part| {
+        parts[count] = part;
+        count += 1;
+    });
+    let parts = &parts[..count];
+    let strip = parts[0] < '\u{530}'
+        || parts
+            .iter()
+            .any(|&part| part == '\u{93C}' || part == '\u{9BC}');
+    for &part in parts {
+        if !(strip && is_ignored_mark(part)) {
+            case_fold(part, push);
+        }
+    }
+}
+
+/// Full case folding, as on iOS: ß is ss, ς is σ, ﬁ is fi. Lower, upper and
+/// lower again reach the same classes, but for Turkish ı, which stays a letter
+/// of its own.
+fn case_fold(c: char, push: &mut impl FnMut(char)) {
+    if c == 'ı' {
+        push(c);
+        return;
+    }
+    for lower in c.to_lowercase() {
+        for upper in lower.to_uppercase() {
+            for folded in upper.to_lowercase() {
+                push(folded);
+            }
+        }
+    }
+}
+
+/// A mark of its own that Find ignores, as Find on iOS does: the basic
+/// plane's non-spacing marks but the vowel signs and viramas of Devanagari,
+/// Bengali and Gujarati, and the kana voicing marks, which change the letter.
+fn is_ignored_mark(c: char) -> bool {
+    is_non_spacing_mark(c) && !in_ranges(KEPT_MARKS, c as u32)
+}
+
+fn in_ranges(ranges: &[(u32, u32)], code: u32) -> bool {
+    let at = ranges.partition_point(|&(_, last)| last < code);
+    ranges.get(at).is_some_and(|&(first, _)| first <= code)
+}
+
+/// The non-spacing marks Find on iOS keeps, found by asking Foundation about
+/// each one (macOS 27): first and last of each run.
+#[rustfmt::skip]
+const KEPT_MARKS: &[(u32, u32)] = &[
+    (0x093A, 0x093A), (0x0941, 0x0948), (0x094D, 0x094D), (0x0955, 0x0957), (0x0962, 0x0963),
+    (0x09C1, 0x09C4), (0x09CD, 0x09CD), (0x09E2, 0x09E3), (0x0AC1, 0x0AC5), (0x0AC7, 0x0AC8),
+    (0x0ACD, 0x0ACD), (0x0AE2, 0x0AE3), (0x3099, 0x309A), (0xA8FF, 0xA8FF),
+];
+
+/// Java's `Character.getType(c) == NON_SPACING_MARK`, for the basic plane
+/// only: Foundation lets the marks beyond it through in some places and not
+/// others, so they count everywhere.
 fn is_non_spacing_mark(c: char) -> bool {
     let code = c as u32;
-    if code > 0xFFFF {
-        return false;
-    }
-    let at = NON_SPACING_MARKS.partition_point(|&(_, last)| last < code);
-    NON_SPACING_MARKS
-        .get(at)
-        .is_some_and(|&(first, _)| first <= code)
+    code <= 0xFFFF && in_ranges(NON_SPACING_MARKS, code)
 }
 
 /// The basic plane's non-spacing marks (general category Mn), as JDK 25
