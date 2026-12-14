@@ -525,6 +525,22 @@ fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
+    typealias FfiType = UInt64
+    typealias SwiftType = UInt64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
     typealias FfiType = Int64
     typealias SwiftType = Int64
@@ -641,6 +657,289 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
         writeBytes(&buf, value)
     }
 }
+
+
+
+
+/**
+ * A Markdown file with a YAML header (`---` … `---`) of simple `key: value`
+ * lines, edited in place: every line the app does not change stays as it
+ * was. Calls take turns.
+ */
+public protocol FfiFrontmatterDocumentProtocol: AnyObject, Sendable {
+    
+    func body()  -> String
+    
+    func copy()  -> FfiFrontmatterDocument
+    
+    func gap()  -> String
+    
+    func header()  -> [String]?
+    
+    func set(key: String, value: String?) 
+    
+    func setBody(body: String) 
+    
+    func setGap(gap: String) 
+    
+    func setHeader(header: [String]?) 
+    
+    func text()  -> String
+    
+    func value(key: String)  -> String?
+    
+}
+/**
+ * A Markdown file with a YAML header (`---` … `---`) of simple `key: value`
+ * lines, edited in place: every line the app does not change stays as it
+ * was. Calls take turns.
+ */
+open class FfiFrontmatterDocument: FfiFrontmatterDocumentProtocol, @unchecked Sendable, Equatable, Hashable, CustomDebugStringConvertible {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_muxview_ffi_fn_clone_ffifrontmatterdocument(self.handle, $0) }
+    }
+public convenience init(header: [String]?, gap: String, body: String) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_constructor_ffifrontmatterdocument_new(
+        FfiConverterOptionSequenceString.lower(header),
+        FfiConverterString.lower(gap),
+        FfiConverterString.lower(body),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_muxview_ffi_fn_free_ffifrontmatterdocument(handle, $0) }
+    }
+
+    
+public static func fromText(text: String) -> FfiFrontmatterDocument  {
+    return try!  FfiConverterTypeFfiFrontmatterDocument_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_constructor_ffifrontmatterdocument_from_text(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+open func body() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_body(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func copy() -> FfiFrontmatterDocument  {
+    return try!  FfiConverterTypeFfiFrontmatterDocument_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_copy(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func gap() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_gap(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func header() -> [String]?  {
+    return try!  FfiConverterOptionSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_header(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func set(key: String, value: String?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_set(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),
+        FfiConverterOptionString.lower(value),uniffiCallStatus
+    )
+}
+}
+    
+open func setBody(body: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_set_body(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(body),uniffiCallStatus
+    )
+}
+}
+    
+open func setGap(gap: String)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_set_gap(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(gap),uniffiCallStatus
+    )
+}
+}
+    
+open func setHeader(header: [String]?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_set_header(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionSequenceString.lower(header),uniffiCallStatus
+    )
+}
+}
+    
+open func text() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_text(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func value(key: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_value(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+// The local Rust `Debug` implementation.
+public var debugDescription: String {
+    return try!  FfiConverterString.lift(
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_uniffi_trait_debug(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+    )
+}
+// The local Rust `Eq` implementation - only `eq` is used.
+public static func == (self: FfiFrontmatterDocument, other: FfiFrontmatterDocument) -> Bool {
+    return try!  FfiConverterBool.lift(
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_uniffi_trait_eq_eq(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiFrontmatterDocument_lower(other),uniffiCallStatus
+    )
+}
+    )
+}
+// The local Rust `Hash` implementation
+public func hash(into hasher: inout Hasher) {
+    let val = try!  FfiConverterUInt64.lift(
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_uniffi_trait_hash(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+    )
+    hasher.combine(val)
+}
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiFrontmatterDocument: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = FfiFrontmatterDocument
+
+    public static func lift(_ handle: UInt64) throws -> FfiFrontmatterDocument {
+        return FfiFrontmatterDocument(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: FfiFrontmatterDocument) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiFrontmatterDocument {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: FfiFrontmatterDocument, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiFrontmatterDocument_lift(_ handle: UInt64) throws -> FfiFrontmatterDocument {
+    return try FfiConverterTypeFfiFrontmatterDocument.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiFrontmatterDocument_lower(_ value: FfiFrontmatterDocument) -> UInt64 {
+    return FfiConverterTypeFfiFrontmatterDocument.lower(value)
+}
+
+
 
 
 
@@ -1600,6 +1899,134 @@ public func FfiConverterTypeAgentCompletionToken_lift(_ buf: RustBuffer) throws 
 }
 
 
+public struct AgentDocumentSummary: Equatable, Hashable {
+    public let kind: AgentDocumentKind
+    public let path: String
+    public let name: String
+    public let description: String?
+    public let excerpt: String?
+    public let readOnly: Bool
+    public let group: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: AgentDocumentKind, path: String, name: String, description: String?, excerpt: String?, readOnly: Bool, group: String?) {
+        self.kind = kind
+        self.path = path
+        self.name = name
+        self.description = description
+        self.excerpt = excerpt
+        self.readOnly = readOnly
+        self.group = group
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentDocumentSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentDocumentSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentDocumentSummary {
+        return
+            try AgentDocumentSummary(
+                kind: FfiConverterTypeAgentDocumentKind.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                description: FfiConverterOptionString.read(from: &buf), 
+                excerpt: FfiConverterOptionString.read(from: &buf), 
+                readOnly: FfiConverterBool.read(from: &buf), 
+                group: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentDocumentSummary, into buf: inout [UInt8]) {
+        FfiConverterTypeAgentDocumentKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.description, into: &buf)
+        FfiConverterOptionString.write(value.excerpt, into: &buf)
+        FfiConverterBool.write(value.readOnly, into: &buf)
+        FfiConverterOptionString.write(value.group, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentDocumentSummary_lift(_ buf: RustBuffer) throws -> AgentDocumentSummary {
+    return try FfiConverterTypeAgentDocumentSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentDocumentSummary_lower(_ value: AgentDocumentSummary) -> RustBuffer {
+    return FfiConverterTypeAgentDocumentSummary.lower(value)
+}
+
+
+public struct AgentDocumentsLocation: Equatable, Hashable {
+    public let folder: String
+    public let file: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(folder: String, file: String) {
+        self.folder = folder
+        self.file = file
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentDocumentsLocation: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentDocumentsLocation: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentDocumentsLocation {
+        return
+            try AgentDocumentsLocation(
+                folder: FfiConverterString.read(from: &buf), 
+                file: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentDocumentsLocation, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.folder, into: &buf)
+        FfiConverterString.write(value.file, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentDocumentsLocation_lift(_ buf: RustBuffer) throws -> AgentDocumentsLocation {
+    return try FfiConverterTypeAgentDocumentsLocation.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentDocumentsLocation_lower(_ value: AgentDocumentsLocation) -> RustBuffer {
+    return FfiConverterTypeAgentDocumentsLocation.lower(value)
+}
+
+
 /**
  * What the apps need to know about one agent, read once when they start.
  */
@@ -1769,6 +2196,373 @@ public func FfiConverterTypeAgentKindInfo_lift(_ buf: RustBuffer) throws -> Agen
 }
 
 
+public struct AgentPermissions: Equatable, Hashable {
+    public let mode: String?
+    public let allow: [String]
+    public let deny: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(mode: String?, allow: [String], deny: [String]) {
+        self.mode = mode
+        self.allow = allow
+        self.deny = deny
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentPermissions: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentPermissions: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentPermissions {
+        return
+            try AgentPermissions(
+                mode: FfiConverterOptionString.read(from: &buf), 
+                allow: FfiConverterSequenceString.read(from: &buf), 
+                deny: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentPermissions, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.mode, into: &buf)
+        FfiConverterSequenceString.write(value.allow, into: &buf)
+        FfiConverterSequenceString.write(value.deny, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentPermissions_lift(_ buf: RustBuffer) throws -> AgentPermissions {
+    return try FfiConverterTypeAgentPermissions.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentPermissions_lower(_ value: AgentPermissions) -> RustBuffer {
+    return FfiConverterTypeAgentPermissions.lower(value)
+}
+
+
+public struct AgentStartOptions: Equatable, Hashable {
+    public let mode: String?
+    public let effort: String?
+    public let model: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(mode: String?, effort: String?, model: String?) {
+        self.mode = mode
+        self.effort = effort
+        self.model = model
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentStartOptions: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentStartOptions: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentStartOptions {
+        return
+            try AgentStartOptions(
+                mode: FfiConverterOptionString.read(from: &buf), 
+                effort: FfiConverterOptionString.read(from: &buf), 
+                model: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentStartOptions, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.mode, into: &buf)
+        FfiConverterOptionString.write(value.effort, into: &buf)
+        FfiConverterOptionString.write(value.model, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentStartOptions_lift(_ buf: RustBuffer) throws -> AgentStartOptions {
+    return try FfiConverterTypeAgentStartOptions.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentStartOptions_lower(_ value: AgentStartOptions) -> RustBuffer {
+    return FfiConverterTypeAgentStartOptions.lower(value)
+}
+
+
+public struct CodexModel: Equatable, Hashable {
+    public let slug: String
+    public let displayName: String
+    public let summary: String?
+    public let efforts: [String]
+    public let defaultEffort: String?
+    public let listed: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(slug: String, displayName: String, summary: String?, efforts: [String], defaultEffort: String?, listed: Bool) {
+        self.slug = slug
+        self.displayName = displayName
+        self.summary = summary
+        self.efforts = efforts
+        self.defaultEffort = defaultEffort
+        self.listed = listed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CodexModel: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCodexModel: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CodexModel {
+        return
+            try CodexModel(
+                slug: FfiConverterString.read(from: &buf), 
+                displayName: FfiConverterString.read(from: &buf), 
+                summary: FfiConverterOptionString.read(from: &buf), 
+                efforts: FfiConverterSequenceString.read(from: &buf), 
+                defaultEffort: FfiConverterOptionString.read(from: &buf), 
+                listed: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CodexModel, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.slug, into: &buf)
+        FfiConverterString.write(value.displayName, into: &buf)
+        FfiConverterOptionString.write(value.summary, into: &buf)
+        FfiConverterSequenceString.write(value.efforts, into: &buf)
+        FfiConverterOptionString.write(value.defaultEffort, into: &buf)
+        FfiConverterBool.write(value.listed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCodexModel_lift(_ buf: RustBuffer) throws -> CodexModel {
+    return try FfiConverterTypeCodexModel.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCodexModel_lower(_ value: CodexModel) -> RustBuffer {
+    return FfiConverterTypeCodexModel.lower(value)
+}
+
+
+public struct CodexModelCatalog: Equatable, Hashable {
+    public let models: [CodexModel]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(models: [CodexModel]) {
+        self.models = models
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CodexModelCatalog: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCodexModelCatalog: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CodexModelCatalog {
+        return
+            try CodexModelCatalog(
+                models: FfiConverterSequenceTypeCodexModel.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CodexModelCatalog, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeCodexModel.write(value.models, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCodexModelCatalog_lift(_ buf: RustBuffer) throws -> CodexModelCatalog {
+    return try FfiConverterTypeCodexModelCatalog.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCodexModelCatalog_lower(_ value: CodexModelCatalog) -> RustBuffer {
+    return FfiConverterTypeCodexModelCatalog.lower(value)
+}
+
+
+public struct CodexPlugin: Equatable, Hashable {
+    public let name: String
+    public let displayName: String
+    public let summary: String?
+    public let version: String?
+    public let marketplace: String
+    public let folder: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, displayName: String, summary: String?, version: String?, marketplace: String, folder: String) {
+        self.name = name
+        self.displayName = displayName
+        self.summary = summary
+        self.version = version
+        self.marketplace = marketplace
+        self.folder = folder
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension CodexPlugin: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCodexPlugin: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CodexPlugin {
+        return
+            try CodexPlugin(
+                name: FfiConverterString.read(from: &buf), 
+                displayName: FfiConverterString.read(from: &buf), 
+                summary: FfiConverterOptionString.read(from: &buf), 
+                version: FfiConverterOptionString.read(from: &buf), 
+                marketplace: FfiConverterString.read(from: &buf), 
+                folder: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: CodexPlugin, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.displayName, into: &buf)
+        FfiConverterOptionString.write(value.summary, into: &buf)
+        FfiConverterOptionString.write(value.version, into: &buf)
+        FfiConverterString.write(value.marketplace, into: &buf)
+        FfiConverterString.write(value.folder, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCodexPlugin_lift(_ buf: RustBuffer) throws -> CodexPlugin {
+    return try FfiConverterTypeCodexPlugin.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeCodexPlugin_lower(_ value: CodexPlugin) -> RustBuffer {
+    return FfiConverterTypeCodexPlugin.lower(value)
+}
+
+
+/**
+ * Where an agent lives on one server.
+ */
+public struct FfiAgentHome: Equatable, Hashable {
+    public let kind: FfiAgentKind
+    public let path: String
+    public let binaryInstalled: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: FfiAgentKind, path: String, binaryInstalled: Bool) {
+        self.kind = kind
+        self.path = path
+        self.binaryInstalled = binaryInstalled
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiAgentHome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiAgentHome: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiAgentHome {
+        return
+            try FfiAgentHome(
+                kind: FfiConverterTypeFfiAgentKind.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf), 
+                binaryInstalled: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiAgentHome, into buf: inout [UInt8]) {
+        FfiConverterTypeFfiAgentKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterBool.write(value.binaryInstalled, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiAgentHome_lift(_ buf: RustBuffer) throws -> FfiAgentHome {
+    return try FfiConverterTypeFfiAgentHome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiAgentHome_lower(_ value: FfiAgentHome) -> RustBuffer {
+    return FfiConverterTypeFfiAgentHome.lower(value)
+}
+
+
 /**
  * Where uploaded attachments go, their file mode, and the largest one.
  */
@@ -1885,6 +2679,367 @@ public func FfiConverterTypeFfiBackgroundTask_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeFfiBackgroundTask_lower(_ value: FfiBackgroundTask) -> RustBuffer {
     return FfiConverterTypeFfiBackgroundTask.lower(value)
+}
+
+
+/**
+ * The fields of Claude Code's `settings.json` the apps show.
+ */
+public struct FfiClaudeSettings: Equatable, Hashable {
+    public let model: String?
+    public let permissionMode: String?
+    public let enabledPlugins: [FfiPluginFlag]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(model: String?, permissionMode: String?, enabledPlugins: [FfiPluginFlag]) {
+        self.model = model
+        self.permissionMode = permissionMode
+        self.enabledPlugins = enabledPlugins
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiClaudeSettings: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiClaudeSettings: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiClaudeSettings {
+        return
+            try FfiClaudeSettings(
+                model: FfiConverterOptionString.read(from: &buf), 
+                permissionMode: FfiConverterOptionString.read(from: &buf), 
+                enabledPlugins: FfiConverterSequenceTypeFfiPluginFlag.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiClaudeSettings, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.model, into: &buf)
+        FfiConverterOptionString.write(value.permissionMode, into: &buf)
+        FfiConverterSequenceTypeFfiPluginFlag.write(value.enabledPlugins, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiClaudeSettings_lift(_ buf: RustBuffer) throws -> FfiClaudeSettings {
+    return try FfiConverterTypeFfiClaudeSettings.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiClaudeSettings_lower(_ value: FfiClaudeSettings) -> RustBuffer {
+    return FfiConverterTypeFfiClaudeSettings.lower(value)
+}
+
+
+/**
+ * The keys Setup edits, and the values it offers.
+ */
+public struct FfiCodexConfigKeys: Equatable, Hashable {
+    public let model: String
+    public let approvalPolicy: String
+    public let sandboxMode: String
+    public let approvalPolicies: [String]
+    public let sandboxModes: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(model: String, approvalPolicy: String, sandboxMode: String, approvalPolicies: [String], sandboxModes: [String]) {
+        self.model = model
+        self.approvalPolicy = approvalPolicy
+        self.sandboxMode = sandboxMode
+        self.approvalPolicies = approvalPolicies
+        self.sandboxModes = sandboxModes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiCodexConfigKeys: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiCodexConfigKeys: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiCodexConfigKeys {
+        return
+            try FfiCodexConfigKeys(
+                model: FfiConverterString.read(from: &buf), 
+                approvalPolicy: FfiConverterString.read(from: &buf), 
+                sandboxMode: FfiConverterString.read(from: &buf), 
+                approvalPolicies: FfiConverterSequenceString.read(from: &buf), 
+                sandboxModes: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiCodexConfigKeys, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.model, into: &buf)
+        FfiConverterString.write(value.approvalPolicy, into: &buf)
+        FfiConverterString.write(value.sandboxMode, into: &buf)
+        FfiConverterSequenceString.write(value.approvalPolicies, into: &buf)
+        FfiConverterSequenceString.write(value.sandboxModes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiCodexConfigKeys_lift(_ buf: RustBuffer) throws -> FfiCodexConfigKeys {
+    return try FfiConverterTypeFfiCodexConfigKeys.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiCodexConfigKeys_lower(_ value: FfiCodexConfigKeys) -> RustBuffer {
+    return FfiConverterTypeFfiCodexConfigKeys.lower(value)
+}
+
+
+public struct FfiCodexModelConstants: Equatable, Hashable {
+    public let fileName: String
+    public let effortOrder: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(fileName: String, effortOrder: [String]) {
+        self.fileName = fileName
+        self.effortOrder = effortOrder
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiCodexModelConstants: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiCodexModelConstants: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiCodexModelConstants {
+        return
+            try FfiCodexModelConstants(
+                fileName: FfiConverterString.read(from: &buf), 
+                effortOrder: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiCodexModelConstants, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.fileName, into: &buf)
+        FfiConverterSequenceString.write(value.effortOrder, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiCodexModelConstants_lift(_ buf: RustBuffer) throws -> FfiCodexModelConstants {
+    return try FfiConverterTypeFfiCodexModelConstants.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiCodexModelConstants_lower(_ value: FfiCodexModelConstants) -> RustBuffer {
+    return FfiConverterTypeFfiCodexModelConstants.lower(value)
+}
+
+
+public struct FfiDocumentCount: Equatable, Hashable {
+    public let kind: AgentDocumentKind
+    public let count: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: AgentDocumentKind, count: Int32) {
+        self.kind = kind
+        self.count = count
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiDocumentCount: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiDocumentCount: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiDocumentCount {
+        return
+            try FfiDocumentCount(
+                kind: FfiConverterTypeAgentDocumentKind.read(from: &buf), 
+                count: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiDocumentCount, into buf: inout [UInt8]) {
+        FfiConverterTypeAgentDocumentKind.write(value.kind, into: &buf)
+        FfiConverterInt32.write(value.count, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiDocumentCount_lift(_ buf: RustBuffer) throws -> FfiDocumentCount {
+    return try FfiConverterTypeFfiDocumentCount.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiDocumentCount_lower(_ value: FfiDocumentCount) -> RustBuffer {
+    return FfiConverterTypeFfiDocumentCount.lower(value)
+}
+
+
+/**
+ * What the apps need about a kind of document, for `agent`.
+ */
+public struct FfiDocumentKindInfo: Equatable, Hashable {
+    public let rawValue: String
+    public let folder: String
+    public let canCreate: Bool
+    public let namesFile: Bool
+    public let available: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(rawValue: String, folder: String, canCreate: Bool, namesFile: Bool, available: Bool) {
+        self.rawValue = rawValue
+        self.folder = folder
+        self.canCreate = canCreate
+        self.namesFile = namesFile
+        self.available = available
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiDocumentKindInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiDocumentKindInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiDocumentKindInfo {
+        return
+            try FfiDocumentKindInfo(
+                rawValue: FfiConverterString.read(from: &buf), 
+                folder: FfiConverterString.read(from: &buf), 
+                canCreate: FfiConverterBool.read(from: &buf), 
+                namesFile: FfiConverterBool.read(from: &buf), 
+                available: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiDocumentKindInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.rawValue, into: &buf)
+        FfiConverterString.write(value.folder, into: &buf)
+        FfiConverterBool.write(value.canCreate, into: &buf)
+        FfiConverterBool.write(value.namesFile, into: &buf)
+        FfiConverterBool.write(value.available, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiDocumentKindInfo_lift(_ buf: RustBuffer) throws -> FfiDocumentKindInfo {
+    return try FfiConverterTypeFfiDocumentKindInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiDocumentKindInfo_lower(_ value: FfiDocumentKindInfo) -> RustBuffer {
+    return FfiConverterTypeFfiDocumentKindInfo.lower(value)
+}
+
+
+public struct FfiDocumentsConstants: Equatable, Hashable {
+    public let doneMarker: String
+    public let headBytes: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(doneMarker: String, headBytes: Int32) {
+        self.doneMarker = doneMarker
+        self.headBytes = headBytes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiDocumentsConstants: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiDocumentsConstants: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiDocumentsConstants {
+        return
+            try FfiDocumentsConstants(
+                doneMarker: FfiConverterString.read(from: &buf), 
+                headBytes: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiDocumentsConstants, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.doneMarker, into: &buf)
+        FfiConverterInt32.write(value.headBytes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiDocumentsConstants_lift(_ buf: RustBuffer) throws -> FfiDocumentsConstants {
+    return try FfiConverterTypeFfiDocumentsConstants.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiDocumentsConstants_lower(_ value: FfiDocumentsConstants) -> RustBuffer {
+    return FfiConverterTypeFfiDocumentsConstants.lower(value)
 }
 
 
@@ -2399,6 +3554,120 @@ public func FfiConverterTypeFfiLogReaderConstants_lift(_ buf: RustBuffer) throws
 
 
 /**
+ * One `enabledPlugins` entry: `"name@marketplace": true | false`.
+ */
+public struct FfiPluginFlag: Equatable, Hashable {
+    public let key: String
+    public let enabled: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(key: String, enabled: Bool) {
+        self.key = key
+        self.enabled = enabled
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiPluginFlag: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiPluginFlag: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiPluginFlag {
+        return
+            try FfiPluginFlag(
+                key: FfiConverterString.read(from: &buf), 
+                enabled: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiPluginFlag, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.key, into: &buf)
+        FfiConverterBool.write(value.enabled, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiPluginFlag_lift(_ buf: RustBuffer) throws -> FfiPluginFlag {
+    return try FfiConverterTypeFfiPluginFlag.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiPluginFlag_lower(_ value: FfiPluginFlag) -> RustBuffer {
+    return FfiConverterTypeFfiPluginFlag.lower(value)
+}
+
+
+/**
+ * A plugin's key as its name and marketplace.
+ */
+public struct FfiPluginKey: Equatable, Hashable {
+    public let name: String
+    public let marketplace: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, marketplace: String?) {
+        self.name = name
+        self.marketplace = marketplace
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiPluginKey: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiPluginKey: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiPluginKey {
+        return
+            try FfiPluginKey(
+                name: FfiConverterString.read(from: &buf), 
+                marketplace: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiPluginKey, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.marketplace, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiPluginKey_lift(_ buf: RustBuffer) throws -> FfiPluginKey {
+    return try FfiConverterTypeFfiPluginKey.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiPluginKey_lower(_ value: FfiPluginKey) -> RustBuffer {
+    return FfiConverterTypeFfiPluginKey.lower(value)
+}
+
+
+/**
  * A stretch of text in UTF-16 units: `start` up to (not including) `end`.
  */
 public struct FfiRange: Equatable, Hashable {
@@ -2510,6 +3779,80 @@ public func FfiConverterTypeFfiSearchMatch_lift(_ buf: RustBuffer) throws -> Ffi
 
 
 /**
+ * What Setup shows about a home: how many documents of each kind, the
+ * settings files, Codex's plugins.
+ */
+public struct FfiSetupSummary: Equatable, Hashable {
+    public let counts: [FfiDocumentCount]
+    public let syncedSkills: Int32
+    public let settings: Data?
+    public let installedPlugins: Data?
+    public let codexOverride: Bool
+    public let codexPlugins: [CodexPlugin]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(counts: [FfiDocumentCount], syncedSkills: Int32, settings: Data?, installedPlugins: Data?, codexOverride: Bool, codexPlugins: [CodexPlugin]) {
+        self.counts = counts
+        self.syncedSkills = syncedSkills
+        self.settings = settings
+        self.installedPlugins = installedPlugins
+        self.codexOverride = codexOverride
+        self.codexPlugins = codexPlugins
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiSetupSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiSetupSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiSetupSummary {
+        return
+            try FfiSetupSummary(
+                counts: FfiConverterSequenceTypeFfiDocumentCount.read(from: &buf), 
+                syncedSkills: FfiConverterInt32.read(from: &buf), 
+                settings: FfiConverterOptionData.read(from: &buf), 
+                installedPlugins: FfiConverterOptionData.read(from: &buf), 
+                codexOverride: FfiConverterBool.read(from: &buf), 
+                codexPlugins: FfiConverterSequenceTypeCodexPlugin.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiSetupSummary, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeFfiDocumentCount.write(value.counts, into: &buf)
+        FfiConverterInt32.write(value.syncedSkills, into: &buf)
+        FfiConverterOptionData.write(value.settings, into: &buf)
+        FfiConverterOptionData.write(value.installedPlugins, into: &buf)
+        FfiConverterBool.write(value.codexOverride, into: &buf)
+        FfiConverterSequenceTypeCodexPlugin.write(value.codexPlugins, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiSetupSummary_lift(_ buf: RustBuffer) throws -> FfiSetupSummary {
+    return try FfiConverterTypeFfiSetupSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiSetupSummary_lower(_ value: FfiSetupSummary) -> RustBuffer {
+    return FfiConverterTypeFfiSetupSummary.lower(value)
+}
+
+
+/**
  * Where a stretch of a tool's output starts and ends, in UTF-16 units.
  */
 public struct FfiSpan: Equatable, Hashable {
@@ -2563,6 +3906,111 @@ public func FfiConverterTypeFfiSpan_lift(_ buf: RustBuffer) throws -> FfiSpan {
 #endif
 @Sendable public func FfiConverterTypeFfiSpan_lower(_ value: FfiSpan) -> RustBuffer {
     return FfiConverterTypeFfiSpan.lower(value)
+}
+
+
+/**
+ * The choices each agent offers when a session starts.
+ */
+public struct FfiStartConstants: Equatable, Hashable {
+    public let bypassMode: String
+    public let modes: [String]
+    public let efforts: [String]
+    public let models: [String]
+    public let codexAsk: String
+    public let codexApproveForMe: String
+    public let codexFullAccess: String
+    public let codexReadOnly: String
+    public let codexModes: [String]
+    public let codexEfforts: [String]
+    public let grokModes: [String]
+    public let grokEfforts: [String]
+    public let agyModes: [String]
+    public let agyEfforts: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(bypassMode: String, modes: [String], efforts: [String], models: [String], codexAsk: String, codexApproveForMe: String, codexFullAccess: String, codexReadOnly: String, codexModes: [String], codexEfforts: [String], grokModes: [String], grokEfforts: [String], agyModes: [String], agyEfforts: [String]) {
+        self.bypassMode = bypassMode
+        self.modes = modes
+        self.efforts = efforts
+        self.models = models
+        self.codexAsk = codexAsk
+        self.codexApproveForMe = codexApproveForMe
+        self.codexFullAccess = codexFullAccess
+        self.codexReadOnly = codexReadOnly
+        self.codexModes = codexModes
+        self.codexEfforts = codexEfforts
+        self.grokModes = grokModes
+        self.grokEfforts = grokEfforts
+        self.agyModes = agyModes
+        self.agyEfforts = agyEfforts
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiStartConstants: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiStartConstants: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiStartConstants {
+        return
+            try FfiStartConstants(
+                bypassMode: FfiConverterString.read(from: &buf), 
+                modes: FfiConverterSequenceString.read(from: &buf), 
+                efforts: FfiConverterSequenceString.read(from: &buf), 
+                models: FfiConverterSequenceString.read(from: &buf), 
+                codexAsk: FfiConverterString.read(from: &buf), 
+                codexApproveForMe: FfiConverterString.read(from: &buf), 
+                codexFullAccess: FfiConverterString.read(from: &buf), 
+                codexReadOnly: FfiConverterString.read(from: &buf), 
+                codexModes: FfiConverterSequenceString.read(from: &buf), 
+                codexEfforts: FfiConverterSequenceString.read(from: &buf), 
+                grokModes: FfiConverterSequenceString.read(from: &buf), 
+                grokEfforts: FfiConverterSequenceString.read(from: &buf), 
+                agyModes: FfiConverterSequenceString.read(from: &buf), 
+                agyEfforts: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiStartConstants, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.bypassMode, into: &buf)
+        FfiConverterSequenceString.write(value.modes, into: &buf)
+        FfiConverterSequenceString.write(value.efforts, into: &buf)
+        FfiConverterSequenceString.write(value.models, into: &buf)
+        FfiConverterString.write(value.codexAsk, into: &buf)
+        FfiConverterString.write(value.codexApproveForMe, into: &buf)
+        FfiConverterString.write(value.codexFullAccess, into: &buf)
+        FfiConverterString.write(value.codexReadOnly, into: &buf)
+        FfiConverterSequenceString.write(value.codexModes, into: &buf)
+        FfiConverterSequenceString.write(value.codexEfforts, into: &buf)
+        FfiConverterSequenceString.write(value.grokModes, into: &buf)
+        FfiConverterSequenceString.write(value.grokEfforts, into: &buf)
+        FfiConverterSequenceString.write(value.agyModes, into: &buf)
+        FfiConverterSequenceString.write(value.agyEfforts, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiStartConstants_lift(_ buf: RustBuffer) throws -> FfiStartConstants {
+    return try FfiConverterTypeFfiStartConstants.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiStartConstants_lower(_ value: FfiStartConstants) -> RustBuffer {
+    return FfiConverterTypeFfiStartConstants.lower(value)
 }
 
 
@@ -3125,6 +4573,93 @@ public func FfiConverterTypeAgentCompletionKind_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeAgentCompletionKind_lower(_ value: AgentCompletionKind) -> RustBuffer {
     return FfiConverterTypeAgentCompletionKind.lower(value)
+}
+
+
+
+
+public enum AgentDocumentKind: Equatable, Hashable {
+    
+    case skill
+    case subagent
+    case command
+    case memory
+    case rule
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AgentDocumentKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentDocumentKind: FfiConverterRustBuffer {
+    typealias SwiftType = AgentDocumentKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentDocumentKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .skill
+        
+        case 2: return .subagent
+        
+        case 3: return .command
+        
+        case 4: return .memory
+        
+        case 5: return .rule
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AgentDocumentKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .skill:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .subagent:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .command:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .memory:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .rule:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentDocumentKind_lift(_ buf: RustBuffer) throws -> AgentDocumentKind {
+    return try FfiConverterTypeAgentDocumentKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentDocumentKind_lower(_ value: AgentDocumentKind) -> RustBuffer {
+    return FfiConverterTypeAgentDocumentKind.lower(value)
 }
 
 
@@ -4188,6 +5723,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
+    typealias SwiftType = Data?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeAgentCompletionToken: FfiConverterRustBuffer {
     typealias SwiftType = AgentCompletionToken?
 
@@ -4204,6 +5763,54 @@ fileprivate struct FfiConverterOptionTypeAgentCompletionToken: FfiConverterRustB
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeAgentCompletionToken.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCodexModel: FfiConverterRustBuffer {
+    typealias SwiftType = CodexModel?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCodexModel.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCodexModel.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeCodexModelCatalog: FfiConverterRustBuffer {
+    typealias SwiftType = CodexModelCatalog?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCodexModelCatalog.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCodexModelCatalog.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -4252,6 +5859,30 @@ fileprivate struct FfiConverterOptionTypeFfiLogEarlier: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeFfiLogEarlier.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiSetupSummary: FfiConverterRustBuffer {
+    typealias SwiftType = FfiSetupSummary?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiSetupSummary.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiSetupSummary.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -4348,6 +5979,54 @@ fileprivate struct FfiConverterOptionTypeFfiTranscriptAgent: FfiConverterRustBuf
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeFfiTranscriptAgent.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeAgentDocumentSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [AgentDocumentSummary]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeAgentDocumentSummary.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeAgentDocumentSummary.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -4480,6 +6159,31 @@ fileprivate struct FfiConverterSequenceTypeAgentCompletionItem: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAgentDocumentSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [AgentDocumentSummary]
+
+    public static func write(_ value: [AgentDocumentSummary], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAgentDocumentSummary.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AgentDocumentSummary] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AgentDocumentSummary]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAgentDocumentSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeAgentKindInfo: FfiConverterRustBuffer {
     typealias SwiftType = [AgentKindInfo]
 
@@ -4505,6 +6209,56 @@ fileprivate struct FfiConverterSequenceTypeAgentKindInfo: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCodexModel: FfiConverterRustBuffer {
+    typealias SwiftType = [CodexModel]
+
+    public static func write(_ value: [CodexModel], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCodexModel.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CodexModel] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CodexModel]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCodexModel.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeCodexPlugin: FfiConverterRustBuffer {
+    typealias SwiftType = [CodexPlugin]
+
+    public static func write(_ value: [CodexPlugin], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCodexPlugin.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CodexPlugin] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CodexPlugin]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCodexPlugin.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFfiBackgroundTask: FfiConverterRustBuffer {
     typealias SwiftType = [FfiBackgroundTask]
 
@@ -4522,6 +6276,31 @@ fileprivate struct FfiConverterSequenceTypeFfiBackgroundTask: FfiConverterRustBu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFfiBackgroundTask.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiDocumentCount: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiDocumentCount]
+
+    public static func write(_ value: [FfiDocumentCount], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiDocumentCount.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiDocumentCount] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiDocumentCount]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiDocumentCount.read(from: &buf))
         }
         return seq
     }
@@ -4622,6 +6401,31 @@ fileprivate struct FfiConverterSequenceTypeFfiInlineRun: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFfiInlineRun.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiPluginFlag: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiPluginFlag]
+
+    public static func write(_ value: [FfiPluginFlag], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiPluginFlag.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiPluginFlag] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiPluginFlag]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiPluginFlag.read(from: &buf))
         }
         return seq
     }
@@ -4747,6 +6551,31 @@ fileprivate struct FfiConverterSequenceTypeFfiMarkdownBlock: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFfiMarkdownBlock.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceOptionString: FfiConverterRustBuffer {
+    typealias SwiftType = [String?]
+
+    public static func write(_ value: [String?], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterOptionString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String?] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [String?]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterOptionString.read(from: &buf))
         }
         return seq
     }
@@ -4954,6 +6783,544 @@ public func logReaderConstants() -> FfiLogReaderConstants  {
     return try!  FfiConverterTypeFfiLogReaderConstants_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_func_log_reader_constants(uniffiCallStatus
+    )
+})
+}
+/**
+ * A model id as people read it ("claude-opus-5-5" as "Opus 5.5").
+ */
+public func agentModelDisplay(id: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_agent_model_display(
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Sets or clears `model`, keeping the rest of the file.
+ */
+public func claudeSettingsApplying(model: String?, settings: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_claude_settings_applying(
+        FfiConverterOptionString.lower(model),
+        FfiConverterData.lower(settings),uniffiCallStatus
+    )
+})
+}
+/**
+ * Turns one plugin on or off, keeping the rest of the file.
+ */
+public func claudeSettingsApplyingPlugin(key: String, enabled: Bool, settings: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_claude_settings_applying_plugin(
+        FfiConverterString.lower(key),
+        FfiConverterBool.lower(enabled),
+        FfiConverterData.lower(settings),uniffiCallStatus
+    )
+})
+}
+/**
+ * The models the picker offers, as Claude Code's aliases.
+ */
+public func claudeSettingsKnownModels() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_claude_settings_known_models(uniffiCallStatus
+    )
+})
+}
+/**
+ * The rows to offer for a file whose `model` is `model`: not set, the
+ * known aliases, and the file's own value when it is another.
+ */
+public func claudeSettingsOfferedModels(model: String?) -> [String?]  {
+    return try!  FfiConverterSequenceOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_claude_settings_offered_models(
+        FfiConverterOptionString.lower(model),uniffiCallStatus
+    )
+})
+}
+/**
+ * Reads the fields; an empty file is an empty settings object.
+ */
+public func claudeSettingsRead(settings: Data)throws  -> FfiClaudeSettings  {
+    return try  FfiConverterTypeFfiClaudeSettings_lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_claude_settings_read(
+        FfiConverterData.lower(settings),uniffiCallStatus
+    )
+})
+}
+/**
+ * The command that reads a home's models cache.
+ */
+public func codexCatalogCommandLines(home: FfiAgentHome) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_catalog_command_lines(
+        FfiConverterTypeFfiAgentHome_lower(home),uniffiCallStatus
+    )
+})
+}
+public func codexCatalogDisplayName(slug: String, catalog: CodexModelCatalog?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_catalog_display_name(
+        FfiConverterString.lower(slug),
+        FfiConverterOptionTypeCodexModelCatalog.lower(catalog),uniffiCallStatus
+    )
+})
+}
+public func codexCatalogEfforts(catalog: CodexModelCatalog, slug: String?) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_catalog_efforts(
+        FfiConverterTypeCodexModelCatalog_lower(catalog),
+        FfiConverterOptionString.lower(slug),uniffiCallStatus
+    )
+})
+}
+/**
+ * The catalog the apps saved as JSON (`codex_catalog_to_json`).
+ */
+public func codexCatalogFromJson(json: String?) -> CodexModelCatalog?  {
+    return try!  FfiConverterOptionTypeCodexModelCatalog.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_catalog_from_json(
+        FfiConverterOptionString.lower(json),uniffiCallStatus
+    )
+})
+}
+/**
+ * The models Codex's picker lists.
+ */
+public func codexCatalogListed(catalog: CodexModelCatalog) -> [CodexModel]  {
+    return try!  FfiConverterSequenceTypeCodexModel.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_catalog_listed(
+        FfiConverterTypeCodexModelCatalog_lower(catalog),uniffiCallStatus
+    )
+})
+}
+public func codexCatalogModel(catalog: CodexModelCatalog, slug: String) -> CodexModel?  {
+    return try!  FfiConverterOptionTypeCodexModel.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_catalog_model(
+        FfiConverterTypeCodexModelCatalog_lower(catalog),
+        FfiConverterString.lower(slug),uniffiCallStatus
+    )
+})
+}
+/**
+ * The catalog in the models cache's text.
+ */
+public func codexCatalogParse(text: String) -> CodexModelCatalog?  {
+    return try!  FfiConverterOptionTypeCodexModelCatalog.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_catalog_parse(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The catalog as JSON text, for the apps to save.
+ */
+public func codexCatalogToJson(catalog: CodexModelCatalog) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_catalog_to_json(
+        FfiConverterTypeCodexModelCatalog_lower(catalog),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether `key` can be set in `text` without losing anything.
+ */
+public func codexConfigEditable(key: String, text: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_config_editable(
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func codexConfigKeys() -> FfiCodexConfigKeys  {
+    return try!  FfiConverterTypeFfiCodexConfigKeys_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_config_keys(uniffiCallStatus
+    )
+})
+}
+/**
+ * `text` with `key` set to `value`, or taken out when null.
+ */
+public func codexConfigSetting(key: String, value: String?, text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_config_setting(
+        FfiConverterString.lower(key),
+        FfiConverterOptionString.lower(value),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func codexConfigValue(key: String, text: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_config_value(
+        FfiConverterString.lower(key),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+public func codexModelConstants() -> FfiCodexModelConstants  {
+    return try!  FfiConverterTypeFfiCodexModelConstants_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_model_constants(uniffiCallStatus
+    )
+})
+}
+/**
+ * Where a document's item is: a skill's folder, any other's file.
+ */
+public func documentItemPath(summary: AgentDocumentSummary) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_document_item_path(
+        FfiConverterTypeAgentDocumentSummary_lower(summary),uniffiCallStatus
+    )
+})
+}
+public func documentKindClaudeFolder(kind: AgentDocumentKind) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_document_kind_claude_folder(
+        FfiConverterTypeAgentDocumentKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+public func documentKindInfo(kind: AgentDocumentKind, agent: FfiAgentKind) -> FfiDocumentKindInfo  {
+    return try!  FfiConverterTypeFfiDocumentKindInfo_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_document_kind_info(
+        FfiConverterTypeAgentDocumentKind_lower(kind),
+        FfiConverterTypeFfiAgentKind_lower(agent),uniffiCallStatus
+    )
+})
+}
+public func documentsConstants() -> FfiDocumentsConstants  {
+    return try!  FfiConverterTypeFfiDocumentsConstants_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_documents_constants(uniffiCallStatus
+    )
+})
+}
+/**
+ * The command that lists a home's documents of `kind`.
+ */
+public func documentsListCommand(kind: AgentDocumentKind, home: FfiAgentHome) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_documents_list_command(
+        FfiConverterTypeAgentDocumentKind_lower(kind),
+        FfiConverterTypeFfiAgentHome_lower(home),uniffiCallStatus
+    )
+})
+}
+/**
+ * What is wrong with `name` for a new document; null when nothing is.
+ */
+public func documentsNameProblem(name: String, kind: AgentDocumentKind) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_documents_name_problem(
+        FfiConverterString.lower(name),
+        FfiConverterTypeAgentDocumentKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * Where a new document called `name` goes.
+ */
+public func documentsNewLocation(kind: AgentDocumentKind, home: FfiAgentHome, name: String) -> AgentDocumentsLocation  {
+    return try!  FfiConverterTypeAgentDocumentsLocation_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_documents_new_location(
+        FfiConverterTypeAgentDocumentKind_lower(kind),
+        FfiConverterTypeFfiAgentHome_lower(home),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * A new document's text.
+ */
+public func documentsNewText(kind: AgentDocumentKind, name: String, description: String, body: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_documents_new_text(
+        FfiConverterTypeAgentDocumentKind_lower(kind),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(description),
+        FfiConverterString.lower(body),uniffiCallStatus
+    )
+})
+}
+/**
+ * The documents in what that command printed; null when it was cut short.
+ */
+public func documentsParseList(output: String, kind: AgentDocumentKind, home: FfiAgentHome) -> [AgentDocumentSummary]?  {
+    return try!  FfiConverterOptionSequenceTypeAgentDocumentSummary.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_documents_parse_list(
+        FfiConverterString.lower(output),
+        FfiConverterTypeAgentDocumentKind_lower(kind),
+        FfiConverterTypeFfiAgentHome_lower(home),uniffiCallStatus
+    )
+})
+}
+/**
+ * The documents in the order the lists show them.
+ */
+public func documentsSorted(items: [AgentDocumentSummary]) -> [AgentDocumentSummary]  {
+    return try!  FfiConverterSequenceTypeAgentDocumentSummary.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_documents_sorted(
+        FfiConverterSequenceTypeAgentDocumentSummary.lower(items),uniffiCallStatus
+    )
+})
+}
+/**
+ * A document's summary from its front matter and first lines: how a
+ * list shows it. `root` is the folder of its kind.
+ */
+public func documentsSummarize(kind: AgentDocumentKind, agent: FfiAgentKind, root: String, path: String, document: FfiFrontmatterDocument, excerpt: [String]) -> AgentDocumentSummary  {
+    return try!  FfiConverterTypeAgentDocumentSummary_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_documents_summarize(
+        FfiConverterTypeAgentDocumentKind_lower(kind),
+        FfiConverterTypeFfiAgentKind_lower(agent),
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(path),
+        FfiConverterTypeFfiFrontmatterDocument_lower(document),
+        FfiConverterSequenceString.lower(excerpt),uniffiCallStatus
+    )
+})
+}
+/**
+ * `value` as a header line writes it: quoted when YAML would read it as
+ * something else.
+ */
+public func frontmatterEncode(value: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_frontmatter_encode(
+        FfiConverterString.lower(value),uniffiCallStatus
+    )
+})
+}
+/**
+ * `to` with this block in place of its own, the rest of the file kept.
+ */
+public func permissionsApplying(permissions: AgentPermissions, to: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_permissions_applying(
+        FfiConverterTypeAgentPermissions_lower(permissions),
+        FfiConverterData.lower(to),uniffiCallStatus
+    )
+})
+}
+/**
+ * A rule as typed, cleaned; null when it says nothing new.
+ */
+public func permissionsCleaned(rule: String, existing: [String]) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_permissions_cleaned(
+        FfiConverterString.lower(rule),
+        FfiConverterSequenceString.lower(existing),uniffiCallStatus
+    )
+})
+}
+public func permissionsKnownModes() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_permissions_known_modes(uniffiCallStatus
+    )
+})
+}
+public func permissionsOfferedModes(permissions: AgentPermissions) -> [String?]  {
+    return try!  FfiConverterSequenceOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_permissions_offered_modes(
+        FfiConverterTypeAgentPermissions_lower(permissions),uniffiCallStatus
+    )
+})
+}
+/**
+ * The `permissions` block of Claude Code's settings.
+ */
+public func permissionsRead(settings: Data)throws  -> AgentPermissions  {
+    return try  FfiConverterTypeAgentPermissions_lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_permissions_read(
+        FfiConverterData.lower(settings),uniffiCallStatus
+    )
+})
+}
+public func permissionsSelectedMode(permissions: AgentPermissions) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_permissions_selected_mode(
+        FfiConverterTypeAgentPermissions_lower(permissions),uniffiCallStatus
+    )
+})
+}
+/**
+ * The plugins `installed_plugins.json` lists.
+ */
+public func pluginsInstalled(data: Data) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_plugins_installed(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func pluginsSplit(key: String) -> FfiPluginKey  {
+    return try!  FfiConverterTypeFfiPluginKey_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_plugins_split(
+        FfiConverterString.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * The one command that reads a home's summary.
+ */
+public func setupCommand(home: FfiAgentHome) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_setup_command(
+        FfiConverterTypeFfiAgentHome_lower(home),uniffiCallStatus
+    )
+})
+}
+/**
+ * The summary in what that command printed; null when it was cut short.
+ */
+public func setupParse(output: String) -> FfiSetupSummary?  {
+    return try!  FfiConverterOptionTypeFfiSetupSummary.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_setup_parse(
+        FfiConverterString.lower(output),uniffiCallStatus
+    )
+})
+}
+public func startConstants() -> FfiStartConstants  {
+    return try!  FfiConverterTypeFfiStartConstants_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_start_constants(uniffiCallStatus
+    )
+})
+}
+/**
+ * The CLI's flags for the options.
+ */
+public func startOptionsArguments(options: AgentStartOptions, kind: FfiAgentKind, codex: CodexModelCatalog?) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_start_options_arguments(
+        FfiConverterTypeAgentStartOptions_lower(options),
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterOptionTypeCodexModelCatalog.lower(codex),uniffiCallStatus
+    )
+})
+}
+/**
+ * The preset a Codex config's approval policy, reviewer and sandbox make.
+ */
+public func startOptionsCodexPreset(approval: String?, reviewer: String?, sandbox: String?) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_start_options_codex_preset(
+        FfiConverterOptionString.lower(approval),
+        FfiConverterOptionString.lower(reviewer),
+        FfiConverterOptionString.lower(sandbox),uniffiCallStatus
+    )
+})
+}
+public func startOptionsCodexPresetLabel(preset: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_start_options_codex_preset_label(
+        FfiConverterString.lower(preset),uniffiCallStatus
+    )
+})
+}
+public func startOptionsEfforts(kind: FfiAgentKind) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_start_options_efforts(
+        FfiConverterTypeFfiAgentKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * The efforts `model` takes, for `kind`.
+ */
+public func startOptionsEffortsFor(kind: FfiAgentKind, model: String?, codex: CodexModelCatalog?) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_start_options_efforts_for(
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterOptionString.lower(model),
+        FfiConverterOptionTypeCodexModelCatalog.lower(codex),uniffiCallStatus
+    )
+})
+}
+public func startOptionsIsEmpty(options: AgentStartOptions, kind: FfiAgentKind) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_start_options_is_empty(
+        FfiConverterTypeAgentStartOptions_lower(options),
+        FfiConverterTypeFfiAgentKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
+ * The options with only what `kind` knows kept.
+ */
+public func startOptionsKnown(options: AgentStartOptions, kind: FfiAgentKind, codex: CodexModelCatalog?) -> AgentStartOptions  {
+    return try!  FfiConverterTypeAgentStartOptions_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_start_options_known(
+        FfiConverterTypeAgentStartOptions_lower(options),
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterOptionTypeCodexModelCatalog.lower(codex),uniffiCallStatus
+    )
+})
+}
+public func startOptionsModels(kind: FfiAgentKind, codex: CodexModelCatalog?) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_start_options_models(
+        FfiConverterTypeFfiAgentKind_lower(kind),
+        FfiConverterOptionTypeCodexModelCatalog.lower(codex),uniffiCallStatus
+    )
+})
+}
+public func startOptionsModes(kind: FfiAgentKind) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_start_options_modes(
+        FfiConverterTypeFfiAgentKind_lower(kind),uniffiCallStatus
     )
 })
 }
@@ -5409,6 +7776,159 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_log_reader_constants() != 40546) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_muxview_ffi_checksum_func_agent_model_display() != 30132) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_claude_settings_applying() != 20678) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_claude_settings_applying_plugin() != 45706) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_claude_settings_known_models() != 22428) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_claude_settings_offered_models() != 14276) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_claude_settings_read() != 34269) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_catalog_command_lines() != 22010) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_catalog_display_name() != 7637) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_catalog_efforts() != 56037) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_catalog_from_json() != 37593) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_catalog_listed() != 58053) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_catalog_model() != 39160) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_catalog_parse() != 52740) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_catalog_to_json() != 38920) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_config_editable() != 48984) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_config_keys() != 33216) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_config_setting() != 59159) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_config_value() != 62895) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_model_constants() != 51504) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_document_item_path() != 5307) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_document_kind_claude_folder() != 8271) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_document_kind_info() != 29561) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_documents_constants() != 29913) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_documents_list_command() != 7619) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_documents_name_problem() != 55931) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_documents_new_location() != 41473) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_documents_new_text() != 7662) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_documents_parse_list() != 38680) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_documents_sorted() != 48455) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_documents_summarize() != 60698) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_frontmatter_encode() != 43735) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_permissions_applying() != 22398) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_permissions_cleaned() != 60284) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_permissions_known_modes() != 41089) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_permissions_offered_modes() != 5427) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_permissions_read() != 35716) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_permissions_selected_mode() != 31259) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_plugins_installed() != 22098) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_plugins_split() != 4685) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_setup_command() != 20779) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_setup_parse() != 55257) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_start_constants() != 1832) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_start_options_arguments() != 60312) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_start_options_codex_preset() != 13682) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_start_options_codex_preset_label() != 49632) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_start_options_efforts() != 26949) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_start_options_efforts_for() != 58408) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_start_options_is_empty() != 54629) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_start_options_known() != 19965) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_start_options_models() != 47865) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_start_options_modes() != 50731) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_muxview_ffi_checksum_func_fold_failed_count() != 35283) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5529,6 +8049,36 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffilogrunner_run() != 12248) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_body() != 11891) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_copy() != 7002) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_gap() != 50789) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_header() != 11054) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_set() != 35586) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_set_body() != 17521) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_set_gap() != 33015) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_set_header() != 49253) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_text() != 10648) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_value() != 41817) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_agent() != 1921) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -5560,6 +8110,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_constructor_ffilogreader_new() != 39371) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_constructor_ffifrontmatterdocument_from_text() != 38241) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_constructor_ffifrontmatterdocument_new() != 64247) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_constructor_ffitranscriptscanner_new() != 7682) {

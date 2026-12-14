@@ -2,7 +2,12 @@ package app.local1st.muxview.agent
 
 import app.local1st.muxview.json.Json
 import app.local1st.muxview.json.JsonVal
-import java.util.Locale
+import app.local1st.muxview.ffi.codexCatalogCommandLines
+import app.local1st.muxview.ffi.codexCatalogDisplayName
+import app.local1st.muxview.ffi.codexCatalogEfforts
+import app.local1st.muxview.ffi.codexCatalogFromJson
+import app.local1st.muxview.ffi.codexCatalogParse
+import app.local1st.muxview.ffi.codexModelConstants
 
 /** One model Codex offers, as `~/.codex/models_cache.json` describes it. Mirrors `CodexModel` on iOS. */
 data class CodexModel(
@@ -24,8 +29,8 @@ data class CodexModel(
  * its `/model` shows. Codex fetches it from its servers; XFiles only reads it,
  * for the start options, the Setup model picker and the names of models in a
  * session. Grok Build (1.0.92) keeps the same kind of list under the same name
- * in `~/.grok`, read into this too for its start options. Mirrors
- * `CodexModelCatalog` on iOS.
+ * in `~/.grok`, read into this too for its start options. The reading is
+ * Muxview's Rust core (`CodexModelCatalog`).
  */
 data class CodexModelCatalog(
     /** In Codex's order (its `priority`). */
@@ -37,10 +42,7 @@ data class CodexModelCatalog(
     fun model(slug: String): CodexModel? = models.firstOrNull { it.slug.equals(slug, ignoreCase = true) }
 
     /** The efforts [slug] takes; for no model (Codex's default), those any listed model takes. */
-    fun efforts(slug: String?): List<String> {
-        if (slug != null) model(slug)?.let { return it.efforts }
-        return sorted(listed.flatMap { it.efforts }.toSet())
-    }
+    fun efforts(slug: String?): List<String> = codexCatalogEfforts(toFfi(), slug)
 
     /** As stored in the app record. */
     fun toJson(): List<Map<String, Any?>> = models.map { model ->
@@ -55,102 +57,26 @@ data class CodexModelCatalog(
     }
 
     companion object {
-        const val FILE_NAME = "models_cache.json"
+        private val constants by lazy { codexModelConstants() }
 
-        /** Every `model_reasoning_effort` value Codex 0.169 knows, lowest first. */
-        val EFFORT_ORDER = listOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+        val FILE_NAME: String get() = constants.fileName
 
-        internal fun sorted(efforts: Set<String>): List<String> {
-            val known = EFFORT_ORDER.filter { it in efforts }
-            return known + (efforts - known.toSet()).sorted()
-        }
+        /** Every `model_reasoning_effort` value Codex knows, lowest first. */
+        val EFFORT_ORDER: List<String> get() = constants.effortOrder
 
         /**
          * The model's name as Codex shows it; a slug the list lacks is named the
          * way Codex names its models (`gpt-5.6-terra` → `GPT-5.6-Terra`).
          */
-        fun displayName(slug: String, catalog: CodexModelCatalog?): String {
-            catalog?.model(slug)?.let { return it.displayName }
-            return slug.split("-").joinToString("-") { part ->
-                if (part.lowercase(Locale.ROOT) == "gpt") "GPT" else part.take(1).uppercase(Locale.ROOT) + part.drop(1)
-            }
-        }
+        fun displayName(slug: String, catalog: CodexModelCatalog?): String = codexCatalogDisplayName(slug, catalog?.toFfi())
 
         /** Reads the file with gzip on the way ([AgentRemote.runPacked]): most of its bytes are the instructions Codex sends each model. */
-        fun commandLines(home: AgentHome): List<String> =
-            listOf("cat ${AgentShell.quote(home.path.trimEnd('/') + "/" + FILE_NAME)} 2>/dev/null")
+        fun commandLines(home: AgentHome): List<String> = codexCatalogCommandLines(home.toFfi())
 
-        /** Null for a file that is missing or not the list. */
-        fun parse(text: String): CodexModelCatalog? {
-            val root = runCatching { Json.parse(text) }.getOrNull() as? JsonVal.Obj ?: return null
-            (root["models"] as? JsonVal.Obj)?.let { return parseGrok(it) }
-            val items = root["models"] as? JsonVal.Arr ?: return null
-            data class Ranked(val priority: Long, val order: Int, val model: CodexModel)
-            val ranked = items.items.mapIndexedNotNull { order, item ->
-                val slug = (item["slug"] as? JsonVal.Str)?.value?.takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
-                val name = (item["display_name"] as? JsonVal.Str)?.value?.takeIf { it.isNotEmpty() } ?: displayName(slug, null)
-                val efforts = item["supported_reasoning_levels"]?.arr().orEmpty()
-                    .mapNotNull { (it["effort"] as? JsonVal.Str)?.value }
-                    .distinct()
-                Ranked(
-                    priority = (item["priority"] as? JsonVal.Num)?.value?.toLong() ?: Long.MAX_VALUE,
-                    order = order,
-                    model = CodexModel(
-                        slug = slug,
-                        displayName = name,
-                        summary = (item["description"] as? JsonVal.Str)?.value?.takeIf { it.isNotEmpty() },
-                        efforts = efforts,
-                        defaultEffort = (item["default_reasoning_level"] as? JsonVal.Str)?.value,
-                        // Older lists have no visibility: every model shows.
-                        listed = (item["visibility"] as? JsonVal.Str)?.value?.let { it == "list" } ?: true,
-                    ),
-                )
-            }
-            if (ranked.isEmpty()) return null
-            return CodexModelCatalog(ranked.sortedWith(compareBy<Ranked>({ it.priority }, { it.order })).map { it.model })
-        }
+        /** The catalog in the models cache's text; null when it holds no model. */
+        fun parse(text: String): CodexModelCatalog? = codexCatalogParse(text)?.toCatalog()
 
-        /**
-         * Grok Build's list: its models by id, each with the name `/model` shows,
-         * its line about it, the efforts `/effort` offers on it and the one it
-         * starts on; a hidden one is not listed. In the file's order, which
-         * `/model` follows.
-         */
-        private fun parseGrok(byId: JsonVal.Obj): CodexModelCatalog? {
-            val models = byId.map.mapNotNull { (key, value) ->
-                val info = value["info"] as? JsonVal.Obj ?: return@mapNotNull null
-                val levels = info["reasoning_efforts"]?.arr().orEmpty()
-                fun level(item: JsonVal): String? = (item["value"] as? JsonVal.Str)?.value ?: (item["id"] as? JsonVal.Str)?.value
-                val efforts = if (info["supports_reasoning_effort"]?.bool(true) == false) emptyList() else levels.mapNotNull { level(it) }
-                val slug = (info["id"] as? JsonVal.Str)?.value?.takeIf { it.isNotEmpty() } ?: key
-                CodexModel(
-                    slug = slug,
-                    displayName = (info["name"] as? JsonVal.Str)?.value?.takeIf { it.isNotEmpty() } ?: slug,
-                    summary = (info["description"] as? JsonVal.Str)?.value?.takeIf { it.isNotEmpty() },
-                    efforts = sorted(efforts.toSet()),
-                    defaultEffort = levels.firstOrNull { it["default"]?.bool() == true }?.let { level(it) }
-                        ?: (info["reasoning_effort"] as? JsonVal.Str)?.value,
-                    listed = info["hidden"]?.bool() != true,
-                )
-            }
-            return if (models.isEmpty()) null else CodexModelCatalog(models)
-        }
-
-        /** As [toJson] wrote it. */
-        fun fromJson(value: JsonVal?): CodexModelCatalog? {
-            val items = (value as? JsonVal.Arr)?.items ?: return null
-            val models = items.mapNotNull { item ->
-                val slug = (item["slug"] as? JsonVal.Str)?.value ?: return@mapNotNull null
-                CodexModel(
-                    slug = slug,
-                    displayName = (item["displayName"] as? JsonVal.Str)?.value ?: displayName(slug, null),
-                    summary = (item["summary"] as? JsonVal.Str)?.value,
-                    efforts = item["efforts"]?.arr().orEmpty().mapNotNull { (it as? JsonVal.Str)?.value },
-                    defaultEffort = (item["defaultEffort"] as? JsonVal.Str)?.value,
-                    listed = item["listed"]?.bool(true) ?: true,
-                )
-            }
-            return if (models.isEmpty()) null else CodexModelCatalog(models)
-        }
+        /** The catalog as [toJson] stored it. */
+        fun fromJson(value: JsonVal?): CodexModelCatalog? = codexCatalogFromJson(value?.let { Json.stringify(it) })?.toCatalog()
     }
 }

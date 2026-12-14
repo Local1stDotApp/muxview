@@ -1,11 +1,19 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.permissionsApplying
+import app.local1st.muxview.ffi.permissionsCleaned
+import app.local1st.muxview.ffi.permissionsKnownModes
+import app.local1st.muxview.ffi.permissionsOfferedModes
+import app.local1st.muxview.ffi.permissionsRead
+import app.local1st.muxview.ffi.permissionsSelectedMode
 import java.io.IOException
+import app.local1st.muxview.ffi.AgentPermissions as FfiAgentPermissions
 
 /**
  * The permission part of Claude Code's `settings.json`, edited as a form:
  * the default mode and the allow / deny rules. Everything else in the file
- * is carried through untouched.
+ * is carried through untouched. The reading and the edits are Muxview's
+ * Rust core (`AgentPermissions`).
  */
 data class AgentPermissions(
     /**
@@ -18,29 +26,21 @@ data class AgentPermissions(
 ) {
     /** Reads the form's fields. An empty file is an empty settings object. */
     @Throws(IOException::class)
-    constructor(settings: ByteArray) : this(block = AgentSettingsJson.read(settings)["permissions"] as? Map<*, *>)
+    constructor(settings: ByteArray) : this(settingsCall { permissionsRead(settings) })
 
-    private constructor(block: Map<*, *>?) : this(
-        mode = block?.get("defaultMode") as? String,
-        allow = (block?.get("allow") as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
-        deny = (block?.get("deny") as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
-    )
+    private constructor(read: FfiAgentPermissions) : this(read.mode, read.allow, read.deny)
+
+    private val ffi: FfiAgentPermissions get() = FfiAgentPermissions(mode, allow, deny)
 
     /**
      * The rows to offer. Null is "not set": the key is left out and Claude
-     * Code starts in its own default, which depends on its version (Auto in
-     * a terminal since 2.1.283), so the form does not name one for it. The
+     * Code starts in its own default, which depends on its version. The
      * file's own mode is added when it is one the form does not know.
      */
-    val offeredModes: List<String?>
-        get() {
-            val known = listOf<String?>(null) + KNOWN_MODES
-            val selected = selectedMode
-            return if (selected == null || selected in KNOWN_MODES) known else known + selected
-        }
+    val offeredModes: List<String?> get() = permissionsOfferedModes(ffi)
 
     /** The row that stands for the file's mode. */
-    val selectedMode: String? get() = if (mode == "manual") "default" else mode
+    val selectedMode: String? get() = permissionsSelectedMode(ffi)
 
     /**
      * Writes the fields back into `settings`, which is read again at save
@@ -48,44 +48,16 @@ data class AgentPermissions(
      * sorted, so saving twice gives the same file.
      */
     @Throws(IOException::class)
-    fun applying(to: ByteArray): ByteArray {
-        val root = AgentSettingsJson.read(to)
-        val permissions = LinkedHashMap<String, Any?>()
-        (root["permissions"] as? Map<*, *>)?.forEach { (key, value) -> permissions[key as String] = value }
-        if (mode != null) {
-            permissions["defaultMode"] = mode
-        } else {
-            permissions.remove("defaultMode")
-        }
-        set(allow, "allow", permissions)
-        set(deny, "deny", permissions)
-        if (permissions.isEmpty()) {
-            root.remove("permissions")
-        } else {
-            root["permissions"] = permissions
-        }
-        return AgentSettingsJson.data(root)
-    }
-
-    private fun set(rules: List<String>, key: String, permissions: MutableMap<String, Any?>) {
-        if (rules.isEmpty()) {
-            permissions.remove(key)
-        } else {
-            permissions[key] = rules
-        }
-    }
+    fun applying(to: ByteArray): ByteArray = settingsCall { permissionsApplying(ffi, to) }
 
     companion object {
         /**
          * Modes the form offers. The raw values are Claude Code's own; it calls
          * "default" Manual and also accepts "manual" for it.
          */
-        val KNOWN_MODES: List<String> = listOf("default", "acceptEdits", "plan", "auto")
+        val KNOWN_MODES: List<String> by lazy { permissionsKnownModes() }
 
         /** A rule as typed: trimmed, and null when empty or already listed. */
-        fun cleaned(rule: String, existing: List<String>): String? {
-            val trimmed = rule.trim(AgentText::isSpaceOrNewline)
-            return if (trimmed.isEmpty() || trimmed in existing) null else trimmed
-        }
+        fun cleaned(rule: String, existing: List<String>): String? = permissionsCleaned(rule, existing)
     }
 }

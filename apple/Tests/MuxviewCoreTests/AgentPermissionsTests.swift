@@ -45,7 +45,8 @@ final class AgentPermissionsTests: XCTestCase {
         XCTAssertTrue(text.contains("\"defaultMode\": \"acceptEdits\""), text)
         XCTAssertFalse(text.contains("\" : "), "Keys are written the usual way")
         // A value that happens to look like a separator is left alone.
-        XCTAssertEqual(AgentPermissions.conventional("  \"a\" : \"x\\\" : y\""), "  \"a\": \"x\\\" : y\"")
+        let separator = try permissions.applying(to: Data(#"{"a": "x\" : y"}"#.utf8))
+        XCTAssertTrue(String(decoding: separator, as: UTF8.self).contains(#""a": "x\" : y""#))
     }
 
     func testAnEmptyOrMissingFileIsAnEmptyForm() throws {
