@@ -234,10 +234,166 @@ public struct SessionTranscript: Equatable, Sendable {
 }
 
 extension SessionTranscript {
-    /// One folded run of tool calls in a line, as Claude Code folds them:
-    /// "Bash  git status" for one call; "Bash ×2 · Read ×3" for more, in the
-    /// order they first ran. Tool names are the agent's own words.
-    public static func toolsSummary(_ run: [Entry]) -> String {
+    /// A folded run of tool calls in one line, in the words of the agent's
+    /// own screen. Claude Code's main view folds a run as "Read 3 files, ran
+    /// 2 shell commands" (2.1.327), and words it as under way while
+    /// `running` ("Running 1 shell command…"). The other agents' screens
+    /// fold nothing: they head each call on a line of its own
+    /// (`stepHeadings`), so their runs are summed up in their own tool
+    /// names, "Ran  git status" for one call and "Ran ×2 · read_file" for
+    /// more, whether running or not. Claude Code's words would count those
+    /// names only as "called 3 tools". Mirrors `TranscriptFold.summary` on
+    /// Android and in the Rust core; spec/fold/cases.json holds samples all
+    /// three run.
+    public static func toolsSummary(_ run: [Entry], agent: Agent, running: Bool) -> String {
+        switch agent {
+        case .claudeCode: return claudeCodeSummary(run, running: running)
+        case .codex, .grok, .antigravity: return tally(run)
+        }
+    }
+
+    /// Where the run of tool calls under way starts in `entries`: the run
+    /// the conversation ends in, while the agent is `working` and a call of
+    /// that run has no result yet. Claude Code writes most calls with their
+    /// result, as they end (2.1.333), and some as they start (2.1.334); a
+    /// call without its result is one whose id the transcript's `openCalls`
+    /// still holds. Calls made together end in any order, so any of them
+    /// counts. A call the log gave no id is under way while it ends the run.
+    public static func toolsUnderWay(_ entries: [Entry], openCalls: Set<String>, working: Bool) -> Int? {
+        guard working, let last = entries.last, isTool(last) else { return nil }
+        let start = (entries.lastIndex { !isTool($0) } ?? -1) + 1
+        let out = (start..<entries.count).contains { index in
+            guard case .tool = entries[index].kind else { return false }
+            if let id = entries[index].call { return openCalls.contains(id) }
+            return index == entries.count - 1
+        }
+        return out ? start : nil
+    }
+
+    private static func isTool(_ entry: Entry) -> Bool {
+        switch entry.kind {
+        case .tool, .toolResult: return true
+        case .user, .assistant, .thinking, .note, .compacted, .turn: return false
+        }
+    }
+
+    /// A Claude Code run as its main view folds it (2.1.327): what the calls
+    /// did, in Claude Code's order, the first part capitalised and the rest
+    /// joined by commas ("Edited 2 files +5 -1, read 1 file, ran 2 shell
+    /// commands"). Edits count the files changed and the lines added and
+    /// removed, a tool server goes by its name ("called tracker 2 times"),
+    /// a lone agent by its description. While `running` the verbs are the
+    /// ones for work under way and the line ends in "…". Its detailed view
+    /// (ctrl+o) shows the calls themselves.
+    private static func claudeCodeSummary(_ run: [Entry], running: Bool) -> String {
+        func verb(_ done: String, _ doing: String) -> String { running ? doing : done }
+        func count(_ n: Int, _ noun: String, _ nouns: String) -> String { "\(n) \(n == 1 ? noun : nouns)" }
+        let calls: [(name: String, input: String)] = run.compactMap { entry in
+            guard case .tool(let name) = entry.kind else { return nil }
+            return (name, entry.text)
+        }
+        if calls.isEmpty { return "…" }
+        func of(_ names: [String]) -> Int { calls.filter { names.contains($0.name) }.count }
+        var parts: [String] = []
+
+        // Edits: the files changed, and the lines added and removed.
+        let edited = Set(calls.filter { editTools.contains($0.name) }.map { firstLine($0.input) })
+        if !edited.isEmpty {
+            let (added, removed) = changedLines(run)
+            var part = "\(verb("edited", "editing")) \(count(edited.count, "file", "files"))"
+            if added > 0 { part += " +\(added)" }
+            if removed > 0 { part += " -\(removed)" }
+            parts.append(part)
+        }
+        let searches = of(searchTools)
+        if searches > 0 { parts.append("\(verb("searched for", "searching for")) \(count(searches, "pattern", "patterns"))") }
+        let reads = of(["Read"])
+        if reads > 0 { parts.append("\(verb("read", "reading")) \(count(reads, "file", "files"))") }
+        let lists = of(["LS"])
+        if lists > 0 { parts.append("\(verb("listed", "listing")) \(count(lists, "directory", "directories"))") }
+        // Tool servers, by name: "called tracker 2 times".
+        let servers: [String] = calls.compactMap { call in
+            guard call.name.hasPrefix("mcp__") else { return nil }
+            let rest = call.name.dropFirst("mcp__".count)
+            return String(rest.range(of: "__").map { rest[..<$0.lowerBound] } ?? rest)
+        }
+        if !servers.isEmpty {
+            var named: [String] = []
+            for server in servers where !named.contains(server) { named.append(server) }
+            var part = "\(verb("called", "calling")) \(named.joined(separator: ", "))"
+            if servers.count > 1 { part += " \(count(servers.count, "time", "times"))" }
+            parts.append(part)
+        }
+        let agents = calls.filter { agentTools.contains($0.name) }.map { firstLine($0.input) }
+        if agents.count == 1, !agents[0].isEmpty {
+            parts.append("\(verb("ran", "running")) agent · \(agents[0])")
+        } else if !agents.isEmpty {
+            parts.append("\(verb("ran", "running")) \(count(agents.count, "agent", "agents"))")
+        }
+        let other = calls.filter { !namedTools.contains($0.name) && !$0.name.hasPrefix("mcp__") }.count
+        if other > 0 { parts.append("\(verb("called", "calling")) \(count(other, "tool", "tools"))") }
+        let shell = of(["Bash"])
+        if shell > 0 { parts.append("\(verb("ran", "running")) \(count(shell, "shell command", "shell commands"))") }
+        let joined = parts.joined(separator: ", ")
+        let summary = joined.prefix(1).uppercased() + joined.dropFirst()
+        return running ? summary + "…" : summary
+    }
+
+    /// Edits, counted by the files they changed.
+    private static let editTools = ["Edit", "MultiEdit", "Write", "NotebookEdit"]
+    /// Searches, counted as patterns.
+    private static let searchTools = ["Grep", "Glob"]
+    /// Agents, named by their description when there is one.
+    private static let agentTools = ["Task", "Agent"]
+    /// The tools Claude Code's line names by what they did; a call to any
+    /// other, but for a tool server's, counts as one of "called N tools".
+    private static let namedTools: Set<String> = [
+        "Edit", "MultiEdit", "Write", "NotebookEdit", "Grep", "Glob", "Read", "LS", "Task", "Agent", "Bash",
+    ]
+
+    /// The lines a run's edits added and removed, from what their results
+    /// say first ("Added 2 lines, removed 1 line", "Wrote 3 lines to …").
+    /// Only a count of lines counts: a shell command's output ("added 3
+    /// packages, removed 1 package") says nothing of the edits.
+    private static func changedLines(_ run: [Entry]) -> (added: Int, removed: Int) {
+        var added = 0
+        var removed = 0
+        for entry in run where entry.kind == .toolResult(failed: false) {
+            let parts = firstLine(entry.text).components(separatedBy: ", ")
+            func count(_ word: String) -> Int {
+                guard let part = parts.first(where: { $0.hasPrefix(word) }) else { return 0 }
+                return lineCount(String(part.dropFirst(word.count)))
+            }
+            added += count("Added ") + count("Wrote ")
+            removed += count("removed ") + count("Removed ")
+        }
+        return (added, removed)
+    }
+
+    /// The text before its first line feed, without a carriage return
+    /// before that. By scalars: "\r\n" is one Character.
+    private static func firstLine(_ text: String) -> String {
+        let scalars = text.unicodeScalars
+        guard let end = scalars.firstIndex(of: "\n") else { return text }
+        var line = scalars[..<end]
+        if line.last == "\r" { line = line.dropLast() }
+        return String(line)
+    }
+
+    /// The number of lines in what follows "Added " ("2 lines"), or 0 when
+    /// what follows is not a count of lines.
+    private static func lineCount(_ rest: String) -> Int {
+        let words = rest.components(separatedBy: " ")
+        guard words.count >= 2, words[1] == "line" || words[1] == "lines" else { return 0 }
+        let number = words[0]
+        guard (1...9).contains(number.utf8.count), number.utf8.allSatisfy({ (48...57).contains($0) }) else { return 0 }
+        return Int(number) ?? 0
+    }
+
+    /// A run in the agent's own tool names, for the agents whose screens
+    /// head each step: "Ran  git status" for one call; "Ran ×2 · read_file"
+    /// for more, in the order they first ran.
+    private static func tally(_ run: [Entry]) -> String {
         var order: [String] = []
         var counts: [String: Int] = [:]
         var only = ""

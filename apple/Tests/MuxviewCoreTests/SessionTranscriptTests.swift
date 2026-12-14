@@ -166,7 +166,7 @@ final class SessionTranscriptTests: XCTestCase {
 
     func testAFoldedRunOfToolsReadsLikeClaudeCode() {
         let one: [Entry] = [Entry(kind: .tool(name: "Bash"), text: "git status"), Entry(kind: .toolResult(failed: false), text: "clean")]
-        XCTAssertEqual(SessionTranscript.toolsSummary(one), "Bash  git status")
+        XCTAssertEqual(SessionTranscript.toolsSummary(one, agent: .claudeCode, running: false), "Ran 1 shell command")
         let many: [Entry] = [
             Entry(kind: .tool(name: "Read"), text: "a.swift"),
             Entry(kind: .toolResult(failed: false), text: "…"),
@@ -176,9 +176,15 @@ final class SessionTranscriptTests: XCTestCase {
             Entry(kind: .tool(name: "Bash"), text: "make again"),
             Entry(kind: .tool(name: "Edit"), text: "a.swift"),
         ]
-        XCTAssertEqual(SessionTranscript.toolsSummary(many), "Read ×2 · Bash ×2 · Edit")
+        XCTAssertEqual(
+            SessionTranscript.toolsSummary(many, agent: .claudeCode, running: false),
+            "Edited 1 file, read 2 files, ran 2 shell commands"
+        )
         XCTAssertEqual(SessionTranscript.failedCount(many), 1)
-        XCTAssertEqual(SessionTranscript.toolsSummary([Entry(kind: .toolResult(failed: false), text: "x")]), "…")
+        XCTAssertEqual(
+            SessionTranscript.toolsSummary([Entry(kind: .toolResult(failed: false), text: "x")], agent: .claudeCode, running: false),
+            "…"
+        )
     }
 
     /// Codex 0.16x: commands run as a script for its `exec` tool, and a
@@ -379,7 +385,8 @@ final class SessionTranscriptTests: XCTestCase {
         XCTAssertTrue(folded.hasPrefix("echo step 1 ⏎ echo step 2 ⏎ "))
         XCTAssertFalse(folded.contains("step 120"))
         XCTAssertEqual(SessionTranscript.oneLine("  a\n\n  b  "), "a ⏎ b")
-        XCTAssertEqual(SessionTranscript.toolsSummary([call]), "Bash  " + folded)
+        // Claude Code's folded line says what the call did, not what it was given.
+        XCTAssertEqual(SessionTranscript.toolsSummary([call], agent: .claudeCode, running: false), "Ran 1 shell command")
 
         // Only an odd log is cut.
         let huge = String(repeating: "x", count: SessionTranscriptScanner.toolInputLimit + 10)

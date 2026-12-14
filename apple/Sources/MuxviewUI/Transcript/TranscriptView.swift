@@ -27,9 +27,10 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         /// An entry and its place in the log.
         case entry(SessionTranscript.Entry, index: Int)
         /// A run of tool calls between two messages, folded to one line as
-        /// Claude Code folds them ("Bash ×2 · Read"); `start` is the run's
-        /// first entry, which stays put as the log grows.
-        case tools(start: Int, entries: [SessionTranscript.Entry], expanded: Bool)
+        /// Claude Code folds them ("Read 2 files, ran 1 shell command");
+        /// `start` is the run's first entry, which stays put as the log
+        /// grows. `running` while the agent is still in it.
+        case tools(start: Int, entries: [SessionTranscript.Entry], expanded: Bool, running: Bool)
         /// Where the conversation was compacted; a tap shows the summary
         /// that replaced what is above it, in the row after it.
         case compaction(index: Int, automatic: Bool, hasSummary: Bool, expanded: Bool)
@@ -65,6 +66,16 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
     /// followed or let go. The buttons over the conversation follow it.
     var onPlaceChanged: (() -> Void)?
     private var transcript: SessionTranscript
+    /// The agent is at work: the run it is still in reads as Claude Code
+    /// words it meanwhile ("Running 1 shell command…"). The rows are made
+    /// again when it changes, as for a new reading.
+    var agentWorking = false {
+        didSet {
+            guard agentWorking != oldValue else { return }
+            if held == nil { held = (transcript, outgoing) }
+            releaseHeld()
+        }
+    }
     /// Shown after the log's own rows until the log has them.
     private var outgoing: [Outgoing] = []
     /// Runs of tool calls and compaction summaries opened by a tap, by their first entry.
@@ -109,7 +120,7 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         // Product names, shown as the speaker; not translated.
         agentName = transcript.agent.kind.speakerName
         self.transcript = transcript
-        rows = Self.rows(for: transcript, expanded: [], openOutputs: [], earlier: .none)
+        rows = Self.rows(for: transcript, expanded: [], openOutputs: [], earlier: .none, working: false)
         super.init(frame: .zero)
 
         backgroundColor = VisualTokens.canvas
@@ -223,7 +234,7 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
     /// with text selected in it, which drops the selection.
     private func apply(transcript: SessionTranscript, outgoing: [Outgoing]) -> Bool {
         let old = rows
-        let new = Self.rows(for: transcript, expanded: expanded, openOutputs: openOutputs, earlier: earlier)
+        let new = Self.rows(for: transcript, expanded: expanded, openOutputs: openOutputs, earlier: earlier, working: agentWorking)
             + outgoing.map(Row.outgoing)
         var same = 0
         while same < min(old.count, new.count), old[same] == new[same] { same += 1 }
@@ -282,7 +293,8 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         openOutputs = Set(openOutputs.map { $0 + prepended })
         openInputs = Set(openInputs.map { $0 + prepended })
         findMatches = findMatches.map { $0.shifted(by: prepended) }
-        rows = Self.rows(for: transcript, expanded: expanded, openOutputs: openOutputs, earlier: earlier) + outgoing.map(Row.outgoing)
+        rows = Self.rows(for: transcript, expanded: expanded, openOutputs: openOutputs, earlier: earlier, working: agentWorking)
+            + outgoing.map(Row.outgoing)
         rendered.removeAll()
         outputMatches.removeAll()
         // The rows that were there move down; their heights go with them.
@@ -321,7 +333,8 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         // A reader up in the conversation stays on what they read: the rows
         // above are measured again, and their estimated heights would move it.
         let before = rows.count
-        rows = Self.rows(for: transcript, expanded: expanded, openOutputs: openOutputs, earlier: earlier) + outgoing.map(Row.outgoing)
+        rows = Self.rows(for: transcript, expanded: expanded, openOutputs: openOutputs, earlier: earlier, working: agentWorking)
+            + outgoing.map(Row.outgoing)
         rendered.removeAll()
         outputMatches.removeAll()
         // Rows open or close in the middle: heights after that point no longer match.
@@ -536,14 +549,16 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
     }
 
     /// The messages, with each run of tool calls and their results folded
-    /// into one row, and the rows of the runs that are open after it.
+    /// into one row, and the rows of the runs that are open after it. The
+    /// run under way reads as running while the agent is `working`.
     private static func rows(
-        for transcript: SessionTranscript, expanded: Set<Int>, openOutputs: Set<Int>, earlier: EarlierState
+        for transcript: SessionTranscript, expanded: Set<Int>, openOutputs: Set<Int>, earlier: EarlierState, working: Bool
     ) -> [Row] {
         var rows: [Row] = []
         if let title = transcript.title { rows.append(.title(title)) }
         if earlier != .none { rows.append(.earlier) }
         let entries = transcript.entries
+        let underWay = SessionTranscript.toolsUnderWay(entries, openCalls: transcript.openCalls, working: working)
         var index = 0
         while index < entries.count {
             if case .compacted(let automatic) = entries[index].kind {
@@ -563,7 +578,7 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
             while end < entries.count, isTool(entries[end]) { end += 1 }
             let run = Array(entries[index..<end])
             let open = expanded.contains(index)
-            rows.append(.tools(start: index, entries: run, expanded: open))
+            rows.append(.tools(start: index, entries: run, expanded: open, running: index == underWay))
             if open {
                 for (offset, entry) in run.enumerated() {
                     rows.append(contentsOf: Self.rows(for: entry, at: index + offset, openOutputs: openOutputs))
@@ -609,7 +624,7 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
     /// The entry a row opens or closes on a tap.
     private static func toggle(_ row: Row) -> Int? {
         switch row {
-        case .tools(let start, _, _): start
+        case .tools(let start, _, _, _): start
         case .compaction(let index, _, true, _): index
         default: nil
         }
@@ -801,7 +816,8 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         let text = rendered[index] ?? {
             let made = Self.text(
                 for: rows[index], width: width, inputOpen: Self.input(rows[index]).map(openInputs.contains) ?? false,
-                codex: transcript.agent == .codex, grok: transcript.agent == .grok, steps: transcript.agent.headsEachStep
+                agent: transcript.agent, codex: transcript.agent == .codex, grok: transcript.agent == .grok,
+                steps: transcript.agent.headsEachStep
             )
             rendered[index] = made
             return made
@@ -823,7 +839,7 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
             cell.onTextTap = { [weak self] in self?.toggleInput(input) ?? false }
             cell.textAction = (MuxviewL10n.string(open ? "agent_collapse" : "agent_expand"), { [weak self] in self?.toggleInput(input) ?? false })
         }
-        if case .tools(_, let run, let open) = rows[index] {
+        if case .tools(_, let run, let open, _) = rows[index] {
             cell.accessibilityTraits = .button
             cell.accessibilityLabel = text.string
             cell.accessibilityValue = Self.failedCount(run) > 0 ? "⚠︎ \(Self.failedCount(run))" : nil
@@ -980,7 +996,7 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         if case .entry(let index) = match.place {
             var opens: Int?
             for row in rows {
-                if case .tools(let start, let run, false) = row, (start..<(start + run.count)).contains(index) { opens = start }
+                if case .tools(let start, let run, false, _) = row, (start..<(start + run.count)).contains(index) { opens = start }
                 if case .compaction(index, _, true, false) = row { opens = index }
             }
             // A long output opens in full, wherever in it the match is.
@@ -1091,8 +1107,8 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         SessionTranscript.failedCount(run)
     }
 
-    private static func toolsSummary(_ run: [SessionTranscript.Entry]) -> String {
-        SessionTranscript.toolsSummary(run)
+    private static func toolsSummary(_ run: [SessionTranscript.Entry], agent: SessionTranscript.Agent, running: Bool) -> String {
+        SessionTranscript.toolsSummary(run, agent: agent, running: running)
     }
 
     /// The chevron of a row that opens, in a lane as wide as the widest
@@ -1142,9 +1158,11 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         return day.string(from: date) + " at " + time.string(from: date)
     }
 
-    /// `steps`: a run of tools shows a line per call, as the agent's screen heads them.
+    /// `steps`: a run of tools shows a line per call, as the agent's screen
+    /// heads them; else it is summed up in `agent`'s words.
     private static func text(
-        for row: Row, width: CGFloat, inputOpen: Bool = false, codex: Bool = false, grok: Bool = false, steps: Bool = false
+        for row: Row, width: CGFloat, inputOpen: Bool = false, agent: SessionTranscript.Agent = .claudeCode,
+        codex: Bool = false, grok: Bool = false, steps: Bool = false
     ) -> NSAttributedString {
         switch row {
         case .earlier:
@@ -1166,13 +1184,15 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
             )
             if out.string.hasSuffix("\n") { out.deleteCharacters(in: NSRange(location: out.length - 1, length: 1)) }
             return out
-        case .tools(_, let run, let open):
+        case .tools(_, let run, let open, let running):
             let mono = monoFont
             let out = NSMutableAttributedString(attributedString: chevron(open: open, font: mono))
             // Codex's, Grok's and the Antigravity CLI's screens head every
             // step ("• Ran git status"), where Claude Code folds them ("Ran 2
             // shell commands"): one line each.
-            let summary = steps ? SessionTranscript.stepHeadings(run).joined(separator: "\n") : toolsSummary(run)
+            let summary = steps
+                ? SessionTranscript.stepHeadings(run).joined(separator: "\n")
+                : toolsSummary(run, agent: agent, running: running)
             out.append(NSAttributedString(string: summary, attributes: [
                 .font: mono, .foregroundColor: UIColor.secondaryLabel,
             ]))

@@ -2177,6 +2177,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private func updateActivity() {
         let working = agent?.status == .working
         let text = working ? activityText() : nil
+        transcriptView?.agentWorking = working
         transcriptView?.setActivity(text)
         transcriptView?.setBackground(backgroundLines)
         screenActivity.text = text
@@ -2460,6 +2461,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             transcriptView.update(transcript: transcript, outgoing: outgoing, prepended: prepended)
         } else {
             let made = TranscriptView(transcript: transcript)
+            made.agentWorking = agent?.status == .working
             made.update(transcript: transcript, outgoing: outgoing)
             made.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(made)
