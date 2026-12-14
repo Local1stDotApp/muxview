@@ -1,5 +1,8 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.codexOutputBackgroundCommands
+import app.local1st.muxview.ffi.codexOutputIsCommand
+
 /**
  * What a slash command sent to Codex printed. Codex CLI (0.169) handles
  * `/status`, `/ps`, `/mcp`, `/diff` and the like itself and writes nothing of
@@ -25,15 +28,7 @@ object CodexCommandOutput {
      * verbose`). `/new`, `/clear` and `/fork` start another conversation, which
      * XFiles follows instead.
      */
-    fun isCommand(text: String): Boolean {
-        val trimmed = text.trim()
-        if (!trimmed.startsWith("/") || trimmed.contains('\n')) return false
-        val word = trimmed.drop(1).takeWhile { !it.isWhitespace() }
-        val first = word.firstOrNull() ?: return false
-        if (!(first in 'a'..'z' || first in 'A'..'Z')) return false
-        if (!word.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }) return false
-        return !CodexNewSession.starts(trimmed)
-    }
+    fun isCommand(text: String): Boolean = codexOutputIsCommand(text)
 
     /**
      * What came into the conversation between two reads of it
@@ -88,14 +83,7 @@ object CodexCommandOutput {
     }
 
     /** The commands `/ps` lists ("Background terminals", then `• sleep 240` per command); empty when none run, null for other output. */
-    fun backgroundCommands(output: String): List<String>? {
-        val lines = output.split("\n").map { it.trim() }
-        if (lines.firstOrNull() != "Background terminals") return null
-        return lines.drop(1).mapNotNull { line ->
-            if (!line.startsWith("• ")) return@mapNotNull null
-            line.drop(2).takeUnless { it.startsWith("No background terminals") }
-        }
-    }
+    fun backgroundCommands(output: String): List<String>? = codexOutputBackgroundCommands(output)
 
     // ---- Full-screen views ----
 

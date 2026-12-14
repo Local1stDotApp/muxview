@@ -1,5 +1,11 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.screensActivity
+import app.local1st.muxview.ffi.screensDialogKeys
+import app.local1st.muxview.ffi.screensIdleDialog
+import app.local1st.muxview.ffi.screensKeysPressed
+import app.local1st.muxview.ffi.screensStatusLines
+
 /**
  * The Antigravity CLI's own screens (1.5.22), as `herdr agent read --source
  * visible` prints them. The Swift original is
@@ -211,20 +217,10 @@ object AgentScreens {
     }
 
     /** The line the agent shows while it works, which its log never holds. */
-    fun activity(kind: AgentKind, screen: String): ClaudeScreens.Activity? = when (kind) {
-        AgentKind.CLAUDE -> ClaudeScreens.activity(screen)
-        AgentKind.CODEX -> CodexScreens.activity(screen)
-        AgentKind.GROK -> GrokScreens.activity(screen)
-        AgentKind.AGY -> AgyScreens.activity(screen)
-    }
+    fun activity(kind: AgentKind, screen: String): ClaudeScreens.Activity? = screensActivity(kind.toFfi(), screen)?.toActivity()
 
     /** What the agent shows around its box besides what was typed. */
-    fun statusLines(kind: AgentKind, screen: String): List<String>? = when (kind) {
-        AgentKind.CLAUDE -> ClaudeScreens.statusLines(screen)
-        AgentKind.CODEX -> CodexScreens.statusLines(screen)
-        AgentKind.GROK -> GrokScreens.statusLines(screen)
-        AgentKind.AGY -> AgyScreens.statusLines(screen)
-    }
+    fun statusLines(kind: AgentKind, screen: String): List<String>? = screensStatusLines(kind.toFfi(), screen)
 
     /** The dialog a blocked agent waits at, as its terminal draws it. */
     fun dialog(kind: AgentKind, screen: String): String {
@@ -243,11 +239,7 @@ object AgentScreens {
      * it. Null when none is up, and for agents whose every dialog Herdr reads
      * as blocked.
      */
-    fun idleDialog(kind: AgentKind, screen: String): String? = when (kind) {
-        AgentKind.CODEX -> CodexScreens.dialog(screen)
-        AgentKind.GROK -> GrokScreens.dialog(screen)
-        AgentKind.CLAUDE, AgentKind.AGY -> null
-    }
+    fun idleDialog(kind: AgentKind, screen: String): String? = screensIdleDialog(kind.toFfi(), screen)
 
     /** The keys that pick a dialog's choices. */
     fun choiceKeys(kind: AgentKind, dialog: String): List<String> =
@@ -261,19 +253,8 @@ object AgentScreens {
      * scrollback, so it gets no button. The others move with the arrows and
      * cancel with Esc.
      */
-    fun dialogKeys(kind: AgentKind, dialog: String): List<Pair<String, String>> {
-        val keys = choiceKeys(kind, dialog).map { it to it }.toMutableList()
-        if (kind == AgentKind.GROK) {
-            if (dialog.contains("Tab:")) keys += "tab" to "tab"
-            keys += "⏎" to "enter"
-            if (dialog.contains("Ctrl+c:cancel")) keys += "ctrl+c" to "ctrl+c"
-            return keys
-        }
-        if (keys.isEmpty()) keys += listOf("↑" to "up", "↓" to "down")
-        keys += "esc" to "esc"
-        keys += "⏎" to "enter"
-        return keys
-    }
+    fun dialogKeys(kind: AgentKind, dialog: String): List<Pair<String, String>> =
+        screensDialogKeys(kind.toFfi(), dialog).map { it.label to it.key }
 
     /**
      * What a dialog's button sends: its key, except a numbered choice in a
@@ -281,11 +262,5 @@ object AgentScreens {
      * the arrows move from the marked choice to it and Enter picks it, as at
      * the desk. A digit sent there did nothing.
      */
-    fun keysPressed(key: String, kind: AgentKind, dialog: String): List<String> {
-        val target = key.toIntOrNull()
-        if (kind != AgentKind.CODEX || target == null || !CodexScreens.picksWithArrows(dialog)) return listOf(key)
-        val marked = AgentScreenText.markedChoice(dialog) ?: return listOf(key)
-        val steps = target - marked
-        return List(kotlin.math.abs(steps)) { if (steps > 0) "down" else "up" } + "enter"
-    }
+    fun keysPressed(key: String, kind: AgentKind, dialog: String): List<String> = screensKeysPressed(key, kind.toFfi(), dialog)
 }

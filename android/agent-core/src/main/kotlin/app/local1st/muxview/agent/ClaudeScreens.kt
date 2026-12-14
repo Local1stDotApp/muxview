@@ -2,6 +2,9 @@ package app.local1st.muxview.agent
 
 import app.local1st.muxview.agent.transcript.SessionTranscript
 import app.local1st.muxview.agent.transcript.SessionTranscriptScanner
+import app.local1st.muxview.ffi.claudeActivityFromAnsi
+import app.local1st.muxview.ffi.claudeIsSideQuestion
+import app.local1st.muxview.ffi.claudeSideQuestion
 import java.util.Locale
 
 /**
@@ -228,11 +231,7 @@ object ClaudeScreens {
      * ended. A screen without colours (herdr-core keeps none) keeps what the
      * plain reading finds under the nearest call ([Activity.progress]).
      */
-    fun activityFromAnsi(ansiScreen: String): Activity? {
-        val activity = activity(ClaudeInputBox.plainText(ansiScreen)) ?: return null
-        if (!ansiScreen.contains("\u001B[")) return activity
-        return activity.copy(steps = steps(ansiScreen), progress = emptyList())
-    }
+    fun activityFromAnsi(ansiScreen: String): Activity? = claudeActivityFromAnsi(ansiScreen)?.toActivity()
 
     /** Where the working line stands, and the top of the box (or of a side question's panel) under it. */
     private class WorkingLine(val index: Int, val top: Int)
@@ -783,78 +782,9 @@ object ClaudeScreens {
     }
 
     /** `/btw why?`: a message that opens the panel instead of a turn. */
-    fun isSideQuestion(text: String): Boolean {
-        val trimmed = text.trim()
-        return trimmed == "/btw" || trimmed.startsWith("/btw ") || trimmed.startsWith("/btw\n")
-    }
+    fun isSideQuestion(text: String): Boolean = claudeIsSideQuestion(text)
 
-    fun sideQuestion(screen: String): SideQuestion? {
-        val lines = plainLines(screen)
-        val edge = sidePanelEdge(lines) ?: return null
-        val columns = lines[edge].length
-        val body = lines.subList(edge + 1, lines.size).toMutableList()
-        while (body.isNotEmpty() && isBlank(body.last())) body.removeAt(body.size - 1)
-        while (body.isNotEmpty() && isBlank(body.first())) body.removeAt(0)
-        if (body.isEmpty()) return null
-
-        val heads = ArrayList<String>()
-        var index = 0
-        while (index < body.size) {
-            val trimmed = body[index].trim()
-            if (!trimmed.startsWith("/btw") && !isEarlierCount(trimmed)) break
-            heads += trimmed
-            index++
-        }
-        val question = heads.lastOrNull { it.startsWith("/btw") } ?: return null
-
-        val rest = body.subList(index, body.size).toMutableList()
-        var footer: String? = null
-        if (rest.isNotEmpty() && isSideFooter(rest.last())) footer = rest.removeAt(rest.size - 1).trim()
-        val answerLines = rest.map(::withoutScrollMark).toMutableList()
-        while (answerLines.isNotEmpty() && isBlank(answerLines.first())) answerLines.removeAt(0)
-        while (answerLines.isNotEmpty() && isBlank(answerLines.last())) answerLines.removeAt(answerLines.size - 1)
-        val indent = answerLines.filter { !isBlank(it) }.minOfOrNull { line -> line.takeWhile { it == ' ' }.length } ?: 0
-        val answerText = unwrapped(answerLines, columns, indent)
-        val answering = answerLines.size == 1 && isWorking(answerLines[0])
-
-        // Claude Code adds "· " and a notice after the hints; only hints name keys.
-        val hints = footer?.split(" · ")?.map { it.trim() }?.filter { it.contains(" to ") }.orEmpty()
-        val scrolls = hints.any { it.endsWith(" to scroll") }
-        val keys = ArrayList<SideQuestion.Key>()
-        for (hint in hints) {
-            val at = hint.indexOf(" to ")
-            if (at < 0) continue
-            val chord = hint.substring(0, at)
-            val action = hint.substring(at + 4)
-            when (chord.lowercase()) {
-                "↑/↓" -> {
-                    keys += SideQuestion.Key("↑", "up", action)
-                    keys += SideQuestion.Key("↓", "down", action)
-                }
-                "⇧←/→", "shift+←/→", "shift+left/right" -> {
-                    keys += SideQuestion.Key("⇧←", "shift+left", action)
-                    keys += SideQuestion.Key("⇧→", "shift+right", action)
-                }
-                // Only an answer read whole is copied from here.
-                "c" -> if (!scrolls && !answering) keys += SideQuestion.Key("c", SideQuestion.COPY_KEY, action)
-                "f", "x" -> keys += SideQuestion.Key(chord.lowercase(), chord.lowercase(), action)
-                "esc" -> keys += SideQuestion.Key("esc", "esc", action)
-            }
-        }
-        // Esc always closes it, whatever the footer shows meanwhile ("Forking…").
-        if (keys.none { it.key == "esc" }) keys += SideQuestion.Key("esc", "esc", "close")
-
-        val shown = ArrayList(heads)
-        if (answerText.isNotEmpty()) shown += listOf("", answerText)
-        if (footer != null) shown += listOf("", footer)
-        return SideQuestion(
-            text = shown.joinToString("\n"),
-            question = question.substring(4).trim(),
-            answer = if (answering) "" else answerText,
-            scrolls = scrolls,
-            keys = keys,
-        )
-    }
+    fun sideQuestion(screen: String): SideQuestion? = claudeSideQuestion(screen)?.toSideQuestion()
 
     /** The panel's top edge: a `▔` line with a `/btw` line (or the count of earlier ones) as the first thing under it. */
     private fun sidePanelEdge(lines: List<String>): Int? {

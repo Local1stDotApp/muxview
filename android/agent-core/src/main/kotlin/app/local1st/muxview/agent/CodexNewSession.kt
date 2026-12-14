@@ -1,5 +1,8 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.codexNewSessionStarts
+import app.local1st.muxview.ffi.codexNewSessionStartsFresh
+
 /**
  * A running Codex moving on to a new conversation in the same process and the
  * same Herdr tab, as at the desk. Mirrors `CodexNewSession` on iOS.
@@ -16,27 +19,14 @@ object CodexNewSession {
     val COMMANDS = setOf("/new", "/clear", "/fork")
 
     /** Whether a message is one of the commands: its first word. */
-    fun starts(text: String): Boolean {
-        val first = text.trim().split(Regex("\\s+")).firstOrNull() ?: return false
-        return first in COMMANDS
-    }
+    fun starts(text: String): Boolean = codexNewSessionStarts(text)
 
     /**
      * Whether answering [dialog] with [key] (a choice's number) starts a new
      * conversation: "2. Yes, clear context and implement  Start a fresh thread"
      * under Codex's plan. Codex words its choices in English.
      */
-    fun startsFresh(dialog: String, key: String): Boolean {
-        val number = key.toIntOrNull() ?: return false
-        for (raw in dialog.split('\n')) {
-            var line = raw.trim()
-            if (line.startsWith("›")) line = line.substring(1).trim()
-            if (!line.startsWith("$number. ")) continue
-            val words = line.lowercase()
-            return words.contains("clear context") || words.contains("fresh thread")
-        }
-        return false
-    }
+    fun startsFresh(dialog: String, key: String): Boolean = codexNewSessionStartsFresh(dialog, key)
 
     /**
      * When a Codex thread began (Unix seconds), from its id: Codex 0.16x names

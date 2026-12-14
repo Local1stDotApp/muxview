@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// Which session a running agent writes, read off its process: the record
 /// Claude Code keeps of its running processes (`~/.claude/sessions/<pid>.json`),
@@ -18,7 +19,7 @@ public enum AgentProcessSession {
     /// asked again now and then. Grok Build keeps the old session open beside
     /// the new one; the Antigravity CLI's `/new` (its `/clear`) holds a new
     /// conversation open in place of the old.
-    public static func movesOn(_ kind: AgentKind) -> Bool { kind == .grok || kind == .agy }
+    public static func movesOn(_ kind: AgentKind) -> Bool { processSessionMovesOn(kind: kind.ffi) }
 
     /// The agents whose process is asked again now and then while Herdr
     /// names a session: the ones that `movesOn`, and Claude Code, whose
@@ -34,15 +35,7 @@ public enum AgentProcessSession {
     /// `/new` or `/clear` (the Antigravity CLI 1.5.22, one an alias of the
     /// other).
     public static func startsNew(_ text: String, kind: AgentKind) -> Bool {
-        let commands: Set<String>
-        switch kind {
-        case .grok: commands = ["/new"]
-        case .agy: commands = ["/new", "/clear"]
-        case .claude, .codex: return false
-        }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = trimmed.split(whereSeparator: \.isWhitespace).first else { return false }
-        return commands.contains(String(first))
+        processSessionStartsNew(text: text, kind: kind.ffi)
     }
 
     /// `xf_sid <kind> <pid>`: the session id the process runs, or nothing.

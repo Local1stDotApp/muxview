@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// A running Codex moving on to a new conversation in the same process and
 /// the same Herdr tab, as at the desk.
@@ -15,24 +16,14 @@ public enum CodexNewSession {
 
     /// Whether a message is one of the commands: its first word.
     public static func starts(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let first = trimmed.split(whereSeparator: \.isWhitespace).first else { return false }
-        return commands.contains(String(first))
+        codexNewSessionStarts(text: text)
     }
 
     /// Whether answering `dialog` with `key` (a choice's number) starts a
     /// new conversation: "2. Yes, clear context and implement  Start a fresh
     /// thread" under Codex's plan. Codex words its choices in English.
     public static func startsFresh(dialog: String, key: String) -> Bool {
-        guard let number = Int(key) else { return false }
-        for raw in dialog.split(whereSeparator: \.isNewline) {
-            var line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("›") { line = line.dropFirst().trimmingCharacters(in: .whitespaces) }
-            guard line.hasPrefix("\(number). ") else { continue }
-            let words = line.lowercased()
-            return words.contains("clear context") || words.contains("fresh thread")
-        }
-        return false
+        codexNewSessionStartsFresh(dialog: dialog, key: key)
     }
 
     /// When a Codex thread began, from its id: Codex 0.16x names threads

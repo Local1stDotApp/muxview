@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// What a slash command sent to Codex printed. Codex CLI (0.169) handles
 /// `/status`, `/ps`, `/mcp`, `/diff` and the like itself and writes nothing
@@ -22,13 +23,7 @@ public enum CodexCommandOutput {
     /// `/mcp verbose`). `/new`, `/clear` and `/fork` start another
     /// conversation, which XFiles follows instead.
     public static func isCommand(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.hasPrefix("/"), !trimmed.contains("\n") else { return false }
-        let word = trimmed.dropFirst().prefix { !$0.isWhitespace }
-        guard let first = word.first, first.isASCII, first.isLetter,
-              word.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
-        else { return false }
-        return !CodexNewSession.starts(trimmed)
+        codexOutputIsCommand(text: text)
     }
 
     /// What came into the conversation between two reads of it
@@ -88,13 +83,7 @@ public enum CodexCommandOutput {
     /// The commands `/ps` lists ("Background terminals", then `• sleep 240`
     /// per command); empty when none run, nil for other output.
     public static func backgroundCommands(_ output: String) -> [String]? {
-        let lines = output.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-        guard lines.first == "Background terminals" else { return nil }
-        return lines.dropFirst().compactMap { line in
-            guard line.hasPrefix("• ") else { return nil }
-            let command = String(line.dropFirst(2))
-            return command.hasPrefix("No background terminals") ? nil : command
-        }
+        codexOutputBackgroundCommands(output: output)
     }
 
     // MARK: - Full-screen views

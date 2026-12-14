@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// Finds the sessions that mention some text where the conversation shows
 /// it. The server reads the logs where they are and sends back, for each
@@ -67,41 +68,18 @@ public enum AgentSessionSearch {
     /// Long enough to search for: two characters, or one that is not ASCII
     /// (a word in Chinese or Japanese can be one character).
     public static func isSearchable(_ query: String) -> Bool {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.count >= 2 || trimmed.unicodeScalars.contains { !$0.isASCII }
+        sessionSearchIsSearchable(query: query)
     }
 
     /// Whether the session's own title, as the list shows it, holds the text.
     public static func titleMatches(_ session: AgentSession, query: String) -> Bool {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        return [session.title, session.lastPrompt, session.firstPrompt, session.displayTitle].contains { text in
-            text?.range(of: trimmed, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-        }
+        sessionSearchTitleMatches(session: session.ffi, query: query)
     }
 
     /// The logs to search, newest first, a batch per server call. The first
     /// batch is small so the newest matches come back quickly.
     public static func batches(_ sessions: [AgentSession], sizes: [Int64] = [96 << 20, 384 << 20, 1 << 30], maxFiles: Int = 150) -> [[String]] {
-        var out: [[String]] = []
-        var current: [String] = []
-        var bytes: Int64 = 0
-        func limit() -> Int64 { sizes[min(out.count, sizes.count - 1)] }
-        for session in sessions {
-            // A Codex thread kept in several files is searched in all of them.
-            for path in session.parts.reversed() {
-                current.append(path)
-                // Earlier files' sizes are not listed; the newest one's stands in.
-                bytes += max(session.size, 1)
-                if bytes >= limit() || current.count >= maxFiles {
-                    out.append(current)
-                    current = []
-                    bytes = 0
-                }
-            }
-        }
-        if !current.isEmpty { out.append(current) }
-        return out
+        sessionSearchBatches(sessions: sessions.map(\.ffi), sizes: sizes, maxFiles: Int32(clamping: maxFiles))
     }
 
     /// Searches `paths` for `query`. Prints, for each log that matches, in
@@ -116,32 +94,7 @@ public enum AgentSessionSearch {
     /// 45 s without regard to case; Perl, which macOS and most Linux
     /// systems have, took 1.9 s, so it stands in there. Plain grep is last.
     public static func script(query: String, paths: [String]) -> [String] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let literal = jsonEscaped(trimmed)
-        let folds = ignoresCase(trimmed)
-        let ignore = folds ? " -i" : ""
-        let files = paths.map(AgentShell.quote).joined(separator: " ")
-        let regex = #"my $q = quotemeta $ENV{XFQ}; my $re = $ENV{XFI} ? qr/$q/i : qr/$q/; "#
-        let find = regex
-            + #"for my $f (@ARGV) { open(my $h, "<", $f) or next; while (my $l = <$h>) { if ($l =~ $re) { print "$f\n"; last } } close $h }"#
-        let lines = regex + #"while (my $l = <STDIN>) { print $l if $l =~ $re }"#
-        let keys = AgentLogRange.base64Keys.joined(separator: "|")
-        let perl = #"XFQ="$q" XFI=\#(folds ? "1" : "") perl -e"#
-        return [
-            AgentShell.pathExport,
-            "g=grep; command -v ggrep >/dev/null 2>&1 && g=ggrep",
-            "q=\(AgentShell.quote(literal)); v=\(AgentShell.quote(selection))",
-            #"if $g --version 2>/dev/null | head -n 1 | grep -q GNU || ! command -v perl >/dev/null 2>&1;"#
-                + #" then xf_find() { LC_ALL=C $g -l -F\#(ignore) -e "$q" -- "$@" 2>/dev/null; }; xf_lines() { LC_ALL=C $g -F\#(ignore) -e "$q" < "$1" 2>/dev/null; };"#
-                + #" else xf_find() { \#(perl) \#(AgentShell.quote(find)) -- "$@" 2>/dev/null; }; xf_lines() { \#(perl) \#(AgentShell.quote(lines)) < "$1" 2>/dev/null; }; fi"#,
-            #"xf_find \#(files) | while IFS= read -r f; do"#
-                + #" l=$(xf_lines "$f" | LC_ALL=C sed -E -e 's/"(\#(keys))":"[A-Za-z0-9+\/=_-]{64,}"/"\1":""/g' -e 's/"image_url":"data:[^"]*"/"image_url":""/g'"#
-                // Still a match once the base64 is gone: a thought's signature is not one.
-                + #" | LC_ALL=C $g -F\#(ignore) -e "$q" | LC_ALL=C awk "$v");"#
-                + #" [ -n "$l" ] && printf 'xf-hit %s\n%s\n' "$f" "$l";"#
-                + " done",
-            "echo xf-done",
-        ]
+        sessionSearchScript(query: query, paths: paths)
     }
 
     /// The awk program that picks the lines sent back: the newest few
@@ -155,21 +108,8 @@ public enum AgentSessionSearch {
 
     /// The hits, and whether the server finished the batch.
     public static func parse(_ output: String) -> (hits: [Hit], complete: Bool) {
-        var hits: [Hit] = []
-        var complete = false
-        for raw in output.split(separator: "\n", omittingEmptySubsequences: true) {
-            let line = String(raw)
-            if line == "xf-done" {
-                complete = true
-            } else if line.hasPrefix("xf-hit ") {
-                hits.append(Hit(path: String(line.dropFirst("xf-hit ".count))))
-            } else if line.hasPrefix("xf-line "), !hits.isEmpty {
-                hits[hits.count - 1].lines.append(String(line.dropFirst("xf-line ".count)))
-            } else if line.hasPrefix("xf-tool "), !hits.isEmpty {
-                hits[hits.count - 1].toolLines.append(String(line.dropFirst("xf-tool ".count)))
-            }
-        }
-        return (hits, complete)
+        let read = sessionSearchParse(output: output)
+        return (read.hits.map { Hit(path: $0.path, lines: $0.lines, toolLines: $0.toolLines, snippet: $0.snippet) }, read.complete)
     }
 
     /// The words around the newest mention the conversation shows, read from
@@ -178,24 +118,10 @@ public enum AgentSessionSearch {
     /// the words were in a part the screen leaves out (a note the CLI wrote
     /// for the model, a long message's cut end).
     public static func verify(_ hit: Hit, query: String) -> String? {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !needle.isEmpty else { return nil }
-        // What was said first, newest first; a tool's line when nothing said shows it.
-        for line in hit.lines.reversed() + hit.toolLines.reversed() {
-            var scanner = SessionTranscriptScanner()
-            scanner.feed(Data((line + "\n").utf8))
-            guard let transcript = scanner.finish() ?? partial(scanner) else { continue }
-            let matches = TranscriptSearch.matches(of: needle, in: transcript)
-            guard let match = matches.last else { continue }
-            let text: String
-            switch match.place {
-            case .title: text = transcript.title ?? ""
-            case .entry(let index): text = TranscriptSearch.text(of: transcript.entries[index])
-            case .outgoing: continue
-            }
-            if let words = snippet(of: needle, in: text) { return words }
-        }
-        return nil
+        sessionSearchVerify(
+            hit: AgentSessionSearchHit(path: hit.path, lines: hit.lines, toolLines: hit.toolLines, snippet: hit.snippet),
+            query: query
+        )
     }
 
     /// A line on its own that makes no conversation but shows: the session's

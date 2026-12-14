@@ -1,5 +1,7 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.processSessionMovesOn
+import app.local1st.muxview.ffi.processSessionStartsNew
 import app.local1st.muxview.json.Json
 import app.local1st.muxview.json.JsonVal
 
@@ -25,7 +27,7 @@ object AgentProcessSession {
      * the Antigravity CLI's `/new` (its `/clear`) holds a new conversation
      * open in place of the old.
      */
-    fun movesOn(kind: AgentKind): Boolean = kind == AgentKind.GROK || kind == AgentKind.AGY
+    fun movesOn(kind: AgentKind): Boolean = processSessionMovesOn(kind.toFfi())
 
     /**
      * The agents whose process is asked again now and then while Herdr names
@@ -42,15 +44,7 @@ object AgentProcessSession {
      * reads it: the first word is its `/new` (Grok Build 1.0.92), or `/new` or
      * `/clear` (the Antigravity CLI 1.5.22, one an alias of the other).
      */
-    fun startsNew(text: String, kind: AgentKind): Boolean {
-        val commands = when (kind) {
-            AgentKind.GROK -> setOf("/new")
-            AgentKind.AGY -> setOf("/new", "/clear")
-            AgentKind.CLAUDE, AgentKind.CODEX -> return false
-        }
-        val first = text.trim().split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotEmpty() } ?: return false
-        return first in commands
-    }
+    fun startsNew(text: String, kind: AgentKind): Boolean = processSessionStartsNew(text, kind.toFfi())
 
     /**
      * `xf_sid <kind> <pid>`: the session id the process runs, or nothing.

@@ -404,7 +404,7 @@ private fun AgentCommand.toFfi() = FfiAgentCommand(
     plugin = plugin,
 )
 
-private fun FfiAgentCommand.toCommand() = AgentCommand(
+internal fun FfiAgentCommand.toCommand() = AgentCommand(
     name = name,
     description = description,
     hint = hint,

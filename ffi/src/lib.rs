@@ -9,6 +9,8 @@ use muxview_core::agent_kind::AgentKind;
 pub mod completion;
 pub mod error;
 pub mod log_reader;
+pub mod remote;
+pub mod screens;
 pub mod settings;
 pub mod transcript;
 

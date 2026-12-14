@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// Claude Code's own screens for changing a running session, read off its
 /// terminal: the permission mode in its footer, the `/model` picker, the
@@ -187,12 +188,7 @@ public enum ClaudeScreens {
     /// have ended. A screen without colours (herdr-core keeps none) keeps
     /// what the plain reading finds under the nearest call (`progress`).
     public static func activity(ansiScreen: String) -> Activity? {
-        guard var activity = activity(screen: ClaudeInputBox.plainText(screen: ansiScreen)) else { return nil }
-        if ansiScreen.contains("\u{1B}[") {
-            activity.steps = steps(screen: ansiScreen)
-            activity.progress = []
-        }
-        return activity
+        claudeActivityFromAnsi(ansiScreen: ansiScreen).map(Activity.init)
     }
 
     /// Where the working line stands, and the top of the input box (or of a
@@ -759,84 +755,11 @@ public enum ClaudeScreens {
 
     /// `/btw why?`: a message that opens the panel instead of a turn.
     public static func isSideQuestion(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed == "/btw" || trimmed.hasPrefix("/btw ") || trimmed.hasPrefix("/btw\n")
+        claudeIsSideQuestion(text: text)
     }
 
     public static func sideQuestion(screen: String) -> SideQuestion? {
-        let lines = plainLines(screen)
-        guard let edge = sidePanelEdge(lines) else { return nil }
-        let columns = lines[edge].count
-        var body = Array(lines[(edge + 1)...])
-        while let last = body.last, isBlank(last) { body.removeLast() }
-        while let first = body.first, isBlank(first) { body.removeFirst() }
-        guard !body.isEmpty else { return nil }
-
-        var heads: [String] = []
-        var index = 0
-        while index < body.count {
-            let trimmed = body[index].trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix("/btw") || isEarlierCount(trimmed) else { break }
-            heads.append(trimmed)
-            index += 1
-        }
-        guard let question = heads.last(where: { $0.hasPrefix("/btw") }) else { return nil }
-
-        var rest = Array(body[index...])
-        var footer: String?
-        if let last = rest.last, isSideFooter(last) {
-            footer = last.trimmingCharacters(in: .whitespaces)
-            rest.removeLast()
-        }
-        var answerLines = rest.map(withoutScrollMark)
-        while let first = answerLines.first, isBlank(first) { answerLines.removeFirst() }
-        while let last = answerLines.last, isBlank(last) { answerLines.removeLast() }
-        let indent = answerLines.filter { !isBlank($0) }.map { $0.prefix { $0 == " " }.count }.min() ?? 0
-        let answerText = unwrapped(answerLines, columns: columns, indent: indent)
-        let answering = answerLines.count == 1 && isWorking(answerLines[0])
-
-        var hints = footer?.components(separatedBy: " · ").map { $0.trimmingCharacters(in: .whitespaces) } ?? []
-        // Claude Code adds "· " and a notice after the hints; only hints name keys.
-        hints = hints.filter { $0.contains(" to ") }
-        let scrolls = hints.contains { $0.hasSuffix(" to scroll") }
-        var keys: [SideQuestion.Key] = []
-        for hint in hints {
-            guard let range = hint.range(of: " to ") else { continue }
-            let chord = String(hint[..<range.lowerBound])
-            let action = String(hint[range.upperBound...])
-            switch chord.lowercased() {
-            case "↑/↓":
-                keys.append(.init(label: "↑", key: "up", action: action))
-                keys.append(.init(label: "↓", key: "down", action: action))
-            case "⇧←/→", "shift+←/→", "shift+left/right":
-                keys.append(.init(label: "⇧←", key: "shift+left", action: action))
-                keys.append(.init(label: "⇧→", key: "shift+right", action: action))
-            case "c":
-                // Only an answer read whole is copied from here.
-                if !scrolls, !answering { keys.append(.init(label: "c", key: SideQuestion.copyKey, action: action)) }
-            case "f", "x":
-                keys.append(.init(label: chord.lowercased(), key: chord.lowercased(), action: action))
-            case "esc":
-                keys.append(.init(label: "esc", key: "esc", action: action))
-            default:
-                continue
-            }
-        }
-        if !keys.contains(where: { $0.key == "esc" }) {
-            // Esc always closes it, whatever the footer shows meanwhile ("Forking…").
-            keys.append(.init(label: "esc", key: "esc", action: "close"))
-        }
-
-        var shown = heads
-        if !answerText.isEmpty { shown += ["", answerText] }
-        if let footer { shown += ["", footer] }
-        return SideQuestion(
-            text: shown.joined(separator: "\n"),
-            question: String(question.dropFirst(4)).trimmingCharacters(in: .whitespaces),
-            answer: answering ? "" : answerText,
-            scrolls: scrolls,
-            keys: keys
-        )
+        claudeSideQuestion(screen: screen).map(SideQuestion.init)
     }
 
     /// The panel's top edge: a `▔` line with a `/btw` line (or the count of

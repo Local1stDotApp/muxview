@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// What Herdr says an agent is doing.
 public enum HerdrAgentStatus: String, Sendable, Equatable {
@@ -192,7 +193,7 @@ public enum HerdrReadSource: String, Sendable {
 public struct HerdrCLI: Sendable, Equatable {
     /// The session a plain `herdr` attaches. XFiles uses it too, so the desk,
     /// the phone and the agent apps all see the same workspaces and agents.
-    public static let defaultSession = "default"
+    public static let defaultSession = herdrConstants().herdrDefaultSession
 
     public let session: String
 
@@ -207,17 +208,7 @@ public struct HerdrCLI: Sendable, Equatable {
     /// A session name safe on a command line: lowercase letters, digits, `-`
     /// and `_`, runs of `-` collapsed, at most `maxLength` long.
     public static func sanitizeSessionName(_ raw: String, fallback: String = "session", maxLength: Int = 32) -> String {
-        let kept = raw.lowercased().map { ch -> Character? in
-            if ch.isLetter || ch.isNumber || ch == "-" || ch == "_" { return ch }
-            return nil
-        }
-        var collapsed = String(kept.compactMap { $0 })
-        while collapsed.contains("--") {
-            collapsed = collapsed.replacingOccurrences(of: "--", with: "-")
-        }
-        collapsed = collapsed.trimmingCharacters(in: CharacterSet(charactersIn: "-_"))
-        if collapsed.isEmpty { return fallback }
-        return String(collapsed.prefix(max(1, maxLength)))
+        herdrSanitizeSessionName(raw: raw, fallback: fallback, maxLength: Int32(clamping: maxLength))
     }
 
     /// `herdr` for the default session, as at the desk; `herdr --session <name>`
@@ -441,17 +432,7 @@ public struct HerdrCLI: Sendable, Equatable {
         newSessionId: String? = nil,
         options: AgentStartOptions
     ) -> [String] {
-        guard let sessionId else {
-            // Claude Code takes the id of a new session from the caller, so
-            // its log is known before the agent writes it.
-            if kind.takesSessionId, let newSessionId { return options.arguments(for: kind) + ["--session-id", newSessionId] }
-            return options.arguments(for: kind)
-        }
-        switch kind {
-        case .codex: return ["resume", sessionId] + options.arguments(for: kind)
-        case .agy: return options.arguments(for: kind) + ["--conversation", sessionId]
-        case .claude, .grok: return options.arguments(for: kind) + ["--resume", sessionId]
-        }
+        herdrAgentArguments(kind: kind.ffi, resume: sessionId, options: options.ffi, newSessionId: newSessionId)
     }
 
     /// A name Herdr accepts for an agent: `[a-z][a-z0-9_-]{0,31}`, unique

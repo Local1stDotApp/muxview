@@ -4,6 +4,13 @@ import app.local1st.muxview.agent.transcript.ClaudeTranscriptRules
 import app.local1st.muxview.agent.transcript.SessionTranscript
 import app.local1st.muxview.agent.transcript.SessionTranscriptScanner
 import app.local1st.muxview.agent.transcript.TranscriptSearch
+import app.local1st.muxview.ffi.AgentSessionSearchHit as FfiSessionSearchHit
+import app.local1st.muxview.ffi.sessionSearchBatches
+import app.local1st.muxview.ffi.sessionSearchIsSearchable
+import app.local1st.muxview.ffi.sessionSearchParse
+import app.local1st.muxview.ffi.sessionSearchScript
+import app.local1st.muxview.ffi.sessionSearchTitleMatches
+import app.local1st.muxview.ffi.sessionSearchVerify
 
 /**
  * Finds the sessions that mention some text where the conversation shows it.
@@ -80,19 +87,10 @@ object AgentSessionSearch {
      * Long enough to search for: two characters, or one that is not ASCII (a
      * word in Chinese or Japanese can be one character).
      */
-    fun isSearchable(query: String): Boolean {
-        val trimmed = query.trim()
-        return trimmed.codePointCount(0, trimmed.length) >= 2 || trimmed.any { it.code >= 0x80 }
-    }
+    fun isSearchable(query: String): Boolean = sessionSearchIsSearchable(query)
 
     /** Whether the session's own title, as the list shows it, holds the text. */
-    fun titleMatches(session: AgentSession, query: String): Boolean {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) return false
-        return listOf(session.title, session.lastPrompt, session.firstPrompt, session.displayTitle).any { text ->
-            text != null && TranscriptSearch.ranges(trimmed, text).isNotEmpty()
-        }
-    }
+    fun titleMatches(session: AgentSession, query: String): Boolean = sessionSearchTitleMatches(session.toFfi(), query)
 
     /**
      * The logs to search, newest first, a batch per server call. The first
@@ -102,26 +100,7 @@ object AgentSessionSearch {
         sessions: List<AgentSession>,
         sizes: List<Long> = listOf(96L shl 20, 384L shl 20, 1L shl 30),
         maxFiles: Int = 150,
-    ): List<List<String>> {
-        val out = ArrayList<List<String>>()
-        var current = ArrayList<String>()
-        var bytes = 0L
-        for (session in sessions) {
-            // A Codex thread kept in several files is searched in all of them.
-            for (path in session.parts.reversed()) {
-                current.add(path)
-                // Earlier files' sizes are not listed; the newest one's stands in.
-                bytes += maxOf(session.size, 1L)
-                if (bytes >= sizes[minOf(out.size, sizes.size - 1)] || current.size >= maxFiles) {
-                    out.add(current)
-                    current = ArrayList()
-                    bytes = 0
-                }
-            }
-        }
-        if (current.isNotEmpty()) out.add(current)
-        return out
-    }
+    ): List<List<String>> = sessionSearchBatches(sessions.map { it.toFfi() }, sizes, maxFiles)
 
     /**
      * Searches [paths] for [query]. Prints, for each log that matches, in the
@@ -136,50 +115,11 @@ object AgentSessionSearch {
      * without regard to case; Perl took 1.9 s, so it stands in there. Plain
      * grep is last.
      */
-    fun script(query: String, paths: List<String>): List<String> {
-        val trimmed = query.trim()
-        val literal = jsonEscaped(trimmed)
-        val folds = ignoresCase(trimmed)
-        val ignore = if (folds) " -i" else ""
-        val files = paths.joinToString(" ") { AgentShell.quote(it) }
-        val regex = $$"""my $q = quotemeta $ENV{XFQ}; my $re = $ENV{XFI} ? qr/$q/i : qr/$q/; """
-        val find = regex +
-            $$"""for my $f (@ARGV) { open(my $h, "<", $f) or next; while (my $l = <$h>) { if ($l =~ $re) { print "$f\n"; last } } close $h }"""
-        val lines = regex + $$"""while (my $l = <STDIN>) { print $l if $l =~ $re }"""
-        val keys = AgentLogRange.base64Keys.joinToString("|")
-        val perl = $$"""XFQ="$q" XFI=$${if (folds) "1" else ""} perl -e"""
-        return listOf(
-            AgentShell.PATH_EXPORT,
-            "g=grep; command -v ggrep >/dev/null 2>&1 && g=ggrep",
-            "q=${AgentShell.quote(literal)}; v=${AgentShell.quote(selection)}",
-            $$"""if $g --version 2>/dev/null | head -n 1 | grep -q GNU || ! command -v perl >/dev/null 2>&1;""" +
-                $$""" then xf_find() { LC_ALL=C $g -l -F$$ignore -e "$q" -- "$@" 2>/dev/null; }; xf_lines() { LC_ALL=C $g -F$$ignore -e "$q" < "$1" 2>/dev/null; };""" +
-                $$""" else xf_find() { $$perl $${AgentShell.quote(find)} -- "$@" 2>/dev/null; }; xf_lines() { $$perl $${AgentShell.quote(lines)} < "$1" 2>/dev/null; }; fi""",
-            $$"""xf_find $$files | while IFS= read -r f; do""" +
-                $$""" l=$(xf_lines "$f" | LC_ALL=C sed -E -e 's/"($$keys)":"[A-Za-z0-9+\/=_-]{64,}"/"\1":""/g' -e 's/"image_url":"data:[^"]*"/"image_url":""/g'""" +
-                // Still a match once the base64 is gone: a thought's signature is not one.
-                $$""" | LC_ALL=C $g -F$$ignore -e "$q" | LC_ALL=C awk "$v");""" +
-                $$""" [ -n "$l" ] && printf 'xf-hit %s\n%s\n' "$f" "$l";""" +
-                " done",
-            "echo xf-done",
-        )
-    }
+    fun script(query: String, paths: List<String>): List<String> = sessionSearchScript(query, paths)
 
     /** The hits, and whether the server finished the batch. */
-    fun parse(output: String): Pair<List<Hit>, Boolean> {
-        val hits = ArrayList<Hit>()
-        var complete = false
-        for (line in output.split('\n')) {
-            when {
-                line == "xf-done" -> complete = true
-                line.startsWith("xf-hit ") -> hits += Hit(line.removePrefix("xf-hit "))
-                line.startsWith("xf-line ") && hits.isNotEmpty() ->
-                    hits[hits.lastIndex] = hits.last().let { it.copy(lines = it.lines + line.removePrefix("xf-line ")) }
-                line.startsWith("xf-tool ") && hits.isNotEmpty() ->
-                    hits[hits.lastIndex] = hits.last().let { it.copy(toolLines = it.toolLines + line.removePrefix("xf-tool ")) }
-            }
-        }
-        return hits to complete
+    fun parse(output: String): Pair<List<Hit>, Boolean> = sessionSearchParse(output).let { out ->
+        out.hits.map { Hit(it.path, it.lines, it.toolLines, it.snippet) } to out.complete
     }
 
     /**
@@ -189,24 +129,8 @@ object AgentSessionSearch {
      * part the screen leaves out (a note the CLI wrote for the model, the cut
      * end of a tool's output or of a long message).
      */
-    fun verify(hit: Hit, query: String): String? {
-        val needle = query.trim()
-        if (needle.isEmpty()) return null
-        // What was said first, newest first; a tool's line when nothing said shows it.
-        for (line in hit.lines.reversed() + hit.toolLines.reversed()) {
-            val scanner = SessionTranscriptScanner()
-            scanner.feed((line + "\n").toByteArray(Charsets.UTF_8))
-            val transcript = scanner.finish() ?: partial(scanner) ?: continue
-            val match = TranscriptSearch.matches(needle, transcript).lastOrNull() ?: continue
-            val text = when (val place = match.place) {
-                is TranscriptSearch.Place.Title -> transcript.title.orEmpty()
-                is TranscriptSearch.Place.Entry -> TranscriptSearch.text(transcript.entries[place.index])
-                else -> continue
-            }
-            snippet(needle, text)?.let { return it }
-        }
-        return null
-    }
+    fun verify(hit: Hit, query: String): String? =
+        sessionSearchVerify(FfiSessionSearchHit(hit.path, hit.lines, hit.toolLines, hit.snippet), query)
 
     /** A line on its own that makes no conversation but shows: the session's title, or a compaction's summary. */
     private fun partial(scanner: SessionTranscriptScanner): SessionTranscript? {

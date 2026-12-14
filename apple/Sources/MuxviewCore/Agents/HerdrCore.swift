@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// herdr-core (`hc`), Herdr's terminal runtime: the terminals of the Herdr
 /// desktop app, and of `hc run` at the desk (herdr-core 0.1.23).
@@ -112,13 +113,11 @@ public enum HerdrCore {
     }
 
     /// `@hc/t7`: the SSH terminal attaches to core terminal `t7`.
-    public static func attachSession(_ address: String) -> String { session + "/" + address }
+    public static func attachSession(_ address: String) -> String { herdrCoreAttachSession(address: address) }
 
     /// The address in an `attachSession`, or nil for a Herdr session.
     public static func attachAddress(_ session: String?) -> String? {
-        guard let session, session.hasPrefix(Self.session + "/") else { return nil }
-        let address = session.dropFirst(Self.session.count + 1).filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        return address.isEmpty ? nil : String(address)
+        herdrCoreAttachAddress(session: session)
     }
 
     // MARK: - Replies

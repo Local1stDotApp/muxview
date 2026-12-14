@@ -1,5 +1,8 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.herdrAgentArguments
+import app.local1st.muxview.ffi.herdrConstants
+import app.local1st.muxview.ffi.herdrSanitizeSessionName
 import app.local1st.muxview.json.Json
 import app.local1st.muxview.json.JsonVal
 import java.util.Locale
@@ -311,14 +314,14 @@ class HerdrCLI(session: String = HERDR_DEFAULT_SESSION) {
          * `SshTerminalRecovery.defaultSessionName` on iOS: the session tmux and
          * Zellij attach unless the location names another. Not Herdr's.
          */
-        const val DEFAULT_SESSION_NAME = "xfiles"
+        val DEFAULT_SESSION_NAME: String get() = herdrConstants().defaultSessionName
 
         /**
          * The session a plain `herdr` attaches (`HerdrCLI.defaultSession` on
          * iOS). XFiles uses it too, so the desk, the phone and the agent apps
          * all see the same workspaces and agents.
          */
-        const val HERDR_DEFAULT_SESSION = "default"
+        val HERDR_DEFAULT_SESSION: String get() = herdrConstants().herdrDefaultSession
 
         private const val NEEDS_HERDR = "command -v herdr >/dev/null 2>&1 || { echo xf-no-herdr; exit 0; }"
 
@@ -448,16 +451,7 @@ class HerdrCLI(session: String = HERDR_DEFAULT_SESSION) {
             resume: String?,
             options: AgentStartOptions,
             newSessionId: String? = null,
-        ): List<String> = when {
-            // Claude Code and Grok take the id of a new session from the
-            // caller, so its log is known before the agent writes it.
-            resume == null && kind.takesSessionId && newSessionId != null ->
-                options.arguments(kind) + listOf("--session-id", newSessionId)
-            resume == null -> options.arguments(kind)
-            kind == AgentKind.CODEX -> listOf("resume", resume) + options.arguments(kind)
-            kind == AgentKind.AGY -> options.arguments(kind) + listOf("--conversation", resume)
-            else -> options.arguments(kind) + listOf("--resume", resume)
-        }
+        ): List<String> = herdrAgentArguments(kind.toFfi(), resume, options.toFfi(), newSessionId)
 
         /**
          * A name Herdr accepts for an agent: `[a-z][a-z0-9_-]{0,31}`, unique
@@ -478,19 +472,8 @@ class HerdrCLI(session: String = HERDR_DEFAULT_SESSION) {
          * letters, digits, `-` and `_` only, so the name is safe unquoted in a
          * shell command.
          */
-        fun sanitizeSessionName(raw: String, fallback: String = "session", maxLength: Int = 32): String {
-            val kept = AgentText.characters(raw.lowercase(Locale.ROOT)).filter { character ->
-                val first = character.codePointAt(0)
-                Character.isAlphabetic(first) || isNumber(first) || character == "-" || character == "_"
-            }
-            var collapsed = kept.joinToString("")
-            while (collapsed.contains("--")) {
-                collapsed = collapsed.replace("--", "-")
-            }
-            collapsed = collapsed.trim('-', '_')
-            if (collapsed.isEmpty()) return fallback
-            return AgentText.prefix(collapsed, maxOf(1, maxLength))
-        }
+        fun sanitizeSessionName(raw: String, fallback: String = "session", maxLength: Int = 32): String =
+            herdrSanitizeSessionName(raw, fallback, maxLength)
 
         private fun isNumber(codePoint: Int): Boolean = when (Character.getType(codePoint).toByte()) {
             Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER -> true

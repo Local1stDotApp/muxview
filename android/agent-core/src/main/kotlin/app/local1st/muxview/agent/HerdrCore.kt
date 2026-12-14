@@ -1,5 +1,7 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.herdrCoreAttachAddress
+import app.local1st.muxview.ffi.herdrCoreAttachSession
 import app.local1st.muxview.json.Json
 import app.local1st.muxview.json.JsonVal
 import java.util.Locale
@@ -132,14 +134,10 @@ object HerdrCore {
         (listOf(kind.binaryName) + arguments.map { AgentShell.quote(it) }).joinToString(" ")
 
     /** `@hc/t7`: the SSH terminal attaches to core terminal `t7`. */
-    fun attachSession(address: String): String = "$SESSION/$address"
+    fun attachSession(address: String): String = herdrCoreAttachSession(address)
 
     /** The address in an [attachSession], or null for a Herdr session. */
-    fun attachAddress(session: String?): String? {
-        if (session == null || !session.startsWith("$SESSION/")) return null
-        val address = session.substring(SESSION.length + 1).filter { it.code < 128 && it.isLetterOrDigit() }
-        return address.ifEmpty { null }
-    }
+    fun attachAddress(session: String?): String? = herdrCoreAttachAddress(session)
 
     // Replies
 

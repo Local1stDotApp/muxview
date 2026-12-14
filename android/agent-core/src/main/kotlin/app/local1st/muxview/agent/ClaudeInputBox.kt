@@ -1,5 +1,7 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.inputBoxPlainText
+
 /**
  * Claude Code's own input box, read off its screen; Codex's box is read into the
  * same shape ([CodexScreens.inputBox]) and emptied the same way. Mirrors `ClaudeInputBox`
@@ -97,7 +99,7 @@ data class ClaudeInputBox(
         private val HINTS = listOf("Press up to edit queued messages", "Taking your message back", "Message @")
 
         /** A screen read with `--format ansi`, without its styling. */
-        fun plainText(screen: String): String = screen.split('\n').joinToString("\n") { StyledLine(it).plain }
+        fun plainText(screen: String): String = inputBoxPlainText(screen)
 
         /**
          * The box on a screen read with `--format ansi`; null when the screen

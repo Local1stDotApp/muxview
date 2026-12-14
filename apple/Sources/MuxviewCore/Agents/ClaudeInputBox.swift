@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// Claude Code's own input box, read off its screen. Codex's box is read
 /// into the same shape (`CodexScreens.inputBox`) and emptied the same way.
@@ -69,10 +70,7 @@ public struct ClaudeInputBox: Equatable, Sendable {
 
     /// A screen read with `--format ansi`, without its styling.
     public static func plainText(screen: String) -> String {
-        screen
-            .split(omittingEmptySubsequences: false, whereSeparator: { $0 == "\n" || $0 == "\r\n" })
-            .map { String(StyledLine(String($0)).plain) }
-            .joined(separator: "\n")
+        inputBoxPlainText(screen: screen)
     }
 
     /// The box on a screen read with `--format ansi`; nil when the screen

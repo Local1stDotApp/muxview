@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// The Antigravity CLI's own screens (1.5.22), as `herdr agent read --source
 /// visible` prints them.
@@ -215,22 +216,12 @@ public enum AgentScreens {
 
     /// The line the agent shows while it works, which its log never holds.
     public static func activity(kind: AgentKind, screen: String) -> ClaudeScreens.Activity? {
-        switch kind {
-        case .claude: return ClaudeScreens.activity(screen: screen)
-        case .codex: return CodexScreens.activity(screen: screen)
-        case .grok: return GrokScreens.activity(screen: screen)
-        case .agy: return AgyScreens.activity(screen: screen)
-        }
+        screensActivity(kind: kind.ffi, screen: screen).map(ClaudeScreens.Activity.init)
     }
 
     /// What the agent shows around its box besides what was typed.
     public static func statusLines(kind: AgentKind, screen: String) -> [String]? {
-        switch kind {
-        case .claude: return ClaudeScreens.statusLines(screen: screen)
-        case .codex: return CodexScreens.statusLines(screen: screen)
-        case .grok: return GrokScreens.statusLines(screen: screen)
-        case .agy: return AgyScreens.statusLines(screen: screen)
-        }
+        screensStatusLines(kind: kind.ffi, screen: screen)
     }
 
     /// The dialog a blocked agent waits at, as its terminal draws it.
@@ -249,11 +240,7 @@ public enum AgentScreens {
     /// would answer it. Nil when none is up, and for agents whose every
     /// dialog Herdr reads as blocked.
     public static func idleDialog(kind: AgentKind, screen: String) -> String? {
-        switch kind {
-        case .codex: return CodexScreens.dialog(screen: screen)
-        case .grok: return GrokScreens.dialog(screen: screen)
-        case .claude, .agy: return nil
-        }
+        screensIdleDialog(kind: kind.ffi, screen: screen)
     }
 
     /// The keys that pick a dialog's choices.
@@ -268,17 +255,7 @@ public enum AgentScreens {
     /// (the next choice), Enter (the one marked `(●)`) and Ctrl+C (cancel,
     /// as its key hints say) stand in.
     public static func dialogKeys(kind: AgentKind, in dialog: String) -> [(label: String, key: String)] {
-        var keys = choiceKeys(kind: kind, in: dialog).map { (label: $0, key: $0) }
-        guard kind != .grok else {
-            if dialog.contains("Tab:") { keys.append((label: "tab", key: "tab")) }
-            keys.append((label: "⏎", key: "enter"))
-            if dialog.contains("Ctrl+c:cancel") { keys.append((label: "ctrl+c", key: "ctrl+c")) }
-            return keys
-        }
-        if keys.isEmpty { keys = [(label: "↑", key: "up"), (label: "↓", key: "down")] }
-        keys.append((label: "esc", key: "esc"))
-        keys.append((label: "⏎", key: "enter"))
-        return keys
+        screensDialogKeys(kind: kind.ffi, dialog: dialog).map { (label: $0.label, key: $0.key) }
     }
 
     /// What a dialog's button sends: its key, except a numbered choice in a
@@ -286,10 +263,6 @@ public enum AgentScreens {
     /// where the arrows move from the marked choice to it and Enter picks
     /// it, as at the desk. A digit sent there did nothing.
     public static func keysPressed(for key: String, kind: AgentKind, in dialog: String) -> [String] {
-        guard kind == .codex, let target = Int(key), CodexScreens.picksWithArrows(dialog),
-              let marked = AgentScreenText.markedChoice(in: dialog)
-        else { return [key] }
-        let steps = target - marked
-        return Array(repeating: steps > 0 ? "down" : "up", count: abs(steps)) + ["enter"]
+        screensKeysPressed(key: key, kind: kind.ffi, dialog: dialog)
     }
 }
