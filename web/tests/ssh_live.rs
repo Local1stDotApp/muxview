@@ -7,7 +7,7 @@
 mod common;
 
 use common::temp_dir;
-use muxview_core::{AgentHost, with_files};
+use muxview_core::{AgentHost, AgentProbe, AgentShell, HerdrCLI, LoginEnvHost, with_files};
 use muxview_web::host_keys::{HostKeys, UnknownHostKey, md5_fingerprint, sha256_fingerprint};
 use muxview_web::known_hosts::KnownHostsFile;
 use muxview_web::ssh::{ConnectError, SshHost, SshLogin};
@@ -476,5 +476,33 @@ fn a_command_waits_for_its_turn_no_longer_than_it_may_run() {
     assert_eq!(text(ssh.exec("echo patient", 10_000).unwrap()), "patient\n");
     for command in busy {
         assert_eq!(text(command.join().unwrap().unwrap()), "done\n");
+    }
+}
+
+/// Commands for the login shell run in `/bin/sh` with the login shell's
+/// environment, read over the same connection, and answer as the login shell
+/// answers them: the same HOME and PATH, the same agents and Herdr.
+#[test]
+fn login_commands_answer_as_the_login_shell_does() {
+    let (address, port) = fixture_or_skip!();
+    let dir = temp_dir("ssh");
+    let ssh = Arc::new(host(&address, port, password(), known(&dir)));
+    let wrapped = LoginEnvHost::new(ssh.clone());
+    let shows = AgentShell::login(&[r#"printf '%s|%s|%s' "$0" "$HOME" "$PATH""#]);
+    let login = text(ssh.exec(&shows, 10_000).unwrap());
+    let read = text(wrapped.exec(&shows, 10_000).unwrap());
+    let (login_shell, login_env) = login.split_once('|').unwrap();
+    let (shell, env) = read.split_once('|').unwrap();
+    assert_ne!(login_shell, "/bin/sh", "{login}");
+    assert_eq!(shell, "/bin/sh");
+    assert_eq!(env, login_env);
+    for (command, timeout) in [
+        (AgentProbe::command(), 25_000),
+        (HerdrCLI::live_across_sessions(true, true), 15_000),
+    ] {
+        assert_eq!(
+            text(wrapped.exec(&command, timeout).unwrap()),
+            text(ssh.exec(&command, timeout).unwrap())
+        );
     }
 }

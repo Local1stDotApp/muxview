@@ -8,7 +8,7 @@ use indexmap::{IndexMap, IndexSet};
 use muxview_core::{
     AgentAwaiting, AgentError, AgentHome, AgentHostMemory, AgentKind, AgentLiveMatch,
     AgentLiveState, AgentProject, AgentRemote, AgentRestingScreen, AgentSession, AgentSessionScan,
-    HerdrAgent, HerdrIntegrationState, Result, kt,
+    HerdrAgent, HerdrIntegrationState, LoginEnvHost, Result, kt,
 };
 
 use crate::config::HostConfig;
@@ -65,6 +65,9 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct Host {
     pub config: HostConfig,
     pub ssh: Arc<SshHost>,
+    /// The core on `ssh`: its commands for the login shell run with the
+    /// login shell's environment, read once (`LoginEnvHost`), not in a login
+    /// shell of their own every time a page looks.
     pub remote: AgentRemote,
     /// The agents' folders and when they were read; the lock also keeps
     /// two reads from running at once.
@@ -105,7 +108,7 @@ impl Host {
             host_keys,
             config.herdr,
         ));
-        let remote = AgentRemote { host: ssh.clone() };
+        let remote = AgentRemote::new(Arc::new(LoginEnvHost::new(ssh.clone())));
         Host {
             config: config.clone(),
             memory: Arc::new(AgentHostMemory::new(remote.clone())),
