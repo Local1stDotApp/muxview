@@ -6,6 +6,10 @@
 
 use muxview_core::agent_kind::AgentKind;
 
+pub mod error;
+pub mod log_reader;
+pub mod transcript;
+
 uniffi::setup_scaffolding!("muxview");
 
 /// What the apps need to know about one agent, read once when they start.

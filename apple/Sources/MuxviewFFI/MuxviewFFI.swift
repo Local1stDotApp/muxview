@@ -482,7 +482,61 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 
 
 // Public interface members begin here.
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+private let IDX_CALLBACK_FREE: Int32 = 0
+// Callback return codes
+private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
+private let UNIFFI_CALLBACK_ERROR: Int32 = 1
+private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
+    typealias FfiType = Int32
+    typealias SwiftType = Int32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int32, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterInt64: FfiConverterPrimitive {
+    typealias FfiType = Int64
+    typealias SwiftType = Int64
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int64 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int64, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDouble: FfiConverterPrimitive {
+    typealias FfiType = Double
+    typealias SwiftType = Double
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Double {
+        return try lift(readDouble(&buf))
+    }
+
+    public static func write(_ value: Double, into buf: inout [UInt8]) {
+        writeDouble(&buf, lower(value))
+    }
+}
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -553,6 +607,702 @@ fileprivate struct FfiConverterString: FfiConverter {
         writeBytes(&buf, value.utf8)
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
+    }
+}
+
+
+
+
+public protocol FfiLogReaderProtocol: AnyObject, Sendable {
+    
+    /**
+     * Whether the log goes back further than what was read.
+     */
+    func hasEarlier()  -> Bool
+    
+    /**
+     * The bytes of the read part, as the server sent them after filtering.
+     */
+    func loadedBytes()  -> Int32
+    
+    /**
+     * Reads the stretch before what was read; null when the log begins there.
+     */
+    func readEarlier(runner: FfiLogRunner, have: Int64?) throws  -> FfiLogEarlier?
+    
+    /**
+     * For Find: reads back to the newest earlier line that holds `matching`.
+     * Null when no earlier line holds it; nothing is read then.
+     */
+    func readEarlierMatching(runner: FfiLogRunner, matching: String, have: Int64?) throws  -> FfiLogEarlier?
+    
+    /**
+     * Reads what the agent appended since the last call, through the
+     * session's files (oldest first). `have`: the version of the reading
+     * whose conversation the app holds, if any.
+     */
+    func readMore(parts: [String], runner: FfiLogRunner, have: Int64?) throws  -> FfiLogOutcome
+    
+}
+open class FfiLogReader: FfiLogReaderProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_muxview_ffi_fn_clone_ffilogreader(self.handle, $0) }
+    }
+public convenience init(firstBytes: Int64, pageBytes: Int64) {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_constructor_ffilogreader_new(
+        FfiConverterInt64.lower(firstBytes),
+        FfiConverterInt64.lower(pageBytes),uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_muxview_ffi_fn_free_ffilogreader(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * Whether the log goes back further than what was read.
+     */
+open func hasEarlier() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffilogreader_has_earlier(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The bytes of the read part, as the server sent them after filtering.
+     */
+open func loadedBytes() -> Int32  {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffilogreader_loaded_bytes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Reads the stretch before what was read; null when the log begins there.
+     */
+open func readEarlier(runner: FfiLogRunner, have: Int64?)throws  -> FfiLogEarlier?  {
+    return try  FfiConverterOptionTypeFfiLogEarlier.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffilogreader_read_earlier(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiLogRunner_lower(runner),
+        FfiConverterOptionInt64.lower(have),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * For Find: reads back to the newest earlier line that holds `matching`.
+     * Null when no earlier line holds it; nothing is read then.
+     */
+open func readEarlierMatching(runner: FfiLogRunner, matching: String, have: Int64?)throws  -> FfiLogEarlier?  {
+    return try  FfiConverterOptionTypeFfiLogEarlier.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffilogreader_read_earlier_matching(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiLogRunner_lower(runner),
+        FfiConverterString.lower(matching),
+        FfiConverterOptionInt64.lower(have),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Reads what the agent appended since the last call, through the
+     * session's files (oldest first). `have`: the version of the reading
+     * whose conversation the app holds, if any.
+     */
+open func readMore(parts: [String], runner: FfiLogRunner, have: Int64?)throws  -> FfiLogOutcome  {
+    return try  FfiConverterTypeFfiLogOutcome_lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffilogreader_read_more(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(parts),
+        FfiConverterTypeFfiLogRunner_lower(runner),
+        FfiConverterOptionInt64.lower(have),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiLogReader: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = FfiLogReader
+
+    public static func lift(_ handle: UInt64) throws -> FfiLogReader {
+        return FfiLogReader(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: FfiLogReader) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiLogReader {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: FfiLogReader, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiLogReader_lift(_ handle: UInt64) throws -> FfiLogReader {
+    return try FfiConverterTypeFfiLogReader.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiLogReader_lower(_ value: FfiLogReader) -> UInt64 {
+    return FfiConverterTypeFfiLogReader.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Runs a script on the server and returns what it printed, unpacked. The
+ * app implements it; a failure it throws comes back out of the reader.
+ */
+public protocol FfiLogRunner: AnyObject, Sendable {
+    
+    func run(lines: [String]) throws  -> Data
+    
+}
+/**
+ * Runs a script on the server and returns what it printed, unpacked. The
+ * app implements it; a failure it throws comes back out of the reader.
+ */
+open class FfiLogRunnerImpl: FfiLogRunner, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_muxview_ffi_fn_clone_ffilogrunner(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_muxview_ffi_fn_free_ffilogrunner(handle, $0) }
+    }
+
+    
+
+    
+open func run(lines: [String])throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffilogrunner_run(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceString.lower(lines),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceFfiLogRunner {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceFfiLogRunner = UniffiVTableCallbackInterfaceFfiLogRunner(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterTypeFfiLogRunner.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface FfiLogRunner: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeFfiLogRunner.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface FfiLogRunner: handle missing in uniffiClone")
+            }
+        },
+        run: { (
+            uniffiHandle: UInt64,
+            lines: RustBuffer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let lines = lines
+
+            let makeCall: @Sendable () throws -> Data = {
+                () throws -> Data in
+                guard let uniffiObj = try? FfiConverterTypeFfiLogRunner.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.run(
+                     lines: try FfiConverterSequenceString.lift(lines)
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeFfiError_lower
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceFfiLogRunner> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceFfiLogRunner>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitFfiLogRunner() {
+    uniffi_muxview_ffi_fn_init_callback_vtable_ffilogrunner(UniffiCallbackInterfaceFfiLogRunner.vtablePtr)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiLogRunner: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<FfiLogRunner>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = FfiLogRunner
+
+    public static func lift(_ handle: UInt64) throws -> FfiLogRunner {
+        if ((handle & 1) == 0) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return FfiLogRunnerImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: FfiLogRunner) -> UInt64 {
+         if let rustImpl = value as? FfiLogRunnerImpl {
+             // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+         } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+         }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiLogRunner {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: FfiLogRunner, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiLogRunner_lift(_ handle: UInt64) throws -> FfiLogRunner {
+    return try FfiConverterTypeFfiLogRunner.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiLogRunner_lower(_ value: FfiLogRunner) -> UInt64 {
+    return FfiConverterTypeFfiLogRunner.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Feeds on a log's bytes as they come, a chunk at a time (a chunk may end
+ * inside a line or a character), and keeps the conversation found in them.
+ * Calls take turns.
+ */
+public protocol FfiTranscriptScannerProtocol: AnyObject, Sendable {
+    
+    func agent()  -> FfiTranscriptAgent?
+    
+    /**
+     * An independent scanner in the same state.
+     */
+    func copy()  -> FfiTranscriptScanner
+    
+    /**
+     * The conversation's entries so far.
+     */
+    func entries()  -> [FfiEntry]
+    
+    func feed(chunk: Data) 
+    
+    /**
+     * The conversation once the log has been read to its end; null when it
+     * holds none. `turn_ends`: how Grok Build's turns ended.
+     */
+    func finish(turnEnds: [FfiGrokPromptEnds]?, fromInside: Bool)  -> FfiTranscript?
+    
+    func hasConversation()  -> Bool
+    
+    func run()  -> FfiTranscriptRun
+    
+    /**
+     * What `finish` would give now, while a half-written last line waits.
+     */
+    func snapshot(turnEnds: [FfiGrokPromptEnds]?, fromInside: Bool)  -> FfiTranscript?
+    
+    func title()  -> String?
+    
+}
+/**
+ * Feeds on a log's bytes as they come, a chunk at a time (a chunk may end
+ * inside a line or a character), and keeps the conversation found in them.
+ * Calls take turns.
+ */
+open class FfiTranscriptScanner: FfiTranscriptScannerProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_muxview_ffi_fn_clone_ffitranscriptscanner(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_constructor_ffitranscriptscanner_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_muxview_ffi_fn_free_ffitranscriptscanner(handle, $0) }
+    }
+
+    
+
+    
+open func agent() -> FfiTranscriptAgent?  {
+    return try!  FfiConverterOptionTypeFfiTranscriptAgent.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_agent(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * An independent scanner in the same state.
+     */
+open func copy() -> FfiTranscriptScanner  {
+    return try!  FfiConverterTypeFfiTranscriptScanner_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_copy(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The conversation's entries so far.
+     */
+open func entries() -> [FfiEntry]  {
+    return try!  FfiConverterSequenceTypeFfiEntry.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_entries(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func feed(chunk: Data)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_feed(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(chunk),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The conversation once the log has been read to its end; null when it
+     * holds none. `turn_ends`: how Grok Build's turns ended.
+     */
+open func finish(turnEnds: [FfiGrokPromptEnds]?, fromInside: Bool) -> FfiTranscript?  {
+    return try!  FfiConverterOptionTypeFfiTranscript.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_finish(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionSequenceTypeFfiGrokPromptEnds.lower(turnEnds),
+        FfiConverterBool.lower(fromInside),uniffiCallStatus
+    )
+})
+}
+    
+open func hasConversation() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_has_conversation(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func run() -> FfiTranscriptRun  {
+    return try!  FfiConverterTypeFfiTranscriptRun_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_run(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What `finish` would give now, while a half-written last line waits.
+     */
+open func snapshot(turnEnds: [FfiGrokPromptEnds]?, fromInside: Bool) -> FfiTranscript?  {
+    return try!  FfiConverterOptionTypeFfiTranscript.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionSequenceTypeFfiGrokPromptEnds.lower(turnEnds),
+        FfiConverterBool.lower(fromInside),uniffiCallStatus
+    )
+})
+}
+    
+open func title() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_title(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiTranscriptScanner: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = FfiTranscriptScanner
+
+    public static func lift(_ handle: UInt64) throws -> FfiTranscriptScanner {
+        return FfiTranscriptScanner(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: FfiTranscriptScanner) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiTranscriptScanner {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: FfiTranscriptScanner, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiTranscriptScanner_lift(_ handle: UInt64) throws -> FfiTranscriptScanner {
+    return try FfiConverterTypeFfiTranscriptScanner.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiTranscriptScanner_lower(_ value: FfiTranscriptScanner) -> UInt64 {
+    return FfiConverterTypeFfiTranscriptScanner.lower(value)
+}
+
+
 
 
 /**
@@ -723,6 +1473,2197 @@ public func FfiConverterTypeAgentKindInfo_lift(_ buf: RustBuffer) throws -> Agen
     return FfiConverterTypeAgentKindInfo.lower(value)
 }
 
+
+public struct FfiBackgroundTask: Equatable, Hashable {
+    public let id: String
+    public let kind: FfiBackgroundTaskKind
+    public let title: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, kind: FfiBackgroundTaskKind, title: String) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiBackgroundTask: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiBackgroundTask: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiBackgroundTask {
+        return
+            try FfiBackgroundTask(
+                id: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeFfiBackgroundTaskKind.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiBackgroundTask, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterTypeFfiBackgroundTaskKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiBackgroundTask_lift(_ buf: RustBuffer) throws -> FfiBackgroundTask {
+    return try FfiConverterTypeFfiBackgroundTask.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiBackgroundTask_lower(_ value: FfiBackgroundTask) -> RustBuffer {
+    return FfiConverterTypeFfiBackgroundTask.lower(value)
+}
+
+
+/**
+ * An entry with every field, `reply`, `mark` and `call` included (the
+ * core's equality leaves those out; this one doesn't).
+ */
+public struct FfiEntry: Equatable, Hashable {
+    public let kind: FfiEntryKind
+    public let text: String
+    public let reply: FfiEntryReply?
+    public let mark: String?
+    public let call: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: FfiEntryKind, text: String, reply: FfiEntryReply?, mark: String?, call: String?) {
+        self.kind = kind
+        self.text = text
+        self.reply = reply
+        self.mark = mark
+        self.call = call
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiEntry: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiEntry: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiEntry {
+        return
+            try FfiEntry(
+                kind: FfiConverterTypeFfiEntryKind.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                reply: FfiConverterOptionTypeFfiEntryReply.read(from: &buf), 
+                mark: FfiConverterOptionString.read(from: &buf), 
+                call: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiEntry, into buf: inout [UInt8]) {
+        FfiConverterTypeFfiEntryKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterOptionTypeFfiEntryReply.write(value.reply, into: &buf)
+        FfiConverterOptionString.write(value.mark, into: &buf)
+        FfiConverterOptionString.write(value.call, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiEntry_lift(_ buf: RustBuffer) throws -> FfiEntry {
+    return try FfiConverterTypeFfiEntry.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiEntry_lower(_ value: FfiEntry) -> RustBuffer {
+    return FfiConverterTypeFfiEntry.lower(value)
+}
+
+
+public struct FfiEntryReply: Equatable, Hashable {
+    public let atMillis: Int64?
+    public let model: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(atMillis: Int64?, model: String?) {
+        self.atMillis = atMillis
+        self.model = model
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiEntryReply: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiEntryReply: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiEntryReply {
+        return
+            try FfiEntryReply(
+                atMillis: FfiConverterOptionInt64.read(from: &buf), 
+                model: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiEntryReply, into buf: inout [UInt8]) {
+        FfiConverterOptionInt64.write(value.atMillis, into: &buf)
+        FfiConverterOptionString.write(value.model, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiEntryReply_lift(_ buf: RustBuffer) throws -> FfiEntryReply {
+    return try FfiConverterTypeFfiEntryReply.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiEntryReply_lower(_ value: FfiEntryReply) -> RustBuffer {
+    return FfiConverterTypeFfiEntryReply.lower(value)
+}
+
+
+/**
+ * The ends of the turns that answered one prompt, in the order they ended.
+ */
+public struct FfiGrokPromptEnds: Equatable, Hashable {
+    public let prompt: Int32
+    public let ends: [FfiGrokTurnEnd]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(prompt: Int32, ends: [FfiGrokTurnEnd]) {
+        self.prompt = prompt
+        self.ends = ends
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiGrokPromptEnds: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiGrokPromptEnds: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiGrokPromptEnds {
+        return
+            try FfiGrokPromptEnds(
+                prompt: FfiConverterInt32.read(from: &buf), 
+                ends: FfiConverterSequenceTypeFfiGrokTurnEnd.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiGrokPromptEnds, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.prompt, into: &buf)
+        FfiConverterSequenceTypeFfiGrokTurnEnd.write(value.ends, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiGrokPromptEnds_lift(_ buf: RustBuffer) throws -> FfiGrokPromptEnds {
+    return try FfiConverterTypeFfiGrokPromptEnds.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiGrokPromptEnds_lower(_ value: FfiGrokPromptEnds) -> RustBuffer {
+    return FfiConverterTypeFfiGrokPromptEnds.lower(value)
+}
+
+
+/**
+ * How Grok Build's turns ended, read from its updates file.
+ */
+public struct FfiGrokTurnEnd: Equatable, Hashable {
+    public let text: String
+    public let atMillis: Int64?
+    public let failed: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, atMillis: Int64?, failed: Bool) {
+        self.text = text
+        self.atMillis = atMillis
+        self.failed = failed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiGrokTurnEnd: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiGrokTurnEnd: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiGrokTurnEnd {
+        return
+            try FfiGrokTurnEnd(
+                text: FfiConverterString.read(from: &buf), 
+                atMillis: FfiConverterOptionInt64.read(from: &buf), 
+                failed: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiGrokTurnEnd, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterOptionInt64.write(value.atMillis, into: &buf)
+        FfiConverterBool.write(value.failed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiGrokTurnEnd_lift(_ buf: RustBuffer) throws -> FfiGrokTurnEnd {
+    return try FfiConverterTypeFfiGrokTurnEnd.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiGrokTurnEnd_lower(_ value: FfiGrokTurnEnd) -> RustBuffer {
+    return FfiConverterTypeFfiGrokTurnEnd.lower(value)
+}
+
+
+public struct FfiInlineRun: Equatable, Hashable {
+    public let text: String
+    public let strong: Bool
+    public let emphasis: Bool
+    public let code: Bool
+    public let strike: Bool
+    public let link: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(text: String, strong: Bool, emphasis: Bool, code: Bool, strike: Bool, link: String?) {
+        self.text = text
+        self.strong = strong
+        self.emphasis = emphasis
+        self.code = code
+        self.strike = strike
+        self.link = link
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiInlineRun: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiInlineRun: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiInlineRun {
+        return
+            try FfiInlineRun(
+                text: FfiConverterString.read(from: &buf), 
+                strong: FfiConverterBool.read(from: &buf), 
+                emphasis: FfiConverterBool.read(from: &buf), 
+                code: FfiConverterBool.read(from: &buf), 
+                strike: FfiConverterBool.read(from: &buf), 
+                link: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiInlineRun, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterBool.write(value.strong, into: &buf)
+        FfiConverterBool.write(value.emphasis, into: &buf)
+        FfiConverterBool.write(value.code, into: &buf)
+        FfiConverterBool.write(value.strike, into: &buf)
+        FfiConverterOptionString.write(value.link, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiInlineRun_lift(_ buf: RustBuffer) throws -> FfiInlineRun {
+    return try FfiConverterTypeFfiInlineRun.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiInlineRun_lower(_ value: FfiInlineRun) -> RustBuffer {
+    return FfiConverterTypeFfiInlineRun.lower(value)
+}
+
+
+/**
+ * A reading that reaches further back than the one before it.
+ */
+public struct FfiLogEarlier: Equatable, Hashable {
+    public let change: FfiTranscriptChange?
+    /**
+     * Entries, and messages of the person's, in front of the ones read
+     * before.
+     */
+    public let entries: Int32
+    public let userMessages: Int32
+    public let version: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(change: FfiTranscriptChange?, 
+        /**
+         * Entries, and messages of the person's, in front of the ones read
+         * before.
+         */entries: Int32, userMessages: Int32, version: Int64) {
+        self.change = change
+        self.entries = entries
+        self.userMessages = userMessages
+        self.version = version
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiLogEarlier: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiLogEarlier: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiLogEarlier {
+        return
+            try FfiLogEarlier(
+                change: FfiConverterOptionTypeFfiTranscriptChange.read(from: &buf), 
+                entries: FfiConverterInt32.read(from: &buf), 
+                userMessages: FfiConverterInt32.read(from: &buf), 
+                version: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiLogEarlier, into buf: inout [UInt8]) {
+        FfiConverterOptionTypeFfiTranscriptChange.write(value.change, into: &buf)
+        FfiConverterInt32.write(value.entries, into: &buf)
+        FfiConverterInt32.write(value.userMessages, into: &buf)
+        FfiConverterInt64.write(value.version, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiLogEarlier_lift(_ buf: RustBuffer) throws -> FfiLogEarlier {
+    return try FfiConverterTypeFfiLogEarlier.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiLogEarlier_lower(_ value: FfiLogEarlier) -> RustBuffer {
+    return FfiConverterTypeFfiLogEarlier.lower(value)
+}
+
+
+/**
+ * The reader's sizes: how much of a log the first reading takes, each
+ * earlier page, how many pages the first look reads back at most while
+ * what it read shows nothing, and the bytes Find reads before a line it
+ * reads back to.
+ */
+public struct FfiLogReaderConstants: Equatable, Hashable {
+    public let firstBytes: Int64
+    public let pageBytes: Int64
+    public let lookBackPages: Int32
+    public let findContext: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(firstBytes: Int64, pageBytes: Int64, lookBackPages: Int32, findContext: Int64) {
+        self.firstBytes = firstBytes
+        self.pageBytes = pageBytes
+        self.lookBackPages = lookBackPages
+        self.findContext = findContext
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiLogReaderConstants: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiLogReaderConstants: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiLogReaderConstants {
+        return
+            try FfiLogReaderConstants(
+                firstBytes: FfiConverterInt64.read(from: &buf), 
+                pageBytes: FfiConverterInt64.read(from: &buf), 
+                lookBackPages: FfiConverterInt32.read(from: &buf), 
+                findContext: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiLogReaderConstants, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.firstBytes, into: &buf)
+        FfiConverterInt64.write(value.pageBytes, into: &buf)
+        FfiConverterInt32.write(value.lookBackPages, into: &buf)
+        FfiConverterInt64.write(value.findContext, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiLogReaderConstants_lift(_ buf: RustBuffer) throws -> FfiLogReaderConstants {
+    return try FfiConverterTypeFfiLogReaderConstants.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiLogReaderConstants_lower(_ value: FfiLogReaderConstants) -> RustBuffer {
+    return FfiConverterTypeFfiLogReaderConstants.lower(value)
+}
+
+
+/**
+ * A stretch of text in UTF-16 units: `start` up to (not including) `end`.
+ */
+public struct FfiRange: Equatable, Hashable {
+    public let start: Int32
+    public let end: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(start: Int32, end: Int32) {
+        self.start = start
+        self.end = end
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiRange: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiRange: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiRange {
+        return
+            try FfiRange(
+                start: FfiConverterInt32.read(from: &buf), 
+                end: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiRange, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.start, into: &buf)
+        FfiConverterInt32.write(value.end, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiRange_lift(_ buf: RustBuffer) throws -> FfiRange {
+    return try FfiConverterTypeFfiRange.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiRange_lower(_ value: FfiRange) -> RustBuffer {
+    return FfiConverterTypeFfiRange.lower(value)
+}
+
+
+public struct FfiSearchMatch: Equatable, Hashable {
+    public let place: FfiSearchPlace
+    public let occurrence: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(place: FfiSearchPlace, occurrence: Int32) {
+        self.place = place
+        self.occurrence = occurrence
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiSearchMatch: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiSearchMatch: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiSearchMatch {
+        return
+            try FfiSearchMatch(
+                place: FfiConverterTypeFfiSearchPlace.read(from: &buf), 
+                occurrence: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiSearchMatch, into buf: inout [UInt8]) {
+        FfiConverterTypeFfiSearchPlace.write(value.place, into: &buf)
+        FfiConverterInt32.write(value.occurrence, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiSearchMatch_lift(_ buf: RustBuffer) throws -> FfiSearchMatch {
+    return try FfiConverterTypeFfiSearchMatch.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiSearchMatch_lower(_ value: FfiSearchMatch) -> RustBuffer {
+    return FfiConverterTypeFfiSearchMatch.lower(value)
+}
+
+
+/**
+ * Where a stretch of a tool's output starts and ends, in UTF-16 units.
+ */
+public struct FfiSpan: Equatable, Hashable {
+    public let start: Int32
+    public let end: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(start: Int32, end: Int32) {
+        self.start = start
+        self.end = end
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiSpan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiSpan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiSpan {
+        return
+            try FfiSpan(
+                start: FfiConverterInt32.read(from: &buf), 
+                end: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiSpan, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.start, into: &buf)
+        FfiConverterInt32.write(value.end, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiSpan_lift(_ buf: RustBuffer) throws -> FfiSpan {
+    return try FfiConverterTypeFfiSpan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiSpan_lower(_ value: FfiSpan) -> RustBuffer {
+    return FfiConverterTypeFfiSpan.lower(value)
+}
+
+
+/**
+ * Past `preview_length` UTF-16 units an output folds even in a few lines;
+ * a row of an open output holds at most `part_lines` lines and
+ * `part_length` units.
+ */
+public struct FfiToolOutputConstants: Equatable, Hashable {
+    public let previewLength: Int32
+    public let partLines: Int32
+    public let partLength: Int32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(previewLength: Int32, partLines: Int32, partLength: Int32) {
+        self.previewLength = previewLength
+        self.partLines = partLines
+        self.partLength = partLength
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiToolOutputConstants: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiToolOutputConstants: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiToolOutputConstants {
+        return
+            try FfiToolOutputConstants(
+                previewLength: FfiConverterInt32.read(from: &buf), 
+                partLines: FfiConverterInt32.read(from: &buf), 
+                partLength: FfiConverterInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiToolOutputConstants, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.previewLength, into: &buf)
+        FfiConverterInt32.write(value.partLines, into: &buf)
+        FfiConverterInt32.write(value.partLength, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiToolOutputConstants_lift(_ buf: RustBuffer) throws -> FfiToolOutputConstants {
+    return try FfiConverterTypeFfiToolOutputConstants.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiToolOutputConstants_lower(_ value: FfiToolOutputConstants) -> RustBuffer {
+    return FfiConverterTypeFfiToolOutputConstants.lower(value)
+}
+
+
+public struct FfiTranscript: Equatable, Hashable {
+    public let agent: FfiTranscriptAgent
+    public let title: String?
+    public let entries: [FfiEntry]
+    public let run: FfiTranscriptRun
+    public let queued: [String]
+    public let takenBackMessages: Int32
+    public let background: [FfiBackgroundTask]
+    public let openCalls: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(agent: FfiTranscriptAgent, title: String?, entries: [FfiEntry], run: FfiTranscriptRun, queued: [String], takenBackMessages: Int32, background: [FfiBackgroundTask], openCalls: [String]) {
+        self.agent = agent
+        self.title = title
+        self.entries = entries
+        self.run = run
+        self.queued = queued
+        self.takenBackMessages = takenBackMessages
+        self.background = background
+        self.openCalls = openCalls
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiTranscript: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiTranscript: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiTranscript {
+        return
+            try FfiTranscript(
+                agent: FfiConverterTypeFfiTranscriptAgent.read(from: &buf), 
+                title: FfiConverterOptionString.read(from: &buf), 
+                entries: FfiConverterSequenceTypeFfiEntry.read(from: &buf), 
+                run: FfiConverterTypeFfiTranscriptRun.read(from: &buf), 
+                queued: FfiConverterSequenceString.read(from: &buf), 
+                takenBackMessages: FfiConverterInt32.read(from: &buf), 
+                background: FfiConverterSequenceTypeFfiBackgroundTask.read(from: &buf), 
+                openCalls: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiTranscript, into buf: inout [UInt8]) {
+        FfiConverterTypeFfiTranscriptAgent.write(value.agent, into: &buf)
+        FfiConverterOptionString.write(value.title, into: &buf)
+        FfiConverterSequenceTypeFfiEntry.write(value.entries, into: &buf)
+        FfiConverterTypeFfiTranscriptRun.write(value.run, into: &buf)
+        FfiConverterSequenceString.write(value.queued, into: &buf)
+        FfiConverterInt32.write(value.takenBackMessages, into: &buf)
+        FfiConverterSequenceTypeFfiBackgroundTask.write(value.background, into: &buf)
+        FfiConverterSequenceString.write(value.openCalls, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiTranscript_lift(_ buf: RustBuffer) throws -> FfiTranscript {
+    return try FfiConverterTypeFfiTranscript.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiTranscript_lower(_ value: FfiTranscript) -> RustBuffer {
+    return FfiConverterTypeFfiTranscript.lower(value)
+}
+
+
+/**
+ * A conversation as it changed since `have`: the entries after the first
+ * `keep` ones of the conversation the app holds.
+ */
+public struct FfiTranscriptChange: Equatable, Hashable {
+    public let keep: Int32
+    /**
+     * The conversation, with only the entries after `keep`.
+     */
+    public let transcript: FfiTranscript
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(keep: Int32, 
+        /**
+         * The conversation, with only the entries after `keep`.
+         */transcript: FfiTranscript) {
+        self.keep = keep
+        self.transcript = transcript
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiTranscriptChange: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiTranscriptChange: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiTranscriptChange {
+        return
+            try FfiTranscriptChange(
+                keep: FfiConverterInt32.read(from: &buf), 
+                transcript: FfiConverterTypeFfiTranscript.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiTranscriptChange, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.keep, into: &buf)
+        FfiConverterTypeFfiTranscript.write(value.transcript, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiTranscriptChange_lift(_ buf: RustBuffer) throws -> FfiTranscriptChange {
+    return try FfiConverterTypeFfiTranscriptChange.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiTranscriptChange_lower(_ value: FfiTranscriptChange) -> RustBuffer {
+    return FfiConverterTypeFfiTranscriptChange.lower(value)
+}
+
+
+/**
+ * What the scanner keeps at most, in UTF-16 units, and the names it gives.
+ */
+public struct FfiTranscriptConstants: Equatable, Hashable {
+    public let messageLimit: Int32
+    public let toolInputLimit: Int32
+    public let toolResultLimit: Int32
+    public let unfilteredLineLimit: Int32
+    public let shownAttachmentTypes: [String]
+    public let webFetchAgent: String
+    public let webFetchName: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(messageLimit: Int32, toolInputLimit: Int32, toolResultLimit: Int32, unfilteredLineLimit: Int32, shownAttachmentTypes: [String], webFetchAgent: String, webFetchName: String) {
+        self.messageLimit = messageLimit
+        self.toolInputLimit = toolInputLimit
+        self.toolResultLimit = toolResultLimit
+        self.unfilteredLineLimit = unfilteredLineLimit
+        self.shownAttachmentTypes = shownAttachmentTypes
+        self.webFetchAgent = webFetchAgent
+        self.webFetchName = webFetchName
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiTranscriptConstants: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiTranscriptConstants: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiTranscriptConstants {
+        return
+            try FfiTranscriptConstants(
+                messageLimit: FfiConverterInt32.read(from: &buf), 
+                toolInputLimit: FfiConverterInt32.read(from: &buf), 
+                toolResultLimit: FfiConverterInt32.read(from: &buf), 
+                unfilteredLineLimit: FfiConverterInt32.read(from: &buf), 
+                shownAttachmentTypes: FfiConverterSequenceString.read(from: &buf), 
+                webFetchAgent: FfiConverterString.read(from: &buf), 
+                webFetchName: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiTranscriptConstants, into buf: inout [UInt8]) {
+        FfiConverterInt32.write(value.messageLimit, into: &buf)
+        FfiConverterInt32.write(value.toolInputLimit, into: &buf)
+        FfiConverterInt32.write(value.toolResultLimit, into: &buf)
+        FfiConverterInt32.write(value.unfilteredLineLimit, into: &buf)
+        FfiConverterSequenceString.write(value.shownAttachmentTypes, into: &buf)
+        FfiConverterString.write(value.webFetchAgent, into: &buf)
+        FfiConverterString.write(value.webFetchName, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiTranscriptConstants_lift(_ buf: RustBuffer) throws -> FfiTranscriptConstants {
+    return try FfiConverterTypeFfiTranscriptConstants.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiTranscriptConstants_lower(_ value: FfiTranscriptConstants) -> RustBuffer {
+    return FfiConverterTypeFfiTranscriptConstants.lower(value)
+}
+
+
+public struct FfiTranscriptRun: Equatable, Hashable {
+    public let model: String?
+    public let effort: String?
+    public let permissionMode: String?
+    public let promptAtMillis: Int64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(model: String?, effort: String?, permissionMode: String?, promptAtMillis: Int64?) {
+        self.model = model
+        self.effort = effort
+        self.permissionMode = permissionMode
+        self.promptAtMillis = promptAtMillis
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiTranscriptRun: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiTranscriptRun: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiTranscriptRun {
+        return
+            try FfiTranscriptRun(
+                model: FfiConverterOptionString.read(from: &buf), 
+                effort: FfiConverterOptionString.read(from: &buf), 
+                permissionMode: FfiConverterOptionString.read(from: &buf), 
+                promptAtMillis: FfiConverterOptionInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiTranscriptRun, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.model, into: &buf)
+        FfiConverterOptionString.write(value.effort, into: &buf)
+        FfiConverterOptionString.write(value.permissionMode, into: &buf)
+        FfiConverterOptionInt64.write(value.promptAtMillis, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiTranscriptRun_lift(_ buf: RustBuffer) throws -> FfiTranscriptRun {
+    return try FfiConverterTypeFfiTranscriptRun.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiTranscriptRun_lower(_ value: FfiTranscriptRun) -> RustBuffer {
+    return FfiConverterTypeFfiTranscriptRun.lower(value)
+}
+
+
+
+public enum FfiBackgroundTaskKind: Equatable, Hashable {
+    
+    case shell
+    case agent
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiBackgroundTaskKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiBackgroundTaskKind: FfiConverterRustBuffer {
+    typealias SwiftType = FfiBackgroundTaskKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiBackgroundTaskKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .shell
+        
+        case 2: return .agent
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiBackgroundTaskKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .shell:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .agent:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiBackgroundTaskKind_lift(_ buf: RustBuffer) throws -> FfiBackgroundTaskKind {
+    return try FfiConverterTypeFfiBackgroundTaskKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiBackgroundTaskKind_lower(_ value: FfiBackgroundTaskKind) -> RustBuffer {
+    return FfiConverterTypeFfiBackgroundTaskKind.lower(value)
+}
+
+
+
+
+public enum FfiEntryKind: Equatable, Hashable {
+    
+    case user
+    case assistant
+    case thinking
+    case tool(name: String
+    )
+    case toolResult(failed: Bool
+    )
+    case note
+    case compacted(automatic: Bool
+    )
+    case turn(atMillis: Int64?
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiEntryKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiEntryKind: FfiConverterRustBuffer {
+    typealias SwiftType = FfiEntryKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiEntryKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .user
+        
+        case 2: return .assistant
+        
+        case 3: return .thinking
+        
+        case 4: return .tool(name: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .toolResult(failed: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 6: return .note
+        
+        case 7: return .compacted(automatic: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 8: return .turn(atMillis: try FfiConverterOptionInt64.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiEntryKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .user:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .assistant:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .thinking:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .tool(name):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(name, into: &buf)
+            
+        
+        case let .toolResult(failed):
+            writeInt(&buf, Int32(5))
+            FfiConverterBool.write(failed, into: &buf)
+            
+        
+        case .note:
+            writeInt(&buf, Int32(6))
+        
+        
+        case let .compacted(automatic):
+            writeInt(&buf, Int32(7))
+            FfiConverterBool.write(automatic, into: &buf)
+            
+        
+        case let .turn(atMillis):
+            writeInt(&buf, Int32(8))
+            FfiConverterOptionInt64.write(atMillis, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiEntryKind_lift(_ buf: RustBuffer) throws -> FfiEntryKind {
+    return try FfiConverterTypeFfiEntryKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiEntryKind_lower(_ value: FfiEntryKind) -> RustBuffer {
+    return FfiConverterTypeFfiEntryKind.lower(value)
+}
+
+
+
+public 
+enum FfiError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    /**
+     * Herdr answered with an error, or the core answers in its place.
+     */
+    case Herdr(code: String, reason: String
+    )
+    /**
+     * A transport that failed, a timeout, a file that could not be read or
+     * written (Kotlin's `IOException`).
+     */
+    case Io(reason: String
+    )
+    /**
+     * The server's reply could not be read (`AgentLogReader.BadReply`).
+     */
+    case BadReply
+    /**
+     * Any other failure.
+     */
+    case Other(reason: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension FfiError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiError: FfiConverterRustBuffer {
+    typealias SwiftType = FfiError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Herdr(
+            code: try FfiConverterString.read(from: &buf), 
+            reason: try FfiConverterString.read(from: &buf)
+            )
+        case 2: return .Io(
+            reason: try FfiConverterString.read(from: &buf)
+            )
+        case 3: return .BadReply
+        case 4: return .Other(
+            reason: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .Herdr(code,reason):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(code, into: &buf)
+            FfiConverterString.write(reason, into: &buf)
+            
+        
+        case let .Io(reason):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(reason, into: &buf)
+            
+        
+        case .BadReply:
+            writeInt(&buf, Int32(3))
+        
+        
+        case let .Other(reason):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(reason, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiError_lift(_ buf: RustBuffer) throws -> FfiError {
+    return try FfiConverterTypeFfiError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiError_lower(_ value: FfiError) -> RustBuffer {
+    return FfiConverterTypeFfiError.lower(value)
+}
+
+
+/**
+ * A row of the conversation as the session screen shows it. Rows name
+ * entries by index: `Tools` is the run of `count` entries from `start`, and
+ * a compaction's summary is its entry's text.
+ */
+
+public enum FfiFoldRow: Equatable, Hashable {
+    
+    case message(index: Int32
+    )
+    case tools(start: Int32, count: Int32, expanded: Bool
+    )
+    case compaction(index: Int32, automatic: Bool, expanded: Bool
+    )
+    case summary(index: Int32, text: String
+    )
+    case outputHead(index: Int32, lines: Int32, failed: Bool, `open`: Bool
+    )
+    case output(index: Int32, part: FfiSpan, folded: Bool, last: Bool
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiFoldRow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiFoldRow: FfiConverterRustBuffer {
+    typealias SwiftType = FfiFoldRow
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiFoldRow {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .message(index: try FfiConverterInt32.read(from: &buf)
+        )
+        
+        case 2: return .tools(start: try FfiConverterInt32.read(from: &buf), count: try FfiConverterInt32.read(from: &buf), expanded: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 3: return .compaction(index: try FfiConverterInt32.read(from: &buf), automatic: try FfiConverterBool.read(from: &buf), expanded: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 4: return .summary(index: try FfiConverterInt32.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .outputHead(index: try FfiConverterInt32.read(from: &buf), lines: try FfiConverterInt32.read(from: &buf), failed: try FfiConverterBool.read(from: &buf), open: try FfiConverterBool.read(from: &buf)
+        )
+        
+        case 6: return .output(index: try FfiConverterInt32.read(from: &buf), part: try FfiConverterTypeFfiSpan.read(from: &buf), folded: try FfiConverterBool.read(from: &buf), last: try FfiConverterBool.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiFoldRow, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .message(index):
+            writeInt(&buf, Int32(1))
+            FfiConverterInt32.write(index, into: &buf)
+            
+        
+        case let .tools(start,count,expanded):
+            writeInt(&buf, Int32(2))
+            FfiConverterInt32.write(start, into: &buf)
+            FfiConverterInt32.write(count, into: &buf)
+            FfiConverterBool.write(expanded, into: &buf)
+            
+        
+        case let .compaction(index,automatic,expanded):
+            writeInt(&buf, Int32(3))
+            FfiConverterInt32.write(index, into: &buf)
+            FfiConverterBool.write(automatic, into: &buf)
+            FfiConverterBool.write(expanded, into: &buf)
+            
+        
+        case let .summary(index,text):
+            writeInt(&buf, Int32(4))
+            FfiConverterInt32.write(index, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case let .outputHead(index,lines,failed,`open`):
+            writeInt(&buf, Int32(5))
+            FfiConverterInt32.write(index, into: &buf)
+            FfiConverterInt32.write(lines, into: &buf)
+            FfiConverterBool.write(failed, into: &buf)
+            FfiConverterBool.write(`open`, into: &buf)
+            
+        
+        case let .output(index,part,folded,last):
+            writeInt(&buf, Int32(6))
+            FfiConverterInt32.write(index, into: &buf)
+            FfiConverterTypeFfiSpan.write(part, into: &buf)
+            FfiConverterBool.write(folded, into: &buf)
+            FfiConverterBool.write(last, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiFoldRow_lift(_ buf: RustBuffer) throws -> FfiFoldRow {
+    return try FfiConverterTypeFfiFoldRow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiFoldRow_lower(_ value: FfiFoldRow) -> RustBuffer {
+    return FfiConverterTypeFfiFoldRow.lower(value)
+}
+
+
+
+
+public enum FfiLogOutcome: Equatable, Hashable {
+    
+    /**
+     * The log is not there (yet).
+     */
+    case missing
+    case unchanged
+    /**
+     * Something new was read; null while the log holds no conversation.
+     * `version` counts the reader's readings, so an older one that arrives
+     * late does not replace a newer one.
+     */
+    case read(change: FfiTranscriptChange?, version: Int64
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiLogOutcome: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiLogOutcome: FfiConverterRustBuffer {
+    typealias SwiftType = FfiLogOutcome
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiLogOutcome {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .missing
+        
+        case 2: return .unchanged
+        
+        case 3: return .read(change: try FfiConverterOptionTypeFfiTranscriptChange.read(from: &buf), version: try FfiConverterInt64.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiLogOutcome, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .missing:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .unchanged:
+            writeInt(&buf, Int32(2))
+        
+        
+        case let .read(change,version):
+            writeInt(&buf, Int32(3))
+            FfiConverterOptionTypeFfiTranscriptChange.write(change, into: &buf)
+            FfiConverterInt64.write(version, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiLogOutcome_lift(_ buf: RustBuffer) throws -> FfiLogOutcome {
+    return try FfiConverterTypeFfiLogOutcome.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiLogOutcome_lower(_ value: FfiLogOutcome) -> RustBuffer {
+    return FfiConverterTypeFfiLogOutcome.lower(value)
+}
+
+
+
+
+public enum FfiMarkdownBlock: Equatable, Hashable {
+    
+    case heading(level: Int32, text: String
+    )
+    case paragraph(text: String
+    )
+    case listItem(depth: Int32, marker: FfiMarkdownMarker, text: String
+    )
+    case code(language: String?, text: String
+    )
+    case quote(text: String
+    )
+    case rule
+    case table(header: [String], rows: [[String]]
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiMarkdownBlock: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiMarkdownBlock: FfiConverterRustBuffer {
+    typealias SwiftType = FfiMarkdownBlock
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiMarkdownBlock {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .heading(level: try FfiConverterInt32.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 2: return .paragraph(text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .listItem(depth: try FfiConverterInt32.read(from: &buf), marker: try FfiConverterTypeFfiMarkdownMarker.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 4: return .code(language: try FfiConverterOptionString.read(from: &buf), text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 5: return .quote(text: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 6: return .rule
+        
+        case 7: return .table(header: try FfiConverterSequenceString.read(from: &buf), rows: try FfiConverterSequenceSequenceString.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiMarkdownBlock, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case let .heading(level,text):
+            writeInt(&buf, Int32(1))
+            FfiConverterInt32.write(level, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case let .paragraph(text):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case let .listItem(depth,marker,text):
+            writeInt(&buf, Int32(3))
+            FfiConverterInt32.write(depth, into: &buf)
+            FfiConverterTypeFfiMarkdownMarker.write(marker, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case let .code(language,text):
+            writeInt(&buf, Int32(4))
+            FfiConverterOptionString.write(language, into: &buf)
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case let .quote(text):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(text, into: &buf)
+            
+        
+        case .rule:
+            writeInt(&buf, Int32(6))
+        
+        
+        case let .table(header,rows):
+            writeInt(&buf, Int32(7))
+            FfiConverterSequenceString.write(header, into: &buf)
+            FfiConverterSequenceSequenceString.write(rows, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiMarkdownBlock_lift(_ buf: RustBuffer) throws -> FfiMarkdownBlock {
+    return try FfiConverterTypeFfiMarkdownBlock.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiMarkdownBlock_lower(_ value: FfiMarkdownBlock) -> RustBuffer {
+    return FfiConverterTypeFfiMarkdownBlock.lower(value)
+}
+
+
+
+
+public enum FfiMarkdownMarker: Equatable, Hashable {
+    
+    case bullet
+    case ordered(number: String
+    )
+    case task(checked: Bool, line: Int32
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiMarkdownMarker: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiMarkdownMarker: FfiConverterRustBuffer {
+    typealias SwiftType = FfiMarkdownMarker
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiMarkdownMarker {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .bullet
+        
+        case 2: return .ordered(number: try FfiConverterString.read(from: &buf)
+        )
+        
+        case 3: return .task(checked: try FfiConverterBool.read(from: &buf), line: try FfiConverterInt32.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiMarkdownMarker, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .bullet:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .ordered(number):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(number, into: &buf)
+            
+        
+        case let .task(checked,line):
+            writeInt(&buf, Int32(3))
+            FfiConverterBool.write(checked, into: &buf)
+            FfiConverterInt32.write(line, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiMarkdownMarker_lift(_ buf: RustBuffer) throws -> FfiMarkdownMarker {
+    return try FfiConverterTypeFfiMarkdownMarker.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiMarkdownMarker_lower(_ value: FfiMarkdownMarker) -> RustBuffer {
+    return FfiConverterTypeFfiMarkdownMarker.lower(value)
+}
+
+
+
+
+public enum FfiSearchPlace: Equatable, Hashable {
+    
+    case title
+    case entry(index: Int32
+    )
+    case outgoing(index: Int32
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiSearchPlace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiSearchPlace: FfiConverterRustBuffer {
+    typealias SwiftType = FfiSearchPlace
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiSearchPlace {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .title
+        
+        case 2: return .entry(index: try FfiConverterInt32.read(from: &buf)
+        )
+        
+        case 3: return .outgoing(index: try FfiConverterInt32.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiSearchPlace, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .title:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .entry(index):
+            writeInt(&buf, Int32(2))
+            FfiConverterInt32.write(index, into: &buf)
+            
+        
+        case let .outgoing(index):
+            writeInt(&buf, Int32(3))
+            FfiConverterInt32.write(index, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiSearchPlace_lift(_ buf: RustBuffer) throws -> FfiSearchPlace {
+    return try FfiConverterTypeFfiSearchPlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiSearchPlace_lower(_ value: FfiSearchPlace) -> RustBuffer {
+    return FfiConverterTypeFfiSearchPlace.lower(value)
+}
+
+
+
+
+public enum FfiTranscriptAgent: Equatable, Hashable {
+    
+    case claudeCode
+    case codex
+    case grok
+    case antigravity
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiTranscriptAgent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiTranscriptAgent: FfiConverterRustBuffer {
+    typealias SwiftType = FfiTranscriptAgent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiTranscriptAgent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .claudeCode
+        
+        case 2: return .codex
+        
+        case 3: return .grok
+        
+        case 4: return .antigravity
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiTranscriptAgent, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .claudeCode:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .codex:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .grok:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .antigravity:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiTranscriptAgent_lift(_ buf: RustBuffer) throws -> FfiTranscriptAgent {
+    return try FfiConverterTypeFfiTranscriptAgent.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiTranscriptAgent_lower(_ value: FfiTranscriptAgent) -> RustBuffer {
+    return FfiConverterTypeFfiTranscriptAgent.lower(value)
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionInt32: FfiConverterRustBuffer {
+    typealias SwiftType = Int32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionInt64: FfiConverterRustBuffer {
+    typealias SwiftType = Int64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
+    typealias SwiftType = String?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiEntryReply: FfiConverterRustBuffer {
+    typealias SwiftType = FfiEntryReply?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiEntryReply.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiEntryReply.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiLogEarlier: FfiConverterRustBuffer {
+    typealias SwiftType = FfiLogEarlier?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiLogEarlier.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiLogEarlier.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiTranscript: FfiConverterRustBuffer {
+    typealias SwiftType = FfiTranscript?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiTranscript.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiTranscript.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiTranscriptChange: FfiConverterRustBuffer {
+    typealias SwiftType = FfiTranscriptChange?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiTranscriptChange.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiTranscriptChange.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiSearchPlace: FfiConverterRustBuffer {
+    typealias SwiftType = FfiSearchPlace?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiSearchPlace.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiSearchPlace.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeFfiTranscriptAgent: FfiConverterRustBuffer {
+    typealias SwiftType = FfiTranscriptAgent?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiTranscriptAgent.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiTranscriptAgent.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceTypeFfiGrokPromptEnds: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiGrokPromptEnds]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeFfiGrokPromptEnds.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeFfiGrokPromptEnds.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceInt32: FfiConverterRustBuffer {
+    typealias SwiftType = [Int32]
+
+    public static func write(_ value: [Int32], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterInt32.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Int32] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Int32]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterInt32.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]
+
+    public static func write(_ value: [String], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [String]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterString.read(from: &buf))
+        }
+        return seq
+    }
+}
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -747,6 +3688,281 @@ fileprivate struct FfiConverterSequenceTypeAgentKindInfo: FfiConverterRustBuffer
         return seq
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiBackgroundTask: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiBackgroundTask]
+
+    public static func write(_ value: [FfiBackgroundTask], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiBackgroundTask.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiBackgroundTask] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiBackgroundTask]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiBackgroundTask.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiEntry]
+
+    public static func write(_ value: [FfiEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiGrokPromptEnds: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiGrokPromptEnds]
+
+    public static func write(_ value: [FfiGrokPromptEnds], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiGrokPromptEnds.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiGrokPromptEnds] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiGrokPromptEnds]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiGrokPromptEnds.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiGrokTurnEnd: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiGrokTurnEnd]
+
+    public static func write(_ value: [FfiGrokTurnEnd], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiGrokTurnEnd.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiGrokTurnEnd] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiGrokTurnEnd]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiGrokTurnEnd.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiInlineRun: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiInlineRun]
+
+    public static func write(_ value: [FfiInlineRun], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiInlineRun.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiInlineRun] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiInlineRun]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiInlineRun.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiRange: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiRange]
+
+    public static func write(_ value: [FfiRange], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiRange.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiRange] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiRange]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiRange.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiSearchMatch: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiSearchMatch]
+
+    public static func write(_ value: [FfiSearchMatch], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiSearchMatch.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiSearchMatch] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiSearchMatch]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiSearchMatch.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiSpan: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiSpan]
+
+    public static func write(_ value: [FfiSpan], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiSpan.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiSpan] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiSpan]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiSpan.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiFoldRow: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiFoldRow]
+
+    public static func write(_ value: [FfiFoldRow], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiFoldRow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiFoldRow] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiFoldRow]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiFoldRow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiMarkdownBlock: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiMarkdownBlock]
+
+    public static func write(_ value: [FfiMarkdownBlock], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiMarkdownBlock.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiMarkdownBlock] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiMarkdownBlock]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiMarkdownBlock.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [[String]]
+
+    public static func write(_ value: [[String]], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterSequenceString.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [[String]] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [[String]]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterSequenceString.read(from: &buf))
+        }
+        return seq
+    }
+}
 /**
  * Every agent the apps know, in the order they list them.
  */
@@ -754,6 +3970,401 @@ public func agentKinds() -> [AgentKindInfo]  {
     return try!  FfiConverterSequenceTypeAgentKindInfo.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_func_agent_kinds(uniffiCallStatus
+    )
+})
+}
+public func logReaderConstants() -> FfiLogReaderConstants  {
+    return try!  FfiConverterTypeFfiLogReaderConstants_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_log_reader_constants(uniffiCallStatus
+    )
+})
+}
+/**
+ * How many of a run's results failed.
+ */
+public func foldFailedCount(run: [FfiEntry]) -> Int32  {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_fold_failed_count(
+        FfiConverterSequenceTypeFfiEntry.lower(run),uniffiCallStatus
+    )
+})
+}
+/**
+ * The rows the session screen shows for `entries`: runs of tool calls
+ * folded unless their start is in `expanded`, long outputs open in full
+ * when their index is in `open_outputs`.
+ */
+public func foldRows(entries: [FfiEntry], expanded: [Int32], openOutputs: [Int32]) -> [FfiFoldRow]  {
+    return try!  FfiConverterSequenceTypeFfiFoldRow.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_fold_rows(
+        FfiConverterSequenceTypeFfiEntry.lower(entries),
+        FfiConverterSequenceInt32.lower(expanded),
+        FfiConverterSequenceInt32.lower(openOutputs),uniffiCallStatus
+    )
+})
+}
+/**
+ * Where the run of tool calls under way starts in `entries`, if one is.
+ */
+public func foldRunUnderWay(entries: [FfiEntry], openCalls: [String], working: Bool) -> Int32?  {
+    return try!  FfiConverterOptionInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_fold_run_under_way(
+        FfiConverterSequenceTypeFfiEntry.lower(entries),
+        FfiConverterSequenceString.lower(openCalls),
+        FfiConverterBool.lower(working),uniffiCallStatus
+    )
+})
+}
+/**
+ * A folded run's line, in the agent's own words ("Read 3 files").
+ */
+public func foldSummary(run: [FfiEntry], agent: FfiTranscriptAgent, running: Bool) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_fold_summary(
+        FfiConverterSequenceTypeFfiEntry.lower(run),
+        FfiConverterTypeFfiTranscriptAgent_lower(agent),
+        FfiConverterBool.lower(running),uniffiCallStatus
+    )
+})
+}
+/**
+ * A block's text as runs of one style each.
+ */
+public func markdownInlineRuns(text: String) -> [FfiInlineRun]  {
+    return try!  FfiConverterSequenceTypeFfiInlineRun.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_markdown_inline_runs(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a link opens when tapped (web and mail links do).
+ */
+public func markdownIsOpenable(link: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_markdown_is_openable(
+        FfiConverterString.lower(link),uniffiCallStatus
+    )
+})
+}
+/**
+ * A message's Markdown as the blocks the screens draw.
+ */
+public func markdownParse(source: String) -> [FfiMarkdownBlock]  {
+    return try!  FfiConverterSequenceTypeFfiMarkdownBlock.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_markdown_parse(
+        FfiConverterString.lower(source),uniffiCallStatus
+    )
+})
+}
+public func searchCount(needle: String, text: String) -> Int32  {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_search_count(
+        FfiConverterString.lower(needle),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * Every place `query` is found, in reading order: the title, each entry's
+ * text as Find reads it (`search_text`), and the messages on their way
+ * (`outgoing`).
+ */
+public func searchMatches(query: String, title: String?, entries: [FfiEntry], outgoing: [String]) -> [FfiSearchMatch]  {
+    return try!  FfiConverterSequenceTypeFfiSearchMatch.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_search_matches(
+        FfiConverterString.lower(query),
+        FfiConverterOptionString.lower(title),
+        FfiConverterSequenceTypeFfiEntry.lower(entries),
+        FfiConverterSequenceString.lower(outgoing),uniffiCallStatus
+    )
+})
+}
+/**
+ * Where `needle` is found in `text`, as Find on iOS finds it.
+ */
+public func searchRanges(needle: String, text: String) -> [FfiRange]  {
+    return try!  FfiConverterSequenceTypeFfiRange.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_search_ranges(
+        FfiConverterString.lower(needle),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The match Find starts at: the last one at or before `near`, else the
+ * last of all.
+ */
+public func searchStartIndex(matches: [FfiSearchMatch], near: FfiSearchPlace?) -> Int32?  {
+    return try!  FfiConverterOptionInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_search_start_index(
+        FfiConverterSequenceTypeFfiSearchMatch.lower(matches),
+        FfiConverterOptionTypeFfiSearchPlace.lower(near),uniffiCallStatus
+    )
+})
+}
+/**
+ * The match after `current` (or before it), going round.
+ */
+public func searchStep(current: Int32, delta: Int32, count: Int32) -> Int32  {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_search_step(
+        FfiConverterInt32.lower(current),
+        FfiConverterInt32.lower(delta),
+        FfiConverterInt32.lower(count),uniffiCallStatus
+    )
+})
+}
+/**
+ * An entry's text as Find reads it: a call's tool name, then its input.
+ */
+public func searchText(entry: FfiEntry) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_search_text(
+        FfiConverterTypeFfiEntry_lower(entry),uniffiCallStatus
+    )
+})
+}
+/**
+ * The longest start of `data` that ends at a line, or at least at a whole
+ * UTF-8 character.
+ */
+public func textHeadCutAtBoundary(data: Data) -> Data  {
+    return try!  FfiConverterData.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_text_head_cut_at_boundary(
+        FfiConverterData.lower(data),uniffiCallStatus
+    )
+})
+}
+public func toolOutputConstants() -> FfiToolOutputConstants  {
+    return try!  FfiConverterTypeFfiToolOutputConstants_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_tool_output_constants(uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether an output is long enough to fold.
+ */
+public func toolOutputFolds(text: String, failed: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_tool_output_folds(
+        FfiConverterString.lower(text),
+        FfiConverterBool.lower(failed),uniffiCallStatus
+    )
+})
+}
+public func toolOutputLineCount(text: String) -> Int32  {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_tool_output_line_count(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * Which of a part's matches the output's `occurrence` is, when it falls in
+ * that part; `starts` are where each match starts.
+ */
+public func toolOutputOccurrenceIn(part: FfiSpan, starts: [Int32], occurrence: Int32) -> Int32?  {
+    return try!  FfiConverterOptionInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_tool_output_occurrence_in(
+        FfiConverterTypeFfiSpan_lower(part),
+        FfiConverterSequenceInt32.lower(starts),
+        FfiConverterInt32.lower(occurrence),uniffiCallStatus
+    )
+})
+}
+/**
+ * An open output, cut into stretches of whole lines.
+ */
+public func toolOutputParts(text: String) -> [FfiSpan]  {
+    return try!  FfiConverterSequenceTypeFfiSpan.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_tool_output_parts(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * What a folded output shows.
+ */
+public func toolOutputPreview(text: String, failed: Bool) -> FfiSpan  {
+    return try!  FfiConverterTypeFfiSpan_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_tool_output_preview(
+        FfiConverterString.lower(text),
+        FfiConverterBool.lower(failed),uniffiCallStatus
+    )
+})
+}
+/**
+ * How many lines a folded output shows.
+ */
+public func toolOutputPreviewLines(failed: Bool) -> Int32  {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_tool_output_preview_lines(
+        FfiConverterBool.lower(failed),uniffiCallStatus
+    )
+})
+}
+/**
+ * `text` cut to `limit` UTF-16 units, as the scanner cuts what it keeps.
+ */
+public func transcriptClipped(text: String, limit: Int32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_clipped(
+        FfiConverterString.lower(text),
+        FfiConverterInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+/**
+ * The commands a Codex script runs, one per line.
+ */
+public func transcriptCodexScriptCommands(code: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_codex_script_commands(
+        FfiConverterString.lower(code),uniffiCallStatus
+    )
+})
+}
+public func transcriptConstants() -> FfiTranscriptConstants  {
+    return try!  FfiConverterTypeFfiTranscriptConstants_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_constants(uniffiCallStatus
+    )
+})
+}
+/**
+ * A turn's length as Claude Code writes it ("1m 2s").
+ */
+public func transcriptDuration(ms: Double) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_duration(
+        FfiConverterDouble.lower(ms),uniffiCallStatus
+    )
+})
+}
+/**
+ * The text of the first `<tag>…</tag>` in `text`.
+ */
+public func transcriptElement(tag: String, text: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_element(
+        FfiConverterString.lower(tag),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * A tool call's input (JSON text) as the line that heads it.
+ */
+public func transcriptInputSummary(inputJson: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_input_summary(
+        FfiConverterOptionString.lower(inputJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a file of this name may hold a session log.
+ */
+public func transcriptMayContain(name: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_may_contain(
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+/**
+ * What a command typed in the session printed, as the note shows it.
+ */
+public func transcriptNoteText(raw: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_note_text(
+        FfiConverterString.lower(raw),uniffiCallStatus
+    )
+})
+}
+/**
+ * The text on one line, as the screens head a call with it.
+ */
+public func transcriptOneLine(text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_one_line(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The conversation in a whole log's text; null when it holds none.
+ */
+public func transcriptParse(text: String) -> FfiTranscript?  {
+    return try!  FfiConverterOptionTypeFfiTranscript.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_parse(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * A tool result's content (JSON text) as text.
+ */
+public func transcriptResultText(contentJson: String?) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_result_text(
+        FfiConverterOptionString.lower(contentJson),uniffiCallStatus
+    )
+})
+}
+/**
+ * Each call in a run on a line of its own ("Ran  git status").
+ */
+public func transcriptStepHeadings(run: [FfiEntry]) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_step_headings(
+        FfiConverterSequenceTypeFfiEntry.lower(run),uniffiCallStatus
+    )
+})
+}
+/**
+ * The text of every `<tag>…</tag>` wrapped around `text`, unwrapped.
+ */
+public func transcriptUnwrapping(tag: String, text: String) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_transcript_unwrapping(
+        FfiConverterString.lower(tag),
+        FfiConverterString.lower(text),uniffiCallStatus
     )
 })
 }
@@ -776,7 +4387,164 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_agent_kinds() != 32935) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_muxview_ffi_checksum_func_log_reader_constants() != 40546) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_fold_failed_count() != 35283) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_fold_rows() != 40288) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_fold_run_under_way() != 47824) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_fold_summary() != 27119) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_markdown_inline_runs() != 60635) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_markdown_is_openable() != 52728) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_markdown_parse() != 33549) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_search_count() != 31026) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_search_matches() != 34485) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_search_ranges() != 38946) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_search_start_index() != 35315) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_search_step() != 48861) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_search_text() != 14568) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_text_head_cut_at_boundary() != 42904) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_tool_output_constants() != 63086) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_tool_output_folds() != 20116) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_tool_output_line_count() != 18338) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_tool_output_occurrence_in() != 4783) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_tool_output_parts() != 49155) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_tool_output_preview() != 5607) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_tool_output_preview_lines() != 61706) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_clipped() != 34324) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_codex_script_commands() != 55328) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_constants() != 24) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_duration() != 22101) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_element() != 3566) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_input_summary() != 55986) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_may_contain() != 31653) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_note_text() != 46862) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_one_line() != 30918) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_parse() != 9262) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_result_text() != 61584) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_step_headings() != 48876) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_transcript_unwrapping() != 62555) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffilogreader_has_earlier() != 31953) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffilogreader_loaded_bytes() != 44189) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffilogreader_read_earlier() != 46730) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffilogreader_read_earlier_matching() != 32948) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffilogreader_read_more() != 5315) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffilogrunner_run() != 12248) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_agent() != 1921) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy() != 13369) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_entries() != 14497) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_feed() != 26375) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_finish() != 25934) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_has_conversation() != 28218) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_run() != 7616) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_snapshot() != 45444) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_title() != 10867) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_constructor_ffilogreader_new() != 39371) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_constructor_ffitranscriptscanner_new() != 7682) {
+        return InitializationResult.apiChecksumMismatch
+    }
 
+    uniffiCallbackInitFfiLogRunner()
     return InitializationResult.ok
 }()
 

@@ -11,5 +11,6 @@ name = "muxview_ffi"
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
+indexmap = "2.14.2"
 muxview-core = { path = "../core" }
 uniffi = { version = "=0.33.0", default-features = false, features = ["macro-scaffolding"] }

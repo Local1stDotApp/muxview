@@ -1,7 +1,15 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.agent.transcript.HostFailure
 import app.local1st.muxview.agent.transcript.SessionTranscript
-import app.local1st.muxview.agent.transcript.SessionTranscriptScanner
+import app.local1st.muxview.agent.transcript.toEntry
+import app.local1st.muxview.agent.transcript.toTranscript
+import app.local1st.muxview.ffi.FfiLogEarlier
+import app.local1st.muxview.ffi.FfiLogOutcome
+import app.local1st.muxview.ffi.FfiLogReader
+import app.local1st.muxview.ffi.FfiLogRunner
+import app.local1st.muxview.ffi.FfiTranscriptChange
+import app.local1st.muxview.ffi.logReaderConstants
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.zip.GZIPInputStream
@@ -189,8 +197,9 @@ object AgentPacked {
 /**
  * A session's conversation, read from its end: the newest stretch first,
  * what the agent appends as it comes, and earlier stretches when the person
- * scrolls up. Calls block (run them on IO); they take turns. Mirrors
- * `AgentLogReader` on iOS.
+ * scrolls up. Calls block (run them on IO); they take turns. The reading is
+ * Muxview's Rust core (`AgentLogReader`); a reading crosses as a change to
+ * the entries this already holds, so a long session's text crosses once.
  */
 class AgentLogReader(
     firstBytes: Long = FIRST_BYTES,
@@ -227,33 +236,17 @@ class AgentLogReader(
     )
 
     private val lock = Any()
-    private val firstBytes = maxOf(1L, firstBytes)
-    private val pageBytes = maxOf(1L, pageBytes)
-    private var parts: List<String> = emptyList()
+    private val native = FfiLogReader(maxOf(1L, firstBytes), maxOf(1L, pageBytes))
 
-    /** Where the read part of the log begins: a file of [parts] and an offset in it. */
-    private var startPart = 0
-    private var startOffset = 0L
-
-    /** How far the newest file has been read; null before the first read. */
-    private var end: Long? = null
-    private var size = 0L
-
-    /** The read lines, oldest first. */
-    private val chunks = ArrayList<ByteArray>()
-    private var scanner = SessionTranscriptScanner()
-    private var version = 0L
-
-    /** How far Grok Build's updates file has been read, for the ends of its turns ([GrokTurnEnds]): its chat log keeps none. */
-    private var grokReading: GrokTurnEnds.Reading? = null
+    /** The entries of the last reading, and its version: what the core sends changes to. */
+    private var held: List<SessionTranscript.Entry> = emptyList()
+    private var heldVersion: Long? = null
 
     /** Whether the log goes back further than what was read. */
-    val hasEarlier: Boolean
-        get() = synchronized(lock) { end != null && (startPart > 0 || startOffset > 0) }
+    val hasEarlier: Boolean get() = native.hasEarlier()
 
     /** The bytes of the read part, as the server sent them after filtering. */
-    val loadedBytes: Int
-        get() = synchronized(lock) { chunks.sumOf { it.size } }
+    val loadedBytes: Int get() = native.loadedBytes()
 
     /**
      * Reads what the agent appended since the last call, through the
@@ -261,238 +254,75 @@ class AgentLogReader(
      * call reads the newest file's end.
      */
     fun readMore(newParts: List<String>, run: Runner): Outcome = synchronized(lock) {
-        val newest = newParts.lastOrNull() ?: return Outcome.Missing
-        if (newParts != parts) {
-            val end = end
-            if (end != null && parts.isNotEmpty() && newParts.size > parts.size && newParts.subList(0, parts.size) == parts) {
-                // Codex began a new file for the thread: the old one is finished.
-                val finished = read(parts.last(), AgentLogRange.Start.Offset(end), null, run)
-                if (finished is AgentLogRange.Reply.Read && finished.stretch.start == end) append(finished.stretch.lines)
-                parts = newParts
-                this.end = 0
-                size = 0
-            } else {
-                reset(newParts)
-            }
+        val host = Host(run)
+        when (val outcome = host.failure.calling { native.readMore(newParts, host, heldVersion) }) {
+            FfiLogOutcome.Missing -> Outcome.Missing
+            FfiLogOutcome.Unchanged -> Outcome.Unchanged
+            is FfiLogOutcome.Read -> Outcome.Read(apply(outcome.change, outcome.version), outcome.version)
         }
-        val end = end ?: return readFirst(newest, run)
-        val reply = read(newest, AgentLogRange.Start.Offset(end), null, run)
-        if (reply !is AgentLogRange.Reply.Read) {
-            reset(newParts)
-            return Outcome.Missing
-        }
-        val stretch = reply.stretch
-        if (stretch.size < end || stretch.start != end) {
-            // Rewritten or cut short: read again from its end.
-            reset(newParts)
-            return readFirst(newest, run)
-        }
-        size = stretch.size
-        // Grok writes a turn's end to its updates file after the turn's last line.
-        val ended = readGrokEnds(newest, run)
-        if (stretch.end <= end && !ended) return Outcome.Unchanged
-        if (stretch.end > end) {
-            this.end = stretch.end
-            append(stretch.lines)
-        }
-        Outcome.Read(transcript(), ++version)
     }
 
     /** Reads the stretch before what was read. Null when the log begins there. */
     fun readEarlier(run: Runner): Earlier? = synchronized(lock) {
-        if (end == null || (startPart == 0 && startOffset == 0L)) return null
-        readPage(run)
-        rescanned()
+        val host = Host(run)
+        host.failure.calling { native.readEarlier(host, heldVersion) }?.let(::earlier)
     }
 
     /**
      * For Find: reads back to the newest line before what was read that holds
-     * [query], in one stretch, with a few lines before it. Null when no earlier
+     * [matching], in one stretch, with a few lines before it. Null when no earlier
      * line holds it; nothing is read then. In a session kept in several files,
      * the file before is read a stretch at a time until the search reaches it.
      */
     fun readEarlier(run: Runner, matching: String): Earlier? = synchronized(lock) {
-        if (end == null || (startPart == 0 && startOffset == 0L)) return null
-        if (startOffset > 0) {
-            val at = AgentLogRange.parseFind(run.run(AgentLogRange.findScript(parts[startPart], startOffset, matching)))
-            if (at != null) {
-                prependStretch(maxOf(0L, at - FIND_CONTEXT), run)
-                return rescanned()
-            }
-            if (startPart == 0) return null
-            // Not in this file: the rest of it, then on into the one before.
-            prependStretch(0, run)
-            return rescanned()
+        val host = Host(run)
+        host.failure.calling { native.readEarlierMatching(host, matching, heldVersion) }?.let(::earlier)
+    }
+
+    private fun earlier(earlier: FfiLogEarlier): Earlier =
+        Earlier(apply(earlier.change, earlier.version), earlier.entries, earlier.userMessages, earlier.version)
+
+    /** The conversation a change makes of what is held, held from now on. */
+    private fun apply(change: FfiTranscriptChange?, version: Long): SessionTranscript? {
+        if (change == null) {
+            held = emptyList()
+            heldVersion = null
+            return null
         }
-        readPage(run)
-        rescanned()
+        val tail = change.transcript.entries.map { it.toEntry() }
+        val entries = if (change.keep == 0) tail else held.subList(0, change.keep) + tail
+        held = entries
+        heldVersion = version
+        return change.transcript.toTranscript(entries)
     }
 
-    /** One stretch before what was read: [pageBytes], or longer when no line begins in it. */
-    private fun readPage(run: Runner) {
-        var page = pageBytes
-        while (true) {
-            if (startOffset > 0) {
-                // The read part starts a line, so the stretch before it ends in a break.
-                val from = maxOf(0L, startOffset - page)
-                val reply = read(parts[startPart], AgentLogRange.Start.Offset(from), startOffset, run)
-                val stretch = (reply as? AgentLogRange.Reply.Read)?.stretch ?: throw BadReply()
-                if (stretch.start == stretch.end && from > 0) {
-                    // No line began in it.
-                    page *= 2
-                    continue
-                }
-                if (stretch.end != startOffset) throw BadReply()
-                startOffset = stretch.start
-                prepend(stretch.lines)
-            } else {
-                // The file before, read from its end.
-                val part = startPart - 1
-                val reply = read(parts[part], AgentLogRange.Start.Tail(page), null, run)
-                val stretch = (reply as? AgentLogRange.Reply.Read)?.stretch ?: throw BadReply()
-                if (stretch.start == stretch.end && stretch.start > 0 && page < stretch.size) {
-                    page *= 2
-                    continue
-                }
-                startPart = part
-                startOffset = stretch.start
-                prepend(stretch.lines)
-            }
-            break
-        }
+    /** The app's runner as the core calls it. */
+    private class Host(private val run: Runner) : FfiLogRunner {
+        val failure = HostFailure()
+
+        override fun run(lines: List<String>): ByteArray = failure.hosting { run.run(lines) }
     }
-
-    /** The part of the log before [startOffset] in the same file, from [offset]. */
-    private fun prependStretch(offset: Long, run: Runner) {
-        val reply = read(parts[startPart], AgentLogRange.Start.Offset(offset), startOffset, run)
-        val stretch = (reply as? AgentLogRange.Reply.Read)?.stretch ?: throw BadReply()
-        if (stretch.end != startOffset) throw BadReply()
-        startOffset = stretch.start
-        prepend(stretch.lines)
-    }
-
-    /** Reads the kept lines again from the start, with what came before. */
-    private fun rescanned(): Earlier {
-        val before = transcript()
-        rescan()
-        val after = transcript()
-        fun users(transcript: SessionTranscript?) = transcript?.entries?.count { it.kind == SessionTranscript.Entry.Kind.User } ?: 0
-        return Earlier(
-            after,
-            entries = maxOf(0, (after?.entries?.size ?: 0) - (before?.entries?.size ?: 0)),
-            userMessages = maxOf(0, users(after) - users(before)),
-            version = ++version,
-        )
-    }
-
-    private fun rescan() {
-        scanner = SessionTranscriptScanner()
-        for (chunk in chunks) scanner.feed(chunk)
-    }
-
-    private fun reset(newParts: List<String>) {
-        parts = newParts
-        startPart = maxOf(0, newParts.size - 1)
-        startOffset = 0
-        end = null
-        size = 0
-        chunks.clear()
-        scanner = SessionTranscriptScanner()
-        grokReading = null
-    }
-
-    /**
-     * Reads what Grok Build added to the session's updates file since the last time; true when
-     * another turn's end came. Only for Grok's chat log; a failed reading is tried again next time
-     * and keeps the log's.
-     */
-    private fun readGrokEnds(logPath: String, run: Runner): Boolean {
-        if (!logPath.endsWith("/" + AgentKind.GROK.sessionFileGlob)) return false
-        val before = grokReading ?: GrokTurnEnds.Reading()
-        val output = try {
-            run.run(GrokTurnEnds.command(logPath, before.offset))
-        } catch (e: InterruptedException) {
-            throw e
-        } catch (e: java.io.InterruptedIOException) {
-            throw e
-        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return false
-        }
-        val after = GrokTurnEnds.read(output, before) ?: return false
-        grokReading = after
-        return after.ends != before.ends
-    }
-
-    private fun readFirst(newest: String, run: Runner): Outcome {
-        var bytes = firstBytes
-        while (true) {
-            val reply = read(newest, AgentLogRange.Start.Tail(bytes), null, run)
-            val stretch = (reply as? AgentLogRange.Reply.Read)?.stretch ?: return Outcome.Missing
-            // A last line longer than the stretch: look further back.
-            if (stretch.start == stretch.end && stretch.start > 0 && bytes < stretch.size) {
-                bytes *= 4
-                continue
-            }
-            startPart = parts.size - 1
-            startOffset = stretch.start
-            end = stretch.end
-            size = stretch.size
-            append(stretch.lines)
-            readGrokEnds(newest, run)
-            // An end that shows nothing (bookkeeping, a command's output still
-            // being written): the stretches before it, until something shows
-            // or the log begins. A failed look is tried again whole.
-            try {
-                var pages = 0
-                while (transcript() == null && (startPart > 0 || startOffset > 0) && pages < LOOK_BACK_PAGES) {
-                    readPage(run)
-                    rescan()
-                    pages++
-                }
-            } catch (e: Exception) {
-                reset(parts)
-                throw e
-            }
-            return Outcome.Read(transcript(), ++version)
-        }
-    }
-
-    private fun read(path: String, start: AgentLogRange.Start, end: Long?, run: Runner): AgentLogRange.Reply =
-        AgentLogRange.parse(run.run(AgentLogRange.script(path, start, end))) ?: throw BadReply()
-
-    private fun prepend(lines: ByteArray) {
-        if (lines.isNotEmpty()) chunks.add(0, lines)
-    }
-
-    private fun append(lines: ByteArray) {
-        if (lines.isEmpty()) return
-        chunks.add(lines)
-        scanner.feed(lines)
-    }
-
-    /** The read part, from inside the log: what shows of it, a run of tool calls with nothing said too. */
-    private fun transcript(): SessionTranscript? = scanner.snapshot(grokReading?.ends, fromInside = true)
 
     companion object {
+        private val constants by lazy { logReaderConstants() }
+
         /** The first look: enough for the last few turns of a busy session. */
-        const val FIRST_BYTES = 1L shl 20
+        val FIRST_BYTES: Long get() = constants.firstBytes
 
         /**
          * Each earlier stretch; one that holds no line break (an image pasted
          * as one long line) is asked for again, twice as long.
          */
-        const val PAGE_BYTES = 4L shl 20
+        val PAGE_BYTES: Long get() = constants.pageBytes
 
         /**
          * How many earlier stretches the first look reads at most while what it
          * read shows nothing: a log's end can be all bookkeeping, and "nothing
          * recorded yet" is wrong for a session that has a conversation.
          */
-        const val LOOK_BACK_PAGES = 8
+        val LOOK_BACK_PAGES: Int get() = constants.lookBackPages
 
         /** Bytes read before a line Find reads back to: a few lines of what led to it. */
-        const val FIND_CONTEXT = 32L * 1024
+        val FIND_CONTEXT: Long get() = constants.findContext
     }
 }

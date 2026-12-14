@@ -30,6 +30,7 @@ import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 // This is a helper for safely working with byte buffers returned from the Rust code.
 // A rust-owned buffer is represented by its capacity, its current length, and a
@@ -707,6 +708,28 @@ internal open class UniffiForeignFutureResultVoid(
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
     fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
+internal interface UniffiCallbackInterfaceFfiLogRunnerMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`lines`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "run")
+internal open class UniffiVTableCallbackInterfaceFfiLogRunner(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `run`: UniffiCallbackInterfaceFfiLogRunnerMethod0? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `run`: UniffiCallbackInterfaceFfiLogRunnerMethod0? = null,
+    ): UniffiVTableCallbackInterfaceFfiLogRunner(`uniffiFree`,`uniffiClone`,`run`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceFfiLogRunner) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `run` = other.`run`
+    }
+
+}
 
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
@@ -734,6 +757,110 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_muxview_ffi_checksum_func_agent_kinds(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_func_log_reader_constants(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_fold_failed_count(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_fold_rows(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_fold_run_under_way(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_fold_summary(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_markdown_inline_runs(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_markdown_is_openable(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_markdown_parse(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_search_count(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_search_matches(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_search_ranges(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_search_start_index(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_search_step(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_search_text(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_text_head_cut_at_boundary(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_tool_output_constants(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_tool_output_folds(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_tool_output_line_count(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_tool_output_occurrence_in(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_tool_output_parts(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_tool_output_preview(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_tool_output_preview_lines(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_clipped(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_codex_script_commands(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_constants(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_duration(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_element(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_input_summary(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_may_contain(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_note_text(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_one_line(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_parse(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_result_text(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_step_headings(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_transcript_unwrapping(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffilogreader_has_earlier(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffilogreader_loaded_bytes(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffilogreader_read_earlier(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffilogreader_read_earlier_matching(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffilogreader_read_more(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffilogrunner_run(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_agent(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_entries(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_feed(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_finish(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_has_conversation(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_run(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_snapshot(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_title(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_constructor_ffilogreader_new(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_constructor_ffitranscriptscanner_new(
+    ): Int
     external fun ffi_muxview_ffi_uniffi_contract_version(
     ): Int
 
@@ -742,15 +869,139 @@ internal object IntegrityCheckingUniffiLib {
 
 internal object UniffiLib {
     
+    // The Cleaner for the whole library
+    internal val CLEANER: UniffiCleaner by lazy {
+        UniffiCleaner.create()
+    }
+    
 
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "muxview"))
         uniffiEnsureInitialized()
+        uniffiCallbackInterfaceFfiLogRunner.register(this)
         
     }
 
     internal fun ensureInitialized() = Unit
+    external fun uniffi_muxview_ffi_fn_clone_ffilogreader(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_muxview_ffi_fn_free_ffilogreader(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_muxview_ffi_fn_constructor_ffilogreader_new(`firstBytes`: Long,`pageBytes`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_muxview_ffi_fn_method_ffilogreader_has_earlier(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_muxview_ffi_fn_method_ffilogreader_loaded_bytes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_muxview_ffi_fn_method_ffilogreader_read_earlier(`ptr`: Long,`runner`: Long,`have`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffilogreader_read_earlier_matching(`ptr`: Long,`runner`: Long,`matching`: RustBuffer.ByValue,`have`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffilogreader_read_more(`ptr`: Long,`parts`: RustBuffer.ByValue,`runner`: Long,`have`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_clone_ffilogrunner(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_muxview_ffi_fn_free_ffilogrunner(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_muxview_ffi_fn_init_callback_vtable_ffilogrunner(`vtable`: UniffiVTableCallbackInterfaceFfiLogRunner,
+    ): Unit
+    external fun uniffi_muxview_ffi_fn_method_ffilogrunner_run(`ptr`: Long,`lines`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_clone_ffitranscriptscanner(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_muxview_ffi_fn_free_ffitranscriptscanner(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_muxview_ffi_fn_constructor_ffitranscriptscanner_new(uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_agent(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_copy(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_entries(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_feed(`ptr`: Long,`chunk`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_finish(`ptr`: Long,`turnEnds`: RustBuffer.ByValue,`fromInside`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_has_conversation(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_run(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_snapshot(`ptr`: Long,`turnEnds`: RustBuffer.ByValue,`fromInside`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffitranscriptscanner_title(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_agent_kinds(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_log_reader_constants(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_fold_failed_count(`run`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_muxview_ffi_fn_func_fold_rows(`entries`: RustBuffer.ByValue,`expanded`: RustBuffer.ByValue,`openOutputs`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_fold_run_under_way(`entries`: RustBuffer.ByValue,`openCalls`: RustBuffer.ByValue,`working`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_fold_summary(`run`: RustBuffer.ByValue,`agent`: RustBuffer.ByValue,`running`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_markdown_inline_runs(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_markdown_is_openable(`link`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_muxview_ffi_fn_func_markdown_parse(`source`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_search_count(`needle`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_muxview_ffi_fn_func_search_matches(`query`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`entries`: RustBuffer.ByValue,`outgoing`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_search_ranges(`needle`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_search_start_index(`matches`: RustBuffer.ByValue,`near`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_search_step(`current`: Int,`delta`: Int,`count`: Int,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_muxview_ffi_fn_func_search_text(`entry`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_text_head_cut_at_boundary(`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_tool_output_constants(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_tool_output_folds(`text`: RustBuffer.ByValue,`failed`: Byte,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_muxview_ffi_fn_func_tool_output_line_count(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_muxview_ffi_fn_func_tool_output_occurrence_in(`part`: RustBuffer.ByValue,`starts`: RustBuffer.ByValue,`occurrence`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_tool_output_parts(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_tool_output_preview(`text`: RustBuffer.ByValue,`failed`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_tool_output_preview_lines(`failed`: Byte,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_muxview_ffi_fn_func_transcript_clipped(`text`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_transcript_codex_script_commands(`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_transcript_constants(uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_transcript_duration(`ms`: Double,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_transcript_element(`tag`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_transcript_input_summary(`inputJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_transcript_may_contain(`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_muxview_ffi_fn_func_transcript_note_text(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_transcript_one_line(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_transcript_parse(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_transcript_result_text(`contentJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_transcript_step_headings(`run`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_transcript_unwrapping(`tag`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_muxview_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -874,6 +1125,162 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_agent_kinds() and 0xFFFF) != 32935) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_muxview_ffi_checksum_func_log_reader_constants() and 0xFFFF) != 40546) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_fold_failed_count() and 0xFFFF) != 35283) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_fold_rows() and 0xFFFF) != 40288) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_fold_run_under_way() and 0xFFFF) != 47824) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_fold_summary() and 0xFFFF) != 27119) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_markdown_inline_runs() and 0xFFFF) != 60635) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_markdown_is_openable() and 0xFFFF) != 52728) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_markdown_parse() and 0xFFFF) != 33549) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_search_count() and 0xFFFF) != 31026) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_search_matches() and 0xFFFF) != 34485) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_search_ranges() and 0xFFFF) != 38946) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_search_start_index() and 0xFFFF) != 35315) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_search_step() and 0xFFFF) != 48861) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_search_text() and 0xFFFF) != 14568) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_text_head_cut_at_boundary() and 0xFFFF) != 42904) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_constants() and 0xFFFF) != 63086) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_folds() and 0xFFFF) != 20116) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_line_count() and 0xFFFF) != 18338) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_occurrence_in() and 0xFFFF) != 4783) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_parts() and 0xFFFF) != 49155) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_preview() and 0xFFFF) != 5607) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_preview_lines() and 0xFFFF) != 61706) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_clipped() and 0xFFFF) != 34324) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_codex_script_commands() and 0xFFFF) != 55328) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_constants() and 0xFFFF) != 24) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_duration() and 0xFFFF) != 22101) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_element() and 0xFFFF) != 3566) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_input_summary() and 0xFFFF) != 55986) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_may_contain() and 0xFFFF) != 31653) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_note_text() and 0xFFFF) != 46862) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_one_line() and 0xFFFF) != 30918) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_parse() and 0xFFFF) != 9262) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_result_text() and 0xFFFF) != 61584) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_step_headings() and 0xFFFF) != 48876) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_unwrapping() and 0xFFFF) != 62555) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffilogreader_has_earlier() and 0xFFFF) != 31953) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffilogreader_loaded_bytes() and 0xFFFF) != 44189) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffilogreader_read_earlier() and 0xFFFF) != 46730) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffilogreader_read_earlier_matching() and 0xFFFF) != 32948) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffilogreader_read_more() and 0xFFFF) != 5315) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffilogrunner_run() and 0xFFFF) != 12248) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_agent() and 0xFFFF) != 1921) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy() and 0xFFFF) != 13369) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_entries() and 0xFFFF) != 14497) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_feed() and 0xFFFF) != 26375) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_finish() and 0xFFFF) != 25934) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_has_conversation() and 0xFFFF) != 28218) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_run() and 0xFFFF) != 7616) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_snapshot() and 0xFFFF) != 45444) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_title() and 0xFFFF) != 10867) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_constructor_ffilogreader_new() and 0xFFFF) != 39371) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_constructor_ffitranscriptscanner_new() and 0xFFFF) != 7682) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
 }
 
 /**
@@ -965,7 +1372,144 @@ object UniffiWithHandle
  *
  * @suppress
  * */
-object NoHandle
+object NoHandle// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+internal const val IDX_CALLBACK_FREE = 0
+// Callback return codes
+internal const val UNIFFI_CALLBACK_SUCCESS = 0
+internal const val UNIFFI_CALLBACK_ERROR = 1
+internal const val UNIFFI_CALLBACK_UNEXPECTED_ERROR = 2
+
+/**
+ * @suppress
+ */
+public abstract class FfiConverterCallbackInterface<CallbackInterface: Any>: FfiConverter<CallbackInterface, Long> {
+    internal val handleMap = UniffiHandleMap<CallbackInterface>()
+
+    internal fun drop(handle: Long) {
+        handleMap.remove(handle)
+    }
+
+    override fun lift(value: Long): CallbackInterface {
+        return handleMap.get(value)
+    }
+
+    override fun read(buf: ByteBuffer) = lift(buf.getLong())
+
+    override fun lower(value: CallbackInterface) = handleMap.insert(value)
+
+    override fun allocationSize(value: CallbackInterface) = 8UL
+
+    override fun write(value: CallbackInterface, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+/**
+ * The cleaner interface for Object finalization code to run.
+ * This is the entry point to any implementation that we're using.
+ *
+ * The cleaner registers objects and returns cleanables, so now we are
+ * defining a `UniffiCleaner` with a `UniffiClenaer.Cleanable` to abstract the
+ * different implmentations available at compile time.
+ *
+ * @suppress
+ */
+interface UniffiCleaner {
+    interface Cleanable {
+        fun clean()
+    }
+
+    fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable
+
+    companion object
+}
+
+// The fallback Jna cleaner, which is available for both Android, and the JVM.
+private class UniffiJnaCleaner : UniffiCleaner {
+    private val cleaner = com.sun.jna.internal.Cleaner.getCleaner()
+
+    override fun register(value: Any, cleanUpTask: Runnable): UniffiCleaner.Cleanable =
+        UniffiJnaCleanable(cleaner.register(value, cleanUpTask))
+}
+
+private class UniffiJnaCleanable(
+    private val cleanable: com.sun.jna.internal.Cleaner.Cleanable,
+) : UniffiCleaner.Cleanable {
+    override fun clean() = cleanable.clean()
+}
+
+
+private fun UniffiCleaner.Companion.create(): UniffiCleaner = UniffiJnaCleaner()
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterInt: FfiConverter<Int, Int> {
+    override fun lift(value: Int): Int {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Int {
+        return buf.getInt()
+    }
+
+    override fun lower(value: Int): Int {
+        return value
+    }
+
+    override fun allocationSize(value: Int) = 4UL
+
+    override fun write(value: Int, buf: ByteBuffer) {
+        buf.putInt(value)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterLong: FfiConverter<Long, Long> {
+    override fun lift(value: Long): Long {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Long {
+        return buf.getLong()
+    }
+
+    override fun lower(value: Long): Long {
+        return value
+    }
+
+    override fun allocationSize(value: Long) = 8UL
+
+    override fun write(value: Long, buf: ByteBuffer) {
+        buf.putLong(value)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterDouble: FfiConverter<Double, Double> {
+    override fun lift(value: Double): Double {
+        return value
+    }
+
+    override fun read(buf: ByteBuffer): Double {
+        return buf.getDouble()
+    }
+
+    override fun lower(value: Double): Double {
+        return value
+    }
+
+    override fun allocationSize(value: Double) = 8UL
+
+    override fun write(value: Double, buf: ByteBuffer) {
+        buf.putDouble(value)
+    }
+}
 
 /**
  * @suppress
@@ -1044,6 +1588,1176 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
         val byteBuf = toUtf8(value)
         buf.putInt(byteBuf.limit())
         buf.put(byteBuf)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
+    override fun read(buf: ByteBuffer): ByteArray {
+        val len = buf.getInt()
+        val byteArr = ByteArray(len)
+        buf.get(byteArr)
+        return byteArr
+    }
+    override fun allocationSize(value: ByteArray): ULong {
+        return 4UL + value.size.toULong()
+    }
+    override fun write(value: ByteArray, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        buf.put(value)
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+public interface FfiLogReaderInterface {
+    
+    /**
+     * Whether the log goes back further than what was read.
+     */
+    fun `hasEarlier`(): kotlin.Boolean
+    
+    /**
+     * The bytes of the read part, as the server sent them after filtering.
+     */
+    fun `loadedBytes`(): kotlin.Int
+    
+    /**
+     * Reads the stretch before what was read; null when the log begins there.
+     */
+    fun `readEarlier`(`runner`: FfiLogRunner, `have`: kotlin.Long?): FfiLogEarlier?
+    
+    /**
+     * For Find: reads back to the newest earlier line that holds `matching`.
+     * Null when no earlier line holds it; nothing is read then.
+     */
+    fun `readEarlierMatching`(`runner`: FfiLogRunner, `matching`: kotlin.String, `have`: kotlin.Long?): FfiLogEarlier?
+    
+    /**
+     * Reads what the agent appended since the last call, through the
+     * session's files (oldest first). `have`: the version of the reading
+     * whose conversation the app holds, if any.
+     */
+    fun `readMore`(`parts`: List<kotlin.String>, `runner`: FfiLogRunner, `have`: kotlin.Long?): FfiLogOutcome
+    
+    companion object
+}
+
+open class FfiLogReader: Disposable, AutoCloseable, FfiLogReaderInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor(`firstBytes`: kotlin.Long, `pageBytes`: kotlin.Long) :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_constructor_ffilogreader_new(
+    
+        
+        FfiConverterLong.lower(`firstBytes`),
+        FfiConverterLong.lower(`pageBytes`),_status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_muxview_ffi_fn_free_ffilogreader(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_muxview_ffi_fn_clone_ffilogreader(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
+        }
+    }
+
+    
+    /**
+     * Whether the log goes back further than what was read.
+     */override fun `hasEarlier`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffilogreader_has_earlier(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The bytes of the read part, as the server sent them after filtering.
+     */override fun `loadedBytes`(): kotlin.Int {
+            return FfiConverterInt.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffilogreader_loaded_bytes(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Reads the stretch before what was read; null when the log begins there.
+     */
+    @Throws(FfiException::class)override fun `readEarlier`(`runner`: FfiLogRunner, `have`: kotlin.Long?): FfiLogEarlier? {
+            return FfiConverterOptionalTypeFfiLogEarlier.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffilogreader_read_earlier(
+        it,
+        
+        FfiConverterTypeFfiLogRunner.lower(`runner`),
+        FfiConverterOptionalLong.lower(`have`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * For Find: reads back to the newest earlier line that holds `matching`.
+     * Null when no earlier line holds it; nothing is read then.
+     */
+    @Throws(FfiException::class)override fun `readEarlierMatching`(`runner`: FfiLogRunner, `matching`: kotlin.String, `have`: kotlin.Long?): FfiLogEarlier? {
+            return FfiConverterOptionalTypeFfiLogEarlier.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffilogreader_read_earlier_matching(
+        it,
+        
+        FfiConverterTypeFfiLogRunner.lower(`runner`),
+        FfiConverterString.lower(`matching`),
+        FfiConverterOptionalLong.lower(`have`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Reads what the agent appended since the last call, through the
+     * session's files (oldest first). `have`: the version of the reading
+     * whose conversation the app holds, if any.
+     */
+    @Throws(FfiException::class)override fun `readMore`(`parts`: List<kotlin.String>, `runner`: FfiLogRunner, `have`: kotlin.Long?): FfiLogOutcome {
+            return FfiConverterTypeFfiLogOutcome.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffilogreader_read_more(
+        it,
+        
+        FfiConverterSequenceString.lower(`parts`),
+        FfiConverterTypeFfiLogRunner.lower(`runner`),
+        FfiConverterOptionalLong.lower(`have`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLogReader: FfiConverter<FfiLogReader, Long> {
+    override fun lower(value: FfiLogReader): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): FfiLogReader {
+        return FfiLogReader(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): FfiLogReader {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: FfiLogReader) = 8UL
+
+    override fun write(value: FfiLogReader, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Runs a script on the server and returns what it printed, unpacked. The
+ * app implements it; a failure it throws comes back out of the reader.
+ */
+public interface FfiLogRunner {
+    
+    fun `run`(`lines`: List<kotlin.String>): kotlin.ByteArray
+    
+    companion object
+}
+
+/**
+ * Runs a script on the server and returns what it printed, unpacked. The
+ * app implements it; a failure it throws comes back out of the reader.
+ */
+open class FfiLogRunnerImpl: Disposable, AutoCloseable, FfiLogRunner
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_muxview_ffi_fn_free_ffilogrunner(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_muxview_ffi_fn_clone_ffilogrunner(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
+        }
+    }
+
+    
+    @Throws(FfiException::class)override fun `run`(`lines`: List<kotlin.String>): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffilogrunner_run(
+        it,
+        
+        FfiConverterSequenceString.lower(`lines`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceFfiLogRunner {
+    internal object `run`: UniffiCallbackInterfaceFfiLogRunnerMethod0 {
+        override fun callback(`uniffiHandle`: Long,`lines`: RustBuffer.ByValue,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeFfiLogRunner.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`run`(
+                    FfiConverterSequenceString.lift(`lines`),
+                )
+            }
+            val writeReturn = { value: kotlin.ByteArray -> uniffiOutReturn.setValue(FfiConverterByteArray.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: FfiException -> FfiConverterTypeFfiError.lower(e) }
+            )
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeFfiLogRunner.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeFfiLogRunner.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceFfiLogRunner.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `run`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_muxview_ffi_fn_init_callback_vtable_ffilogrunner(vtable)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLogRunner: FfiConverter<FfiLogRunner, Long> {
+    internal val handleMap = UniffiHandleMap<FfiLogRunner>()
+
+    override fun lower(value: FfiLogRunner): Long {
+        if (value is FfiLogRunnerImpl) {
+             // Rust-implemented object.  Clone the handle and return it
+            return value.uniffiCloneHandle()
+         } else {
+            // Kotlin object, generate a new vtable handle and return that.
+            return handleMap.insert(value)
+         }
+    }
+
+    override fun lift(value: Long): FfiLogRunner {
+        if ((value and 1.toLong()) == 0.toLong()) {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return FfiLogRunnerImpl(UniffiWithHandle, value)
+        } else {
+            // Kotlin-generated handle, get the object from the handle map
+            return handleMap.remove(value)
+        }
+    }
+
+    override fun read(buf: ByteBuffer): FfiLogRunner {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: FfiLogRunner) = 8UL
+
+    override fun write(value: FfiLogRunner, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * Feeds on a log's bytes as they come, a chunk at a time (a chunk may end
+ * inside a line or a character), and keeps the conversation found in them.
+ * Calls take turns.
+ */
+public interface FfiTranscriptScannerInterface {
+    
+    fun `agent`(): FfiTranscriptAgent?
+    
+    /**
+     * An independent scanner in the same state.
+     */
+    fun `copy`(): FfiTranscriptScanner
+    
+    /**
+     * The conversation's entries so far.
+     */
+    fun `entries`(): List<FfiEntry>
+    
+    fun `feed`(`chunk`: kotlin.ByteArray)
+    
+    /**
+     * The conversation once the log has been read to its end; null when it
+     * holds none. `turn_ends`: how Grok Build's turns ended.
+     */
+    fun `finish`(`turnEnds`: List<FfiGrokPromptEnds>?, `fromInside`: kotlin.Boolean): FfiTranscript?
+    
+    fun `hasConversation`(): kotlin.Boolean
+    
+    fun `run`(): FfiTranscriptRun
+    
+    /**
+     * What `finish` would give now, while a half-written last line waits.
+     */
+    fun `snapshot`(`turnEnds`: List<FfiGrokPromptEnds>?, `fromInside`: kotlin.Boolean): FfiTranscript?
+    
+    fun `title`(): kotlin.String?
+    
+    companion object
+}
+
+/**
+ * Feeds on a log's bytes as they come, a chunk at a time (a chunk may end
+ * inside a line or a character), and keeps the conversation found in them.
+ * Calls take turns.
+ */
+open class FfiTranscriptScanner: Disposable, AutoCloseable, FfiTranscriptScannerInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_constructor_ffitranscriptscanner_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+    /**
+     * @suppress
+     */
+    @Volatile
+    public var reachabilityFenceWorkaround: Boolean = false
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_muxview_ffi_fn_free_ffitranscriptscanner(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_muxview_ffi_fn_clone_ffitranscriptscanner(handle, status).also {
+                // We want to ensure this object isn't finalized while `handle` is "in-flight" to the Rust side of things. 
+                // However, the `java_8_compatible` flag is set, so we can't use `reachabilityFence`.
+                // Mutate a volatile variable instead, which achieves the same thing at the cost of some performance
+                reachabilityFenceWorkaround = !reachabilityFenceWorkaround
+            }
+        }
+    }
+
+    override fun `agent`(): FfiTranscriptAgent? {
+            return FfiConverterOptionalTypeFfiTranscriptAgent.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffitranscriptscanner_agent(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * An independent scanner in the same state.
+     */override fun `copy`(): FfiTranscriptScanner {
+            return FfiConverterTypeFfiTranscriptScanner.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffitranscriptscanner_copy(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The conversation's entries so far.
+     */override fun `entries`(): List<FfiEntry> {
+            return FfiConverterSequenceTypeFfiEntry.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffitranscriptscanner_entries(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `feed`(`chunk`: kotlin.ByteArray)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffitranscriptscanner_feed(
+        it,
+        
+        FfiConverterByteArray.lower(`chunk`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The conversation once the log has been read to its end; null when it
+     * holds none. `turn_ends`: how Grok Build's turns ended.
+     */override fun `finish`(`turnEnds`: List<FfiGrokPromptEnds>?, `fromInside`: kotlin.Boolean): FfiTranscript? {
+            return FfiConverterOptionalTypeFfiTranscript.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffitranscriptscanner_finish(
+        it,
+        
+        FfiConverterOptionalSequenceTypeFfiGrokPromptEnds.lower(`turnEnds`),
+        FfiConverterBoolean.lower(`fromInside`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `hasConversation`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffitranscriptscanner_has_conversation(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    override fun `run`(): FfiTranscriptRun {
+            return FfiConverterTypeFfiTranscriptRun.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffitranscriptscanner_run(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * What `finish` would give now, while a half-written last line waits.
+     */override fun `snapshot`(`turnEnds`: List<FfiGrokPromptEnds>?, `fromInside`: kotlin.Boolean): FfiTranscript? {
+            return FfiConverterOptionalTypeFfiTranscript.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffitranscriptscanner_snapshot(
+        it,
+        
+        FfiConverterOptionalSequenceTypeFfiGrokPromptEnds.lower(`turnEnds`),
+        FfiConverterBoolean.lower(`fromInside`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `title`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffitranscriptscanner_title(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiTranscriptScanner: FfiConverter<FfiTranscriptScanner, Long> {
+    override fun lower(value: FfiTranscriptScanner): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): FfiTranscriptScanner {
+        return FfiTranscriptScanner(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): FfiTranscriptScanner {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: FfiTranscriptScanner) = 8UL
+
+    override fun write(value: FfiTranscriptScanner, buf: ByteBuffer) {
+        buf.putLong(lower(value))
     }
 }
 
@@ -1176,6 +2890,2305 @@ public object FfiConverterTypeAgentKindInfo: FfiConverterRustBuffer<AgentKindInf
 
 
 
+data class FfiBackgroundTask (
+    val `id`: kotlin.String
+    , 
+    val `kind`: FfiBackgroundTaskKind
+    , 
+    val `title`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiBackgroundTask: FfiConverterRustBuffer<FfiBackgroundTask> {
+    override fun read(buf: ByteBuffer): FfiBackgroundTask {
+        return FfiBackgroundTask(
+            FfiConverterString.read(buf),
+            FfiConverterTypeFfiBackgroundTaskKind.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiBackgroundTask) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterTypeFfiBackgroundTaskKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`title`)
+    )
+
+    override fun write(value: FfiBackgroundTask, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterTypeFfiBackgroundTaskKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`title`, buf)
+    }
+}
+
+
+
+/**
+ * An entry with every field, `reply`, `mark` and `call` included (the
+ * core's equality leaves those out; this one doesn't).
+ */
+data class FfiEntry (
+    val `kind`: FfiEntryKind
+    , 
+    val `text`: kotlin.String
+    , 
+    val `reply`: FfiEntryReply?
+    , 
+    val `mark`: kotlin.String?
+    , 
+    val `call`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiEntry: FfiConverterRustBuffer<FfiEntry> {
+    override fun read(buf: ByteBuffer): FfiEntry {
+        return FfiEntry(
+            FfiConverterTypeFfiEntryKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeFfiEntryReply.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiEntry) = (
+            FfiConverterTypeFfiEntryKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterOptionalTypeFfiEntryReply.allocationSize(value.`reply`) +
+            FfiConverterOptionalString.allocationSize(value.`mark`) +
+            FfiConverterOptionalString.allocationSize(value.`call`)
+    )
+
+    override fun write(value: FfiEntry, buf: ByteBuffer) {
+            FfiConverterTypeFfiEntryKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterOptionalTypeFfiEntryReply.write(value.`reply`, buf)
+            FfiConverterOptionalString.write(value.`mark`, buf)
+            FfiConverterOptionalString.write(value.`call`, buf)
+    }
+}
+
+
+
+data class FfiEntryReply (
+    val `atMillis`: kotlin.Long?
+    , 
+    val `model`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiEntryReply: FfiConverterRustBuffer<FfiEntryReply> {
+    override fun read(buf: ByteBuffer): FfiEntryReply {
+        return FfiEntryReply(
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiEntryReply) = (
+            FfiConverterOptionalLong.allocationSize(value.`atMillis`) +
+            FfiConverterOptionalString.allocationSize(value.`model`)
+    )
+
+    override fun write(value: FfiEntryReply, buf: ByteBuffer) {
+            FfiConverterOptionalLong.write(value.`atMillis`, buf)
+            FfiConverterOptionalString.write(value.`model`, buf)
+    }
+}
+
+
+
+/**
+ * The ends of the turns that answered one prompt, in the order they ended.
+ */
+data class FfiGrokPromptEnds (
+    val `prompt`: kotlin.Int
+    , 
+    val `ends`: List<FfiGrokTurnEnd>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiGrokPromptEnds: FfiConverterRustBuffer<FfiGrokPromptEnds> {
+    override fun read(buf: ByteBuffer): FfiGrokPromptEnds {
+        return FfiGrokPromptEnds(
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceTypeFfiGrokTurnEnd.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiGrokPromptEnds) = (
+            FfiConverterInt.allocationSize(value.`prompt`) +
+            FfiConverterSequenceTypeFfiGrokTurnEnd.allocationSize(value.`ends`)
+    )
+
+    override fun write(value: FfiGrokPromptEnds, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`prompt`, buf)
+            FfiConverterSequenceTypeFfiGrokTurnEnd.write(value.`ends`, buf)
+    }
+}
+
+
+
+/**
+ * How Grok Build's turns ended, read from its updates file.
+ */
+data class FfiGrokTurnEnd (
+    val `text`: kotlin.String
+    , 
+    val `atMillis`: kotlin.Long?
+    , 
+    val `failed`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiGrokTurnEnd: FfiConverterRustBuffer<FfiGrokTurnEnd> {
+    override fun read(buf: ByteBuffer): FfiGrokTurnEnd {
+        return FfiGrokTurnEnd(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiGrokTurnEnd) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterOptionalLong.allocationSize(value.`atMillis`) +
+            FfiConverterBoolean.allocationSize(value.`failed`)
+    )
+
+    override fun write(value: FfiGrokTurnEnd, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterOptionalLong.write(value.`atMillis`, buf)
+            FfiConverterBoolean.write(value.`failed`, buf)
+    }
+}
+
+
+
+data class FfiInlineRun (
+    val `text`: kotlin.String
+    , 
+    val `strong`: kotlin.Boolean
+    , 
+    val `emphasis`: kotlin.Boolean
+    , 
+    val `code`: kotlin.Boolean
+    , 
+    val `strike`: kotlin.Boolean
+    , 
+    val `link`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiInlineRun: FfiConverterRustBuffer<FfiInlineRun> {
+    override fun read(buf: ByteBuffer): FfiInlineRun {
+        return FfiInlineRun(
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiInlineRun) = (
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterBoolean.allocationSize(value.`strong`) +
+            FfiConverterBoolean.allocationSize(value.`emphasis`) +
+            FfiConverterBoolean.allocationSize(value.`code`) +
+            FfiConverterBoolean.allocationSize(value.`strike`) +
+            FfiConverterOptionalString.allocationSize(value.`link`)
+    )
+
+    override fun write(value: FfiInlineRun, buf: ByteBuffer) {
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterBoolean.write(value.`strong`, buf)
+            FfiConverterBoolean.write(value.`emphasis`, buf)
+            FfiConverterBoolean.write(value.`code`, buf)
+            FfiConverterBoolean.write(value.`strike`, buf)
+            FfiConverterOptionalString.write(value.`link`, buf)
+    }
+}
+
+
+
+/**
+ * A reading that reaches further back than the one before it.
+ */
+data class FfiLogEarlier (
+    val `change`: FfiTranscriptChange?
+    , 
+    /**
+     * Entries, and messages of the person's, in front of the ones read
+     * before.
+     */
+    val `entries`: kotlin.Int
+    , 
+    val `userMessages`: kotlin.Int
+    , 
+    val `version`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLogEarlier: FfiConverterRustBuffer<FfiLogEarlier> {
+    override fun read(buf: ByteBuffer): FfiLogEarlier {
+        return FfiLogEarlier(
+            FfiConverterOptionalTypeFfiTranscriptChange.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLogEarlier) = (
+            FfiConverterOptionalTypeFfiTranscriptChange.allocationSize(value.`change`) +
+            FfiConverterInt.allocationSize(value.`entries`) +
+            FfiConverterInt.allocationSize(value.`userMessages`) +
+            FfiConverterLong.allocationSize(value.`version`)
+    )
+
+    override fun write(value: FfiLogEarlier, buf: ByteBuffer) {
+            FfiConverterOptionalTypeFfiTranscriptChange.write(value.`change`, buf)
+            FfiConverterInt.write(value.`entries`, buf)
+            FfiConverterInt.write(value.`userMessages`, buf)
+            FfiConverterLong.write(value.`version`, buf)
+    }
+}
+
+
+
+/**
+ * The reader's sizes: how much of a log the first reading takes, each
+ * earlier page, how many pages the first look reads back at most while
+ * what it read shows nothing, and the bytes Find reads before a line it
+ * reads back to.
+ */
+data class FfiLogReaderConstants (
+    val `firstBytes`: kotlin.Long
+    , 
+    val `pageBytes`: kotlin.Long
+    , 
+    val `lookBackPages`: kotlin.Int
+    , 
+    val `findContext`: kotlin.Long
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLogReaderConstants: FfiConverterRustBuffer<FfiLogReaderConstants> {
+    override fun read(buf: ByteBuffer): FfiLogReaderConstants {
+        return FfiLogReaderConstants(
+            FfiConverterLong.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLogReaderConstants) = (
+            FfiConverterLong.allocationSize(value.`firstBytes`) +
+            FfiConverterLong.allocationSize(value.`pageBytes`) +
+            FfiConverterInt.allocationSize(value.`lookBackPages`) +
+            FfiConverterLong.allocationSize(value.`findContext`)
+    )
+
+    override fun write(value: FfiLogReaderConstants, buf: ByteBuffer) {
+            FfiConverterLong.write(value.`firstBytes`, buf)
+            FfiConverterLong.write(value.`pageBytes`, buf)
+            FfiConverterInt.write(value.`lookBackPages`, buf)
+            FfiConverterLong.write(value.`findContext`, buf)
+    }
+}
+
+
+
+/**
+ * A stretch of text in UTF-16 units: `start` up to (not including) `end`.
+ */
+data class FfiRange (
+    val `start`: kotlin.Int
+    , 
+    val `end`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiRange: FfiConverterRustBuffer<FfiRange> {
+    override fun read(buf: ByteBuffer): FfiRange {
+        return FfiRange(
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiRange) = (
+            FfiConverterInt.allocationSize(value.`start`) +
+            FfiConverterInt.allocationSize(value.`end`)
+    )
+
+    override fun write(value: FfiRange, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`start`, buf)
+            FfiConverterInt.write(value.`end`, buf)
+    }
+}
+
+
+
+data class FfiSearchMatch (
+    val `place`: FfiSearchPlace
+    , 
+    val `occurrence`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiSearchMatch: FfiConverterRustBuffer<FfiSearchMatch> {
+    override fun read(buf: ByteBuffer): FfiSearchMatch {
+        return FfiSearchMatch(
+            FfiConverterTypeFfiSearchPlace.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiSearchMatch) = (
+            FfiConverterTypeFfiSearchPlace.allocationSize(value.`place`) +
+            FfiConverterInt.allocationSize(value.`occurrence`)
+    )
+
+    override fun write(value: FfiSearchMatch, buf: ByteBuffer) {
+            FfiConverterTypeFfiSearchPlace.write(value.`place`, buf)
+            FfiConverterInt.write(value.`occurrence`, buf)
+    }
+}
+
+
+
+/**
+ * Where a stretch of a tool's output starts and ends, in UTF-16 units.
+ */
+data class FfiSpan (
+    val `start`: kotlin.Int
+    , 
+    val `end`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiSpan: FfiConverterRustBuffer<FfiSpan> {
+    override fun read(buf: ByteBuffer): FfiSpan {
+        return FfiSpan(
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiSpan) = (
+            FfiConverterInt.allocationSize(value.`start`) +
+            FfiConverterInt.allocationSize(value.`end`)
+    )
+
+    override fun write(value: FfiSpan, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`start`, buf)
+            FfiConverterInt.write(value.`end`, buf)
+    }
+}
+
+
+
+/**
+ * Past `preview_length` UTF-16 units an output folds even in a few lines;
+ * a row of an open output holds at most `part_lines` lines and
+ * `part_length` units.
+ */
+data class FfiToolOutputConstants (
+    val `previewLength`: kotlin.Int
+    , 
+    val `partLines`: kotlin.Int
+    , 
+    val `partLength`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiToolOutputConstants: FfiConverterRustBuffer<FfiToolOutputConstants> {
+    override fun read(buf: ByteBuffer): FfiToolOutputConstants {
+        return FfiToolOutputConstants(
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiToolOutputConstants) = (
+            FfiConverterInt.allocationSize(value.`previewLength`) +
+            FfiConverterInt.allocationSize(value.`partLines`) +
+            FfiConverterInt.allocationSize(value.`partLength`)
+    )
+
+    override fun write(value: FfiToolOutputConstants, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`previewLength`, buf)
+            FfiConverterInt.write(value.`partLines`, buf)
+            FfiConverterInt.write(value.`partLength`, buf)
+    }
+}
+
+
+
+data class FfiTranscript (
+    val `agent`: FfiTranscriptAgent
+    , 
+    val `title`: kotlin.String?
+    , 
+    val `entries`: List<FfiEntry>
+    , 
+    val `run`: FfiTranscriptRun
+    , 
+    val `queued`: List<kotlin.String>
+    , 
+    val `takenBackMessages`: kotlin.Int
+    , 
+    val `background`: List<FfiBackgroundTask>
+    , 
+    val `openCalls`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiTranscript: FfiConverterRustBuffer<FfiTranscript> {
+    override fun read(buf: ByteBuffer): FfiTranscript {
+        return FfiTranscript(
+            FfiConverterTypeFfiTranscriptAgent.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterSequenceTypeFfiEntry.read(buf),
+            FfiConverterTypeFfiTranscriptRun.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceTypeFfiBackgroundTask.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiTranscript) = (
+            FfiConverterTypeFfiTranscriptAgent.allocationSize(value.`agent`) +
+            FfiConverterOptionalString.allocationSize(value.`title`) +
+            FfiConverterSequenceTypeFfiEntry.allocationSize(value.`entries`) +
+            FfiConverterTypeFfiTranscriptRun.allocationSize(value.`run`) +
+            FfiConverterSequenceString.allocationSize(value.`queued`) +
+            FfiConverterInt.allocationSize(value.`takenBackMessages`) +
+            FfiConverterSequenceTypeFfiBackgroundTask.allocationSize(value.`background`) +
+            FfiConverterSequenceString.allocationSize(value.`openCalls`)
+    )
+
+    override fun write(value: FfiTranscript, buf: ByteBuffer) {
+            FfiConverterTypeFfiTranscriptAgent.write(value.`agent`, buf)
+            FfiConverterOptionalString.write(value.`title`, buf)
+            FfiConverterSequenceTypeFfiEntry.write(value.`entries`, buf)
+            FfiConverterTypeFfiTranscriptRun.write(value.`run`, buf)
+            FfiConverterSequenceString.write(value.`queued`, buf)
+            FfiConverterInt.write(value.`takenBackMessages`, buf)
+            FfiConverterSequenceTypeFfiBackgroundTask.write(value.`background`, buf)
+            FfiConverterSequenceString.write(value.`openCalls`, buf)
+    }
+}
+
+
+
+/**
+ * A conversation as it changed since `have`: the entries after the first
+ * `keep` ones of the conversation the app holds.
+ */
+data class FfiTranscriptChange (
+    val `keep`: kotlin.Int
+    , 
+    /**
+     * The conversation, with only the entries after `keep`.
+     */
+    val `transcript`: FfiTranscript
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiTranscriptChange: FfiConverterRustBuffer<FfiTranscriptChange> {
+    override fun read(buf: ByteBuffer): FfiTranscriptChange {
+        return FfiTranscriptChange(
+            FfiConverterInt.read(buf),
+            FfiConverterTypeFfiTranscript.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiTranscriptChange) = (
+            FfiConverterInt.allocationSize(value.`keep`) +
+            FfiConverterTypeFfiTranscript.allocationSize(value.`transcript`)
+    )
+
+    override fun write(value: FfiTranscriptChange, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`keep`, buf)
+            FfiConverterTypeFfiTranscript.write(value.`transcript`, buf)
+    }
+}
+
+
+
+/**
+ * What the scanner keeps at most, in UTF-16 units, and the names it gives.
+ */
+data class FfiTranscriptConstants (
+    val `messageLimit`: kotlin.Int
+    , 
+    val `toolInputLimit`: kotlin.Int
+    , 
+    val `toolResultLimit`: kotlin.Int
+    , 
+    val `unfilteredLineLimit`: kotlin.Int
+    , 
+    val `shownAttachmentTypes`: List<kotlin.String>
+    , 
+    val `webFetchAgent`: kotlin.String
+    , 
+    val `webFetchName`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiTranscriptConstants: FfiConverterRustBuffer<FfiTranscriptConstants> {
+    override fun read(buf: ByteBuffer): FfiTranscriptConstants {
+        return FfiTranscriptConstants(
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiTranscriptConstants) = (
+            FfiConverterInt.allocationSize(value.`messageLimit`) +
+            FfiConverterInt.allocationSize(value.`toolInputLimit`) +
+            FfiConverterInt.allocationSize(value.`toolResultLimit`) +
+            FfiConverterInt.allocationSize(value.`unfilteredLineLimit`) +
+            FfiConverterSequenceString.allocationSize(value.`shownAttachmentTypes`) +
+            FfiConverterString.allocationSize(value.`webFetchAgent`) +
+            FfiConverterString.allocationSize(value.`webFetchName`)
+    )
+
+    override fun write(value: FfiTranscriptConstants, buf: ByteBuffer) {
+            FfiConverterInt.write(value.`messageLimit`, buf)
+            FfiConverterInt.write(value.`toolInputLimit`, buf)
+            FfiConverterInt.write(value.`toolResultLimit`, buf)
+            FfiConverterInt.write(value.`unfilteredLineLimit`, buf)
+            FfiConverterSequenceString.write(value.`shownAttachmentTypes`, buf)
+            FfiConverterString.write(value.`webFetchAgent`, buf)
+            FfiConverterString.write(value.`webFetchName`, buf)
+    }
+}
+
+
+
+data class FfiTranscriptRun (
+    val `model`: kotlin.String?
+    , 
+    val `effort`: kotlin.String?
+    , 
+    val `permissionMode`: kotlin.String?
+    , 
+    val `promptAtMillis`: kotlin.Long?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiTranscriptRun: FfiConverterRustBuffer<FfiTranscriptRun> {
+    override fun read(buf: ByteBuffer): FfiTranscriptRun {
+        return FfiTranscriptRun(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiTranscriptRun) = (
+            FfiConverterOptionalString.allocationSize(value.`model`) +
+            FfiConverterOptionalString.allocationSize(value.`effort`) +
+            FfiConverterOptionalString.allocationSize(value.`permissionMode`) +
+            FfiConverterOptionalLong.allocationSize(value.`promptAtMillis`)
+    )
+
+    override fun write(value: FfiTranscriptRun, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`model`, buf)
+            FfiConverterOptionalString.write(value.`effort`, buf)
+            FfiConverterOptionalString.write(value.`permissionMode`, buf)
+            FfiConverterOptionalLong.write(value.`promptAtMillis`, buf)
+    }
+}
+
+
+
+
+enum class FfiBackgroundTaskKind {
+    
+    SHELL,
+    AGENT;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiBackgroundTaskKind: FfiConverterRustBuffer<FfiBackgroundTaskKind> {
+    override fun read(buf: ByteBuffer) = try {
+        
+        FfiBackgroundTaskKind.entries[buf.getInt() - 1]
+        
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FfiBackgroundTaskKind) = 4UL
+
+    override fun write(value: FfiBackgroundTaskKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+sealed class FfiEntryKind {
+    
+    object User : FfiEntryKind()
+    
+    
+    object Assistant : FfiEntryKind()
+    
+    
+    object Thinking : FfiEntryKind()
+    
+    
+    data class Tool(
+        val `name`: kotlin.String) : FfiEntryKind()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class ToolResult(
+        val `failed`: kotlin.Boolean) : FfiEntryKind()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object Note : FfiEntryKind()
+    
+    
+    data class Compacted(
+        val `automatic`: kotlin.Boolean) : FfiEntryKind()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Turn(
+        val `atMillis`: kotlin.Long?) : FfiEntryKind()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiEntryKind : FfiConverterRustBuffer<FfiEntryKind>{
+    override fun read(buf: ByteBuffer): FfiEntryKind {
+        return when(buf.getInt()) {
+            1 -> FfiEntryKind.User
+            2 -> FfiEntryKind.Assistant
+            3 -> FfiEntryKind.Thinking
+            4 -> FfiEntryKind.Tool(
+                FfiConverterString.read(buf),
+                )
+            5 -> FfiEntryKind.ToolResult(
+                FfiConverterBoolean.read(buf),
+                )
+            6 -> FfiEntryKind.Note
+            7 -> FfiEntryKind.Compacted(
+                FfiConverterBoolean.read(buf),
+                )
+            8 -> FfiEntryKind.Turn(
+                FfiConverterOptionalLong.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: FfiEntryKind): ULong = when(value) {
+        is FfiEntryKind.User -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FfiEntryKind.Assistant -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FfiEntryKind.Thinking -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FfiEntryKind.Tool -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`name`)
+            )
+        }
+        is FfiEntryKind.ToolResult -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterBoolean.allocationSize(value.`failed`)
+            )
+        }
+        is FfiEntryKind.Note -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FfiEntryKind.Compacted -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterBoolean.allocationSize(value.`automatic`)
+            )
+        }
+        is FfiEntryKind.Turn -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalLong.allocationSize(value.`atMillis`)
+            )
+        }
+    }
+
+    override fun write(value: FfiEntryKind, buf: ByteBuffer) {
+        when(value) {
+            is FfiEntryKind.User -> {
+                buf.putInt(1)
+                Unit
+            }
+            is FfiEntryKind.Assistant -> {
+                buf.putInt(2)
+                Unit
+            }
+            is FfiEntryKind.Thinking -> {
+                buf.putInt(3)
+                Unit
+            }
+            is FfiEntryKind.Tool -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`name`, buf)
+                Unit
+            }
+            is FfiEntryKind.ToolResult -> {
+                buf.putInt(5)
+                FfiConverterBoolean.write(value.`failed`, buf)
+                Unit
+            }
+            is FfiEntryKind.Note -> {
+                buf.putInt(6)
+                Unit
+            }
+            is FfiEntryKind.Compacted -> {
+                buf.putInt(7)
+                FfiConverterBoolean.write(value.`automatic`, buf)
+                Unit
+            }
+            is FfiEntryKind.Turn -> {
+                buf.putInt(8)
+                FfiConverterOptionalLong.write(value.`atMillis`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+
+sealed class FfiException: kotlin.Exception() {
+    
+    /**
+     * Herdr answered with an error, or the core answers in its place.
+     */
+    class Herdr(
+        
+        val `code`: kotlin.String, 
+        
+        val `reason`: kotlin.String
+        ) : FfiException() {
+        override val message
+            get() = "code=${ `code` }, reason=${ `reason` }"
+    }
+    
+    /**
+     * A transport that failed, a timeout, a file that could not be read or
+     * written (Kotlin's `IOException`).
+     */
+    class Io(
+        
+        val `reason`: kotlin.String
+        ) : FfiException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+    /**
+     * The server's reply could not be read (`AgentLogReader.BadReply`).
+     */
+    class BadReply(
+        ) : FfiException() {
+        override val message
+            get() = ""
+    }
+    
+    /**
+     * Any other failure.
+     */
+    class Other(
+        
+        val `reason`: kotlin.String
+        ) : FfiException() {
+        override val message
+            get() = "reason=${ `reason` }"
+    }
+    
+
+    
+
+
+    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<FfiException> {
+        override fun lift(error_buf: RustBuffer.ByValue): FfiException = FfiConverterTypeFfiError.lift(error_buf)
+    }
+
+    
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiError : FfiConverterRustBuffer<FfiException> {
+    override fun read(buf: ByteBuffer): FfiException {
+        
+
+        return when(buf.getInt()) {
+            1 -> FfiException.Herdr(
+                FfiConverterString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            2 -> FfiException.Io(
+                FfiConverterString.read(buf),
+                )
+            3 -> FfiException.BadReply()
+            4 -> FfiException.Other(
+                FfiConverterString.read(buf),
+                )
+            else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: FfiException): ULong {
+        return when(value) {
+            is FfiException.Herdr -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`code`)
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is FfiException.Io -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+            is FfiException.BadReply -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is FfiException.Other -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`reason`)
+            )
+        }
+    }
+
+    override fun write(value: FfiException, buf: ByteBuffer) {
+        when(value) {
+            is FfiException.Herdr -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`code`, buf)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is FfiException.Io -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+            is FfiException.BadReply -> {
+                buf.putInt(3)
+                Unit
+            }
+            is FfiException.Other -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`reason`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+
+}
+
+
+
+/**
+ * A row of the conversation as the session screen shows it. Rows name
+ * entries by index: `Tools` is the run of `count` entries from `start`, and
+ * a compaction's summary is its entry's text.
+ */
+sealed class FfiFoldRow {
+    
+    data class Message(
+        val `index`: kotlin.Int) : FfiFoldRow()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Tools(
+        val `start`: kotlin.Int, 
+        val `count`: kotlin.Int, 
+        val `expanded`: kotlin.Boolean) : FfiFoldRow()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Compaction(
+        val `index`: kotlin.Int, 
+        val `automatic`: kotlin.Boolean, 
+        val `expanded`: kotlin.Boolean) : FfiFoldRow()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Summary(
+        val `index`: kotlin.Int, 
+        val `text`: kotlin.String) : FfiFoldRow()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class OutputHead(
+        val `index`: kotlin.Int, 
+        val `lines`: kotlin.Int, 
+        val `failed`: kotlin.Boolean, 
+        val `open`: kotlin.Boolean) : FfiFoldRow()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Output(
+        val `index`: kotlin.Int, 
+        val `part`: app.local1st.muxview.ffi.FfiSpan, 
+        val `folded`: kotlin.Boolean, 
+        val `last`: kotlin.Boolean) : FfiFoldRow()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiFoldRow : FfiConverterRustBuffer<FfiFoldRow>{
+    override fun read(buf: ByteBuffer): FfiFoldRow {
+        return when(buf.getInt()) {
+            1 -> FfiFoldRow.Message(
+                FfiConverterInt.read(buf),
+                )
+            2 -> FfiFoldRow.Tools(
+                FfiConverterInt.read(buf),
+                FfiConverterInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            3 -> FfiFoldRow.Compaction(
+                FfiConverterInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            4 -> FfiFoldRow.Summary(
+                FfiConverterInt.read(buf),
+                FfiConverterString.read(buf),
+                )
+            5 -> FfiFoldRow.OutputHead(
+                FfiConverterInt.read(buf),
+                FfiConverterInt.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            6 -> FfiFoldRow.Output(
+                FfiConverterInt.read(buf),
+                FfiConverterTypeFfiSpan.read(buf),
+                FfiConverterBoolean.read(buf),
+                FfiConverterBoolean.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: FfiFoldRow): ULong = when(value) {
+        is FfiFoldRow.Message -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`index`)
+            )
+        }
+        is FfiFoldRow.Tools -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`start`)
+                + FfiConverterInt.allocationSize(value.`count`)
+                + FfiConverterBoolean.allocationSize(value.`expanded`)
+            )
+        }
+        is FfiFoldRow.Compaction -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`index`)
+                + FfiConverterBoolean.allocationSize(value.`automatic`)
+                + FfiConverterBoolean.allocationSize(value.`expanded`)
+            )
+        }
+        is FfiFoldRow.Summary -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`index`)
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+        is FfiFoldRow.OutputHead -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`index`)
+                + FfiConverterInt.allocationSize(value.`lines`)
+                + FfiConverterBoolean.allocationSize(value.`failed`)
+                + FfiConverterBoolean.allocationSize(value.`open`)
+            )
+        }
+        is FfiFoldRow.Output -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`index`)
+                + FfiConverterTypeFfiSpan.allocationSize(value.`part`)
+                + FfiConverterBoolean.allocationSize(value.`folded`)
+                + FfiConverterBoolean.allocationSize(value.`last`)
+            )
+        }
+    }
+
+    override fun write(value: FfiFoldRow, buf: ByteBuffer) {
+        when(value) {
+            is FfiFoldRow.Message -> {
+                buf.putInt(1)
+                FfiConverterInt.write(value.`index`, buf)
+                Unit
+            }
+            is FfiFoldRow.Tools -> {
+                buf.putInt(2)
+                FfiConverterInt.write(value.`start`, buf)
+                FfiConverterInt.write(value.`count`, buf)
+                FfiConverterBoolean.write(value.`expanded`, buf)
+                Unit
+            }
+            is FfiFoldRow.Compaction -> {
+                buf.putInt(3)
+                FfiConverterInt.write(value.`index`, buf)
+                FfiConverterBoolean.write(value.`automatic`, buf)
+                FfiConverterBoolean.write(value.`expanded`, buf)
+                Unit
+            }
+            is FfiFoldRow.Summary -> {
+                buf.putInt(4)
+                FfiConverterInt.write(value.`index`, buf)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+            is FfiFoldRow.OutputHead -> {
+                buf.putInt(5)
+                FfiConverterInt.write(value.`index`, buf)
+                FfiConverterInt.write(value.`lines`, buf)
+                FfiConverterBoolean.write(value.`failed`, buf)
+                FfiConverterBoolean.write(value.`open`, buf)
+                Unit
+            }
+            is FfiFoldRow.Output -> {
+                buf.putInt(6)
+                FfiConverterInt.write(value.`index`, buf)
+                FfiConverterTypeFfiSpan.write(value.`part`, buf)
+                FfiConverterBoolean.write(value.`folded`, buf)
+                FfiConverterBoolean.write(value.`last`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+sealed class FfiLogOutcome {
+    
+    /**
+     * The log is not there (yet).
+     */
+    object Missing : FfiLogOutcome()
+    
+    
+    object Unchanged : FfiLogOutcome()
+    
+    
+    /**
+     * Something new was read; null while the log holds no conversation.
+     * `version` counts the reader's readings, so an older one that arrives
+     * late does not replace a newer one.
+     */
+    data class Read(
+        val `change`: app.local1st.muxview.ffi.FfiTranscriptChange?, 
+        val `version`: kotlin.Long) : FfiLogOutcome()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLogOutcome : FfiConverterRustBuffer<FfiLogOutcome>{
+    override fun read(buf: ByteBuffer): FfiLogOutcome {
+        return when(buf.getInt()) {
+            1 -> FfiLogOutcome.Missing
+            2 -> FfiLogOutcome.Unchanged
+            3 -> FfiLogOutcome.Read(
+                FfiConverterOptionalTypeFfiTranscriptChange.read(buf),
+                FfiConverterLong.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: FfiLogOutcome): ULong = when(value) {
+        is FfiLogOutcome.Missing -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FfiLogOutcome.Unchanged -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FfiLogOutcome.Read -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalTypeFfiTranscriptChange.allocationSize(value.`change`)
+                + FfiConverterLong.allocationSize(value.`version`)
+            )
+        }
+    }
+
+    override fun write(value: FfiLogOutcome, buf: ByteBuffer) {
+        when(value) {
+            is FfiLogOutcome.Missing -> {
+                buf.putInt(1)
+                Unit
+            }
+            is FfiLogOutcome.Unchanged -> {
+                buf.putInt(2)
+                Unit
+            }
+            is FfiLogOutcome.Read -> {
+                buf.putInt(3)
+                FfiConverterOptionalTypeFfiTranscriptChange.write(value.`change`, buf)
+                FfiConverterLong.write(value.`version`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+sealed class FfiMarkdownBlock {
+    
+    data class Heading(
+        val `level`: kotlin.Int, 
+        val `text`: kotlin.String) : FfiMarkdownBlock()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Paragraph(
+        val `text`: kotlin.String) : FfiMarkdownBlock()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class ListItem(
+        val `depth`: kotlin.Int, 
+        val `marker`: app.local1st.muxview.ffi.FfiMarkdownMarker, 
+        val `text`: kotlin.String) : FfiMarkdownBlock()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Code(
+        val `language`: kotlin.String?, 
+        val `text`: kotlin.String) : FfiMarkdownBlock()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Quote(
+        val `text`: kotlin.String) : FfiMarkdownBlock()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object Rule : FfiMarkdownBlock()
+    
+    
+    data class Table(
+        val `header`: List<kotlin.String>, 
+        val `rows`: List<List<kotlin.String>>) : FfiMarkdownBlock()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiMarkdownBlock : FfiConverterRustBuffer<FfiMarkdownBlock>{
+    override fun read(buf: ByteBuffer): FfiMarkdownBlock {
+        return when(buf.getInt()) {
+            1 -> FfiMarkdownBlock.Heading(
+                FfiConverterInt.read(buf),
+                FfiConverterString.read(buf),
+                )
+            2 -> FfiMarkdownBlock.Paragraph(
+                FfiConverterString.read(buf),
+                )
+            3 -> FfiMarkdownBlock.ListItem(
+                FfiConverterInt.read(buf),
+                FfiConverterTypeFfiMarkdownMarker.read(buf),
+                FfiConverterString.read(buf),
+                )
+            4 -> FfiMarkdownBlock.Code(
+                FfiConverterOptionalString.read(buf),
+                FfiConverterString.read(buf),
+                )
+            5 -> FfiMarkdownBlock.Quote(
+                FfiConverterString.read(buf),
+                )
+            6 -> FfiMarkdownBlock.Rule
+            7 -> FfiMarkdownBlock.Table(
+                FfiConverterSequenceString.read(buf),
+                FfiConverterSequenceSequenceString.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: FfiMarkdownBlock): ULong = when(value) {
+        is FfiMarkdownBlock.Heading -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`level`)
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+        is FfiMarkdownBlock.Paragraph -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+        is FfiMarkdownBlock.ListItem -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`depth`)
+                + FfiConverterTypeFfiMarkdownMarker.allocationSize(value.`marker`)
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+        is FfiMarkdownBlock.Code -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalString.allocationSize(value.`language`)
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+        is FfiMarkdownBlock.Quote -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`text`)
+            )
+        }
+        is FfiMarkdownBlock.Rule -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FfiMarkdownBlock.Table -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterSequenceString.allocationSize(value.`header`)
+                + FfiConverterSequenceSequenceString.allocationSize(value.`rows`)
+            )
+        }
+    }
+
+    override fun write(value: FfiMarkdownBlock, buf: ByteBuffer) {
+        when(value) {
+            is FfiMarkdownBlock.Heading -> {
+                buf.putInt(1)
+                FfiConverterInt.write(value.`level`, buf)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+            is FfiMarkdownBlock.Paragraph -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+            is FfiMarkdownBlock.ListItem -> {
+                buf.putInt(3)
+                FfiConverterInt.write(value.`depth`, buf)
+                FfiConverterTypeFfiMarkdownMarker.write(value.`marker`, buf)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+            is FfiMarkdownBlock.Code -> {
+                buf.putInt(4)
+                FfiConverterOptionalString.write(value.`language`, buf)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+            is FfiMarkdownBlock.Quote -> {
+                buf.putInt(5)
+                FfiConverterString.write(value.`text`, buf)
+                Unit
+            }
+            is FfiMarkdownBlock.Rule -> {
+                buf.putInt(6)
+                Unit
+            }
+            is FfiMarkdownBlock.Table -> {
+                buf.putInt(7)
+                FfiConverterSequenceString.write(value.`header`, buf)
+                FfiConverterSequenceSequenceString.write(value.`rows`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+sealed class FfiMarkdownMarker {
+    
+    object Bullet : FfiMarkdownMarker()
+    
+    
+    data class Ordered(
+        val `number`: kotlin.String) : FfiMarkdownMarker()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Task(
+        val `checked`: kotlin.Boolean, 
+        val `line`: kotlin.Int) : FfiMarkdownMarker()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiMarkdownMarker : FfiConverterRustBuffer<FfiMarkdownMarker>{
+    override fun read(buf: ByteBuffer): FfiMarkdownMarker {
+        return when(buf.getInt()) {
+            1 -> FfiMarkdownMarker.Bullet
+            2 -> FfiMarkdownMarker.Ordered(
+                FfiConverterString.read(buf),
+                )
+            3 -> FfiMarkdownMarker.Task(
+                FfiConverterBoolean.read(buf),
+                FfiConverterInt.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: FfiMarkdownMarker): ULong = when(value) {
+        is FfiMarkdownMarker.Bullet -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FfiMarkdownMarker.Ordered -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`number`)
+            )
+        }
+        is FfiMarkdownMarker.Task -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterBoolean.allocationSize(value.`checked`)
+                + FfiConverterInt.allocationSize(value.`line`)
+            )
+        }
+    }
+
+    override fun write(value: FfiMarkdownMarker, buf: ByteBuffer) {
+        when(value) {
+            is FfiMarkdownMarker.Bullet -> {
+                buf.putInt(1)
+                Unit
+            }
+            is FfiMarkdownMarker.Ordered -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`number`, buf)
+                Unit
+            }
+            is FfiMarkdownMarker.Task -> {
+                buf.putInt(3)
+                FfiConverterBoolean.write(value.`checked`, buf)
+                FfiConverterInt.write(value.`line`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+sealed class FfiSearchPlace {
+    
+    object Title : FfiSearchPlace()
+    
+    
+    data class Entry(
+        val `index`: kotlin.Int) : FfiSearchPlace()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class Outgoing(
+        val `index`: kotlin.Int) : FfiSearchPlace()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiSearchPlace : FfiConverterRustBuffer<FfiSearchPlace>{
+    override fun read(buf: ByteBuffer): FfiSearchPlace {
+        return when(buf.getInt()) {
+            1 -> FfiSearchPlace.Title
+            2 -> FfiSearchPlace.Entry(
+                FfiConverterInt.read(buf),
+                )
+            3 -> FfiSearchPlace.Outgoing(
+                FfiConverterInt.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: FfiSearchPlace): ULong = when(value) {
+        is FfiSearchPlace.Title -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FfiSearchPlace.Entry -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`index`)
+            )
+        }
+        is FfiSearchPlace.Outgoing -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterInt.allocationSize(value.`index`)
+            )
+        }
+    }
+
+    override fun write(value: FfiSearchPlace, buf: ByteBuffer) {
+        when(value) {
+            is FfiSearchPlace.Title -> {
+                buf.putInt(1)
+                Unit
+            }
+            is FfiSearchPlace.Entry -> {
+                buf.putInt(2)
+                FfiConverterInt.write(value.`index`, buf)
+                Unit
+            }
+            is FfiSearchPlace.Outgoing -> {
+                buf.putInt(3)
+                FfiConverterInt.write(value.`index`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
+
+enum class FfiTranscriptAgent {
+    
+    CLAUDE_CODE,
+    CODEX,
+    GROK,
+    ANTIGRAVITY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiTranscriptAgent: FfiConverterRustBuffer<FfiTranscriptAgent> {
+    override fun read(buf: ByteBuffer) = try {
+        
+        FfiTranscriptAgent.entries[buf.getInt() - 1]
+        
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FfiTranscriptAgent) = 4UL
+
+    override fun write(value: FfiTranscriptAgent, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalInt: FfiConverterRustBuffer<kotlin.Int?> {
+    override fun read(buf: ByteBuffer): kotlin.Int? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterInt.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Int?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterInt.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Int?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterInt.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalLong: FfiConverterRustBuffer<kotlin.Long?> {
+    override fun read(buf: ByteBuffer): kotlin.Long? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterLong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Long?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterLong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Long?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterLong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiEntryReply: FfiConverterRustBuffer<FfiEntryReply?> {
+    override fun read(buf: ByteBuffer): FfiEntryReply? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiEntryReply.read(buf)
+    }
+
+    override fun allocationSize(value: FfiEntryReply?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiEntryReply.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiEntryReply?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiEntryReply.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiLogEarlier: FfiConverterRustBuffer<FfiLogEarlier?> {
+    override fun read(buf: ByteBuffer): FfiLogEarlier? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiLogEarlier.read(buf)
+    }
+
+    override fun allocationSize(value: FfiLogEarlier?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiLogEarlier.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiLogEarlier?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiLogEarlier.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiTranscript: FfiConverterRustBuffer<FfiTranscript?> {
+    override fun read(buf: ByteBuffer): FfiTranscript? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiTranscript.read(buf)
+    }
+
+    override fun allocationSize(value: FfiTranscript?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiTranscript.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiTranscript?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiTranscript.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiTranscriptChange: FfiConverterRustBuffer<FfiTranscriptChange?> {
+    override fun read(buf: ByteBuffer): FfiTranscriptChange? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiTranscriptChange.read(buf)
+    }
+
+    override fun allocationSize(value: FfiTranscriptChange?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiTranscriptChange.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiTranscriptChange?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiTranscriptChange.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiSearchPlace: FfiConverterRustBuffer<FfiSearchPlace?> {
+    override fun read(buf: ByteBuffer): FfiSearchPlace? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiSearchPlace.read(buf)
+    }
+
+    override fun allocationSize(value: FfiSearchPlace?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiSearchPlace.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiSearchPlace?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiSearchPlace.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeFfiTranscriptAgent: FfiConverterRustBuffer<FfiTranscriptAgent?> {
+    override fun read(buf: ByteBuffer): FfiTranscriptAgent? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiTranscriptAgent.read(buf)
+    }
+
+    override fun allocationSize(value: FfiTranscriptAgent?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiTranscriptAgent.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiTranscriptAgent?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiTranscriptAgent.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalSequenceTypeFfiGrokPromptEnds: FfiConverterRustBuffer<List<FfiGrokPromptEnds>?> {
+    override fun read(buf: ByteBuffer): List<FfiGrokPromptEnds>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceTypeFfiGrokPromptEnds.read(buf)
+    }
+
+    override fun allocationSize(value: List<FfiGrokPromptEnds>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceTypeFfiGrokPromptEnds.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<FfiGrokPromptEnds>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceTypeFfiGrokPromptEnds.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> {
+    override fun read(buf: ByteBuffer): List<kotlin.Int> {
+        val len = buf.getInt()
+        return List<kotlin.Int>(len) {
+            FfiConverterInt.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.Int>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterInt.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.Int>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterInt.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
+    override fun read(buf: ByteBuffer): List<kotlin.String> {
+        val len = buf.getInt()
+        return List<kotlin.String>(len) {
+            FfiConverterString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<kotlin.String>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<kotlin.String>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
 
 /**
  * @suppress
@@ -1201,6 +5214,314 @@ public object FfiConverterSequenceTypeAgentKindInfo: FfiConverterRustBuffer<List
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiBackgroundTask: FfiConverterRustBuffer<List<FfiBackgroundTask>> {
+    override fun read(buf: ByteBuffer): List<FfiBackgroundTask> {
+        val len = buf.getInt()
+        return List<FfiBackgroundTask>(len) {
+            FfiConverterTypeFfiBackgroundTask.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiBackgroundTask>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiBackgroundTask.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiBackgroundTask>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiBackgroundTask.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiEntry: FfiConverterRustBuffer<List<FfiEntry>> {
+    override fun read(buf: ByteBuffer): List<FfiEntry> {
+        val len = buf.getInt()
+        return List<FfiEntry>(len) {
+            FfiConverterTypeFfiEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiEntry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiEntry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiGrokPromptEnds: FfiConverterRustBuffer<List<FfiGrokPromptEnds>> {
+    override fun read(buf: ByteBuffer): List<FfiGrokPromptEnds> {
+        val len = buf.getInt()
+        return List<FfiGrokPromptEnds>(len) {
+            FfiConverterTypeFfiGrokPromptEnds.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiGrokPromptEnds>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiGrokPromptEnds.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiGrokPromptEnds>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiGrokPromptEnds.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiGrokTurnEnd: FfiConverterRustBuffer<List<FfiGrokTurnEnd>> {
+    override fun read(buf: ByteBuffer): List<FfiGrokTurnEnd> {
+        val len = buf.getInt()
+        return List<FfiGrokTurnEnd>(len) {
+            FfiConverterTypeFfiGrokTurnEnd.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiGrokTurnEnd>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiGrokTurnEnd.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiGrokTurnEnd>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiGrokTurnEnd.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiInlineRun: FfiConverterRustBuffer<List<FfiInlineRun>> {
+    override fun read(buf: ByteBuffer): List<FfiInlineRun> {
+        val len = buf.getInt()
+        return List<FfiInlineRun>(len) {
+            FfiConverterTypeFfiInlineRun.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiInlineRun>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiInlineRun.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiInlineRun>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiInlineRun.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiRange: FfiConverterRustBuffer<List<FfiRange>> {
+    override fun read(buf: ByteBuffer): List<FfiRange> {
+        val len = buf.getInt()
+        return List<FfiRange>(len) {
+            FfiConverterTypeFfiRange.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiRange>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiRange.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiRange>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiRange.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiSearchMatch: FfiConverterRustBuffer<List<FfiSearchMatch>> {
+    override fun read(buf: ByteBuffer): List<FfiSearchMatch> {
+        val len = buf.getInt()
+        return List<FfiSearchMatch>(len) {
+            FfiConverterTypeFfiSearchMatch.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiSearchMatch>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiSearchMatch.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiSearchMatch>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiSearchMatch.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiSpan: FfiConverterRustBuffer<List<FfiSpan>> {
+    override fun read(buf: ByteBuffer): List<FfiSpan> {
+        val len = buf.getInt()
+        return List<FfiSpan>(len) {
+            FfiConverterTypeFfiSpan.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiSpan>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiSpan.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiSpan>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiSpan.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiFoldRow: FfiConverterRustBuffer<List<FfiFoldRow>> {
+    override fun read(buf: ByteBuffer): List<FfiFoldRow> {
+        val len = buf.getInt()
+        return List<FfiFoldRow>(len) {
+            FfiConverterTypeFfiFoldRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiFoldRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiFoldRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiFoldRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiFoldRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiMarkdownBlock: FfiConverterRustBuffer<List<FfiMarkdownBlock>> {
+    override fun read(buf: ByteBuffer): List<FfiMarkdownBlock> {
+        val len = buf.getInt()
+        return List<FfiMarkdownBlock>(len) {
+            FfiConverterTypeFfiMarkdownBlock.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiMarkdownBlock>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiMarkdownBlock.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiMarkdownBlock>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiMarkdownBlock.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<List<kotlin.String>>> {
+    override fun read(buf: ByteBuffer): List<List<kotlin.String>> {
+        val len = buf.getInt()
+        return List<List<kotlin.String>>(len) {
+            FfiConverterSequenceString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<List<kotlin.String>>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterSequenceString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<List<kotlin.String>>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterSequenceString.write(it, buf)
+        }
+    }
+}
         /**
          * Every agent the apps know, in the order they list them.
          */ fun `agentKinds`(): List<AgentKindInfo> {
@@ -1209,6 +5530,506 @@ public object FfiConverterSequenceTypeAgentKindInfo: FfiConverterRustBuffer<List
     UniffiLib.uniffi_muxview_ffi_fn_func_agent_kinds(
     
         _status)
+}
+    )
+    }
+    
+ fun `logReaderConstants`(): FfiLogReaderConstants {
+            return FfiConverterTypeFfiLogReaderConstants.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_log_reader_constants(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * How many of a run's results failed.
+         */ fun `foldFailedCount`(`run`: List<FfiEntry>): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_fold_failed_count(
+    
+        
+        FfiConverterSequenceTypeFfiEntry.lower(`run`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The rows the session screen shows for `entries`: runs of tool calls
+         * folded unless their start is in `expanded`, long outputs open in full
+         * when their index is in `open_outputs`.
+         */ fun `foldRows`(`entries`: List<FfiEntry>, `expanded`: List<kotlin.Int>, `openOutputs`: List<kotlin.Int>): List<FfiFoldRow> {
+            return FfiConverterSequenceTypeFfiFoldRow.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_fold_rows(
+    
+        
+        FfiConverterSequenceTypeFfiEntry.lower(`entries`),
+        FfiConverterSequenceInt.lower(`expanded`),
+        FfiConverterSequenceInt.lower(`openOutputs`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Where the run of tool calls under way starts in `entries`, if one is.
+         */ fun `foldRunUnderWay`(`entries`: List<FfiEntry>, `openCalls`: List<kotlin.String>, `working`: kotlin.Boolean): kotlin.Int? {
+            return FfiConverterOptionalInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_fold_run_under_way(
+    
+        
+        FfiConverterSequenceTypeFfiEntry.lower(`entries`),
+        FfiConverterSequenceString.lower(`openCalls`),
+        FfiConverterBoolean.lower(`working`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A folded run's line, in the agent's own words ("Read 3 files").
+         */ fun `foldSummary`(`run`: List<FfiEntry>, `agent`: FfiTranscriptAgent, `running`: kotlin.Boolean): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_fold_summary(
+    
+        
+        FfiConverterSequenceTypeFfiEntry.lower(`run`),
+        FfiConverterTypeFfiTranscriptAgent.lower(`agent`),
+        FfiConverterBoolean.lower(`running`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A block's text as runs of one style each.
+         */ fun `markdownInlineRuns`(`text`: kotlin.String): List<FfiInlineRun> {
+            return FfiConverterSequenceTypeFfiInlineRun.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_markdown_inline_runs(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether a link opens when tapped (web and mail links do).
+         */ fun `markdownIsOpenable`(`link`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_markdown_is_openable(
+    
+        
+        FfiConverterString.lower(`link`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A message's Markdown as the blocks the screens draw.
+         */ fun `markdownParse`(`source`: kotlin.String): List<FfiMarkdownBlock> {
+            return FfiConverterSequenceTypeFfiMarkdownBlock.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_markdown_parse(
+    
+        
+        FfiConverterString.lower(`source`),_status)
+}
+    )
+    }
+    
+ fun `searchCount`(`needle`: kotlin.String, `text`: kotlin.String): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_search_count(
+    
+        
+        FfiConverterString.lower(`needle`),
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Every place `query` is found, in reading order: the title, each entry's
+         * text as Find reads it (`search_text`), and the messages on their way
+         * (`outgoing`).
+         */ fun `searchMatches`(`query`: kotlin.String, `title`: kotlin.String?, `entries`: List<FfiEntry>, `outgoing`: List<kotlin.String>): List<FfiSearchMatch> {
+            return FfiConverterSequenceTypeFfiSearchMatch.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_search_matches(
+    
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterOptionalString.lower(`title`),
+        FfiConverterSequenceTypeFfiEntry.lower(`entries`),
+        FfiConverterSequenceString.lower(`outgoing`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Where `needle` is found in `text`, as Find on iOS finds it.
+         */ fun `searchRanges`(`needle`: kotlin.String, `text`: kotlin.String): List<FfiRange> {
+            return FfiConverterSequenceTypeFfiRange.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_search_ranges(
+    
+        
+        FfiConverterString.lower(`needle`),
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The match Find starts at: the last one at or before `near`, else the
+         * last of all.
+         */ fun `searchStartIndex`(`matches`: List<FfiSearchMatch>, `near`: FfiSearchPlace?): kotlin.Int? {
+            return FfiConverterOptionalInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_search_start_index(
+    
+        
+        FfiConverterSequenceTypeFfiSearchMatch.lower(`matches`),
+        FfiConverterOptionalTypeFfiSearchPlace.lower(`near`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The match after `current` (or before it), going round.
+         */ fun `searchStep`(`current`: kotlin.Int, `delta`: kotlin.Int, `count`: kotlin.Int): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_search_step(
+    
+        
+        FfiConverterInt.lower(`current`),
+        FfiConverterInt.lower(`delta`),
+        FfiConverterInt.lower(`count`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * An entry's text as Find reads it: a call's tool name, then its input.
+         */ fun `searchText`(`entry`: FfiEntry): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_search_text(
+    
+        
+        FfiConverterTypeFfiEntry.lower(`entry`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The longest start of `data` that ends at a line, or at least at a whole
+         * UTF-8 character.
+         */ fun `textHeadCutAtBoundary`(`data`: kotlin.ByteArray): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_text_head_cut_at_boundary(
+    
+        
+        FfiConverterByteArray.lower(`data`),_status)
+}
+    )
+    }
+    
+ fun `toolOutputConstants`(): FfiToolOutputConstants {
+            return FfiConverterTypeFfiToolOutputConstants.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_tool_output_constants(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether an output is long enough to fold.
+         */ fun `toolOutputFolds`(`text`: kotlin.String, `failed`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_tool_output_folds(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterBoolean.lower(`failed`),_status)
+}
+    )
+    }
+    
+ fun `toolOutputLineCount`(`text`: kotlin.String): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_tool_output_line_count(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Which of a part's matches the output's `occurrence` is, when it falls in
+         * that part; `starts` are where each match starts.
+         */ fun `toolOutputOccurrenceIn`(`part`: FfiSpan, `starts`: List<kotlin.Int>, `occurrence`: kotlin.Int): kotlin.Int? {
+            return FfiConverterOptionalInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_tool_output_occurrence_in(
+    
+        
+        FfiConverterTypeFfiSpan.lower(`part`),
+        FfiConverterSequenceInt.lower(`starts`),
+        FfiConverterInt.lower(`occurrence`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * An open output, cut into stretches of whole lines.
+         */ fun `toolOutputParts`(`text`: kotlin.String): List<FfiSpan> {
+            return FfiConverterSequenceTypeFfiSpan.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_tool_output_parts(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * What a folded output shows.
+         */ fun `toolOutputPreview`(`text`: kotlin.String, `failed`: kotlin.Boolean): FfiSpan {
+            return FfiConverterTypeFfiSpan.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_tool_output_preview(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterBoolean.lower(`failed`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * How many lines a folded output shows.
+         */ fun `toolOutputPreviewLines`(`failed`: kotlin.Boolean): kotlin.Int {
+            return FfiConverterInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_tool_output_preview_lines(
+    
+        
+        FfiConverterBoolean.lower(`failed`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `text` cut to `limit` UTF-16 units, as the scanner cuts what it keeps.
+         */ fun `transcriptClipped`(`text`: kotlin.String, `limit`: kotlin.Int): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_clipped(
+    
+        
+        FfiConverterString.lower(`text`),
+        FfiConverterInt.lower(`limit`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The commands a Codex script runs, one per line.
+         */ fun `transcriptCodexScriptCommands`(`code`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_codex_script_commands(
+    
+        
+        FfiConverterString.lower(`code`),_status)
+}
+    )
+    }
+    
+ fun `transcriptConstants`(): FfiTranscriptConstants {
+            return FfiConverterTypeFfiTranscriptConstants.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_constants(
+    
+        _status)
+}
+    )
+    }
+    
+
+        /**
+         * A turn's length as Claude Code writes it ("1m 2s").
+         */ fun `transcriptDuration`(`ms`: kotlin.Double): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_duration(
+    
+        
+        FfiConverterDouble.lower(`ms`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The text of the first `<tag>…</tag>` in `text`.
+         */ fun `transcriptElement`(`tag`: kotlin.String, `text`: kotlin.String): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_element(
+    
+        
+        FfiConverterString.lower(`tag`),
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A tool call's input (JSON text) as the line that heads it.
+         */ fun `transcriptInputSummary`(`inputJson`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_input_summary(
+    
+        
+        FfiConverterOptionalString.lower(`inputJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Whether a file of this name may hold a session log.
+         */ fun `transcriptMayContain`(`name`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_may_contain(
+    
+        
+        FfiConverterString.lower(`name`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * What a command typed in the session printed, as the note shows it.
+         */ fun `transcriptNoteText`(`raw`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_note_text(
+    
+        
+        FfiConverterString.lower(`raw`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The text on one line, as the screens head a call with it.
+         */ fun `transcriptOneLine`(`text`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_one_line(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The conversation in a whole log's text; null when it holds none.
+         */ fun `transcriptParse`(`text`: kotlin.String): FfiTranscript? {
+            return FfiConverterOptionalTypeFfiTranscript.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_parse(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * A tool result's content (JSON text) as text.
+         */ fun `transcriptResultText`(`contentJson`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_result_text(
+    
+        
+        FfiConverterOptionalString.lower(`contentJson`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Each call in a run on a line of its own ("Ran  git status").
+         */ fun `transcriptStepHeadings`(`run`: List<FfiEntry>): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_step_headings(
+    
+        
+        FfiConverterSequenceTypeFfiEntry.lower(`run`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The text of every `<tag>…</tag>` wrapped around `text`, unwrapped.
+         */ fun `transcriptUnwrapping`(`tag`: kotlin.String, `text`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_unwrapping(
+    
+        
+        FfiConverterString.lower(`tag`),
+        FfiConverterString.lower(`text`),_status)
 }
     )
     }

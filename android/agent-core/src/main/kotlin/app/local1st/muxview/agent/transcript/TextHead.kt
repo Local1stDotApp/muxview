@@ -1,12 +1,12 @@
 package app.local1st.muxview.agent.transcript
 
+import app.local1st.muxview.ffi.textHeadCutAtBoundary
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
 /**
- * The start of a text file that is too long to show whole.
- *
- * Kotlin port of `apple/Sources/MuxviewCore/Util/TextHead.swift`.
+ * The start of a text file that is too long to show whole. Where the cut
+ * goes is Muxview's Rust core (`TextHead`).
  */
 class TextHead(
     val data: ByteArray,
@@ -48,28 +48,6 @@ class TextHead(
          * least half of the text, otherwise off a UTF-8 character split by
          * the cut.
          */
-        fun cutAtBoundary(data: ByteArray): ByteArray {
-            val window = maxOf(data.size / 2, 1)
-            val newline = data.lastIndexOf(0x0A.toByte())
-            if (newline >= 0 && data.size - newline <= window) return data.copyOf(newline + 1)
-            var end = data.size
-            var back = 0
-            while (end > 0 && back < 4) {
-                val byte = data[end - 1].toInt() and 0xFF
-                if (byte and 0x80 == 0) break
-                end--
-                back++
-                if (byte and 0xC0 == 0xC0) break
-            }
-            // Only a sequence the cut left short is dropped; a whole one stays.
-            if (end < data.size) {
-                val lead = data[end].toInt() and 0xFF
-                if (lead and 0xC0 == 0xC0) {
-                    val need = if (lead and 0xE0 == 0xC0) 2 else if (lead and 0xF0 == 0xE0) 3 else 4
-                    if (data.size - end >= need) return data
-                }
-            }
-            return if (end == data.size) data else data.copyOf(end)
-        }
+        fun cutAtBoundary(data: ByteArray): ByteArray = textHeadCutAtBoundary(data)
     }
 }
