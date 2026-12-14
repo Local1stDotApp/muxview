@@ -7,7 +7,9 @@ mod temp_dir;
 
 use std::io::Write;
 use std::process::{Command, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::Duration;
 
 use muxview_core::*;
 use temp_dir::TempDir;
@@ -463,5 +465,101 @@ fn a_turn_stopped_from_a_client_does_not_count() {
         garden
             .look_live(vec![gardener(HerdrAgentStatus::Idle)])
             .turns_finished
+    );
+}
+
+/// A server whose next log read can be held: the read says it has begun,
+/// then waits until the test lets it go.
+struct HeldShell {
+    shell: LocalShell,
+    held: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
+}
+
+impl AgentHost for HeldShell {
+    fn id(&self) -> String {
+        self.shell.id()
+    }
+
+    fn name(&self) -> String {
+        self.shell.name()
+    }
+
+    fn uses_herdr(&self) -> bool {
+        false
+    }
+
+    fn uses_rex(&self) -> bool {
+        false
+    }
+
+    fn exec(&self, command: &str, timeout_millis: i64) -> Result<Vec<u8>> {
+        // Only a read of the log's bytes says `xf-missing`.
+        if command.contains("xf-missing") {
+            let gate = self.held.lock().expect("the gate").take();
+            if let Some((reading, go)) = gate {
+                reading.send(()).expect("the test waits");
+                // A test that never lets go fails instead of hanging.
+                let _ = go.recv_timeout(Duration::from_secs(30));
+            }
+        }
+        self.shell.exec(command, timeout_millis)
+    }
+
+    fn with_files(&self, block: &mut dyn FnMut(&dyn AgentHostFiles) -> Result<()>) -> Result<()> {
+        self.shell.with_files(block)
+    }
+}
+
+#[test]
+fn a_message_on_its_way_shows_while_a_look_reads_the_log() {
+    let garden = Garden::new(&[&user("Plant the beans"), &assistant("Planted.")]);
+    let host = Arc::new(HeldShell {
+        shell: LocalShell {
+            home: garden.dir.text().to_string(),
+        },
+        held: Mutex::new(None),
+    });
+    let remote = AgentRemote::new(host.clone());
+    let conversation = Arc::new(AgentConversation::new(
+        Arc::new(AgentHostMemory::new(remote.clone())),
+        remote,
+        false,
+        AgentHome {
+            kind: AgentKind::Claude,
+            path: format!("{}/.claude", garden.dir.text()),
+            binary_installed: true,
+        },
+        AgentConversationTarget::Session(SESSION.into()),
+    ));
+    conversation
+        .look(None::<fn() -> Result<AgentLiveState>>)
+        .expect("a look");
+    garden.write(&[&user("Pick the peas")]);
+    let (reading, read_begun) = mpsc::channel();
+    let (go, held) = mpsc::channel();
+    *host.held.lock().expect("the gate") = Some((reading, held));
+    let looking = {
+        let conversation = conversation.clone();
+        thread::spawn(move || conversation.look(None::<fn() -> Result<AgentLiveState>>))
+    };
+    read_begun
+        .recv_timeout(Duration::from_secs(30))
+        .expect("the look reads the log");
+    // While the read is held, a message sent shows at once, as on its way.
+    let (shown, on_its_way) = mpsc::channel();
+    {
+        let conversation = conversation.clone();
+        thread::spawn(move || {
+            conversation.add("Water the tomatoes", None);
+            let _ = shown.send(conversation.shown().outbox.len());
+        });
+    }
+    let answered = on_its_way.recv_timeout(Duration::from_secs(30));
+    go.send(()).expect("the look waits");
+    looking.join().expect("the look's thread").expect("a look");
+    assert_eq!(
+        Ok(1),
+        answered,
+        "the message on its way showed only once the log was read"
     );
 }

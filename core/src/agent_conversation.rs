@@ -310,6 +310,9 @@ struct Flags {
     /// The session shown; for a terminal started from a client, None until
     /// its log is found.
     session_id: Option<String>,
+    /// The log goes back further than what was read, as of the last read:
+    /// the reader is busy while a look reads, and a send asks meanwhile.
+    has_earlier: bool,
     session: Option<AgentSession>,
     /// Where the conversation goes next: the one a `/new` (or the like)
     /// sent from a client began, or its terminal while that one has no log
@@ -915,13 +918,19 @@ impl AgentConversation {
         };
         let messages: Vec<AgentOutboxMessage> =
             outbox.iter().map(|(message, _)| message.clone()).collect();
+        // Not the reader: a look holds it while it reads, and the messages
+        // on their way show at once.
+        let (session, has_earlier) = {
+            let flags = self.flags();
+            (flags.session.clone(), flags.has_earlier)
+        };
         AgentConversationShown {
             queued: Self::desk_queued(transcript.as_deref(), &messages),
             transcript,
-            session: self.flags().session.clone(),
+            session,
             outbox,
             revision,
-            has_earlier: self.reader().has_earlier(),
+            has_earlier,
         }
     }
 
@@ -1251,6 +1260,8 @@ impl AgentConversation {
                 // now, in its place; or the log moved on.
                 self.forget_taken_back();
             }
+            let more = self.reader().has_earlier();
+            self.flags().has_earlier = more;
         }
         found.live = match live {
             Some(live) if self.uses_herdr => self.live(look, live()),
