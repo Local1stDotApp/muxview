@@ -58,8 +58,8 @@ SESSIONS = [
         ("user", "GET /shipments returns everything. Add cursor pagination."),
         ("assistant", "Added `limit` and `cursor` parameters with a default page of 50, and a `next_cursor` in the response."),
         # Text Claude Code writes in the person's name, as 2.1.325 marks it:
-        # a background task's end (a note), a message from another session
-        # (hidden), and an interrupt (a note).
+        # a background task's end, a message from another session and an
+        # interrupt, each shown as a note.
         ("user", "Run the API tests in the background, then document the new parameters."),
         ("task", "Background command \"Run the API tests\" completed (exit code 0)"),
         ("peer", "Main moved; rebase before you push."),
