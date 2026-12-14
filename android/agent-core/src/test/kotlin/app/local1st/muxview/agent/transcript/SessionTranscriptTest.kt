@@ -138,7 +138,7 @@ class SessionTranscriptTest {
     @Test
     fun aFoldedRunOfToolsReadsLikeClaudeCode() {
         val one = listOf(Entry(Kind.Tool("Bash"), "git status"), Entry(Kind.ToolResult(false), "clean"))
-        assertEquals("Bash  git status", TranscriptFold.summary(one))
+        assertEquals("Ran 1 shell command", TranscriptFold.summary(one, Agent.CLAUDE_CODE, running = false))
         val many = listOf(
             Entry(Kind.Tool("Read"), "a.swift"),
             Entry(Kind.ToolResult(false), "…"),
@@ -148,9 +148,9 @@ class SessionTranscriptTest {
             Entry(Kind.Tool("Bash"), "make again"),
             Entry(Kind.Tool("Edit"), "a.swift"),
         )
-        assertEquals("Read ×2 · Bash ×2 · Edit", TranscriptFold.summary(many))
+        assertEquals("Edited 1 file, read 2 files, ran 2 shell commands", TranscriptFold.summary(many, Agent.CLAUDE_CODE, running = false))
         assertEquals(1, TranscriptFold.failedCount(many))
-        assertEquals("…", TranscriptFold.summary(listOf(Entry(Kind.ToolResult(false), "x"))))
+        assertEquals("…", TranscriptFold.summary(listOf(Entry(Kind.ToolResult(false), "x")), Agent.CLAUDE_CODE, running = false))
 
         val entries = listOf(Entry(Kind.User, "Build it")) + many + listOf(Entry(Kind.Assistant, "Built."))
         val folded = TranscriptFold.rows(entries, emptySet())
@@ -443,7 +443,8 @@ class SessionTranscriptTest {
         assertTrue(folded.startsWith("echo step 1 ⏎ echo step 2 ⏎ "))
         assertFalse(folded.contains("step 120"))
         assertEquals("a ⏎ b", SessionTranscriptScanner.oneLine("  a\n\n  b  "))
-        assertEquals("Bash  $folded", TranscriptFold.summary(listOf(call)))
+        // Claude Code's folded line says what the call did, not what it was given.
+        assertEquals("Ran 1 shell command", TranscriptFold.summary(listOf(call), Agent.CLAUDE_CODE, running = false))
 
         // Only an odd log is cut.
         val huge = "x".repeat(SessionTranscriptScanner.TOOL_INPUT_LIMIT + 10)

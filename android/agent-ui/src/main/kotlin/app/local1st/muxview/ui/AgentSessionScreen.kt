@@ -965,6 +965,10 @@ internal fun AgentSessionScreen(
     val foldedRows = remember(entries, expandedRuns, openOutputs) { TranscriptFold.rows(entries, expandedRuns, openOutputs) }
     val outgoing = outbox.messages
     val workingNow = agent?.status == HerdrAgentStatus.WORKING
+    // The run the agent is still in reads as Claude Code words it meanwhile
+    // ("Running 1 shell command…"). Only the end of the log is looked at.
+    val runUnderWay = TranscriptFold.runUnderWay(entries, transcript?.openCalls.orEmpty(), workingNow)
+    val transcriptAgent = transcript?.agent ?: SessionTranscript.Agent.of(context.kind)
     // A reader at the end stays at the end as the reply arrives, as a sent
     // message shows, and as the working line comes and goes: title, rows,
     // sent messages, working line, end. Not while Find shows a match.
@@ -3104,7 +3108,7 @@ internal fun AgentSessionScreen(
                                 ) { openInputs = if (row.index in openInputs) openInputs - row.index else openInputs + row.index }
                             } }
                             is TranscriptFold.Row.Tools -> item(key = rowKey(row)) { Box(Modifier.animateItem(fadeOutSpec = null)) {
-                                ToolsLine(row, steps = transcript?.agent?.headsEachStep == true) {
+                                ToolsLine(row, transcriptAgent, running = row.start == runUnderWay) {
                                     expandedRuns = if (row.start in expandedRuns) expandedRuns - row.start else expandedRuns + row.start
                                 }
                             } }
@@ -3315,8 +3319,13 @@ private fun EarlierRow(state: EarlierState, onLoad: () -> Unit) {
     }
 }
 
+/**
+ * A run of tool calls folded to one line, in [agent]'s words; [running] while
+ * the agent is still in it ([TranscriptFold.runUnderWay]).
+ */
 @Composable
-private fun ToolsLine(row: TranscriptFold.Row.Tools, steps: Boolean = false, onToggle: () -> Unit) {
+private fun ToolsLine(row: TranscriptFold.Row.Tools, agent: SessionTranscript.Agent, running: Boolean, onToggle: () -> Unit) {
+    val steps = agent.headsEachStep
     val meta = MaterialTheme.colorScheme.onSurfaceVariant
     val failed = TranscriptFold.failedCount(row.entries)
     val action = stringResource(if (row.expanded) R.string.agent_collapse else R.string.agent_expand)
@@ -3334,7 +3343,7 @@ private fun ToolsLine(row: TranscriptFold.Row.Tools, steps: Boolean = false, onT
             // Codex's, Grok's and the Antigravity CLI's screens head every step ("• Ran
             // git status"), where Claude Code folds them ("Ran 2 shell commands"): one
             // line each, all of them.
-            if (steps) SessionTranscript.stepHeadings(row.entries).joinToString("\n") else TranscriptFold.summary(row.entries),
+            if (steps) SessionTranscript.stepHeadings(row.entries).joinToString("\n") else TranscriptFold.summary(row.entries, agent, running),
             fontFamily = FontFamily.Monospace,
             fontSize = 12.sp,
             color = meta,
