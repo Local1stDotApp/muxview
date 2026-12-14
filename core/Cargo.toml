@@ -10,7 +10,6 @@ name = "muxview_core"
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
-fancy-regex = "0.21.0"
 flate2 = "1.1.11"
 getrandom = "0.4.4"
 indexmap = "2.14.2"

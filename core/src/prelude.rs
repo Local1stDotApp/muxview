@@ -9,9 +9,8 @@ pub use indexmap::{IndexMap, IndexSet};
 pub use std::collections::{HashMap, HashSet};
 pub use std::sync::{Arc, LazyLock, Mutex};
 
-/// Java's regexes: `Regex` for most, `FancyRegex` only for lookaround and
+/// Java's regexes, as far as the core uses them: none needs lookaround or
 /// backreferences.
-pub use fancy_regex::Regex as FancyRegex;
 pub use regex::Regex;
 
 /// Terminal column widths, for what the screens measure.
