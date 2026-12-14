@@ -285,7 +285,8 @@ fn earlier_text_asked_for_is_answered_on_the_next_look() {
     assert_eq!(
         Some(AgentConversationEarlier {
             found: false,
-            error: None
+            error: None,
+            entries: 0,
         }),
         found.earlier
     );

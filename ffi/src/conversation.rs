@@ -189,6 +189,8 @@ pub enum FfiConversationBackground {
 pub struct FfiConversationEarlier {
     pub found: bool,
     pub error: Option<String>,
+    /// How many entries it put in front of those read before.
+    pub entries: i32,
 }
 
 #[uniffi::remote(Enum)]
@@ -439,6 +441,7 @@ impl FfiAgentConversation {
             earlier: found.earlier.map(|earlier| FfiConversationEarlier {
                 found: earlier.found,
                 error: earlier.error,
+                entries: earlier.entries,
             }),
             turns_finished: found.turns_finished,
             log_changed,

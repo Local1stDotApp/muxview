@@ -110,7 +110,8 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
         data class Codex(val shells: Int, val commands: List<String>?) : Background
     }
 
-    data class Earlier(val found: Boolean, val error: String?)
+    /** Earlier text read on a look: whether found, why not, and how many entries it put in front. */
+    data class Earlier(val found: Boolean, val error: String?, val entries: Int)
 
     data class CommandOutput(val after: Int, val command: String, val text: String)
 
@@ -187,7 +188,7 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
             fromStart = found.fromStart,
             live = found.live?.let(::live),
             takeBack = found.takeBack,
-            earlier = found.earlier?.let { Earlier(it.found, it.error) },
+            earlier = found.earlier?.let { Earlier(it.found, it.error, it.entries) },
             turnsFinished = found.turnsFinished,
             logChanged = found.logChanged,
             transcript = transcript,

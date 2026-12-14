@@ -10238,6 +10238,11 @@ data class FfiConversationEarlier (
     val `found`: kotlin.Boolean
     , 
     val `error`: kotlin.String?
+    , 
+    /**
+     * How many entries it put in front of those read before.
+     */
+    val `entries`: kotlin.Int
     
 ){
     
@@ -10256,17 +10261,20 @@ public object FfiConverterTypeFfiConversationEarlier: FfiConverterRustBuffer<Ffi
         return FfiConversationEarlier(
             FfiConverterBoolean.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterInt.read(buf),
         )
     }
 
     override fun allocationSize(value: FfiConversationEarlier) = (
             FfiConverterBoolean.allocationSize(value.`found`) +
-            FfiConverterOptionalString.allocationSize(value.`error`)
+            FfiConverterOptionalString.allocationSize(value.`error`) +
+            FfiConverterInt.allocationSize(value.`entries`)
     )
 
     override fun write(value: FfiConversationEarlier, buf: ByteBuffer) {
             FfiConverterBoolean.write(value.`found`, buf)
             FfiConverterOptionalString.write(value.`error`, buf)
+            FfiConverterInt.write(value.`entries`, buf)
     }
 }
 

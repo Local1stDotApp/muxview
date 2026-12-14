@@ -421,6 +421,8 @@ pub struct AgentConversationLook {
 pub struct AgentConversationEarlier {
     pub found: bool,
     pub error: Option<String>,
+    /// How many entries it put in front of those read before.
+    pub entries: i32,
 }
 
 /// What Herdr shows of a conversation's agent.
@@ -695,9 +697,17 @@ impl AgentConversation {
 
     /// A message from a client reached the agent.
     pub fn note_sent(&self, text: &str) {
-        let mut flags = self.flags();
-        flags.last_sent = Some(text.to_string());
-        flags.last_sent_at = Some(kt::now_millis());
+        {
+            let mut flags = self.flags();
+            flags.last_sent = Some(text.to_string());
+            flags.last_sent_at = Some(kt::now_millis());
+        }
+        // Its turn is followed to its end; a side question (`/btw`) is
+        // answered in Claude Code's panel, beside any turn under way.
+        if !ClaudeScreens::is_side_question(text) {
+            let mut out = lock(&self.outgoing);
+            out.turns = out.turns.sent(text, None, false);
+        }
     }
 
     /// Stop went from a client, its box empty.
@@ -761,7 +771,9 @@ impl AgentConversation {
             out.outbox = out.outbox.with_state(AgentOutboxState::Sent, id);
             out.revision += 1;
         }
-        if let Some(text) = out.texts.remove(&id) {
+        if let Some(text) = out.texts.remove(&id)
+            && !ClaudeScreens::is_side_question(&text)
+        {
             out.turns = out.turns.sent(&text, Some(id), in_log);
         }
     }
@@ -1206,6 +1218,7 @@ impl AgentConversation {
                 found.earlier = Some(AgentConversationEarlier {
                     found: earlier.is_some(),
                     error,
+                    entries: earlier.as_ref().map_or(0, |earlier| earlier.entries),
                 });
                 if let Some(earlier) = earlier {
                     let before = {

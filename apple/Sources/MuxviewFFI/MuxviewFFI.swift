@@ -6759,12 +6759,20 @@ public func FfiConverterTypeFfiConversationAgent_lift(_ buf: RustBuffer) throws 
 public struct FfiConversationEarlier: Equatable, Hashable {
     public let found: Bool
     public let error: String?
+    /**
+     * How many entries it put in front of those read before.
+     */
+    public let entries: Int32
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(found: Bool, error: String?) {
+    public init(found: Bool, error: String?, 
+        /**
+         * How many entries it put in front of those read before.
+         */entries: Int32) {
         self.found = found
         self.error = error
+        self.entries = entries
     }
 
     
@@ -6784,13 +6792,15 @@ public struct FfiConverterTypeFfiConversationEarlier: FfiConverterRustBuffer {
         return
             try FfiConversationEarlier(
                 found: FfiConverterBool.read(from: &buf), 
-                error: FfiConverterOptionString.read(from: &buf)
+                error: FfiConverterOptionString.read(from: &buf), 
+                entries: FfiConverterInt32.read(from: &buf)
         )
     }
 
     public static func write(_ value: FfiConversationEarlier, into buf: inout [UInt8]) {
         FfiConverterBool.write(value.found, into: &buf)
         FfiConverterOptionString.write(value.error, into: &buf)
+        FfiConverterInt32.write(value.entries, into: &buf)
     }
 }
 
