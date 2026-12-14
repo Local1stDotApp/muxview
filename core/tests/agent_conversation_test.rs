@@ -614,3 +614,17 @@ fn a_terminal_whose_agent_ended_no_longer_runs_the_conversation() {
         Some(AgentConversationLive::Running { .. })
     ));
 }
+
+#[test]
+fn a_log_found_before_its_first_message_gets_its_folder_once_it_has_one() {
+    let garden = Garden::new(&[]);
+    garden.look();
+    // Claude Code writes the prompt again after the turn: the title.
+    let last =
+        format!(r#"{{"type":"last-prompt","lastPrompt":"List the beds","sessionId":"{SESSION}"}}"#);
+    garden.write(&[&user("List the beds"), &assistant("Three beds."), &last]);
+    garden.look();
+    let session = garden.conversation.shown().session.expect("the session");
+    assert_eq!(Some("/home/sam/garden".to_string()), session.cwd);
+    assert_eq!(Some("List the beds".to_string()), session.display_title());
+}

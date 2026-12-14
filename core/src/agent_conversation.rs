@@ -1187,11 +1187,17 @@ impl AgentConversation {
             found.found = Some(session);
         }
         let wanted = self.session_id();
-        let known = self.flags().session.is_some();
+        // A log found before its first message (a session started from a
+        // client) has no folder or title yet: it is read again until it has.
+        let unfinished = self
+            .flags()
+            .session
+            .as_ref()
+            .is_none_or(|session| session.cwd.is_none() || session.display_title().is_none());
         // Codex begins a new file when a thread is opened again, so its
         // files are listed again now and then.
         if let Some(wanted) = &wanted
-            && (!known || (self.kind == AgentKind::Codex && look.looks % 15 == 14))
+            && (unfinished || (self.kind == AgentKind::Codex && look.looks % 15 == 14))
             && let Some(session) = self.remote.session(&self.home, wanted)?
         {
             self.flags().session = Some(session);
