@@ -126,12 +126,15 @@ impl AgentHostMemory {
     /// moved on counts for the session it runs now, as in the apps:
     /// otherwise the one before would look as if it still ran there. That
     /// takes Claude Code's `home`; without it (a host whose homes can't be
-    /// read), Herdr's word stands. Blocking.
+    /// read), Herdr's word stands. The logs that tell are read at most every
+    /// few seconds for a server, unless `follow_now` (a screen's first look,
+    /// which shows the session as it runs now at once). Blocking.
     pub fn by_session(
         &self,
         kind: AgentKind,
         agents: &[HerdrAgent],
         home: Option<&AgentHome>,
+        follow_now: bool,
     ) -> IndexMap<String, HerdrAgent> {
         let listed: HashSet<String> = agents.iter().map(HerdrAgent::id).collect();
         let opened: Vec<(String, String)> = {
@@ -145,7 +148,7 @@ impl AgentHostMemory {
         let followed = match home {
             Some(home) if kind == AgentKind::Claude && home.kind == kind => self
                 .remote
-                .follow_clears(home, agents, false, kt::now_millis()),
+                .follow_clears(home, agents, follow_now, kt::now_millis()),
             _ => agents.to_vec(),
         };
         let mine: Vec<&HerdrAgent> = followed
@@ -1433,7 +1436,7 @@ impl AgentConversation {
                 .session_id()
                 .and_then(|id| {
                     self.memory
-                        .by_session(self.kind, agents, Some(&self.home))
+                        .by_session(self.kind, agents, Some(&self.home), look.looks == 1)
                         .shift_remove(&id.to_lowercase())
                 })
                 .or_else(|| {

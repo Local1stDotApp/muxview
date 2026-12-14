@@ -428,7 +428,8 @@ impl Host {
         } else {
             None
         };
-        self.memory.by_session(kind, agents, home.as_ref())
+        // Lists look often: the logs are read when the server's clock says.
+        self.memory.by_session(kind, agents, home.as_ref(), false)
     }
 
     /// Remembers that `agent` was opened here to run `session_id`.

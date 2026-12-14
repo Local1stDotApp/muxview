@@ -628,3 +628,92 @@ fn a_log_found_before_its_first_message_gets_its_folder_once_it_has_one() {
     assert_eq!(Some("/home/sam/garden".to_string()), session.cwd);
     assert_eq!(Some("List the beds".to_string()), session.display_title());
 }
+
+/// This computer as a server, keeping every command it was given.
+struct RecordingShell {
+    shell: LocalShell,
+    commands: Mutex<Vec<String>>,
+}
+
+impl AgentHost for RecordingShell {
+    fn id(&self) -> String {
+        self.shell.id()
+    }
+
+    fn name(&self) -> String {
+        self.shell.name()
+    }
+
+    fn uses_herdr(&self) -> bool {
+        true
+    }
+
+    fn uses_rex(&self) -> bool {
+        false
+    }
+
+    fn exec(&self, command: &str, timeout_millis: i64) -> Result<Vec<u8>> {
+        self.commands
+            .lock()
+            .expect("the commands")
+            .push(command.to_string());
+        self.shell.exec(command, timeout_millis)
+    }
+
+    fn with_files(&self, block: &mut dyn FnMut(&dyn AgentHostFiles) -> Result<()>) -> Result<()> {
+        self.shell.with_files(block)
+    }
+}
+
+#[test]
+fn a_screen_follows_a_clear_typed_at_the_desk_on_its_first_look() {
+    let garden = Garden::new(&[&user("Plant the beans"), &assistant("Planted.")]);
+    let host = Arc::new(RecordingShell {
+        shell: LocalShell {
+            home: garden.dir.text().to_string(),
+        },
+        commands: Mutex::new(Vec::new()),
+    });
+    let remote = AgentRemote::new(host.clone());
+    let memory = Arc::new(AgentHostMemory::new(remote.clone()));
+    let open = || {
+        AgentConversation::new(
+            memory.clone(),
+            remote.clone(),
+            true,
+            AgentHome {
+                kind: AgentKind::Claude,
+                path: format!("{}/.claude", garden.dir.text()),
+                binary_installed: true,
+            },
+            AgentConversationTarget::Session(SESSION.into()),
+        )
+    };
+    let look = |conversation: &AgentConversation| {
+        conversation
+            .look(Some(|| {
+                Ok(AgentLiveState::Running {
+                    agents: vec![gardener(HerdrAgentStatus::Idle)],
+                })
+            }))
+            .expect("a look");
+        // The logs of the desk's panes are read for a /clear typed there.
+        let followed = host
+            .commands
+            .lock()
+            .expect("the commands")
+            .iter()
+            .any(|command| command.contains("xf-sib"));
+        host.commands.lock().expect("the commands").clear();
+        followed
+    };
+    // One screen looks; another opens on the session a moment later.
+    look(&open());
+    let second = open();
+    assert!(
+        look(&second),
+        "the screen's first look did not follow the desk"
+    );
+    // From then on the server's clock spaces those reads out.
+    assert!(!look(&second), "every look read the desk's logs");
+}
