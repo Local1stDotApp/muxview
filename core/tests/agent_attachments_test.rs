@@ -92,3 +92,25 @@ fn a_token_is_a_random_uuids_hex_digits() {
     );
     assert_ne!(token, AgentAttachments::token());
 }
+
+#[test]
+fn a_long_name_fits_the_servers_limit_and_keeps_its_extension() {
+    let token = "0123456789abcdef0123456789abcdef";
+    // 200 characters of three bytes each: far past the 255 bytes most file
+    // systems take for a name.
+    let long = format!("{}.png", "截图".repeat(100));
+    let paths = AgentAttachments::plan("/tmp", &[long.clone(), long], token);
+    for path in &paths {
+        let name = path.strip_prefix("/tmp/").expect("in the folder");
+        assert!(name.len() <= 255, "{} bytes: {name}", name.len());
+        assert!(name.starts_with(&format!("xfiles-{token}-")), "{name}");
+        assert!(name.ends_with(".png"), "{name}");
+    }
+    // Two of the same name still get two paths once cut.
+    assert_ne!(paths[0], paths[1]);
+    // A short name is left as it is.
+    assert_eq!(
+        vec![format!("/tmp/xfiles-{token}-截图.png")],
+        AgentAttachments::plan("/tmp", &strings(&["截图.png"]), token)
+    );
+}

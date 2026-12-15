@@ -15,14 +15,15 @@ final class AgentAttachmentsTests: XCTestCase {
         XCTAssertEqual(plan, ["/tmp/xfiles-t0-My_Photo.heic"])
     }
 
-    /// Two files of one name in one upload, as the terminal's paste names them.
+    /// Two files of one name in one upload: numbered in front, as on
+    /// Android, so the path in the message has no blank.
     func testTwoFilesOfOneNameStayApart() throws {
         let plan = try AgentAttachments.plan(
             directory: "/home/me/",
             files: [(name: "shot.png", byteCount: 4), (name: "shot.png", byteCount: 5), (name: "a/b:c.txt", byteCount: 1)],
             token: "t1"
         )
-        XCTAssertEqual(plan, ["/home/me/xfiles-t1-shot.png", "/home/me/xfiles-t1-shot (1).png", "/home/me/xfiles-t1-b-c.txt"])
+        XCTAssertEqual(plan, ["/home/me/xfiles-t1-0-shot.png", "/home/me/xfiles-t1-1-shot.png", "/home/me/xfiles-t1-b-c.txt"])
     }
 
     func testANameKeepsItsExtensionWithinTheLongestName() throws {

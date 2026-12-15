@@ -36,8 +36,7 @@ impl AgentAttachments {
         if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
             return "paste".to_string();
         }
-        // `take(180)` counts UTF-16 units, as Kotlin does.
-        cleaned[..kt::utf16_to_byte(&cleaned, 180)].to_string()
+        cleaned
     }
 
     /// A random version 4 UUID's 32 hex digits, as
@@ -65,9 +64,41 @@ impl AgentAttachments {
                 } else {
                     stem.clone()
                 };
-                format!("{base}/xfiles-{token}-{unique}")
+                let name = Self::fit_name(&format!("xfiles-{token}-{unique}"));
+                format!("{base}/{name}")
             })
             .collect()
+    }
+
+    /// The longest file name most servers' file systems take, in bytes.
+    pub const MAX_NAME_BYTES: usize = 255;
+
+    /// `name` within [`Self::MAX_NAME_BYTES`]: the end of its stem goes,
+    /// whole characters at a time, and its extension stays. A long name in
+    /// Chinese or Japanese, three bytes a character, otherwise fails to
+    /// upload.
+    fn fit_name(name: &str) -> String {
+        let max = Self::MAX_NAME_BYTES;
+        if name.len() <= max {
+            return name.to_string();
+        }
+        let (stem, extension) = match name.rfind('.') {
+            Some(dot) if dot > 0 => name.split_at(dot),
+            _ => (name, ""),
+        };
+        if extension.len() >= max {
+            return Self::cut(name, max).to_string();
+        }
+        format!("{}{extension}", Self::cut(stem, max - extension.len()))
+    }
+
+    /// The start of `text` within `max` bytes, whole characters only.
+    fn cut(text: &str, max: usize) -> &str {
+        let mut end = max.min(text.len());
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        &text[..end]
     }
 
     /// What goes into the message for a file at `path`.
