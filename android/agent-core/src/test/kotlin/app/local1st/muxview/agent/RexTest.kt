@@ -18,34 +18,6 @@ class RexTest {
     private fun obj(json: String): Map<String, JsonVal> = (Json.parse(json) as JsonVal.Obj).map
 
     @Test
-    fun agentsFromTheList() {
-        val agents = Rex.agents(LIST)
-        assertEquals("a bare shell runs no agent", 1, agents.size)
-        val desk = agents.single()
-        assertEquals("block:01a24b68-75cb-7185-9300-966b1d10554c", desk.paneId)
-        assertEquals("@rex/block:01a24b68-75cb-7185-9300-966b1d10554c", desk.id)
-        assertTrue(desk.isRex)
-        assertFalse(desk.isCore)
-        assertTrue(desk.knownByProcess)
-        assertTrue("Rex keeps colours for a reader", desk.screenHasColours)
-        assertEquals(AgentKind.CLAUDE, desk.kind)
-        assertEquals(HerdrAgentStatus.IDLE, desk.status)
-        assertEquals(576, desk.processId)
-        assertEquals("/home/xfiles/code", desk.cwd)
-        assertEquals("shell", desk.name)
-        assertEquals("window:01a24b68-75ce-75a9-be12-e47a03782a4f", desk.tabId)
-        assertNull("an empty title says nothing", desk.title)
-        assertNull("Rex keeps no sessions; the process says (AgentProcessSession)", desk.sessionId)
-        assertNull("no terminal attaches to a Rex block", desk.terminalSession)
-        assertFalse(desk.canOpenTerminal)
-        assertFalse(AgentIdleTabs.isOwn(desk))
-
-        assertTrue("no terminals at all", Rex.agents("""{"blocks":{},"rex":1}""").isEmpty())
-        assertThrows("another `rex` is not Rex", HerdrError::class.java) { Rex.agents("Usage: rex [-h|--help] [-v|--version]") }
-        assertEquals(HerdrError.SERVER_NOT_RUNNING, assertThrows(HerdrError::class.java) { Rex.agents(NO_SERVER) }.code)
-    }
-
-    @Test
     fun whichAgentATerminalRuns() {
         // A Claude Code is a file named for its version, started as `claude`.
         val native = obj("""{"name":"2.1.337","argv0":"claude","path":"/home/x/.local/share/claude/versions/2.1.337","pid":9}""")
@@ -112,34 +84,6 @@ class RexTest {
         assertEquals(JsonVal.Bool(true), opened["existing"])
     }
 
-    /** One look at the server: Herdr's sessions, core's terminals and Rex's; not installed only where none of them is. */
-    @Test
-    fun liveStateWithRex() {
-        val tui = """{"id":"cli:agent:list","result":{"agents":[{"pane_id":"w1:p1","agent":"codex","agent_status":"working","cwd":"/home/xfiles/code"}]}}"""
-        val all = listOf("xf-session default", tui, "", "xf-no-hc", "xf-rex", LIST, "xf-done").joinToString("\n")
-        val agents = (HerdrReply.liveAcrossSessions(all) as AgentLiveState.Running).agents
-        assertEquals(listOf("default/w1:p1", "@rex/block:01a24b68-75cb-7185-9300-966b1d10554c"), agents.map { it.id })
-
-        val rexOnly = listOf("xf-no-herdr", "xf-no-hc", "xf-rex", LIST, "xf-done").joinToString("\n")
-        assertEquals(
-            listOf("@rex/block:01a24b68-75cb-7185-9300-966b1d10554c"),
-            (HerdrReply.liveAcrossSessions(rexOnly) as AgentLiveState.Running).agents.map { it.id },
-        )
-        assertEquals(AgentLiveState.NotRunning, HerdrReply.liveAcrossSessions("xf-no-herdr\nxf-no-hc\nxf-rex-stopped\nxf-done"))
-        assertEquals(AgentLiveState.NotInstalled, HerdrReply.liveAcrossSessions("xf-no-herdr\nxf-no-hc\nxf-no-rex\nxf-done"))
-        assertEquals(
-            "a script that asked no Rex",
-            AgentLiveState.NotInstalled,
-            HerdrReply.liveAcrossSessions("xf-no-herdr\nxf-no-hc\nxf-done"),
-        )
-        assertEquals(
-            "a reply that is not Rex's counts as no Rex",
-            AgentLiveState.NotInstalled,
-            HerdrReply.liveAcrossSessions("xf-no-herdr\nxf-no-hc\nxf-rex\nxf-rex-error 1 Error: boom \nxf-done"),
-        )
-        assertEquals(AgentLiveState.NotRunning, HerdrReply.liveAcrossSessions("xf-no-herdr\nxf-core-stopped\nxf-no-rex\nxf-done"))
-    }
-
     @Test
     fun screens() {
         val vt = "\u001B[0m\u001B[2mTry it\u001B[0m\r\n\u001B[7m \u001B[0m\r\n"
@@ -148,50 +92,6 @@ class RexTest {
         assertEquals(HerdrError.AGENT_GONE, assertThrows(HerdrError::class.java) { Rex.screen(GONE + "\n") }.code)
         assertThrows(HerdrError::class.java) { Rex.screen("xf-no-rex\n") }
         assertEquals("$ \n", Rex.screen("$ \n"))
-    }
-
-    @Test
-    fun commands() {
-        val block = "block:01a24b68-75cb-7185-9300-966b1d10554c"
-        val quoted = """'\''block:01a24b68-75cb-7185-9300-966b1d10554c'\''"""
-        val get = Rex.get(block)
-        assertTrue(get, get.contains("xf_rex do -s $quoted -b $quoted -e "))
-        assertTrue(get, get.contains($$"""[ -n "$rx" ] || { echo xf-no-rex; exit 0; }"""))
-
-        val read = Rex.read(block)
-        assertTrue(read, read.contains("block call -b $quoted size"))
-        assertTrue(read, read.contains($$"""capture -b $$quoted --format vt </dev/null 2>/dev/null | tail -n "${n:-40}""""))
-        val recent = Rex.read(block, lines = 400)
-        assertTrue(recent, recent.contains("--unwrap") && recent.contains("+ 400"))
-
-        val send = Rex.send(block, "it's \"done\"\nnext")
-        assertTrue(send, send.contains("""--args '\''{"text":"it'\''\'\'''\''s \"done\"\nnext"}'\''"""))
-        assertTrue(send, send.contains("sleep 0.3; xf_rex send-key -b $quoted enter"))
-        assertTrue("no Enter after a refused paste: $send", send.contains($$"""case $xp in *'\''"error"'\''*) ;;"""))
-
-        val keys = Rex.keys(block, listOf("esc", "shift+tab", "1"))
-        assertTrue(keys, keys.contains($$"""xf_rex send-key -b $$quoted '\''esc'\'' '\''shift+tab'\'' '\''1'\''"""))
-
-        val open = Rex.open("xf-abc", "code", "/home/xfiles/code", "claude '--resume' 'abc'\r")
-        assertTrue(open, open.contains("\"name\":\"xf-abc\"") && open.contains("\"label\":\"code\""))
-        assertFalse("no session of its own: the person's first one: $open", open.contains("\"session\":"))
-        assertTrue(open, open.contains("local first = sessions[1]") && open.contains("rex.call(\"session.create\", { initial_windows"))
-        assertTrue("the desk keeps its window: $open", open.contains("window_label = a.label, focus = false"))
-        assertEquals("the same script as Swift's", OPEN_SCRIPT, Rex.OPEN_SCRIPT)
-        val input = "\"input\":\"" + """claude '\''\'\'''\''--resume'\''\'\'''\'' '\''\'\'''\''abc'\''\'\'''\''\r""" + "\""
-        assertTrue(open, open.contains(input))
-        assertFalse("a start may start Rex's server, where `rex` would", open.contains($$"""REX_AUTOSTART=0 "$rx" do"""))
-
-        val agent = HerdrAgent(paneId = block, agent = "claude", session = Rex.SESSION)
-        val pane = HerdrAgent(paneId = "w1:p1", agent = "claude", session = "default")
-        val closing = HerdrCLI.closePanes(listOf(agent))
-        val closeLine = $$"""[ -n "$rx" ] && xf_rex block close $$quoted >/dev/null && echo '\''xf-closed @rex/block:01a24b68-75cb-7185-9300-966b1d10554c'\''"""
-        assertTrue(closing, closing.contains(closeLine))
-        assertFalse("no Herdr needed: $closing", closing.contains("command -v herdr >"))
-        val bottoms = HerdrCLI.screenBottoms(listOf(agent, pane), ansi = true)
-        assertTrue(bottoms, bottoms.contains($$"""capture -b $$quoted --format vt </dev/null 2>/dev/null | tail -n 24 | tr -d '\''\r'\''"""))
-        assertTrue(bottoms, bottoms.contains("w1:p1"))
-        assertNotNull(HerdrReply.screenBottoms("xf-screen ${agent.id}\n❯ \nxf-done")[agent.id])
     }
 
     /** The lines of the live command that ask Rex, byte for byte as the Swift client builds them. */

@@ -24,7 +24,7 @@ class AgentStartTest {
      */
     private inner class ScriptedHerdr(private val holderSession: String?) : AgentHost {
         val commands = mutableListOf<String>()
-        private val taken = HerdrCLI.agentName(old)
+        private val taken = agentName(old)
 
         override val id = "scripted-start"
         override val name = "studio"
@@ -94,7 +94,7 @@ class AgentStartTest {
         assertEquals(old, agent.sessionId)
         val starts = host.ran("agent start")
         assertEquals(starts.toString(), 1, starts.size)
-        assertFalse(starts[0], HerdrCLI.agentName(old) in starts[0])
+        assertFalse(starts[0], agentName(old) in starts[0])
         assertTrue(starts[0], "--resume $old" in starts[0])
         assertTrue(host.ran("pane close").isEmpty())
     }
@@ -114,4 +114,14 @@ class AgentStartTest {
         assertEquals(closed.toString(), 1, closed.size)
         assertTrue(closed[0], "w1:p9" in closed[0])
     }
+}
+
+/**
+ * The name Herdr knows an agent started for [sessionId] by: `xf-` and the
+ * id's letters and digits, its start and end when they are too many (as
+ * Muxview's core names it).
+ */
+private fun agentName(sessionId: String): String {
+    val clean = sessionId.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }
+    return if (clean.length <= 29) "xf-$clean" else "xf-" + clean.take(12) + clean.takeLast(17)
 }

@@ -165,59 +165,6 @@ class ClaudeScreensTest {
     }
 
     @Test
-    fun backgroundWorkUnderTheFooter() {
-        val screen = listOf(
-            "✻ Crunched for 11s · done 8:10 PM · 2 shells still running",
-            "",
-            rule,
-            "❯ is the sleep 150 finished yet",
-            rule,
-            "  Sonnet 5.5 low │ /private/tmp/claude-501/xf9proj",
-            "  ░░░░░░░░░░░░ 6% │ 7d 7% ↻6d0h │ \$0.79 │ 91m │ +0 -0",
-            "  ⏵⏵ bypass permissions on · 2 shells · ← 1 agent",
-            "",
-            "  ⏺ main",
-            "  ◯ general-purpose  Run sleep 120" + " ".repeat(64) + "6s · ↓ 31.2k tokens",
-        ).joinToString("\n")
-        val work = ClaudeScreens.background(screen)!!
-        assertEquals(2, work.shells)
-        assertEquals(listOf(ClaudeScreens.Background.Agent("general-purpose", "Run sleep 120", "6s")), work.agents)
-        assertEquals(3, work.count)
-        assertEquals(ClaudeScreens.Background.NONE, ClaudeScreens.background(idle("⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent")))
-        assertEquals(1, ClaudeScreens.background(idle("⏸ plan mode on · 1 active shell"))?.shells)
-        assertNull("no input box: a menu is up", ClaudeScreens.background(modelPicker))
-        // An agent row with only its stats, and one with only its activity.
-        val short = screen.replace("Run sleep 120" + " ".repeat(64), " ".repeat(10)) + "\n  ◯ Explore  Read the docs"
-        assertEquals(
-            listOf(
-                ClaudeScreens.Background.Agent("general-purpose", "", "6s"),
-                ClaudeScreens.Background.Agent("Explore", "Read the docs", null),
-            ),
-            ClaudeScreens.background(short)?.agents,
-        )
-        val bottoms = HerdrReply.screenBottoms(
-            "banner\nxf-screen default/w1:p1\n$screen\nxf-screen default/w1:p2\n{\"error\":{\"code\":\"agent_not_found\"}}\nxf-done\n",
-        )
-        assertEquals("a failed read is left out", listOf("default/w1:p1"), bottoms.keys.sorted())
-        assertEquals(screen, bottoms["default/w1:p1"])
-    }
-
-    @Test
-    fun oneCommandReadsTheBottomOfEveryScreen() {
-        val command = HerdrCLI.screenBottoms(
-            listOf(
-                HerdrAgent(paneId = "w1:p1", name = "xf-63c7b81c19ce", session = "default"),
-                HerdrAgent(paneId = "w2:p1", session = "work"),
-            ),
-        )
-        // The script runs inside the login shell's own quotes.
-        fun inScript(text: String) = text.replace("'", "'\\''")
-        assertTrue(command.contains(inScript("echo 'xf-screen default/w1:p1'; 'herdr' 'agent' 'read' 'xf-63c7b81c19ce' '--source' 'visible' '--lines' '24' </dev/null 2>&1")))
-        assertTrue(command.contains(inScript("echo 'xf-screen work/w2:p1'; 'herdr' '--session' 'work' 'agent' 'read' 'w2:p1'")))
-        assertTrue(command.endsWith("; echo xf-done'"))
-    }
-
-    @Test
     fun theCycleHasEveryModeTheMenuOffers() {
         assertEquals(AgentStartOptions.MODES.toSet(), ClaudeScreens.MODE_CYCLE.toSet())
     }

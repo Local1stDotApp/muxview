@@ -166,35 +166,6 @@ object AgentLogRange {
 }
 
 /**
- * Output packed for the trip: a weak network carries a session log's text
- * four to six times faster gzipped. A server without `gzip` sends it as is.
- */
-object AgentPacked {
-    fun command(lines: List<String>): String {
-        val script = lines.joinToString("; ")
-        return AgentShell.posix(
-            listOf("if command -v gzip >/dev/null 2>&1; then echo xf-gz; { $script; } | gzip -1; else echo xf-plain; { $script; }; fi"),
-        )
-    }
-
-    fun unpack(output: ByteArray): ByteArray {
-        val newline = output.indexOf(0x0A.toByte())
-        if (newline < 0) throw IOException("The server's reply had no header")
-        val header = String(output, 0, newline, Charsets.UTF_8).trim('\r', ' ')
-        val rest = output.copyOfRange(newline + 1, output.size)
-        return when (header) {
-            "xf-gz" -> if (rest.isEmpty()) ByteArray(0) else GZIPInputStream(rest.inputStream()).use { input ->
-                val out = ByteArrayOutputStream(rest.size * 4)
-                input.copyTo(out)
-                out.toByteArray()
-            }
-            "xf-plain" -> rest
-            else -> throw IOException("The server's reply had no header")
-        }
-    }
-}
-
-/**
  * A session's conversation, read from its end: the newest stretch first,
  * what the agent appends as it comes, and earlier stretches when the person
  * scrolls up. Calls block (run them on IO); they take turns. The reading is

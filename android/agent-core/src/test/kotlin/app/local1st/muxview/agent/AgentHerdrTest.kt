@@ -19,180 +19,7 @@ class AgentHerdrTest {
     private val notRunning =
         """{"id":"cli:agent:list","error":{"code":"server_not_running","message":"no herdr server is running at /home/dev/.config/herdr/sessions/xfiles/herdr.sock; run `herdr session attach xfiles` to start or attach it"}}"""
 
-    @Test
-    fun agentListReadsStatusNameAndSession() {
-        val agents = HerdrReply.agents("Welcome to studio\n$listWithHook")
-        assertEquals(2, agents.size)
-        assertEquals("w1:p1", agents[0].paneId)
-        assertEquals("cc2", agents[0].name)
-        assertEquals("cc2", agents[0].target)
-        assertEquals(AgentKind.CLAUDE, agents[0].kind)
-        assertEquals(HerdrAgentStatus.BLOCKED, agents[0].status)
-        assertEquals("/home/dev/code/xfiles", agents[0].cwd)
-        assertEquals("Hello.txt file creation", agents[0].title)
-        assertEquals("f52dbfce-0ad1-4d3e-8917-3f2ca95a152c", agents[0].sessionId)
-        // No integration hook: Herdr still reports the state, but no session.
-        assertNull(agents[1].sessionId)
-        assertNull(agents[1].name)
-        assertEquals("w1:p2", agents[1].target)
-        assertEquals(HerdrAgentStatus.WORKING, agents[1].status)
-    }
-
-    /**
-     * `HerdrCLI.liveAcrossSessions` as it ran on macOS (zsh) and BusyBox sh on
-     * 2026-11-13: the location's session first, even when it is not running.
-     */
-    @Test
-    fun agentsOfEverySessionAreCollectedAndTagged() {
-        val output = "xf-session xfiles\n$notRunning\n\nxf-session default\n$listWithHook\n\nxf-session side\n" +
-            """{"id":"cli:agent:list","result":{"agents":[],"type":"agent_list"}}""" + "\n\nxf-done\n"
-        val state = HerdrReply.liveAcrossSessions(output) as AgentLiveState.Running
-        assertEquals(listOf("w1:p1", "w1:p2"), state.agents.map { it.paneId })
-        assertEquals(listOf("default", "default"), state.agents.map { it.session })
-        assertEquals("Pane ids repeat across sessions", "default/w1:p1", state.agents[0].id)
-        assertEquals("xfiles", state.agents[0].inSession("xfiles").session)
-    }
-
-    @Test
-    fun noSessionRunningAndNoHerdr() {
-        assertEquals(AgentLiveState.NotRunning, HerdrReply.liveAcrossSessions("xf-session xfiles\n$notRunning\n\nxf-done\n"))
-        assertEquals(AgentLiveState.NotInstalled, HerdrReply.liveAcrossSessions("xf-no-herdr\n"))
-        val cut = assertThrows(HerdrError::class.java) { HerdrReply.liveAcrossSessions("xf-session xfiles\n") }
-        assertEquals(HerdrError.NO_REPLY, cut.code)
-        val broken = "xf-session xfiles\n" + """{"id":"cli:agent:list","error":{"code":"protocol_mismatch","message":"x"}}""" + "\nxf-done\n"
-        assertEquals("protocol_mismatch", assertThrows(HerdrError::class.java) { HerdrReply.liveAcrossSessions(broken) }.code)
-    }
-
-    /** Byte for byte the command `HerdrCLI.liveAcrossSessions` builds on iOS. */
-    @Test
-    fun theLiveCommandAsksTheLocationsSessionFirst() {
-        val body = LIVE_BODY.replace("'", "'\\''")
-        assertEquals("$LOGIN$body'", HerdrCLI.liveAcrossSessions())
-        // A host that keeps no Herdr asks Rex alone, and one that turns Rex off asks no Rex.
-        val rexOnly = HerdrCLI.liveAcrossSessions(herdr = false, rex = true)
-        assertFalse(rexOnly, rexOnly.contains("herdr agent list") || rexOnly.contains("herdr-core"))
-        assertTrue(rexOnly, rexOnly.contains("echo xf-no-herdr; echo xf-no-hc; "))
-        val noRex = HerdrCLI.liveAcrossSessions(rex = false)
-        assertFalse("no Rex asked: $noRex", noRex.contains("\$rx"))
-        assertTrue(noRex, noRex.contains("echo xf-no-rex; echo xf-done"))
-    }
-
-    @Test
-    fun errorReplyThrowsItsCode() {
-        val notRunningError = assertThrows(HerdrError::class.java) { HerdrReply.agents(notRunning) }
-        assertEquals(HerdrError.SERVER_NOT_RUNNING, notRunningError.code)
-        val blocked =
-            """{"error":{"code":"agent_blocked","message":"agent cc2 is blocked and requires interactive input"},"id":"cli:agent:prompt"}"""
-        val blockedError = assertThrows(HerdrError::class.java) { HerdrReply.check(blocked) }
-        assertEquals(HerdrError.AGENT_BLOCKED, blockedError.code)
-        assertEquals("agent cc2 is blocked and requires interactive input", blockedError.message)
-    }
-
-    @Test
-    fun missingHerdrAndEmptyOutputAreNoReply() {
-        for (output in listOf("xf-no-herdr\n", "", "zsh: command not found: herdr")) {
-            val error = assertThrows(HerdrError::class.java) { HerdrReply.agents(output) }
-            assertEquals(HerdrError.NO_REPLY, error.code)
-        }
-    }
-
-    @Test
-    fun createPaneAndWorkspaceReplies() {
-        val created =
-            """{"id":"cli:workspace:create","result":{"root_pane":{"agent_status":"unknown","cwd":"/home/dev","focused":true,"pane_id":"w1:p1","revision":0,"tab_id":"w1:t1","terminal_id":"term_1","workspace_id":"w1"},"tab":{"agent_status":"unknown","focused":true,"label":"1","number":1,"pane_count":1,"tab_id":"w1:t1","workspace_id":"w1"},"type":"workspace_created","workspace":{"active_tab_id":"w1:t1","agent_status":"unknown","focused":true,"label":"verify","number":1,"pane_count":1,"tab_count":1,"workspace_id":"w1"}}}"""
-        assertEquals("w1:p1", HerdrReply.rootPaneId(created))
-        val list =
-            """{"id":"cli:workspace:list","result":{"type":"workspace_list","workspaces":[{"active_tab_id":"w1:t1","agent_status":"idle","focused":true,"label":"verify","number":1,"pane_count":1,"tab_count":1,"workspace_id":"w1"}]}}"""
-        assertEquals(listOf("w1"), HerdrReply.workspaceIds(list))
-    }
-
-    @Test
-    fun startReplyCarriesTheAgent() {
-        val started =
-            """{"id":"cli:agent:start","result":{"agent":{"agent":"claude","agent_session":{"agent":"claude","kind":"id","source":"herdr:claude","value":"f52dbfce-0ad1-4d3e-8917-3f2ca95a152c"},"agent_status":"idle","cwd":"/home/dev","focused":true,"interactive_ready":true,"name":"cc3","pane_id":"w1:p2","revision":8,"tab_id":"w1:t2","terminal_id":"t","workspace_id":"w1"},"argv":["claude","--resume","f52dbfce-0ad1-4d3e-8917-3f2ca95a152c"],"type":"agent_started"}}"""
-        val agent = HerdrReply.agent(started)
-        assertEquals("cc3", agent.name)
-        assertEquals(HerdrAgentStatus.IDLE, agent.status)
-        assertTrue(agent.status.acceptsPrompt)
-    }
-
-    @Test
-    fun integrationStatusLines() {
-        val output = listOf(
-            "pi: not installed (/home/dev/.pi/agent/extensions/herdr-agent-state.ts)",
-            "claude: current (v11) (/home/dev/.claude/hooks/herdr-agent-state.sh)",
-            "codex: not installed (/home/dev/.codex/herdr-agent-state.sh)",
-            "grok: outdated (v1 < v3) (/home/dev/.grok/hooks/herdr-agent-state.sh)",
-        ).joinToString("\n")
-        assertEquals(HerdrIntegrationState.CURRENT, HerdrReply.integrationState(output, AgentKind.CLAUDE))
-        assertEquals(HerdrIntegrationState.NOT_INSTALLED, HerdrReply.integrationState(output, AgentKind.CODEX))
-        assertNull(HerdrReply.integrationState("xf-no-herdr", AgentKind.CLAUDE))
-    }
-
     // Commands
-
-    @Test
-    fun commandsQuoteWhatThePersonTyped() {
-        val cli = HerdrCLI(session = "xfiles")
-        val prompt = cli.prompt(target = "cc2", text = "Don't touch `main`; echo \$HOME \"ok\"")
-        // The whole script is one argument of the login shell.
-        assertTrue(prompt.startsWith($$"exec ${SHELL:-/bin/sh} -lc '"))
-        assertTrue(prompt.endsWith("'"))
-        assertTrue(prompt.contains("herdr"))
-        assertTrue(prompt.contains($$"echo $HOME"))
-        // A message that starts with a dash must not be read as an option.
-        assertTrue(cli.prompt(target = "cc2", text = "--wait for me").contains(" --wait for me"))
-    }
-
-    /**
-     * The Swift test prints these (`XFCMD`) for a check against real servers;
-     * here they are held to the exact text the Swift produces.
-     */
-    @Test
-    fun commandsAreTheSameTextAsOnIos() {
-        val cli = HerdrCLI(session = "xfiles")
-        assertEquals(
-            LOGIN + NEEDS_HERDR +
-                $$"""'\''herdr'\'' '\''--session'\'' '\''xfiles'\'' '\''agent'\'' '\''prompt'\'' '\''cc2'\'' '\'' --wait for me'\'' 2>&1'""",
-            cli.prompt(target = "cc2", text = "--wait for me"),
-        )
-        assertEquals(
-            LOGIN + NEEDS_HERDR +
-                $$"""'\''herdr'\'' '\''--session'\'' '\''xfiles'\'' '\''agent'\'' '\''prompt'\'' '\''cc2'\'' '\''Don'\''\'\'''\''t touch `main`; echo $HOME "ok"'\'' 2>&1'""",
-            cli.prompt(target = "cc2", text = "Don't touch `main`; echo \$HOME \"ok\""),
-        )
-        assertEquals(
-            LOGIN + NEEDS_HERDR +
-                $$"""'\''herdr'\'' '\''--session'\'' '\''xfiles'\'' '\''agent'\'' '\''list'\'' 2>&1'""",
-            cli.agentList(),
-        )
-        assertEquals(
-            LOGIN + NEEDS_HERDR +
-                $$"""herdr --session xfiles agent list >/dev/null 2>&1 || { (trap "" HUP; exec herdr --session xfiles server </dev/null >/dev/null 2>&1) & }; """ +
-                $$"""i=0; while [ $i -lt 20 ]; do herdr --session xfiles agent list >/dev/null 2>&1 && break; i=$((i+1)); sleep 0.25; done; """ +
-                $$"""herdr --session xfiles agent list 2>&1'""",
-            cli.startServer(),
-        )
-        assertEquals(
-            LOGIN + NEEDS_HERDR +
-                $$"""'\''herdr'\'' '\''--session'\'' '\''xfiles'\'' '\''agent'\'' '\''read'\'' '\''cc2'\'' '\''--source'\'' '\''recent-unwrapped'\'' '\''--lines'\'' '\''200'\'' 2>&1'""",
-            cli.read(target = "cc2", source = HerdrReadSource.RECENT_UNWRAPPED, lines = 200),
-        )
-        assertEquals(
-            LOGIN + NEEDS_HERDR +
-                $$"""'\''herdr'\'' '\''--session'\'' '\''xfiles'\'' '\''agent'\'' '\''start'\'' '\''cc3'\'' '\''--kind'\'' '\''codex'\'' '\''--pane'\'' '\''w1:p2'\'' '\''--timeout'\'' '\''45000'\'' '\''--'\'' '\''--resume'\'' '\''f52dbfce-0ad1-4d3e-8917-3f2ca95a152c'\'' 2>&1'""",
-            cli.startAgent(
-                name = "cc3",
-                kind = AgentKind.CODEX,
-                paneId = "w1:p2",
-                arguments = listOf("--resume", "f52dbfce-0ad1-4d3e-8917-3f2ca95a152c"),
-            ),
-        )
-        assertEquals(
-            LOGIN + NEEDS_HERDR + "herdr integration install claude 2>&1 && echo xf-ok'",
-            HerdrCLI.integrationInstall(AgentKind.CLAUDE),
-        )
-    }
 
     @Test
     fun startOptionsAreClaudeCodesOwnFlags() {
@@ -218,49 +45,6 @@ class AgentHerdrTest {
         assertFalse(AgentStartOptions(effort = "max").isEmpty(AgentKind.CLAUDE))
     }
 
-    /**
-     * Codex CLI 0.169's own flags for its `/permissions` presets and `/model`
-     * reasoning levels. The same bytes as
-     * `AgentHerdrTests.testCodexStartOptionsAreCodexsOwnFlags` on iOS, which
-     * prints the command (`XFCMD codex-start-options:`).
-     */
-    @Test
-    fun codexStartOptionsAreCodexsOwnFlags() {
-        assertEquals(emptyList<String>(), AgentStartOptions().arguments(AgentKind.CODEX))
-        assertEquals(
-            listOf("--sandbox", "workspace-write", "--ask-for-approval", "on-request"),
-            AgentStartOptions(mode = AgentStartOptions.CODEX_ASK).arguments(AgentKind.CODEX),
-        )
-        assertEquals(listOf("--approve-for-me"), AgentStartOptions(mode = AgentStartOptions.CODEX_APPROVE_FOR_ME).arguments(AgentKind.CODEX))
-        assertEquals(
-            "what the desk types",
-            listOf("--sandbox", "danger-full-access", "--ask-for-approval", "never", "-c", "model_reasoning_effort=\"xhigh\""),
-            AgentStartOptions(mode = AgentStartOptions.CODEX_FULL_ACCESS, effort = "xhigh").arguments(AgentKind.CODEX),
-        )
-        assertEquals(
-            listOf("--sandbox", "read-only", "--ask-for-approval", "on-request"),
-            AgentStartOptions(mode = AgentStartOptions.CODEX_READ_ONLY).arguments(AgentKind.CODEX),
-        )
-        // Codex's presets mean nothing to Claude Code.
-        assertEquals(emptyList<String>(), AgentStartOptions(mode = AgentStartOptions.CODEX_APPROVE_FOR_ME).arguments(AgentKind.CLAUDE))
-        val sid = "01a1dc33-ad59-7902-acc6-0c75e0e56f09"
-        assertEquals(
-            listOf("resume", sid, "--approve-for-me"),
-            HerdrCLI.agentArguments(AgentKind.CODEX, sid, AgentStartOptions(mode = AgentStartOptions.CODEX_APPROVE_FOR_ME)),
-        )
-        // The iOS test's `XFCMD codex-start-options:` line, byte for byte.
-        assertEquals(
-            LOGIN + NEEDS_HERDR +
-                $$"""'\''herdr'\'' '\''agent'\'' '\''start'\'' '\''xf-01a1dc33ad59'\'' '\''--kind'\'' '\''codex'\'' '\''--pane'\'' '\''w1:p2'\'' '\''--timeout'\'' '\''45000'\'' '\''--'\'' '\''-c'\'' '\''model_reasoning_effort="high"'\'' 2>&1'""",
-            HerdrCLI().startAgent(
-                name = "xf-01a1dc33ad59",
-                kind = AgentKind.CODEX,
-                paneId = "w1:p2",
-                arguments = HerdrCLI.agentArguments(AgentKind.CODEX, null, AgentStartOptions(effort = "high")),
-            ),
-        )
-    }
-
     /** The preset a Codex turn ran under, as its log's turn_context says. */
     @Test
     fun codexPresetFromTurnContext() {
@@ -270,34 +54,6 @@ class AgentHerdrTest {
         assertEquals(AgentStartOptions.CODEX_READ_ONLY, AgentStartOptions.codexPreset("on-request", null, "read-only"))
         assertNull(AgentStartOptions.codexPreset("untrusted", "user", "workspace-write"))
         assertNull(AgentStartOptions.codexPreset(null, null, null))
-    }
-
-    /** The same bytes as `AgentHerdrTests.testOptionsGoAheadOfResumeAndPrompt` on iOS. */
-    @Test
-    fun optionsGoAheadOfResumeAndPrompt() {
-        val options = AgentStartOptions(mode = "bypassPermissions", effort = "max")
-        val sid = "f52dbfce-0ad1-4d3e-8917-3f2ca95a152c"
-        assertEquals(
-            listOf("--dangerously-skip-permissions", "--effort", "max", "--resume", sid),
-            HerdrCLI.agentArguments(AgentKind.CLAUDE, sid, options),
-        )
-        assertEquals(listOf("--dangerously-skip-permissions", "--effort", "max"), HerdrCLI.agentArguments(AgentKind.CLAUDE, null, options))
-        assertEquals(listOf("--resume", sid), HerdrCLI.agentArguments(AgentKind.CLAUDE, sid, AgentStartOptions()))
-        assertEquals(
-            "Claude Code's mode left out, the effort is Codex's too",
-            listOf("resume", sid, "-c", "model_reasoning_effort=\"max\""),
-            HerdrCLI.agentArguments(AgentKind.CODEX, sid, options),
-        )
-        assertEquals(
-            LOGIN + NEEDS_HERDR +
-                $$"""'\''herdr'\'' '\''agent'\'' '\''start'\'' '\''xf-f52dbfce0ad1'\'' '\''--kind'\'' '\''claude'\'' '\''--pane'\'' '\''w1:p2'\'' '\''--timeout'\'' '\''45000'\'' '\''--'\'' '\''--dangerously-skip-permissions'\'' '\''--effort'\'' '\''max'\'' '\''--resume'\'' '\''f52dbfce-0ad1-4d3e-8917-3f2ca95a152c'\'' 2>&1'""",
-            HerdrCLI().startAgent(
-                name = "xf-f52dbfce0ad1",
-                kind = AgentKind.CLAUDE,
-                paneId = "w1:p2",
-                arguments = HerdrCLI.agentArguments(AgentKind.CLAUDE, sid, options),
-            ),
-        )
     }
 
     /** The same bytes as `AgentHerdrTests.testModelIsAStartOptionForThatSessionOnly` on iOS. */
@@ -315,27 +71,6 @@ class AgentHerdrTest {
         assertEquals(emptyList<String>(), AgentStartOptions(model = "opus").arguments(AgentKind.CODEX, codex))
         assertEquals(listOf("--model", "gpt-6-luna"), AgentStartOptions(model = "gpt-6-luna").arguments(AgentKind.CODEX, codex))
         assertEquals(listOf("--model", "gpt-6-luna"), AgentStartOptions(model = "gpt-6-luna").arguments(AgentKind.CODEX))
-    }
-
-    /** The same bytes as `AgentHerdrTests.testANewClaudeSessionGetsItsIdFromXFiles` on iOS. */
-    @Test
-    fun aNewClaudeSessionGetsItsIdFromXFiles() {
-        val sid = "0e32faf7-19d9-428f-9d14-75288539a16e"
-        val options = AgentStartOptions(effort = "max")
-        assertEquals(
-            listOf("--effort", "max", "--session-id", sid),
-            HerdrCLI.agentArguments(AgentKind.CLAUDE, null, options, newSessionId = sid),
-        )
-        assertEquals(listOf("--resume", "abc"), HerdrCLI.agentArguments(AgentKind.CLAUDE, "abc", AgentStartOptions(), newSessionId = sid))
-        assertEquals(
-            listOf("-c", "model_reasoning_effort=\"max\""),
-            HerdrCLI.agentArguments(AgentKind.CODEX, null, options, newSessionId = sid),
-        )
-        assertEquals(
-            LOGIN + NEEDS_HERDR +
-                $$"""'\''herdr'\'' '\''pane'\'' '\''report-agent-session'\'' '\''w1:p2'\'' '\''--source'\'' '\''herdr:claude'\'' '\''--agent'\'' '\''claude'\'' '\''--agent-session-id'\'' '\''0e32faf7-19d9-428f-9d14-75288539a16e'\'' --seq "$(date +%s)999999999" 2>&1'""",
-            HerdrCLI().reportSession("w1:p2", AgentKind.CLAUDE, sid),
-        )
     }
 
     @Test
@@ -410,20 +145,6 @@ class AgentHerdrTest {
         assertEquals("a".repeat(31) + "-", HerdrCLI(session = "a".repeat(31) + "--b").session)
         assertEquals("日本語セッション", HerdrCLI(session = "日本語 セッション").session)
         assertEquals(HerdrCLI(session = "XFiles"), HerdrCLI(session = "xfiles"))
-    }
-
-    @Test
-    fun aFailedStartSaysWhyAndClosesOnlyAnIdlePane() {
-        val idle = """{"id":"cli:pane:process_info","result":{"process_info":{"foreground_process_group_id":15784,"foreground_processes":[{"argv":["-zsh"],"name":"zsh","pid":15784}],"pane_id":"w1:p4","shell_pid":15784},"type":"pane_process_info"}}"""
-        val busy = """{"id":"cli:pane:process_info","result":{"process_info":{"foreground_process_group_id":12843,"foreground_processes":[{"argv":["codex"],"name":"codex","pid":12843}],"pane_id":"w1:p3","shell_pid":12826},"type":"pane_process_info"}}"""
-        assertEquals(true, HerdrReply.shellIdle(idle))
-        assertEquals(false, HerdrReply.shellIdle(busy))
-        assertNull(HerdrReply.shellIdle("zsh: command not found: herdr"))
-        val screen = "sam@mac ~ % codex\nError loading configuration: approval_policy = \"untrusted\" is no longer supported; remove this setting\nsam@mac ~ %\n\n"
-        assertEquals(
-            "sam@mac ~ % codex\nError loading configuration: approval_policy = \"untrusted\" is no longer supported; remove this setting",
-            AgentScreenText.failureLines(screen),
-        )
     }
 
     @Test
@@ -510,19 +231,6 @@ class AgentHerdrTest {
         ).joinToString("\n")
         assertEquals(1, AgentScreenText.questionLine(tight))
         assertNull(AgentScreenText.questionLine("Esc to interrupt"))
-    }
-
-    @Test
-    fun agentNameMatchesHerdrRule() {
-        val name = HerdrCLI.agentName(sessionId = "F52DBFCE-0ad1-4d3e-8917-3f2ca95a152c")
-        assertEquals("xf-f52dbfce0ad1e89173f2ca95a152c", name)
-        assertTrue(Regex("^[a-z][a-z0-9_-]{0,31}$").containsMatchIn(name))
-        // Ids that differ only at the end (the demo fixture's) name different agents.
-        assertNotEquals(
-            HerdrCLI.agentName(sessionId = "7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c01"),
-            HerdrCLI.agentName(sessionId = "7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c04"),
-        )
-        assertEquals("xf-abc", HerdrCLI.agentName(sessionId = "abc"))
     }
 
     // Screen

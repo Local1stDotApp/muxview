@@ -165,19 +165,16 @@ import app.local1st.muxview.agent.AgentScreenText
 import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.AgentSession
 import app.local1st.muxview.agent.AgentStartOptions
-import app.local1st.muxview.agent.AgentLive
 import app.local1st.muxview.agent.AgentLiveChoice
 import app.local1st.muxview.agent.AgentLiveLook
 import app.local1st.muxview.agent.AgentLiveOutcome
 import app.local1st.muxview.agent.AgentLiveState
 import app.local1st.muxview.agent.AgentLiveStep
 import app.local1st.muxview.agent.AgentLiveSwitch
-import app.local1st.muxview.agent.AgentProcessSession
 import app.local1st.muxview.agent.ClaudeLiveSettings
 import app.local1st.muxview.agent.ClaudeLiveSwitch
 import app.local1st.muxview.agent.ClaudeScreens
 import app.local1st.muxview.agent.ClaudeSwitchOutcome
-import app.local1st.muxview.agent.ClaudeNewSession
 import app.local1st.muxview.agent.CodexPickStep
 import app.local1st.muxview.agent.CodexScreens
 import app.local1st.muxview.agent.CodexCommandOutput
@@ -202,7 +199,6 @@ import app.local1st.muxview.agent.pickLiveRow
 import app.local1st.muxview.agent.setLiveMode
 import app.local1st.muxview.agent.switchesLive
 import app.local1st.muxview.agent.codexFooter
-import app.local1st.muxview.agent.codexScreen
 import app.local1st.muxview.agent.CodexNewSession
 import app.local1st.muxview.agent.openCodexPicker
 import app.local1st.muxview.agent.pickCodexRow
@@ -2858,7 +2854,7 @@ internal fun AgentSessionScreen(
                         // found; the hook is no answer to that, so it is not offered for
                         // the first minute.
                         // Grok Build and the Antigravity CLI are tied to their logs through
-                        // their processes ([AgentProcessSession]); no hook is offered for them,
+                        // their processes (Muxview's core reads it off them); no hook is offered for them,
                         // nor in herdr-core or Rex, which have no hooks.
                         offer = agent != null && !(context.kind == AgentKind.CODEX && openedAgentId != null &&
                             android.os.SystemClock.elapsedRealtime() - openedUptime < 60_000) &&

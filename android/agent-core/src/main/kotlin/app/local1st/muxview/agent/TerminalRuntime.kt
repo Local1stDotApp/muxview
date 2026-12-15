@@ -2,7 +2,7 @@ package app.local1st.muxview.agent
 
 /**
  * herdr-core's terminals or Rex's: neither keeps the session a terminal runs
- * (it is read off the process, [AgentProcessSession]) nor has hooks, so the
+ * (it is read off the process, by Muxview's core) nor has hooks, so the
  * clients drive an agent in either the same way, through the commands each
  * takes. The Swift original is `TerminalRuntime.swift`.
  */

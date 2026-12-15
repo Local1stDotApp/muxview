@@ -1,7 +1,5 @@
 package app.local1st.muxview.agent
 
-import app.local1st.muxview.agent.transcript.AgyUserText
-import app.local1st.muxview.agent.transcript.GrokUserText
 import app.local1st.muxview.agent.transcript.SessionTranscript
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry.Kind
@@ -182,34 +180,6 @@ class GrokAgyTest {
         assertEquals(listOf("Ran  ls -la", "Read  notes/todo.md"), SessionTranscript.stepHeadings(run))
     }
 
-    @Test
-    fun grokUserTextKeepsImagesAndDropsItsOwnContext() {
-        assertEquals(
-            "[Image: /tmp/a.png]\nWhat is this?",
-            GrokUserText.typed("<image_files>\n1. /tmp/a.png\n</image_files>\n<user_query>\nWhat is this?\n</user_query>", reason = null, prompted = true),
-        )
-        assertNull(GrokUserText.typed("<user_info>\nOS Version: linux\n</user_info>", reason = null, prompted = false))
-        assertNull(GrokUserText.typed("plain words", reason = "system_reminder", prompted = true))
-    }
-
-    @Test
-    fun agyLogKeepsTheConversation() {
-        val transcript = SessionTranscript.parse(AGY_LOG)!!
-        assertEquals(SessionTranscript.Agent.ANTIGRAVITY, transcript.agent)
-        assertEquals(
-            listOf(
-                Entry(Kind.User, "Run ls -la here."),
-                Entry(Kind.Tool("Ran"), "ls -la"),
-                Entry(Kind.ToolResult(false), "Command exited with code 0.\n\nCommand output:\ntotal 0"),
-                Entry(Kind.ToolResult(true), "Command exited with code 6.\n\nCommand output:\ncurl: (6) Could not resolve host"),
-                Entry(Kind.Assistant, "The directory is empty."),
-            ),
-            transcript.entries,
-        )
-        assertNull(AgyUserText.typed("<ADDITIONAL_METADATA>\nonly notes\n</ADDITIONAL_METADATA>"))
-        assertEquals("plain words", AgyUserText.typed("plain words"))
-    }
-
     // endregion
 
     // region Grok's screens
@@ -306,21 +276,6 @@ class GrokAgyTest {
     // endregion
 
     // region Idle tabs
-
-    @Test
-    fun idleTabsReadBothScreens() {
-        assertTrue(AgentIdleTabs.restsEmpty(fixture("grok/grok-ready.ansi"), AgentKind.GROK))
-        assertFalse(AgentIdleTabs.restsEmpty(fixture("grok/grok-typed.ansi"), AgentKind.GROK))
-        assertFalse(AgentIdleTabs.restsEmpty(fixture("grok/grok-trust.txt"), AgentKind.GROK))
-        assertTrue(AgentIdleTabs.restsEmpty(fixture("agy/agy-ready.ansi"), AgentKind.AGY))
-        assertFalse(AgentIdleTabs.restsEmpty(fixture("agy/agy-working.txt"), AgentKind.AGY))
-        val command = AgentIdleTabs.logCommand(grok, listOf("01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001"))
-        assertTrue(command, command.contains("sessions/*/01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001/chat_history.jsonl"))
-        val agyCommand = AgentIdleTabs.logCommand(agy, listOf(agyId))
-        assertTrue(agyCommand, agyCommand.contains("brain/$agyId/.system_generated/logs/transcript_full.jsonl"))
-        val logs = AgentIdleTabs.parseLogs("xf-log $agyId 0 1796223927\nxf-done", AgentKind.AGY)!!
-        assertEquals(1_796_223_927L, logs[agyId]?.file?.modified)
-    }
 
     // endregion
 
@@ -459,69 +414,6 @@ class GrokAgyTest {
         }
     }
 
-    /** Each end stands under its turn, in front of the next prompt, as Grok's screen sets it; a turn still running has none yet. */
-    @Test
-    fun grokTurnEndsStandUnderTheirTurns() {
-        fun user(text: String, index: Int) =
-            "{\"type\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"<user_query>\\n$text\\n</user_query>\"}],\"prompt_index\":$index}"
-        fun answer(text: String) = "{\"type\":\"assistant\",\"content\":\"$text\",\"model_id\":\"grok-4.7-build\"}"
-        val call = "{\"type\":\"assistant\",\"content\":\"\",\"tool_calls\":[{\"id\":\"c1\",\"name\":\"run_terminal_command\",\"arguments\":\"{\\\"command\\\":\\\"make\\\"}\"}],\"model_id\":\"grok-4.7-build\"}"
-        val lines = listOf(
-            "{\"type\":\"system\",\"content\":\"You are Grok 4.7 released by xAI.\"}",
-            user("Hello", 0), answer("Hi."),
-            user("Build it", 1), answer("Building."), user("Build it", 1),
-            user("Again", 2), call,
-        )
-        val ends = GrokTurnEnds(
-            mapOf(
-                0 to listOf(GrokTurnEnds.End("Worked for 3.6s", null, false)),
-                1 to listOf(GrokTurnEnds.End("Turn failed in 1.5s: Stream ended. Try sending again.", null, true)),
-            ),
-        )
-        val scanner = SessionTranscriptScanner()
-        scanner.feed((lines.joinToString("\n") + "\n").toByteArray())
-        val transcript = requireNotNull(scanner.snapshot(ends))
-        assertEquals(
-            listOf(
-                Entry(Kind.User, "Hello"),
-                Entry(Kind.Assistant, "Hi."),
-                Entry(Kind.Turn(null), "Worked for 3.6s"),
-                Entry(Kind.User, "Build it"),
-                Entry(Kind.Assistant, "Building."),
-                Entry(Kind.User, "Build it"),
-                Entry(Kind.Note, "Turn failed in 1.5s: Stream ended. Try sending again."),
-                Entry(Kind.User, "Again"),
-                Entry(Kind.Tool("Ran"), "make"),
-            ),
-            transcript.entries,
-        )
-        assertEquals("a failure carries Grok's bar", "┃", transcript.entries[6].mark)
-        assertEquals("without the updates, the log as it is", 7, scanner.snapshot()?.entries?.size)
-
-        // Read from inside the first turn: its end still stands in front of the next prompt.
-        val tail = SessionTranscriptScanner()
-        tail.feed((lines.drop(2).joinToString("\n") + "\n").toByteArray())
-        assertEquals(listOf("Hi.", "Worked for 3.6s", "Build it"), requireNotNull(tail.snapshot(ends)).entries.take(3).map { it.text })
-
-        // A stopped turn is not an answered one.
-        fun ending(vararg entries: Entry) = AgentTurnWatch.ending(SessionTranscript(SessionTranscript.Agent.GROK, null, entries.toList()), "Again")
-        assertEquals(
-            AgentTurnWatch.Ending.STOPPED,
-            ending(Entry(Kind.User, "Again"), Entry(Kind.Assistant, "Working on it."), Entry(Kind.Turn(null), "Turn cancelled by user in 3.2s.")),
-        )
-        assertEquals(
-            AgentTurnWatch.Ending.ANSWERED,
-            ending(Entry(Kind.User, "Again"), Entry(Kind.Assistant, "Done."), Entry(Kind.Turn(null), "Worked for 3.2s")),
-        )
-        assertEquals(
-            AgentTurnWatch.Ending.STOPPED,
-            ending(
-                Entry(Kind.User, "Again"), Entry(Kind.Assistant, "Working on it."),
-                Entry(Kind.Note, "Turn failed in 1.5s: Stream ended. Try sending again.", mark = "┃"),
-            ),
-        )
-    }
-
     // endregion
 
     // region Starting them
@@ -574,104 +466,9 @@ class GrokAgyTest {
         assertEquals("grok-4.5", AgentStartOptions(model = "grok-4.5").known(AgentKind.GROK).model)
     }
 
-    @Test
-    fun startAndResumeArguments() {
-        val options = AgentStartOptions(mode = "plan", effort = "high", model = "grok-4.6")
-        assertEquals(
-            "a model picked from Grok's own list goes on its command line",
-            listOf("--permission-mode", "plan", "--model", "grok-4.6", "--reasoning-effort", "high", "--session-id", "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"),
-            HerdrCLI.agentArguments(AgentKind.GROK, resume = null, options = options, newSessionId = "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"),
-        )
-        assertEquals(
-            listOf("--permission-mode", "bypassPermissions", "--resume", "abc"),
-            HerdrCLI.agentArguments(AgentKind.GROK, resume = "abc", options = AgentStartOptions(mode = AgentStartOptions.BYPASS_MODE)),
-        )
-        assertEquals(
-            listOf("--mode", "accept-edits", "--effort", "max", "--conversation", agyId),
-            HerdrCLI.agentArguments(AgentKind.AGY, resume = agyId, options = AgentStartOptions(mode = "acceptEdits", effort = "max")),
-        )
-        assertEquals(
-            "The Antigravity CLI takes no id for a new conversation",
-            listOf("--dangerously-skip-permissions"),
-            HerdrCLI.agentArguments(
-                AgentKind.AGY,
-                resume = null,
-                options = AgentStartOptions(mode = AgentStartOptions.BYPASS_MODE),
-                newSessionId = "ignored",
-            ),
-        )
-        assertNull(AgentStartOptions(effort = "max").known(AgentKind.GROK).effort)
-        assertNull(AgentStartOptions(mode = "default").known(AgentKind.AGY).mode)
-        assertTrue(AgentKind.GROK.takesSessionId)
-        assertFalse(AgentKind.AGY.takesSessionId)
-        assertEquals("herdr:antigravity_cli", AgentKind.AGY.herdrSource)
-        assertEquals("herdr:grok", AgentKind.GROK.herdrSource)
-        assertTrue(HerdrCLI().reportSession("w1:p2", AgentKind.AGY, agyId).contains("herdr:antigravity_cli"))
-    }
-
     // endregion
 
     // region The session a process runs
-
-    @Test
-    fun processSessionsByAgent() {
-        val output = listOf(
-            "xf-ps default/w1:p2 8ABC0004-EF56-4A01-AB23-456789ABCDEF",
-            "xf-ps default/w1:p3 not-a-session",
-            "xf-ps w2:p1 01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001",
-            "xf-done",
-        ).joinToString("\n")
-        assertEquals(
-            mapOf("default/w1:p2" to agyId, "w2:p1" to "01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001"),
-            AgentProcessSession.parse(output),
-        )
-        val agents = listOf(
-            HerdrAgent(paneId = "w1:p2", agent = "agy", session = "default"),
-            HerdrAgent(paneId = "w1:p3", agent = "codex", session = "default"),
-            HerdrAgent(paneId = "w1:p4", agent = "grok", session = "flow"),
-        )
-        val command = AgentProcessSession.herdrCommand(agents)
-        assertTrue(command, command.contains("xf_sid agy"))
-        assertTrue(command, command.contains("xf_sid grok"))
-        assertFalse("Codex keeps no record of its processes", command.contains("xf_sid codex"))
-        assertTrue(command, command.contains("'\\''--session'\\'' '\\''flow'\\''"))
-        val pids = AgentProcessSession.pidCommand(
-            listOf(AgentProcessSession.Process("t1", AgentKind.CLAUDE, 4242), AgentProcessSession.Process("t2", AgentKind.CODEX, 7)),
-        )
-        assertTrue(pids, pids.contains("xf_rec 4242"))
-        assertFalse(pids, pids.contains("xf_sid codex"))
-    }
-
-    /**
-     * Claude Code merges each change into the record it reads back, so one
-     * short write over a longer record leaves bytes after the JSON, and the
-     * record names the same session from then on, through every `/clear` and
-     * `/resume`. Such a record is not read.
-     */
-    @Test
-    fun aClaudeCodeRecordIsReadOnlyWhenItIsWholeJSON() {
-        val old = "5a1b2c3d-0000-4000-8000-000000000000"
-        val now = "c0ffee01-0000-4000-8000-000000000000"
-        val output = """
-            xf-rec default/w1:p1 {"pid":101,"sessionId":"$old","cwd":"/work/demo","kind":"interactive"}87,"waitingFor":"input needed"}
-            xf-rec default/w1:p1 {"pid":102,"sessionId":"$now","procStart":"Sat Dec  5 10:00:00 2026","kind":"interactive","name":"a \"quoted\" name"}
-            xf-rec default/w1:p2 {"pid":201,"sessionId":"$old","kind":"print"}
-            xf-rec default/w1:p3 {"pid":301,"sessionId":"${old.uppercase()}"}
-            xf-rec default/w1:p3 {"pid":302,"sessionId":"$now","kind":"interactive"}
-            xf-rec default/w1:p4 {"pid":401,"sessionId":"not-a-session","kind":"interactive"}
-            xf-done
-        """.trimIndent()
-        assertEquals(
-            "the record with bytes after it, another Claude Code's task and a broken id are passed over; the first whole one counts",
-            mapOf("default/w1:p1" to now, "default/w1:p3" to old),
-            AgentProcessSession.parse(output),
-        )
-        val pane = HerdrAgent(paneId = "w1:p1", agent = "claude", sessionId = old, session = "default")
-        val command = AgentProcessSession.herdrCommand(listOf(pane))
-        assertTrue(command, command.contains("""r=${'$'}(xf_rec "${'$'}p")"""))
-        assertFalse("every process's record is printed: the first whole one counts", command.contains("break"))
-        assertTrue(AgentProcessSession.LOOKUP, AgentProcessSession.LOOKUP.contains("""tr -d '\n\r'"""))
-    }
 
     // endregion
 
@@ -705,116 +502,6 @@ class GrokAgyTest {
     // region Following /new and switching a running one
 
     @Test
-    fun newSessionsInTheSameProcess() {
-        assertTrue(AgentProcessSession.movesOn(AgentKind.GROK))
-        assertTrue(AgentProcessSession.movesOn(AgentKind.AGY))
-        assertFalse("Herdr's hook follows Claude Code's /clear", AgentProcessSession.movesOn(AgentKind.CLAUDE))
-        assertTrue("without the hook, its record tells of a /clear or a /resume", AgentProcessSession.asksAgain(AgentKind.CLAUDE))
-        assertTrue(AgentProcessSession.asksAgain(AgentKind.GROK))
-        assertFalse(AgentProcessSession.asksAgain(AgentKind.CODEX))
-        assertTrue(AgentProcessSession.startsNew("/new", AgentKind.GROK))
-        assertTrue(AgentProcessSession.startsNew("  /new  \n", AgentKind.GROK))
-        assertFalse(AgentProcessSession.startsNew("/newer", AgentKind.GROK))
-        assertFalse("Grok's /clear empties the screen only", AgentProcessSession.startsNew("/clear", AgentKind.GROK))
-        assertFalse(AgentProcessSession.startsNew("please run /new", AgentKind.GROK))
-        assertTrue(AgentProcessSession.startsNew("/clear", AgentKind.AGY))
-        assertTrue(AgentProcessSession.startsNew("/new", AgentKind.AGY))
-        assertFalse(AgentProcessSession.startsNew("/new", AgentKind.CLAUDE))
-        // Grok Build keeps the old session beside the new one: the newest is read.
-        assertTrue(AgentProcessSession.LOOKUP, AgentProcessSession.LOOKUP.contains("opened_at"))
-        assertTrue(AgentProcessSession.LOOKUP, AgentProcessSession.LOOKUP.contains("sort | tail -n 1"))
-    }
-
-    @Test
-    fun grokLookupPicksTheNewestSessionOfItsProcess() {
-        // The lookup itself, run by a POSIX shell over Grok's list as 1.0.92 writes it
-        // (`/new` adds an entry for the same process and keeps the old one).
-        val home = kotlin.io.path.createTempDirectory("xf-grok").toFile()
-        try {
-            java.io.File(home, ".grok").mkdirs()
-            java.io.File(home, ".grok/active_sessions.json").writeText(
-                """
-                [
-                  {
-                    "session_id": "11111111-1111-4111-8111-111111111111",
-                    "pid": 4242,
-                    "pid_start": 1796224058765911,
-                    "cwd": "/home/dev/project",
-                    "opened_at": "2026-12-03T00:34:08.000683Z"
-                  },
-                  {
-                    "session_id": "33333333-3333-4333-8333-333333333333",
-                    "pid": 42420,
-                    "pid_start": 1796224058765900,
-                    "cwd": "/home/dev/project",
-                    "opened_at": "2026-12-03T00:40:07.964139Z"
-                  },
-                  {
-                    "session_id": "22222222-2222-4222-8222-222222222222",
-                    "pid": 4242,
-                    "pid_start": 1796224058765911,
-                    "cwd": "/home/dev/project",
-                    "opened_at": "2026-12-03T00:36:04.387055Z"
-                  }
-                ]
-                """.trimIndent(),
-            )
-            val script = AgentProcessSession.LOOKUP + "; xf_sid grok 4242"
-            val process = ProcessBuilder("/bin/sh", "-c", script).apply { environment()["HOME"] = home.path }.start()
-            val out = process.inputStream.bufferedReader().readText().trim()
-            process.waitFor()
-            assertEquals("22222222-2222-4222-8222-222222222222", out)
-        } finally {
-            home.deleteRecursively()
-        }
-    }
-
-    @Test
-    fun paneSessionMemoryHoldsUntilHerdrNamesAnother() {
-        val memory = PaneSessionMemory()
-        val old = "11111111-1111-4111-8111-111111111111"
-        val new = "22222222-2222-4222-8222-222222222222"
-        val pane = HerdrAgent(paneId = "w1:p1", agent = "grok", sessionId = old, session = "default")
-        memory.remember("c", pane, named = old, session = new)
-        assertEquals("Herdr still names the old one", new, memory.session("c", pane))
-        assertNull(memory.session("other", pane))
-        // A new process in the pane: Herdr names its session, and is right again.
-        val restarted = pane.copy(sessionId = "33333333-3333-4333-8333-333333333333")
-        assertNull(memory.session("c", restarted))
-        assertNull("forgotten once Herdr moved on", memory.session("c", pane))
-        // Found from the session screen: the next list says what Herdr names.
-        memory.remember("c", pane, named = null, session = new)
-        assertEquals(new, memory.session("c", pane))
-        assertEquals(new, memory.session("c", pane))
-        memory.forget("c", emptyList())
-        assertNull(memory.session("c", pane))
-        // Herdr caught up with the move.
-        memory.remember("c", pane, named = null, session = old)
-        assertNull(memory.session("c", pane))
-    }
-
-    @Test
-    fun aPaneThatLeftItsSessionRunsNoKnownOneUntilHerdrNamesAnother() {
-        val memory = PaneSessionMemory()
-        val left = "11111111-1111-4111-8111-111111111111"
-        val pane = HerdrAgent(paneId = "w1:p1", agent = "claude", sessionId = left, session = "default")
-        memory.rememberUnknown("c", pane, named = left)
-        assertEquals(PaneSessionMemory.Look.Unknown, memory.look("c", pane))
-        assertNull("no session to show", memory.session("c", pane))
-        assertEquals("its logs are read from there", left, memory.unknownBasis("c", pane.id))
-        assertNull(memory.unknownBasis("other", pane.id))
-        // Herdr was told the session the pane took up.
-        val told = pane.copy(sessionId = "22222222-2222-4222-8222-222222222222")
-        assertEquals(PaneSessionMemory.Look.Herdr, memory.look("c", told))
-        assertNull("forgotten", memory.unknownBasis("c", pane.id))
-        // A move found later replaces it.
-        memory.rememberUnknown("c", pane, named = left)
-        memory.remember("c", pane, named = null, session = "33333333-3333-4333-8333-333333333333")
-        assertEquals(PaneSessionMemory.Look.Session("33333333-3333-4333-8333-333333333333"), memory.look("c", pane))
-        assertNull(memory.unknownBasis("c", pane.id))
-    }
-
-    @Test
     fun grokPermissionKeysMoveWithTabAndCancelWithCtrlC() {
         val dialog = AgentScreens.dialog(AgentKind.GROK, fixture("grok/grok-permission.txt"))
         val keys = AgentScreens.dialogKeys(AgentKind.GROK, dialog)
@@ -832,83 +519,6 @@ class GrokAgyTest {
         // The Antigravity CLI's keep Esc.
         val agyDialog = AgentScreens.dialog(AgentKind.AGY, fixture("agy/agy-permission.txt"))
         assertEquals(listOf("esc", "enter"), AgentScreens.dialogKeys(AgentKind.AGY, agyDialog).takeLast(2).map { it.second })
-    }
-
-    @Test
-    fun grokLookIsTheBoxEdge() {
-        val cases = listOf(
-            "grok/grok-mode-normal.ansi" to "default",
-            "grok/grok-mode-plan.ansi" to "plan",
-            "grok/grok-mode-auto-review.ansi" to "auto",
-            "grok/grok-mode-always-approve.ansi" to AgentStartOptions.BYPASS_MODE,
-        )
-        for ((name, mode) in cases) {
-            assertEquals(name, AgentLiveLook(mode, "Grok 4.7", "high"), AgentLive.look(AgentKind.GROK, fixture(name)))
-        }
-        assertEquals("Grok 4.6", AgentLive.look(AgentKind.GROK, fixture("grok/grok-model-switched.ansi"))?.model)
-        assertNull("a dialog is up", AgentLive.look(AgentKind.GROK, fixture("grok/grok-permission.txt")))
-    }
-
-    @Test
-    fun grokPickerStepsInItsWords() {
-        assertEquals(
-            AgentLiveStep(AgentLiveChoice.MODEL, listOf("Grok 4.7", "Grok 4.7 Fast", "Grok 4.6", "Grok 4.5"), 0),
-            AgentLive.step(AgentKind.GROK, fixture("grok/grok-model.txt")),
-        )
-        assertEquals(0, GrokScreens.picker(fixture("grok/grok-model.txt"))?.cursor)
-        assertEquals(2, GrokScreens.picker(fixture("grok/grok-model-cursor.ansi"))?.cursor)
-        val windows = AgentLive.step(AgentKind.GROK, fixture("grok/grok-model-window.txt"))!!
-        assertEquals(AgentLiveChoice.WINDOW, windows.choice)
-        assertEquals(listOf("256k Default · 256000 tokens", "500k 500000 tokens"), windows.rows)
-        val efforts = GrokScreens.picker(fixture("grok/grok-model-effort.ansi"))!!
-        assertEquals(AgentLiveChoice.EFFORT, efforts.choice)
-        assertEquals(listOf("Extra High", "High", "Medium", "Low"), efforts.rows.map { it.label })
-        assertEquals(1, efforts.cursor)
-        // `/effort` marks the level it runs "(active)".
-        assertEquals(
-            AgentLiveStep(AgentLiveChoice.EFFORT, listOf("Extra High", "High", "Medium", "Low"), 1, "(active)"),
-            AgentLive.step(AgentKind.GROK, fixture("grok/grok-effort.ansi")),
-        )
-        // The list of commands while one is typed is not a picker.
-        assertNull(AgentLive.step(AgentKind.GROK, fixture("grok/grok-slash.txt")))
-        assertNull(AgentLive.step(AgentKind.GROK, fixture("grok/grok-mode-normal.ansi")))
-    }
-
-    @Test
-    fun agyFooterNamesModeModelAndEffort() {
-        val cases = listOf(
-            "agy/agy-mode-plan.ansi" to "plan",
-            "agy/agy-mode-default.ansi" to "default",
-            "agy/agy-mode-accept-edits.ansi" to "acceptEdits",
-            "agy/agy-mode-auto.ansi" to "auto",
-        )
-        for ((name, mode) in cases) {
-            assertEquals(name, AgentLiveLook(mode, "Gemini 4 Neon", "high"), AgentLive.look(AgentKind.AGY, fixture(name)))
-        }
-        // A picker over the box: not back yet.
-        assertNull(AgyScreens.footer(fixture("agy/agy-model.txt")))
-        assertNull(AgyScreens.footer(fixture("agy/agy-effort.txt")))
-    }
-
-    @Test
-    fun agyPickersAndTheirEffortSlider() {
-        val picker = AgyScreens.modelPicker(fixture("agy/agy-model.txt"))!!
-        assertEquals(
-            listOf("Gemini 4 Neon", "Gemini 4 Carbon", "Gemini 4 Hydrogen", "Orchestrator", "Claude Opus 5.5", "Claude Sonnet 5.5"),
-            picker.rows.map { it.label },
-        )
-        assertEquals(0, picker.rows.indexOfFirst { it.isCurrent })
-        assertEquals(0, picker.cursor)
-        assertEquals(AgyScreens.EffortSlider(listOf("low", "medium", "high", "xhigh"), 2), picker.slider)
-        val carbon = AgyScreens.modelPicker(fixture("agy/agy-model-carbon.ansi"))!!
-        assertEquals(1, carbon.cursor)
-        assertEquals(listOf("low", "medium", "high"), carbon.slider?.levels)
-        assertEquals(AgentLiveChoice.MODEL, AgentLive.step(AgentKind.AGY, fixture("agy/agy-model.txt"))?.choice)
-        assertEquals(
-            AgentLiveStep(AgentLiveChoice.EFFORT, listOf("low", "medium", "high"), 0),
-            AgentLive.step(AgentKind.AGY, fixture("agy/agy-effort.txt")),
-        )
-        assertNull(AgentLive.step(AgentKind.AGY, fixture("agy/agy-mode-auto.ansi")))
     }
 
     @Test

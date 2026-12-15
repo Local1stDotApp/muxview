@@ -310,61 +310,6 @@ class CodexParityTest {
     private val now = 1_800_000_000L
 
     @Test
-    fun codexTabsAreLookedAtFromTheCodexHome() {
-        val codex = HerdrAgent(paneId = "w1:p1", name = "xf-1", agent = "codex", status = HerdrAgentStatus.IDLE, sessionId = "c", session = "default")
-        val claude = HerdrAgent(paneId = "w1:p2", name = "xf-2", agent = "claude", status = HerdrAgentStatus.IDLE, sessionId = "d", session = "default")
-        assertEquals(listOf(codex), AgentIdleTabs.candidates(listOf(codex, claude), kind = AgentKind.CODEX))
-        assertEquals(listOf(claude), AgentIdleTabs.candidates(listOf(codex, claude)))
-        assertTrue(AgentIdleTabs.moved(listOf(codex), emptyMap(), emptySet()).isEmpty())
-    }
-
-    @Test
-    fun codexLogsAndTheConversationsAfterThem() {
-        val command = AgentIdleTabs.logCommand(codexHome, listOf("01A1DD17-52ad-7150-b511-81d6287dc57f", "../x"))
-        assertTrue(command.contains("sessions/*/*/*/rollout-*-01a1dd17-52ad-7150-b511-81d6287dc57f.jsonl"))
-        assertFalse(command.contains("../x"))
-        assertFalse("no token counts for Codex", command.contains("input_tokens"))
-
-        val output = """
-            xf-log 01a1dd17-52ad-7150-b511-81d6287dc57f 1794710655 1794711502
-            xf-sib rollout-2026-11-15T10-59-06-01a1dd24-e91e-7f12-ae40-37f91de268ee.jsonl 1794711557 1794711654
-            xf-done
-        """.trimIndent()
-        val logs = AgentIdleTabs.parseLogs(output, AgentKind.CODEX)!!
-        val log = logs["01a1dd17-52ad-7150-b511-81d6287dc57f"]!!
-        assertEquals(AgentKind.CODEX, log.kind)
-        assertEquals(listOf("01a1dd24-e91e-7f12-ae40-37f91de268ee"), log.cleared.map { it.id })
-        // A /new at the desk: the pane goes on in the new log, which keeps the tab.
-        assertEquals("01a1dd24-e91e-7f12-ae40-37f91de268ee", AgentIdleTabs.current(log, emptySet()).id)
-        assertFalse(AgentIdleTabs.isIdle(log, emptySet(), 1_794_711_654 + 1_800))
-        assertTrue(AgentIdleTabs.isIdle(log, emptySet(), 1_794_711_654 + 3_700))
-        assertEquals(
-            "another agent runs it",
-            "01a1dd17-52ad-7150-b511-81d6287dc57f",
-            AgentIdleTabs.current(log, setOf("01a1dd24-e91e-7f12-ae40-37f91de268ee")).id,
-        )
-        val before = AgentIdleTabs.Log(
-            log.file,
-            listOf(AgentIdleTabs.LogFile("e", log.file.modified - 600, now, null)),
-            AgentKind.CODEX,
-        )
-        assertEquals(log.file.id, AgentIdleTabs.current(before, emptySet()).id)
-    }
-
-    @Test
-    fun anIdleCodexTabClosesOnlyWithAnEmptyBoxAndNothingRunning() {
-        val agent = HerdrAgent(paneId = "w1:p1", name = "xf-1", agent = "codex", status = HerdrAgentStatus.IDLE, sessionId = "c", session = "default")
-        val hourAgo = AgentIdleTabs.Log(AgentIdleTabs.LogFile("c", modified = now - 3_700, contextTokens = null), kind = AgentKind.CODEX)
-        fun closes(screen: String, log: AgentIdleTabs.Log = hourAgo) =
-            AgentIdleTabs.closable(listOf(agent), mapOf("c" to log), mapOf(agent.id to screen), nowSeconds = now).isNotEmpty()
-        assertTrue(closes(screen(listOf(hint))))
-        assertFalse("a draft keeps it", closes(screen(listOf("half a message"))))
-        assertFalse(closes(screen(listOf(hint), above = listOf("  1 background terminal running · /ps to view · /stop to close\r"))))
-        assertFalse("a picker keeps it", closes(planPicker))
-        assertFalse(closes(screen(listOf(hint)), AgentIdleTabs.Log(AgentIdleTabs.LogFile("c", modified = now - 1_800, contextTokens = null), kind = AgentKind.CODEX)))
-    }
-
-    @Test
     fun compactionsInTheLog() {
         val log = listOf(
             """{"timestamp":"2026-11-15T02:59:52.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}""",

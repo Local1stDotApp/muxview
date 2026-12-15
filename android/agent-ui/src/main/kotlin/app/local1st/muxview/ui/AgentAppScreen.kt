@@ -317,7 +317,7 @@ internal class AgentContext(val home: AgentHome, val remote: AgentRemote, val ap
 
     /**
      * Closes the tabs XFiles opened on this server whose agents have sat idle
-     * past their prompt cache ([AgentIdleTabs]), and returns their session
+     * past their prompt cache (Muxview's core decides which), and returns their session
      * ids. A few minutes apart at most, unless [force]d, as right after a tab
      * was opened. [keep]: agent or session ids to leave alone. Blocking.
      */

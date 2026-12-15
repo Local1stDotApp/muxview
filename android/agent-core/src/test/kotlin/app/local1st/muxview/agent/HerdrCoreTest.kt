@@ -53,28 +53,6 @@ class HerdrCoreTest {
     }
 
     @Test
-    fun agentsFromTheListAndEachRecord() {
-        val agents = HerdrCore.agents(listOf(LIST, DESK, SHELL, "").joinToString("\n"))
-        assertEquals("a bare shell runs no agent", 1, agents.size)
-        val desk = agents.first()
-        assertEquals("t1", desk.paneId)
-        assertEquals("@hc/t1", desk.id)
-        assertTrue(desk.isCore)
-        assertEquals(AgentKind.CLAUDE, desk.kind)
-        assertEquals(HerdrAgentStatus.IDLE, desk.status)
-        assertEquals(457, desk.processId)
-        assertEquals("/home/xfiles/code", desk.cwd)
-        assertEquals("desk-93c993b8", desk.name)
-        assertNull("core keeps no sessions; the process says (AgentProcessSession)", desk.sessionId)
-        assertFalse(AgentIdleTabs.isOwn(desk))
-        assertEquals("@hc/t1", desk.terminalSession)
-
-        // Another `hc` is not core.
-        assertThrows(HerdrError::class.java) { HerdrCore.agents("hc: command not found") }
-        assertThrows(HerdrError::class.java) { HerdrCore.agents("""{"error":{"kind":"unavailable","message":"cannot start core"}}""") }
-    }
-
-    @Test
     fun whichAgentATerminalRuns() {
         fun foreground(name: String, vararg argv: String): Map<String, JsonVal> =
             mapOf("name" to JsonVal.Str(name), "argv" to JsonVal.Arr(argv.map { JsonVal.Str(it) }))
@@ -106,59 +84,6 @@ class HerdrCoreTest {
         assertEquals(HerdrError.AGENT_BLOCKED, error.code)
     }
 
-    /** One look at the server: Herdr's sessions and core's terminals together; not installed only where neither is. */
-    @Test
-    fun liveStateAcrossHerdrAndCore() {
-        val tui = """{"id":"cli:agent:list","result":{"agents":[{"pane_id":"w1:p1","agent":"codex","agent_status":"working","cwd":"/home/xfiles/code"}]}}"""
-        val both = listOf("xf-session default", tui, "", "xf-core", LIST, DESK, SHELL, "", "xf-done").joinToString("\n")
-        val running = HerdrReply.liveAcrossSessions(both) as AgentLiveState.Running
-        assertEquals(listOf("default/w1:p1", "@hc/t1"), running.agents.map { it.id })
-
-        val coreOnly = listOf("xf-no-herdr", "xf-core", LIST, DESK, "", "xf-done").joinToString("\n")
-        val only = HerdrReply.liveAcrossSessions(coreOnly) as AgentLiveState.Running
-        assertEquals(listOf("@hc/t1"), only.agents.map { it.id })
-
-        assertEquals(AgentLiveState.NotInstalled, HerdrReply.liveAcrossSessions("xf-no-herdr\nxf-no-hc\nxf-done"))
-        assertEquals(AgentLiveState.NotRunning, HerdrReply.liveAcrossSessions("xf-no-herdr\nxf-core-stopped\nxf-done"))
-        // An older script stopped at a missing Herdr.
-        assertEquals(AgentLiveState.NotInstalled, HerdrReply.liveAcrossSessions("xf-no-herdr"))
-        // A reply that is not herdr-core's counts as no core.
-        assertEquals(AgentLiveState.NotInstalled, HerdrReply.liveAcrossSessions("xf-no-herdr\nxf-core\nusage: hc [-x]\n\nxf-done"))
-    }
-
-    @Test
-    fun scriptsReachCoreTerminals() {
-        val core = HerdrAgent(paneId = "t1", agent = "claude", session = HerdrCore.SESSION)
-        val pane = HerdrAgent(paneId = "w1:p1", agent = "claude", session = "default")
-        val bottoms = HerdrCLI.screenBottoms(listOf(core, pane), ansi = true)
-        assertTrue(bottoms, bottoms.contains($$""""$hc" read '\''t1'\'' </dev/null 2>&1 | tail -n 24"""))
-        assertTrue("a TUI pane as before: $bottoms", bottoms.contains("w1:p1") && bottoms.contains("ansi"))
-        assertNotNull(HerdrReply.screenBottoms("xf-screen @hc/t1\n❯ \nxf-done")["@hc/t1"])
-
-        val closing = HerdrCLI.closePanes(listOf(core))
-        assertTrue(closing, closing.contains("kill --json"))
-        assertTrue(closing, closing.contains("rm --json"))
-        assertFalse("no Herdr needed: $closing", closing.contains("command -v herdr >"))
-        assertTrue("by core's full name: $closing", closing.contains("command -v herdr-core"))
-
-        val live = HerdrCLI.liveAcrossSessions()
-        assertTrue(live, live.contains("get --json"))
-        assertTrue("core is asked only where it runs: $live", live.contains($$"herdr-core/$hn.sock"))
-
-        val open = HerdrCore.openShell("xf-abc", "/home/xfiles/code")
-        for (word in listOf("--bg", "--keep", "--no-parent", "--no-notify", "herdr.space=xfiles", "herdr.tab=xf-abc")) {
-            assertTrue(word, open.contains(word))
-        }
-        // The command bare, as Herdr types it into a pane.
-        assertEquals(
-            """claude '--resume' 'abc' 'it'\''s done'""",
-            HerdrCore.commandLine(AgentKind.CLAUDE, listOf("--resume", "abc", "it's done")),
-        )
-        for (kind in AgentKind.entries) {
-            assertTrue(kind.binaryName, kind.binaryName.all { it.isLetterOrDigit() || it == '-' })
-        }
-    }
-
     /** Core reads its screens without colours: an empty box's hint is known by its words. */
     @Test
     fun plainScreensKnowEachAgentsHint() {
@@ -170,19 +95,6 @@ class HerdrCoreTest {
         assertTrue(AgentScreens.isHint(AgentKind.AGY, "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)"))
         assertFalse(AgentScreens.isHint(AgentKind.CLAUDE, "fix the build"))
         assertFalse(AgentScreens.isHint(AgentKind.GROK, "anything"))
-    }
-
-    @Test
-    fun coreSessionsAreRememberedForTheirProcess() {
-        val memory = CoreSessionMemory()
-        val started = HerdrAgent(paneId = "t3", agent = "claude", session = HerdrCore.SESSION)
-        memory.remember("loc", started, "s1")
-        val running = HerdrAgent(paneId = "t3", agent = "claude", session = HerdrCore.SESSION, processId = 41)
-        assertEquals("found before core named the process", "s1", memory.session("loc", running))
-        val again = HerdrAgent(paneId = "t3", agent = "claude", session = HerdrCore.SESSION, processId = 77)
-        assertNull("a new process in the terminal starts over", memory.session("loc", again))
-        memory.forget("loc", emptyList())
-        assertNull(memory.session("loc", running))
     }
 
     companion object {

@@ -277,7 +277,7 @@ class AgentRemote(val host: AgentHost) {
 
     /**
      * Closes the tabs XFiles opened whose agents have sat idle past their
-     * prompt cache (see [AgentIdleTabs]), at most every few minutes for a
+     * prompt cache (Muxview's core decides which), at most every few minutes for a
      * server unless [force]d. Returns the session ids whose tabs closed.
      * [keep] holds agent or session ids to leave alone, e.g. the one on screen.
      *

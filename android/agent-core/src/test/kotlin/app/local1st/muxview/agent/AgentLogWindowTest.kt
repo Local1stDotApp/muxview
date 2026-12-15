@@ -10,7 +10,6 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.util.zip.GZIPOutputStream
 
 /**
  * Port of `apple/Tests/MuxviewCoreTests/AgentLogWindowTests.swift`. The server's side is
@@ -471,18 +470,5 @@ class AgentLogWindowTest {
         } finally {
             dir.deleteRecursively()
         }
-    }
-
-    // ---- gzip ----
-
-    @Test
-    fun packedOutputUnpacks() {
-        val text = (0 until 40_000).joinToString("") { "line $it of the log, with some text\n" }.toByteArray()
-        val packed = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(text) } }.toByteArray()
-        assertTrue(text.contentEquals(AgentPacked.unpack("xf-gz\n".toByteArray() + packed)))
-        assertTrue("as is".toByteArray().contentEquals(AgentPacked.unpack("xf-plain\nas is".toByteArray())))
-        assertTrue(AgentPacked.unpack("xf-gz\n".toByteArray()).isEmpty())
-        assertTrue(runCatching { AgentPacked.unpack("plain".toByteArray()) }.isFailure)
-        assertTrue(AgentPacked.command(listOf("echo a", "echo b")).startsWith("exec /bin/sh -c 'if command -v gzip"))
     }
 }

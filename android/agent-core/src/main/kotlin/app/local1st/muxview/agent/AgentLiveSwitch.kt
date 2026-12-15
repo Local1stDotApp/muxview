@@ -76,26 +76,6 @@ fun AgentKind.liveSwitchSaves(what: AgentLiveSwitch): String? = ffiLiveSwitchSav
  */
 fun AgentKind.liveModeSaves(current: String?, target: String): String? = ffiLiveModeSaves(toFfi(), current, target)
 
-/**
- * Changing a running Grok Build or Antigravity CLI from the phone with the keys
- * a person uses at the desk: Shift+Tab for the mode, the agent's own `/model`
- * and `/effort` pickers for the model and effort, each step shown in the
- * agent's words. Both save some of these as their defaults, as at the desk
- * ([liveSwitchSaves]); the app asks before. Every call blocks; run it on
- * `Dispatchers.IO`. Mirrors `AgentLiveSwitch.swift` on iOS.
- *
- * Errors are [HerdrError]s with [ClaudeLiveSwitch]'s codes (the menu did not
- * show, or has no such mode), [HerdrError.AGENT_BLOCKED],
- * [HerdrError.INPUT_NOT_EMPTY], or Herdr's own; the screen words them.
- */
-object AgentLive {
-    /** What the screen says the agent runs; null when its box is not on screen. */
-    fun look(kind: AgentKind, screen: String): AgentLiveLook? = liveLookOn(kind.toFfi(), screen)?.toLook()
-
-    /** The picker step on the screen, if one of `/model` or `/effort` is up. */
-    fun step(kind: AgentKind, screen: String): AgentLiveStep? = liveStepOn(kind.toFfi(), screen)?.toStep()
-}
-
 /** The mode, model and effort the screen shows; null while a picker or a dialog is up. */
 fun AgentRemote.liveLook(agent: HerdrAgent, tries: Int = 1): AgentLiveLook? =
     core { it.liveLook(agent.toFfi(), tries) }?.toLook()

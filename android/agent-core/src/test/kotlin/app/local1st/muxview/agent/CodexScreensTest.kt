@@ -275,18 +275,6 @@ class CodexScreensTest {
     }
 
     @Test
-    fun footerShowsWhatWasPicked() {
-        val max = CodexScreens.Footer(model = "GPT-6-Luna", effort = "max", plan = false)
-        assertTrue(CodexLiveSwitch.footerShows(max, "max", "GPT-6-Luna", isDefault = false))
-        assertTrue("More reasoning names no model", CodexLiveSwitch.footerShows(max, "max", null, isDefault = false))
-        assertFalse("the footer has not caught up", CodexLiveSwitch.footerShows(max, "high", null, isDefault = false))
-        assertFalse(CodexLiveSwitch.footerShows(max, "max", "GPT-5.6-Terra", isDefault = false))
-        val plain = CodexScreens.Footer(model = "GPT-6-Luna", effort = null, plan = false)
-        assertTrue("the default reads as default", CodexLiveSwitch.footerShows(plain, "medium", null, isDefault = true))
-        assertFalse(CodexLiveSwitch.footerShows(plain, "low", null, isDefault = false))
-    }
-
-    @Test
     fun movesBetweenRows() {
         assertEquals(listOf("up", "up"), CodexScreens.moves(3, 1))
         assertEquals(listOf("down", "down"), CodexScreens.moves(0, 2))
