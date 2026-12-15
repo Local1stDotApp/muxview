@@ -374,68 +374,6 @@ public struct SessionTranscriptScanner {
     }
 }
 
-/// The person's words in a `user` line of Grok's log. Grok wraps them in
-/// `<user_query>` and sends its own context the same way: the folder and
-/// rules (`<user_info>`), reminders, and reports of work that finished,
-/// marked with a `synthetic_reason`.
-public enum GrokUserText {
-    /// What the person typed; nil for a line Grok wrote. A message typed
-    /// while Grok worked, or after a stop, comes inside Grok's own words
-    /// ("The user sent a message while you were working:").
-    public static func typed(_ text: String, reason: String?, prompted: Bool) -> String? {
-        if let query = SessionTranscriptScanner.element("user_query", in: text) {
-            let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            let images = imageFiles(in: text)
-            guard !typed.isEmpty || !images.isEmpty else { return nil }
-            return (images.map { "[Image: \($0)]" } + (typed.isEmpty ? [] : [typed])).joined(separator: "\n")
-        }
-        // A subagent's prompt, and messages from Grok builds that did not
-        // wrap them, come plain.
-        guard reason == nil, prompted else { return nil }
-        let plain = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !plain.isEmpty, !plain.hasPrefix("<") else { return nil }
-        return plain
-    }
-
-    /// What a report Grok put in the conversation says, without its tags: a
-    /// background command or subagent that finished, a monitor's events.
-    public static func note(_ text: String, reason: String?) -> String? {
-        guard let reason, noteReasons.contains(reason) else { return nil }
-        var body = text
-        for tag in ["system-reminder", "subagent_meta", "subagent_result", "monitor-event", "monitor"] {
-            body = SessionTranscriptScanner.unwrapping(tag, in: body)
-        }
-        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    static let noteReasons: Set<String> = ["task_completed", "subagent_completed", "notification_drain"]
-
-    /// The images Grok saved for a message (`<image_files>`), by path.
-    static func imageFiles(in text: String) -> [String] {
-        guard let list = SessionTranscriptScanner.element("image_files", in: text) else { return [] }
-        return list.split(whereSeparator: \.isNewline).compactMap { line in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard let dot = trimmed.firstIndex(of: "."), trimmed[..<dot].allSatisfy(\.isNumber), !trimmed[..<dot].isEmpty else { return nil }
-            let path = trimmed[trimmed.index(after: dot)...].trimmingCharacters(in: .whitespaces)
-            return path.hasPrefix("/") ? path : nil
-        }
-    }
-}
-
-/// The person's words in an Antigravity CLI `USER_INPUT` step: the CLI
-/// wraps them in `<USER_REQUEST>` and adds notes for the model after them
-/// (`<ADDITIONAL_METADATA>`, `<USER_SETTINGS_CHANGE>`).
-public enum AgyUserText {
-    public static func typed(_ content: String) -> String? {
-        let request = SessionTranscriptScanner.element("USER_REQUEST", in: content)
-        let trimmed = (request ?? content).trimmingCharacters(in: .whitespacesAndNewlines)
-        // Without the wrapper, a tagged block is the CLI's own.
-        guard !trimmed.isEmpty, request != nil || !trimmed.hasPrefix("<") else { return nil }
-        return trimmed
-    }
-}
-
 /// What the person typed in a Codex user message.
 ///
 /// Codex and its apps send more than that in the user's name: the

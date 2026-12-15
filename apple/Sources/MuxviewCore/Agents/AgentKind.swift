@@ -113,68 +113,6 @@ public struct AgentServer: Equatable, Sendable {
     }
 }
 
-/// One `exec` that finds the agents' folders on a server, and Rex.
-public enum AgentProbe {
-    public static let doneMarker = "xf-done"
-    static let rexMarker = "xf-rex"
-
-    public static func command() -> String {
-        // `kind:folder` pairs; a folder never holds a colon or a space.
-        let pairs = AgentKind.allCases.map { "\($0.rawValue):\($0.folderName)" }.joined(separator: " ")
-        // A new session starts in a Herdr pane, which runs the person's
-        // interactive shell. Tools installed through nvm or a line in .zshrc
-        // are only on that shell's PATH, so it is asked too (for at most a
-        // few seconds: an rc file may start something that never returns).
-        let has = #"has() { command -v "$1" >/dev/null 2>&1 && return 0; "#
-            + #"${SHELL:-/bin/sh} -ic "command -v $1" >/dev/null 2>&1 </dev/null & p=$!; "#
-            + #"(sleep 5; kill $p 2>/dev/null) >/dev/null 2>&1 & k=$!; "#
-            + #"wait $p; r=$?; kill $k 2>/dev/null; return $r; }"#
-        return AgentShell.login([
-            has,
-            #"for p in \#(pairs); do a=${p%%:*}; d=${p#*:}; [ -d "$HOME/$d" ] && echo "xf-agent $a $HOME/$d" && has $a && echo "xf-bin $a"; done"#,
-            Rex.resolve,
-            #"[ -n "$rx" ] && echo \#(rexMarker)"#,
-            "echo \(doneMarker)",
-        ])
-    }
-
-    /// The folders and Rex, or nil as `parse` says.
-    public static func parseServer(_ output: String) -> AgentServer? {
-        guard let homes = parse(output) else { return nil }
-        let rex = output.split(whereSeparator: \.isNewline).contains { $0.trimmingCharacters(in: .whitespaces) == rexMarker }
-        return AgentServer(homes: homes, rex: rex)
-    }
-
-    /// Nil when the output never reached the end marker (a failed exec must
-    /// not read as "no agents here").
-    public static func parse(_ output: String) -> [AgentHome]? {
-        var paths: [AgentKind: String] = [:]
-        var binaries: Set<AgentKind> = []
-        var complete = false
-        for raw in output.split(whereSeparator: \.isNewline) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            if line == doneMarker {
-                complete = true
-            } else if line.hasPrefix("xf-agent ") {
-                let rest = line.dropFirst("xf-agent ".count)
-                guard let space = rest.firstIndex(of: " "),
-                      let kind = AgentKind(rawValue: String(rest[..<space]))
-                else { continue }
-                let path = rest[rest.index(after: space)...].trimmingCharacters(in: .whitespaces)
-                if path.hasPrefix("/") { paths[kind] = path }
-            } else if line.hasPrefix("xf-bin ") {
-                if let kind = AgentKind(rawValue: String(line.dropFirst("xf-bin ".count))) {
-                    binaries.insert(kind)
-                }
-            }
-        }
-        guard complete else { return nil }
-        return AgentKind.allCases.compactMap { kind in
-            paths[kind].map { AgentHome(kind: kind, path: $0, binaryInstalled: binaries.contains(kind)) }
-        }
-    }
-}
-
 /// How the agent screens show a path.
 public enum AgentDisplay {
     /// The path between Unicode left-to-right isolate marks. A path reads left

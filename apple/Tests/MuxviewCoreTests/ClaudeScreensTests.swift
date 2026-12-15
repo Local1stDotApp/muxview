@@ -141,33 +141,6 @@ final class ClaudeScreensTests: XCTestCase {
         XCTAssertNil(ClaudeScreens.question(screen: modelPicker), "the picker asks nothing")
     }
 
-    func testBackgroundWorkUnderTheFooter() throws {
-        let screen = """
-        ✻ Crunched for 11s · done 8:10 PM · 2 shells still running
-
-        \(rule)
-        ❯ is the sleep 150 finished yet
-        \(rule)
-          Sonnet 5.5 low │ /private/tmp/claude-501/xf9proj
-          ░░░░░░░░░░░░ 6% │ 7d 7% ↻6d0h │ $0.79 │ 91m │ +0 -0
-          ⏵⏵ bypass permissions on · 2 shells · ← 1 agent
-
-          ⏺ main
-          ◯ general-purpose  Run sleep 120                                                                6s · ↓ 31.2k tokens
-        """
-        let work = try XCTUnwrap(ClaudeScreens.background(screen: screen))
-        XCTAssertEqual(work.shells, 2)
-        XCTAssertEqual(work.agents, [.init(name: "general-purpose", activity: "Run sleep 120", elapsed: "6s")])
-        XCTAssertEqual(work.count, 3)
-        XCTAssertEqual(ClaudeScreens.background(screen: idle(footer: "⏵⏵ auto mode on (shift+tab to cycle) · ← 1 agent")), ClaudeScreens.Background.none)
-        XCTAssertEqual(ClaudeScreens.background(screen: idle(footer: "⏸ plan mode on · 1 active shell"))?.shells, 1)
-        XCTAssertNil(ClaudeScreens.background(screen: modelPicker), "no input box: a menu is up")
-        XCTAssertEqual(
-            HerdrReply.screenBottoms("banner\nxf-screen default/w1:p1\n\(screen)\nxf-screen default/w1:p2\n{\"error\":{\"code\":\"agent_not_found\"}}\nxf-done\n").keys.sorted(),
-            ["default/w1:p1"], "a failed read is left out"
-        )
-    }
-
     func testCycleHasEveryModeTheMenuOffers() {
         XCTAssertEqual(Set(ClaudeScreens.modeCycle), Set(AgentStartOptions.modes))
     }

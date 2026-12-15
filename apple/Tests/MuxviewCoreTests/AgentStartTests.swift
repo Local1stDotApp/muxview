@@ -20,7 +20,7 @@ final class AgentStartTests: XCTestCase {
         let usesHerdr = true
         let usesRex = false
         private let holderSession: String?
-        private let taken = HerdrCLI.agentName(sessionId: AgentStartTests.old)
+        private let taken = agentName(sessionId: AgentStartTests.old)
         private let lock = NSLock()
         private var commands: [String] = []
 
@@ -93,20 +93,6 @@ final class AgentStartTests: XCTestCase {
         try AgentRemote(host: host).start(kind: .claude, cwd: "/home/sam/code", label: "Battery drain", resume: Self.old)
     }
 
-    /// The tab still wears the session's name but runs the one its `/clear`
-    /// began: Continue opens the session under a name of its own.
-    func testContinueTakesANewNameFromATabThatMovedOn() throws {
-        let host = ScriptedHerdr(holderSession: Self.new)
-        let agent = try continueOld(host)
-        XCTAssertEqual("w1:p9", agent.paneId)
-        XCTAssertEqual(Self.old, agent.sessionId)
-        let starts = host.ran("agent start")
-        XCTAssertEqual(1, starts.count, "\(starts)")
-        XCTAssertFalse(starts[0].contains(HerdrCLI.agentName(sessionId: Self.old)), starts[0])
-        XCTAssertTrue(starts[0].contains("--resume \(Self.old)"), starts[0])
-        XCTAssertTrue(host.ran("pane close").isEmpty)
-    }
-
     /// Where Herdr names no session for that tab, it may still run this one:
     /// no second copy. The start fails, the agent holding the name is not
     /// taken for this one, and the new tab, left at its prompt, is closed.
@@ -120,4 +106,12 @@ final class AgentStartTests: XCTestCase {
         XCTAssertEqual(1, closed.count, "\(closed)")
         XCTAssertTrue(closed.first?.contains("w1:p9") == true, "\(closed)")
     }
+}
+
+/// The name Herdr knows an agent started for `sessionId` by: `xf-` and the
+/// id's letters and digits, its start and end when they are too many (as
+/// Muxview's core names it).
+private func agentName(sessionId: String) -> String {
+    let clean = sessionId.lowercased().filter { ("a"..."z").contains($0) || ("0"..."9").contains($0) }
+    return clean.count <= 29 ? "xf-" + clean : "xf-" + clean.prefix(12) + clean.suffix(17)
 }

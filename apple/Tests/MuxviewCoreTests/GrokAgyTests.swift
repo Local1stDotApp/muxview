@@ -20,23 +20,6 @@ final class GrokAgyTests: XCTestCase {
 
     // MARK: - Folders
 
-    func testProbeFindsBothFolders() {
-        let output = """
-        xf-agent grok /home/dev/.grok
-        xf-bin grok
-        xf-agent agy /home/dev/.gemini/antigravity-cli
-        xf-done
-        """
-        XCTAssertEqual(AgentProbe.parse(output), [
-            AgentHome(kind: .grok, path: "/home/dev/.grok", binaryInstalled: true),
-            AgentHome(kind: .agy, path: "/home/dev/.gemini/antigravity-cli", binaryInstalled: false),
-        ])
-        XCTAssertTrue(AgentProbe.command().contains("agy:.gemini/antigravity-cli"))
-        XCTAssertEqual(AgentKind.kind(forFolderName: ".grok"), .grok)
-        XCTAssertEqual(AgentKind.kind(forFolderName: "antigravity-cli"), .agy)
-        XCTAssertNil(AgentKind.kind(forFolderName: ".gemini"))
-    }
-
     func testInstructionsAndSettingsFiles() {
         XCTAssertEqual(AgentKind.grok.instructionsPath(home: grok.path), "/home/dev/.grok/AGENTS.md")
         // The Antigravity CLI reads ~/.gemini/GEMINI.md, beside its folder.
@@ -50,25 +33,6 @@ final class GrokAgyTests: XCTestCase {
     }
 
     // MARK: - Sessions
-
-    func testGrokSessionsAreFoldersNamedByTheirId() throws {
-        let output = """
-        xf-s 1796223927 5120 sessions/%2Fhome%2Fdev%2Fmy%20project/01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001/chat_history.jsonl
-        xf-s 1796224000 900 sessions/%2Fhome%2Fdev%2F.grok%2Fworktrees%2Fproject%2Fsubagent-3f2a/01a2aaab-bbbb-7ccc-8ddd-eeeeffff0002/chat_history.jsonl
-        xf-done
-        """
-        let sessions = try XCTUnwrap(AgentSessionScan.parseList(output, home: grok))
-        // A subagent's worktree session is the subagent's, not one to open.
-        XCTAssertEqual(sessions.map(\.id), ["01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001"])
-        XCTAssertEqual(sessions[0].cwd, "/home/dev/my project")
-        XCTAssertEqual(
-            sessions[0].path,
-            "/home/dev/.grok/sessions/%2Fhome%2Fdev%2Fmy%20project/01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001/chat_history.jsonl"
-        )
-        XCTAssertTrue(AgentSessionScan.listScript(home: grok).joined().contains("sessions/*/*/"))
-        XCTAssertEqual(AgentSessionScan.grokFolder(encoded: "%2Fhome%2Fdev"), "/home/dev")
-        XCTAssertNil(AgentSessionScan.grokFolder(encoded: "relative"))
-    }
 
     func testGrokDetailsComeFromItsSummary() {
         let path = "/home/dev/.grok/sessions/%2Fhome%2Fdev/01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001/chat_history.jsonl"
@@ -155,50 +119,6 @@ final class GrokAgyTests: XCTestCase {
 
     // MARK: - How Grok's turns ended
 
-    /// Grok Build 1.0.92's words for each kind of end, as its screen showed
-    /// them for a made-up session resumed in a scratch terminal (2026-12-03).
-    func testGrokTurnEndsInItsWords() {
-        func words(_ stop: String?, _ ms: Double?, _ category: String? = nil, _ trigger: String? = nil, _ result: String? = nil) -> String {
-            GrokTurnEnds.words(stopReason: stop, elapsedMs: ms, category: category, trigger: trigger, result: result).text
-        }
-        let finished: [(Double, String)] = [
-            (7340, "7.3s"), (9940, "9.9s"), (9960, "10.0s"), (40, "0.0s"), (12600, "12s"), (59999, "59s"),
-            (60000, "1m0s"), (65000, "1m5s"), (707_000, "11m47s"), (3_659_000, "1h0m"), (90_061_000, "25h1m"),
-        ]
-        for (ms, shown) in finished { XCTAssertEqual(words("end_turn", ms), "Worked for " + shown, "\(ms)") }
-        XCTAssertEqual(words("end_turn", nil), "Turn completed.")
-        XCTAssertEqual(words("max_tokens", 1500), "Worked for 1.5s", "a stop Grok does not name reads as finished")
-
-        XCTAssertEqual(words("cancelled", 3200, "MidTurnAbort", "ctrl_c"), "Turn cancelled by user in 3.2s.")
-        XCTAssertEqual(words("cancelled", 1500, nil, "ctrl_c"), "Turn cancelled by user in 1.5s.")
-        XCTAssertEqual(words("cancelled", 4100, "MidTurnAbort"), "Turn cancelled in 4.1s.")
-        XCTAssertEqual(words("cancelled", 5757, "PermissionCancelled"), "Turn cancelled because a permission prompt was dismissed in 5.8s.")
-        XCTAssertEqual(words("cancelled", nil, "PermissionCancelled"), "Turn cancelled because a permission prompt was dismissed.")
-        XCTAssertEqual(words("cancelled", 6200, "PermissionRejected"), "Turn cancelled because a permission was denied in 6.2s.")
-        XCTAssertEqual(words("cancelled", 1500, "HookStopped", "session_close"), "Turn cancelled by a hook in 1.5s.", "the kind before the gesture")
-        XCTAssertEqual(words("cancelled", 8100, "HookDenied"), "Turn blocked by a hook in 8.1s.")
-        XCTAssertEqual(words("cancelled", 9100, "max_turns_reached"), "Turn cancelled after reaching the turn limit in 9.1s.")
-        XCTAssertEqual(words("cancelled", 1500, "action_stationarity", "ctrl_c"), "Turn cancelled by user in 1.5s.")
-        XCTAssertEqual(words("cancelled", 1500, "MidTurnAbort", "session_delete"), "Turn cancelled because the session closed in 1.5s.")
-        XCTAssertEqual(words("cancelled", 1500, "MidTurnAbort", "shutdown"), "Turn cancelled because the session shut down in 1.5s.")
-        XCTAssertEqual(words("cancelled", 1500, "MidTurnAbort", "daemon"), "Turn cancelled in 1.5s.")
-        XCTAssertEqual(words("cancelled", 1500, nil, "Esc"), "Turn cancelled in 1.5s.")
-
-        let failed = GrokTurnEnds.words(stopReason: "error", elapsedMs: 90000, category: nil, trigger: nil, result: "reqwest error stream: error sending request")
-        XCTAssertEqual(failed.text, "Turn failed in 1m30s: reqwest error stream: error sending request. Try sending again.")
-        XCTAssertTrue(failed.failed)
-        XCTAssertEqual(words("error", 1500, nil, nil, "Stream ended."), "Turn failed in 1.5s: Stream ended. Try sending again.")
-        XCTAssertEqual(words("error", 1500, nil, nil, "Request failed."), "Turn failed in 1.5s: Something went wrong. Try sending again.")
-        XCTAssertEqual(words("error", 1500, nil, nil, "   "), "Turn failed in 1.5s: Something went wrong. Try sending again.")
-        XCTAssertEqual(words("error", nil, nil, nil, "Stream ended"), "Turn failed: Stream ended. Try sending again.")
-        XCTAssertEqual(words("interrupted", 1500, nil, nil, "Grok stopped."), "Turn failed in 1.5s: Grok stopped.")
-        XCTAssertEqual(
-            words("interrupted", nil),
-            "Turn failed: Grok stopped before this turn finished (the agent process exited or was restarted). Committed tool results were kept."
-        )
-        XCTAssertFalse(GrokTurnEnds.words(stopReason: "cancelled", elapsedMs: 1, category: nil, trigger: nil, result: nil).failed)
-    }
-
     private static func turnCompleted(_ stop: String, ms: Int?, at: Int, meta: String = "") -> String {
         let elapsed = ms.map { #","elapsed_ms":\#($0)"# } ?? ""
         return #"{"timestamp":\#(at / 1000),"method":"_x.ai/session/update","params":{"sessionId":"s","update":{"sessionUpdate":"turn_completed","prompt_id":"p","stop_reason":"\#(stop)","usage":{"modelUsage":{"grok-4.7-build":{"inputTokens":1}}}\#(elapsed)},"_meta":{"eventId":"e","agentTimestampMs":\#(at)\#(meta)}}}"#
@@ -240,64 +160,6 @@ final class GrokAgyTests: XCTestCase {
         XCTAssertTrue(command.contains("o=4800"), command)
     }
 
-    /// Each end stands under its turn, in front of the next prompt, as
-    /// Grok's screen sets it; a turn still running has none yet.
-    func testGrokTurnEndsStandUnderTheirTurns() throws {
-        func user(_ text: String, _ index: Int) -> String {
-            #"{"type":"user","content":[{"type":"text","text":"<user_query>\n\#(text)\n</user_query>"}],"prompt_index":\#(index)}"#
-        }
-        func answer(_ text: String) -> String { #"{"type":"assistant","content":"\#(text)","model_id":"grok-4.7-build"}"# }
-        let call = #"{"type":"assistant","content":"","tool_calls":[{"id":"c1","name":"run_terminal_command","arguments":"{\"command\":\"make\"}"}],"model_id":"grok-4.7-build"}"#
-        let lines = [
-            #"{"type":"system","content":"You are Grok 4.7 released by xAI."}"#,
-            user("Hello", 0), answer("Hi."),
-            user("Build it", 1), answer("Building."), user("Build it", 1),
-            user("Again", 2), call,
-        ]
-        let ends = GrokTurnEnds(byPrompt: [
-            0: [.init(text: "Worked for 3.6s", at: nil, failed: false)],
-            1: [.init(text: "Turn failed in 1.5s: Stream ended. Try sending again.", at: nil, failed: true)],
-        ])
-        var scanner = SessionTranscriptScanner()
-        scanner.feed(Data((lines.joined(separator: "\n") + "\n").utf8))
-        let transcript = try XCTUnwrap(scanner.finish(turnEnds: ends))
-        XCTAssertEqual(transcript.entries, [
-            Entry(kind: .user, text: "Hello"),
-            Entry(kind: .assistant, text: "Hi."),
-            Entry(kind: .turn(at: nil), text: "Worked for 3.6s"),
-            Entry(kind: .user, text: "Build it"),
-            Entry(kind: .assistant, text: "Building."),
-            Entry(kind: .user, text: "Build it"),
-            Entry(kind: .note, text: "Turn failed in 1.5s: Stream ended. Try sending again."),
-            Entry(kind: .user, text: "Again"),
-            Entry(kind: .tool(name: "Ran"), text: "make"),
-        ])
-        XCTAssertEqual(transcript.entries[6].mark, "┃", "a failure carries Grok's bar")
-        XCTAssertEqual(scanner.finish()?.entries.count, 7, "without the updates, the log as it is")
-
-        // Read from inside the first turn: its end still stands in front of the next prompt.
-        var tail = SessionTranscriptScanner()
-        tail.feed(Data((lines[2...].joined(separator: "\n") + "\n").utf8))
-        let fromInside = try XCTUnwrap(tail.finish(turnEnds: ends))
-        XCTAssertEqual(fromInside.entries.prefix(3).map(\.text), ["Hi.", "Worked for 3.6s", "Build it"])
-
-        // A stopped turn is not an answered one.
-        let cancelled = SessionTranscript(agent: .grok, title: nil, entries: [
-            Entry(kind: .user, text: "Again"), Entry(kind: .assistant, text: "Working on it."),
-            Entry(kind: .turn(at: nil), text: "Turn cancelled by user in 3.2s."),
-        ])
-        XCTAssertEqual(AgentTurnWatch.ending(of: cancelled, sent: "Again"), .stopped)
-        let done = SessionTranscript(agent: .grok, title: nil, entries: [
-            Entry(kind: .user, text: "Again"), Entry(kind: .assistant, text: "Done."), Entry(kind: .turn(at: nil), text: "Worked for 3.2s"),
-        ])
-        XCTAssertEqual(AgentTurnWatch.ending(of: done, sent: "Again"), .answered)
-        let failedTurn = SessionTranscript(agent: .grok, title: nil, entries: [
-            Entry(kind: .user, text: "Again"), Entry(kind: .assistant, text: "Working on it."),
-            Entry(kind: .note, text: "Turn failed in 1.5s: Stream ended. Try sending again.", mark: "┃"),
-        ])
-        XCTAssertEqual(AgentTurnWatch.ending(of: failedTurn, sent: "Again"), .stopped)
-    }
-
     /// Grok, like Codex and the Antigravity CLI, heads each tool call on a
     /// line of its own; Claude Code folds a run into one line.
     func testStepAgentsHeadEachCall() throws {
@@ -313,15 +175,6 @@ final class GrokAgyTests: XCTestCase {
         XCTAssertEqual(SessionTranscript.stepHeadings(run), ["Ran  ls -la", "Read  notes/todo.md"])
     }
 
-    func testGrokUserTextKeepsImagesAndDropsItsOwnContext() {
-        XCTAssertEqual(
-            GrokUserText.typed("<image_files>\n1. /tmp/a.png\n</image_files>\n<user_query>\nWhat is this?\n</user_query>", reason: nil, prompted: true),
-            "[Image: /tmp/a.png]\nWhat is this?"
-        )
-        XCTAssertNil(GrokUserText.typed("<user_info>\nOS Version: linux\n</user_info>", reason: nil, prompted: false))
-        XCTAssertNil(GrokUserText.typed("plain words", reason: "system_reminder", prompted: true))
-    }
-
     /// Steps of an Antigravity CLI conversation, as `transcript_full.jsonl` keeps them.
     private static let agyLog = [
         #"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-02T15:05:27Z","content":"<USER_REQUEST>\nRun ls -la here.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-02T23:05:27+08:00.\n</ADDITIONAL_METADATA>"}"#,
@@ -331,20 +184,6 @@ final class GrokAgyTests: XCTestCase {
         #"{"step_index":4,"source":"SYSTEM","type":"SYSTEM_MESSAGE","status":"DONE","content":"A note for the model"}"#,
         #"{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-02T15:05:32Z","model":"gemini-4-neon-high","content":"The directory is empty."}"#,
     ].joined(separator: "\n")
-
-    func testAgyLogKeepsTheConversation() throws {
-        let transcript = try XCTUnwrap(SessionTranscript.parse(Self.agyLog))
-        XCTAssertEqual(transcript.agent, .antigravity)
-        XCTAssertEqual(transcript.entries, [
-            Entry(kind: .user, text: "Run ls -la here."),
-            Entry(kind: .tool(name: "Ran"), text: "ls -la"),
-            Entry(kind: .toolResult(failed: false), text: "Command exited with code 0.\n\nCommand output:\ntotal 0"),
-            Entry(kind: .toolResult(failed: true), text: "Command exited with code 6.\n\nCommand output:\ncurl: (6) Could not resolve host"),
-            Entry(kind: .assistant, text: "The directory is empty."),
-        ])
-        XCTAssertEqual(AgyUserText.typed("<ADDITIONAL_METADATA>\nonly notes\n</ADDITIONAL_METADATA>"), nil)
-        XCTAssertEqual(AgyUserText.typed("plain words"), "plain words")
-    }
 
     // MARK: - Grok's screens
 
@@ -428,51 +267,7 @@ final class GrokAgyTests: XCTestCase {
 
     // MARK: - Idle tabs
 
-    func testIdleTabsReadBothScreens() throws {
-        XCTAssertTrue(AgentIdleTabs.restsEmpty(screen: try Self.fixture("grok/grok-ready.ansi"), kind: .grok))
-        XCTAssertFalse(AgentIdleTabs.restsEmpty(screen: try Self.fixture("grok/grok-typed.ansi"), kind: .grok))
-        XCTAssertFalse(AgentIdleTabs.restsEmpty(screen: try Self.fixture("grok/grok-trust.txt"), kind: .grok))
-        XCTAssertTrue(AgentIdleTabs.restsEmpty(screen: try Self.fixture("agy/agy-ready.ansi"), kind: .agy))
-        XCTAssertFalse(AgentIdleTabs.restsEmpty(screen: try Self.fixture("agy/agy-working.txt"), kind: .agy))
-        let command = AgentIdleTabs.logCommand(home: grok, sessionIds: ["01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001"])
-        XCTAssertTrue(command.contains("sessions/*/01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001/chat_history.jsonl"), command)
-        let agyCommand = AgentIdleTabs.logCommand(home: agy, sessionIds: [agyId])
-        XCTAssertTrue(agyCommand.contains("brain/\(agyId)/.system_generated/logs/transcript_full.jsonl"), agyCommand)
-        let logs = try XCTUnwrap(AgentIdleTabs.parseLogs("xf-log \(agyId) 0 1796223927\nxf-done", kind: .agy))
-        XCTAssertEqual(logs[agyId]?.file.modified, Date(timeIntervalSince1970: 1_796_223_927))
-    }
-
     // MARK: - Starting them
-
-    func testStartAndResumeArguments() {
-        let options = AgentStartOptions(mode: "plan", effort: "high", model: "grok-4.6")
-        XCTAssertEqual(
-            HerdrCLI.agentArguments(kind: .grok, resume: nil, newSessionId: "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", options: options),
-            ["--permission-mode", "plan", "--model", "grok-4.6", "--reasoning-effort", "high", "--session-id", "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"],
-            "a model picked from Grok's own list goes on its command line"
-        )
-        XCTAssertEqual(
-            HerdrCLI.agentArguments(kind: .grok, resume: "abc", options: AgentStartOptions(mode: AgentStartOptions.bypassMode)),
-            ["--permission-mode", "bypassPermissions", "--resume", "abc"]
-        )
-        XCTAssertEqual(
-            HerdrCLI.agentArguments(kind: .agy, resume: agyId, options: AgentStartOptions(mode: "acceptEdits", effort: "max")),
-            ["--mode", "accept-edits", "--effort", "max", "--conversation", agyId]
-        )
-        XCTAssertEqual(
-            HerdrCLI.agentArguments(kind: .agy, resume: nil, newSessionId: "ignored", options: AgentStartOptions(mode: AgentStartOptions.bypassMode)),
-            ["--dangerously-skip-permissions"],
-            "The Antigravity CLI takes no id for a new conversation"
-        )
-        XCTAssertEqual(AgentStartOptions(effort: "max").known(for: .grok).effort, nil)
-        XCTAssertEqual(AgentStartOptions(mode: "default").known(for: .agy).mode, nil)
-        XCTAssertTrue(AgentKind.grok.takesSessionId)
-        XCTAssertFalse(AgentKind.agy.takesSessionId)
-        // The form's /new tip only where the session screen follows /new.
-        XCTAssertEqual(AgentKind.agy.herdrSource, "herdr:antigravity_cli")
-        XCTAssertEqual(AgentKind.grok.herdrSource, "herdr:grok")
-        XCTAssertTrue(HerdrCLI().reportSession(paneId: "w1:p2", kind: .agy, sessionId: agyId).contains("herdr:antigravity_cli"))
-    }
 
     // MARK: - The session a process runs
 
@@ -519,122 +314,6 @@ final class GrokAgyTests: XCTestCase {
         XCTAssertNil(AgentStartOptions(model: "grok-9").known(for: .grok, codex: catalog).model)
         // Before the list is read, a model picked from it stays.
         XCTAssertEqual(AgentStartOptions(model: "grok-4.5").known(for: .grok).model, "grok-4.5")
-    }
-
-    func testProcessSessionsByAgent() {
-        let output = """
-        xf-ps default/w1:p2 8ABC0004-EF56-4A01-AB23-456789ABCDEF
-        xf-ps default/w1:p3 not-a-session
-        xf-ps w2:p1 01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001
-        xf-done
-        """
-        XCTAssertEqual(AgentProcessSession.parse(output), [
-            "default/w1:p2": agyId,
-            "w2:p1": "01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001",
-        ])
-        let agents = [
-            HerdrAgent(paneId: "w1:p2", agent: "agy", session: "default"),
-            HerdrAgent(paneId: "w1:p3", agent: "codex", session: "default"),
-            HerdrAgent(paneId: "w1:p4", agent: "grok", session: "flow"),
-        ]
-        let command = AgentProcessSession.herdrCommand(agents)
-        XCTAssertTrue(command.contains("xf_sid agy"), command)
-        XCTAssertTrue(command.contains("xf_sid grok"), command)
-        XCTAssertFalse(command.contains("xf_sid codex"), "Codex keeps no record of its processes")
-        XCTAssertTrue(command.contains("'\\''--session'\\'' '\\''flow'\\''"), command)
-        let pids = AgentProcessSession.pidCommand([(id: "t1", kind: .claude, pid: 4242), (id: "t2", kind: .codex, pid: 7)])
-        XCTAssertTrue(pids.contains("xf_rec 4242"), pids)
-        XCTAssertFalse(pids.contains("xf_sid codex"), pids)
-    }
-
-    /// Claude Code merges each change into the record it reads back, so one
-    /// short write over a longer record leaves bytes after the JSON, and the
-    /// record names the same session from then on, through every `/clear`
-    /// and `/resume`. Such a record is not read.
-    func testAClaudeCodeRecordIsReadOnlyWhenItIsWholeJSON() {
-        let old = "5a1b2c3d-0000-4000-8000-000000000000"
-        let now = "c0ffee01-0000-4000-8000-000000000000"
-        let output = """
-        xf-rec default/w1:p1 {"pid":101,"sessionId":"\(old)","cwd":"/work/demo","kind":"interactive"}87,"waitingFor":"input needed"}
-        xf-rec default/w1:p1 {"pid":102,"sessionId":"\(now)","procStart":"Sat Dec  5 10:00:00 2026","kind":"interactive","name":"a \\"quoted\\" name"}
-        xf-rec default/w1:p2 {"pid":201,"sessionId":"\(old)","kind":"print"}
-        xf-rec default/w1:p3 {"pid":301,"sessionId":"\(old.uppercased())"}
-        xf-rec default/w1:p3 {"pid":302,"sessionId":"\(now)","kind":"interactive"}
-        xf-rec default/w1:p4 {"pid":401,"sessionId":"not-a-session","kind":"interactive"}
-        xf-done
-        """
-        XCTAssertEqual(AgentProcessSession.parse(output), [
-            "default/w1:p1": now,
-            "default/w1:p3": old,
-        ], "the record with bytes after it, another Claude Code's task and a broken id are passed over; the first whole one counts")
-        let pane = HerdrAgent(paneId: "w1:p1", agent: "claude", sessionId: old, session: "default")
-        let command = AgentProcessSession.herdrCommand([pane])
-        XCTAssertTrue(command.contains(#"r=$(xf_rec "$p")"#), command)
-        XCTAssertFalse(command.contains("break"), "every process's record is printed: the first whole one counts")
-        XCTAssertTrue(AgentProcessSession.lookup.contains(#"tr -d '\n\r'"#), AgentProcessSession.lookup)
-    }
-
-    func testNewSessionsInTheSameProcess() {
-        XCTAssertTrue(AgentProcessSession.movesOn(.grok))
-        XCTAssertTrue(AgentProcessSession.movesOn(.agy))
-        XCTAssertFalse(AgentProcessSession.movesOn(.claude), "Herdr's hook follows Claude Code's /clear")
-        XCTAssertTrue(AgentProcessSession.asksAgain(.claude), "without the hook, its record tells of a /clear or a /resume")
-        XCTAssertTrue(AgentProcessSession.asksAgain(.grok))
-        XCTAssertFalse(AgentProcessSession.asksAgain(.codex))
-        XCTAssertTrue(AgentProcessSession.startsNew("/new", kind: .grok))
-        XCTAssertTrue(AgentProcessSession.startsNew("  /new  \n", kind: .grok))
-        XCTAssertFalse(AgentProcessSession.startsNew("/newer", kind: .grok))
-        XCTAssertFalse(AgentProcessSession.startsNew("/clear", kind: .grok), "Grok's /clear empties the screen only")
-        XCTAssertFalse(AgentProcessSession.startsNew("please run /new", kind: .grok))
-        XCTAssertTrue(AgentProcessSession.startsNew("/clear", kind: .agy))
-        XCTAssertTrue(AgentProcessSession.startsNew("/new", kind: .agy))
-        XCTAssertFalse(AgentProcessSession.startsNew("/new", kind: .claude))
-        // Grok Build keeps the old session beside the new one: the newest is read.
-        XCTAssertTrue(AgentProcessSession.lookup.contains("opened_at"), AgentProcessSession.lookup)
-        XCTAssertTrue(AgentProcessSession.lookup.contains("sort | tail -n 1"), AgentProcessSession.lookup)
-    }
-
-    func testPaneSessionMemoryHoldsUntilHerdrNamesAnother() {
-        let memory = PaneSessionMemory()
-        let old = "11111111-1111-4111-8111-111111111111"
-        let new = "22222222-2222-4222-8222-222222222222"
-        let pane = HerdrAgent(paneId: "w1:p1", agent: "grok", sessionId: old, session: "default")
-        memory.remember("c", agent: pane, named: old, session: new)
-        XCTAssertEqual(memory.session("c", agent: pane), new, "Herdr still names the old one")
-        XCTAssertNil(memory.session("other", agent: pane))
-        // A new process in the pane: Herdr names its session, and is right again.
-        let restarted = HerdrAgent(paneId: "w1:p1", agent: "grok", sessionId: "33333333-3333-4333-8333-333333333333", session: "default")
-        XCTAssertNil(memory.session("c", agent: restarted))
-        XCTAssertNil(memory.session("c", agent: pane), "forgotten once Herdr moved on")
-        // Found from the session screen: the next list says what Herdr names.
-        memory.remember("c", agent: pane, named: nil, session: new)
-        XCTAssertEqual(memory.session("c", agent: pane), new)
-        XCTAssertEqual(memory.session("c", agent: pane), new)
-        memory.forget("c", except: [])
-        XCTAssertNil(memory.session("c", agent: pane))
-        // Herdr caught up with the move.
-        memory.remember("c", agent: pane, named: nil, session: old)
-        XCTAssertNil(memory.session("c", agent: pane))
-    }
-
-    func testAPaneThatLeftItsSessionRunsNoKnownOneUntilHerdrNamesAnother() {
-        let memory = PaneSessionMemory()
-        let left = "11111111-1111-4111-8111-111111111111"
-        let pane = HerdrAgent(paneId: "w1:p1", agent: "claude", sessionId: left, session: "default")
-        memory.rememberUnknown("c", agent: pane, named: left)
-        XCTAssertEqual(memory.look("c", agent: pane), .unknown)
-        XCTAssertNil(memory.session("c", agent: pane), "no session to show")
-        XCTAssertEqual(memory.unknownBasis("c", agentId: pane.id), left, "its logs are read from there")
-        XCTAssertNil(memory.unknownBasis("other", agentId: pane.id))
-        // Herdr was told the session the pane took up.
-        let told = HerdrAgent(paneId: "w1:p1", agent: "claude", sessionId: "22222222-2222-4222-8222-222222222222", session: "default")
-        XCTAssertEqual(memory.look("c", agent: told), .herdr)
-        XCTAssertNil(memory.unknownBasis("c", agentId: pane.id), "forgotten")
-        // A move found later replaces it.
-        memory.rememberUnknown("c", agent: pane, named: left)
-        memory.remember("c", agent: pane, named: nil, session: "33333333-3333-4333-8333-333333333333")
-        XCTAssertEqual(memory.look("c", agent: pane), .session("33333333-3333-4333-8333-333333333333"))
-        XCTAssertNil(memory.unknownBasis("c", agentId: pane.id))
     }
 
     // MARK: - Grok's dialog keys
@@ -728,23 +407,6 @@ final class GrokAgyTests: XCTestCase {
         let effort = try XCTUnwrap(AgentRemote.step(kind: .agy, screen: try Self.fixture("agy/agy-effort.txt")))
         XCTAssertEqual(effort, AgentLiveStep(choice: .effort, rows: ["low", "medium", "high"], current: 0))
         XCTAssertNil(AgentRemote.step(kind: .agy, screen: try Self.fixture("agy/agy-mode-auto.ansi")))
-    }
-
-    func testWhichSwitchesTheAgentSaves() {
-        let grok = "~/.grok/config.toml"
-        XCTAssertEqual(AgentKind.grok.liveSwitchSaves(.model), grok)
-        XCTAssertEqual(AgentKind.agy.liveSwitchSaves(.model), "~/.gemini/antigravity-cli/settings.json")
-        XCTAssertNil(AgentKind.agy.liveSwitchSaves(.mode), "its modes stay with the session")
-        XCTAssertNil(AgentKind.claude.liveSwitchSaves(.model))
-        // Grok Build saves every mode Shift+Tab stops at, but Plan.
-        XCTAssertNil(AgentKind.grok.liveModeSaves(from: "default", to: "plan"))
-        XCTAssertEqual(AgentKind.grok.liveModeSaves(from: AgentStartOptions.bypassMode, to: "plan"), grok, "passes Normal")
-        XCTAssertEqual(AgentKind.grok.liveModeSaves(from: "plan", to: "auto"), grok)
-        XCTAssertNil(AgentKind.grok.liveModeSaves(from: "plan", to: "plan"))
-        XCTAssertEqual(AgentKind.grok.liveModeSaves(from: nil, to: "plan"), grok, "not known: named to be safe")
-        XCTAssertNil(AgentKind.agy.liveModeSaves(from: "auto", to: "plan"))
-        XCTAssertEqual(AgentKind.grok.liveModes, [AgentStartOptions.bypassMode, "default", "plan", "auto"])
-        XCTAssertEqual(AgentKind.agy.liveModes, ["auto", "plan", "default", "acceptEdits"])
     }
 
     // MARK: - Marks

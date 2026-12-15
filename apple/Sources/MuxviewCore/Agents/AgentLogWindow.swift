@@ -277,29 +277,3 @@ public final class AgentLogReader: @unchecked Sendable {
     }
 }
 
-/// Output packed for the trip: a weak network carries a session log's text
-/// four to six times faster gzipped. A server without `gzip` sends it as is.
-public enum AgentPacked {
-    public enum Failure: Error, Equatable {
-        case noHeader
-    }
-
-    public static func command(_ lines: [String]) -> String {
-        let script = lines.joined(separator: "; ")
-        return AgentShell.posix([
-            "if command -v gzip >/dev/null 2>&1; then echo xf-gz; { \(script); } | gzip -1; else echo xf-plain; { \(script); }; fi",
-        ])
-    }
-
-    public static func unpack(_ output: Data) throws -> Data {
-        guard let newline = output.firstIndex(of: 0x0A) else { throw Failure.noHeader }
-        let header = String(decoding: output[output.startIndex..<newline], as: UTF8.self)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "\r "))
-        let rest = output[output.index(after: newline)...]
-        switch header {
-        case "xf-gz": return rest.isEmpty ? Data() : try GzipData.decompress(Data(rest))
-        case "xf-plain": return Data(rest)
-        default: throw Failure.noHeader
-        }
-    }
-}

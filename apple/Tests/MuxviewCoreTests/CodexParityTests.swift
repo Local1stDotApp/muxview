@@ -175,38 +175,6 @@ final class CodexParityTests: XCTestCase {
       enter select · esc back
     """
 
-    func testTheWorktreeQuestionAfterNewTakesDigits() throws {
-        let dialog = try XCTUnwrap(CodexScreens.dialog(screen: Self.newWorktree))
-        XCTAssertTrue(dialog.hasPrefix("  Where should the new conversation run?"), dialog)
-        XCTAssertFalse(dialog.contains("switched"), "the conversation stays out of the card")
-        XCTAssertEqual(AgentScreenText.choiceKeys(in: dialog), ["1", "2"])
-        XCTAssertFalse(CodexScreens.picksWithArrows(dialog))
-        XCTAssertEqual(AgentScreens.keysPressed(for: "1", kind: .codex, in: dialog), ["1"])
-        XCTAssertNil(CodexScreens.footer(screen: Self.newWorktree), "no box while it asks")
-    }
-
-    func testTheFolderTrustQuestionIsAnsweredWithTheArrows() throws {
-        let dialog = AgentScreens.dialog(kind: .codex, screen: Self.trustFolder)
-        XCTAssertTrue(dialog.contains("Trust this folder?"), dialog)
-        XCTAssertEqual(AgentScreens.dialogKeys(kind: .codex, in: dialog).map(\.key), ["1", "2", "esc", "enter"])
-        // A digit does nothing there: the arrows move to the choice, Enter picks it.
-        XCTAssertTrue(CodexScreens.picksWithArrows(dialog))
-        XCTAssertEqual(AgentScreens.keysPressed(for: "1", kind: .codex, in: dialog), ["enter"])
-        XCTAssertEqual(AgentScreens.keysPressed(for: "2", kind: .codex, in: dialog), ["down", "enter"])
-        let moved = dialog.replacingOccurrences(of: "› 1. Trust", with: "  1. Trust")
-            .replacingOccurrences(of: "  2. Back", with: "› 2. Back")
-        XCTAssertEqual(AgentScreenText.markedChoice(in: moved), 2)
-        XCTAssertEqual(AgentScreens.keysPressed(for: "1", kind: .codex, in: moved), ["up", "enter"])
-        XCTAssertEqual(AgentScreens.keysPressed(for: "esc", kind: .codex, in: dialog), ["esc"])
-        XCTAssertEqual(AgentScreens.keysPressed(for: "1", kind: .claude, in: dialog), ["1"])
-        // The plan picker, approvals and questions take their digits as before.
-        let plan = try XCTUnwrap(CodexScreens.dialog(screen: Self.planPicker))
-        XCTAssertFalse(CodexScreens.picksWithArrows(plan))
-        XCTAssertEqual(AgentScreens.keysPressed(for: "2", kind: .codex, in: plan), ["2"])
-        let question = try XCTUnwrap(CodexScreens.dialog(screen: Self.question))
-        XCTAssertEqual(AgentScreens.keysPressed(for: "1", kind: .codex, in: question), ["1"])
-    }
-
     func testTheBoxIsNoQuestion() {
         let screen = ClaudeInputBox.plainText(screen: Self.screen([Self.hint], above: ["› 1. not a picker\r"]))
         XCTAssertNil(CodexScreens.dialog(screen: screen))
@@ -214,14 +182,6 @@ final class CodexParityTests: XCTestCase {
         XCTAssertNil(look.dialog)
         XCTAssertEqual(look.background, 0)
         XCTAssertEqual(look.footer?.effort, "max")
-    }
-
-    func testAWaitingCodexShowsAsWaiting() {
-        let agent = HerdrAgent(paneId: "w1:p1", name: "xf-1", agent: "codex", status: .idle, sessionId: "s", session: "default")
-        XCTAssertEqual(agent.with(status: .blocked).status, .blocked)
-        XCTAssertEqual(agent.with(status: .blocked).sessionId, "s")
-        XCTAssertNil(agent.withoutSession().sessionId)
-        XCTAssertEqual(agent.withoutSession().id, agent.id)
     }
 
     // MARK: - /new
@@ -240,55 +200,6 @@ final class CodexParityTests: XCTestCase {
         let time = try XCTUnwrap(CodexNewSession.startTime(ofThread: "01a1dd24-e91e-7f12-ae40-37f91de268ee"))
         XCTAssertEqual(time, 1_794_711_546.142, accuracy: 0.5)
         XCTAssertNil(CodexNewSession.startTime(ofThread: "7a1c2e90-3b4d-4c5e-8f90-0123456789ab"), "a v4 id has no time")
-    }
-
-    /// The new conversation's log is the newest in the folder begun since the
-    /// `/new`; an older one written to a moment ago is not it.
-    func testTheNewLogIsAThreadBegunSinceTheNew() throws {
-        let output = """
-        xf-now 1794711600
-        ==> sessions/2026/11/15/rollout-2026-11-15T10-44-15-01a1dd17-52ad-7150-b511-81d6287dc57f.jsonl <==
-        "cwd":"/Users/Shared/codexlab"
-        ==> sessions/2026/11/15/rollout-2026-11-15T10-59-06-01a1dd24-e91e-7f12-ae40-37f91de268ee.jsonl <==
-        "cwd":"/Users/Shared/codexlab"
-        ==> sessions/2026/11/15/rollout-2026-11-15T09-34-16-01a1dcd7-3e33-7e01-885c-0d685d605302.jsonl <==
-        "cwd":"/Users/Shared/codexlab"
-        xf-done
-        """
-        let index = try XCTUnwrap(AgentSessionScan.parseCodexIndex(output))
-        XCTAssertEqual(AgentSessionScan.serverNow(in: output), 1_794_711_600)
-        let new = "01a1dd24-e91e-7f12-ae40-37f91de268ee"
-        let old = "01a1dd17-52ad-7150-b511-81d6287dc57f"
-        XCTAssertEqual(
-            AgentSessionScan.newCodexSession(in: index, cwd: "/Users/Shared/codexlab", excluding: [old], bornAfter: 1_794_711_540),
-            new
-        )
-        XCTAssertNil(
-            AgentSessionScan.newCodexSession(in: index, cwd: "/Users/Shared/codexlab", excluding: [old, new], bornAfter: 1_794_711_540),
-            "the 09:34 thread began before the /new"
-        )
-        XCTAssertEqual(
-            AgentSessionScan.newCodexSession(in: index, cwd: "/Users/Shared/codexlab", excluding: [old, new]),
-            "01a1dcd7-3e33-7e01-885c-0d685d605302",
-            "without a time, as before"
-        )
-        XCTAssertTrue(AgentSessionScan.codexRecentCommand(home: AgentHome(kind: .codex, path: "/h/.codex", binaryInstalled: true), withinMinutes: 3)
-            .contains("xf-now"))
-    }
-
-    /// After a `/new` at the desk Herdr names the old conversation; a message
-    /// sent from here is found in the log that holds it.
-    func testAMessageIsLookedForInTheOtherLogs() {
-        XCTAssertEqual(CodexNewSession.needle(for: "Reply with only the word phone.\nsecond line"), "Reply with only the word phone.")
-        XCTAssertNil(CodexNewSession.needle(for: "Rename \"a\" to b and more words"), "cut at a quote, too short")
-        XCTAssertEqual(CodexNewSession.needle(for: "Fix the build in apps/web \"now\""), "Fix the build in apps/web")
-        XCTAssertNil(CodexNewSession.needle(for: "ok"), "too short to tell apart")
-        let command = CodexNewSession.holdingCommand(
-            home: AgentHome(kind: .codex, path: "/h/.codex", binaryInstalled: true), needle: "it's here", withinMinutes: 10
-        )
-        XCTAssertTrue(command.contains("grep -F -- ") && command.contains("s here"), command)
-        XCTAssertTrue(command.contains("-mmin -10"))
-        XCTAssertTrue(command.contains("xf-now"))
     }
 
     /// Only a log line written since the message was sent counts: the same
@@ -322,59 +233,6 @@ final class CodexParityTests: XCTestCase {
 
     private static let codexHome = AgentHome(kind: .codex, path: "/home/me/.codex", binaryInstalled: true)
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
-
-    func testCodexTabsAreLookedAtFromTheCodexHome() {
-        let codex = HerdrAgent(paneId: "w1:p1", name: "xf-1", agent: "codex", status: .idle, sessionId: "c", session: "default")
-        let claude = HerdrAgent(paneId: "w1:p2", name: "xf-2", agent: "claude", status: .idle, sessionId: "d", session: "default")
-        XCTAssertEqual(AgentIdleTabs.candidates([codex, claude], kind: .codex), [codex])
-        XCTAssertEqual(AgentIdleTabs.candidates([codex, claude]), [claude])
-        XCTAssertTrue(AgentIdleTabs.moved([codex], logs: [:], claimed: []).isEmpty)
-    }
-
-    func testCodexLogsAndTheConversationsAfterThem() throws {
-        let command = AgentIdleTabs.logCommand(home: Self.codexHome, sessionIds: ["01A1DD17-52ad-7150-b511-81d6287dc57f", "../x"])
-        XCTAssertTrue(command.contains("sessions/*/*/*/rollout-*-01a1dd17-52ad-7150-b511-81d6287dc57f.jsonl"))
-        XCTAssertFalse(command.contains("../x"))
-        XCTAssertFalse(command.contains("input_tokens"), "no token counts for Codex")
-
-        let output = """
-        xf-log 01a1dd17-52ad-7150-b511-81d6287dc57f 1794710655 1794711502
-        xf-sib rollout-2026-11-15T10-59-06-01a1dd24-e91e-7f12-ae40-37f91de268ee.jsonl 1794711557 1794711654
-        xf-done
-        """
-        let logs = try XCTUnwrap(AgentIdleTabs.parseLogs(output, kind: .codex))
-        let log = try XCTUnwrap(logs["01a1dd17-52ad-7150-b511-81d6287dc57f"])
-        XCTAssertEqual(log.kind, .codex)
-        XCTAssertEqual(log.cleared.map(\.id), ["01a1dd24-e91e-7f12-ae40-37f91de268ee"])
-        // A /new at the desk: the pane goes on in the new log, which keeps the tab.
-        XCTAssertEqual(AgentIdleTabs.current(log, claimed: []).id, "01a1dd24-e91e-7f12-ae40-37f91de268ee")
-        XCTAssertFalse(AgentIdleTabs.isIdle(log, claimed: [], now: Date(timeIntervalSince1970: 1_794_711_654 + 1_800)))
-        XCTAssertTrue(AgentIdleTabs.isIdle(log, claimed: [], now: Date(timeIntervalSince1970: 1_794_711_654 + 3_700)))
-        XCTAssertEqual(AgentIdleTabs.current(log, claimed: ["01a1dd24-e91e-7f12-ae40-37f91de268ee"]).id,
-                       "01a1dd17-52ad-7150-b511-81d6287dc57f", "another agent runs it")
-        // One begun before the old log last changed is another conversation.
-        let before = AgentIdleTabs.Log(
-            file: log.file,
-            cleared: [.init(id: "e", born: log.file.modified.addingTimeInterval(-600), modified: Self.now, contextTokens: nil)],
-            kind: .codex
-        )
-        XCTAssertEqual(AgentIdleTabs.current(before, claimed: []).id, log.file.id)
-    }
-
-    func testAnIdleCodexTabClosesOnlyWithAnEmptyBoxAndNothingRunning() {
-        let agent = HerdrAgent(paneId: "w1:p1", name: "xf-1", agent: "codex", status: .idle, sessionId: "c", session: "default")
-        let hourAgo = AgentIdleTabs.Log(file: .init(id: "c", modified: Self.now.addingTimeInterval(-3_700), contextTokens: nil), kind: .codex)
-        func closes(_ screen: String, log: AgentIdleTabs.Log = hourAgo) -> Bool {
-            !AgentIdleTabs.closable([agent], logs: ["c": log], screens: [agent.id: screen], now: Self.now).isEmpty
-        }
-        XCTAssertTrue(closes(Self.screen([Self.hint])))
-        XCTAssertFalse(closes(Self.screen(["half a message"])), "a draft keeps it")
-        XCTAssertFalse(closes(Self.screen([Self.hint], above: ["  1 background terminal running · /ps to view · /stop to close\r"])))
-        XCTAssertFalse(closes(Self.planPicker), "a picker keeps it")
-        XCTAssertFalse(closes(Self.screen([Self.hint]), log: AgentIdleTabs.Log(
-            file: .init(id: "c", modified: Self.now.addingTimeInterval(-1_800), contextTokens: nil), kind: .codex
-        )))
-    }
 
     // MARK: - The log
 

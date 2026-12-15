@@ -4,23 +4,6 @@ import XCTest
 final class AgentSessionIndexTests: XCTestCase {
     private let home = AgentHome(kind: .claude, path: "/home/dev/.claude", binaryInstalled: true)
 
-    func testProbeFindsFoldersAndCommands() {
-        let output = """
-        Last login: Thu Nov 12
-        xf-agent claude /home/dev/.claude
-        xf-bin claude
-        xf-agent codex /home/dev/.codex
-        xf-done
-        """
-        XCTAssertEqual(AgentProbe.parse(output), [
-            AgentHome(kind: .claude, path: "/home/dev/.claude", binaryInstalled: true),
-            AgentHome(kind: .codex, path: "/home/dev/.codex", binaryInstalled: false),
-        ])
-        XCTAssertEqual(AgentProbe.parse("xf-done"), [])
-        XCTAssertNil(AgentProbe.parse("xf-agent claude /home/dev/.claude"), "An exec that died is not an answer")
-        print("XFCMD probe: \(AgentProbe.command())")
-    }
-
     func testListSortsNewestFirstAndSkipsSubagentLogs() throws {
         let output = """
         xf-s 1794470000 217552 projects/-home-dev-code-xfiles/f52dbfce-0ad1-4d3e-8917-3f2ca95a152c.jsonl
