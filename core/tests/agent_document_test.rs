@@ -1,6 +1,3 @@
-// Port of AgentDocumentTest.kt in android/agent-core/src/test/kotlin/app/local1st/muxview/agent,
-// itself a port of `AgentDocumentTests` in `apple/Tests/MuxviewCoreTests/AgentDocumentTests.swift`.
-
 use muxview_core::*;
 
 const SKILL: &str = "---
@@ -336,7 +333,7 @@ fn list_commands_read_front_matter_only_and_quote_the_folder() {
     assert!(command.contains("synced/*/*/SKILL.md"));
     assert!(command.contains("head -c 8192"));
     assert!(command.contains("echo xf-done"));
-    // The Swift test prints these; here they are checked against what it printed.
+    // The expected commands are fixed text, checked byte for byte.
     assert_eq!(
         SKILLS_COMMAND,
         AgentDocuments::list_command(AgentDocumentKind::Skill, &home())
@@ -402,8 +399,8 @@ fn names_for_new_skills_and_subagents() {
     );
 }
 
-// Kotlin only: Swift's String rules, which the port follows. Every expectation
-// below is what the Swift original returns for the same input.
+// Text rules for characters, not code points. Every expectation below is
+// what the apps' text handling returns for the same input.
 
 #[test]
 fn the_other_list_commands_are_the_same_as_on_ios() {
@@ -447,7 +444,7 @@ fn quoting_follows_swifts_characters() {
         "\"\u{1fef}x\"",
         AgentFrontmatterDocument::encode("\u{1fef}x")
     );
-    // Swift's Double reads these, so they are quoted ...
+    // A number reader takes these, so they are quoted ...
     for number in [
         "0x1A",
         "inf",
@@ -508,8 +505,7 @@ fn block_scalars_and_quoted_values_read_as_on_ios() {
     assert_eq!(some("esc A \u{1F600}  q end"), document.value("name"));
     assert_eq!(some("a"), document.value("license"));
     assert_eq!(None, document.value("model"), "Reads as a map");
-    // Kotlin checks that `copy()` is another object; a clone always is, and
-    // changing it leaves the original alone.
+    // A copy is another object: changing it leaves the original alone.
     let mut copy = document.clone();
     assert_eq!(document, copy);
     copy.body = "changed".to_string();

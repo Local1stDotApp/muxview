@@ -1,8 +1,8 @@
-//! Port of `GrokAgyTest.kt`: Grok Build (1.0.92) and the Antigravity CLI
+//! Grok Build (1.0.92) and the Antigravity CLI
 //! (1.5.22) as agent apps: where their sessions are, how their logs read,
 //! what their screens show (read through Herdr 0.9.5 on 2026-12-02, with the
 //! paths replaced), how XFiles starts them, and how a running one is tied to
-//! its log. Mirrors iOS `GrokAgyTests`; the screens are the same files.
+//! its log.
 
 mod temp_dir;
 
@@ -11,8 +11,8 @@ use muxview_core::prelude::*;
 use std::process::Command;
 use temp_dir::TempDir;
 
-/// A screen from `tests/fixtures`, read as Kotlin reads its resources (bytes
-/// that are not UTF-8 read as U+FFFD).
+/// A screen from `tests/fixtures`, read as text (bytes that are not UTF-8
+/// read as U+FFFD).
 fn fixture(name: &str) -> String {
     let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
     let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{path}: {error}"));
@@ -41,7 +41,7 @@ fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| item.to_string()).collect()
 }
 
-/// Kotlin's `AgentStartOptions(mode =, effort =, model =)`.
+/// `AgentStartOptions` with the three picks.
 fn start_options(
     mode: Option<&str>,
     effort: Option<&str>,
@@ -54,12 +54,12 @@ fn start_options(
     }
 }
 
-/// Kotlin's `Entry(kind, text)`.
+/// An entry with no mark.
 fn entry(kind: SessionTranscriptEntryKind, text: &str) -> SessionTranscriptEntry {
     SessionTranscriptEntry::new(kind, text)
 }
 
-/// Kotlin's `Entry(kind, text, mark = mark)`.
+/// An entry with a mark.
 fn marked(kind: SessionTranscriptEntryKind, text: &str, mark: &str) -> SessionTranscriptEntry {
     SessionTranscriptEntry {
         mark: Some(mark.to_string()),
@@ -77,7 +77,7 @@ fn tool_result(failed: bool) -> SessionTranscriptEntryKind {
     SessionTranscriptEntryKind::ToolResult { failed }
 }
 
-/// Kotlin's `GrokTurnEnds.End(text, atMillis, failed)`.
+/// A `GrokTurnEnds` end from its three fields.
 fn end(text: &str, at_millis: Option<i64>, failed: bool) -> GrokTurnEndsEnd {
     GrokTurnEndsEnd {
         text: text.to_string(),
@@ -86,7 +86,7 @@ fn end(text: &str, at_millis: Option<i64>, failed: bool) -> GrokTurnEndsEnd {
     }
 }
 
-/// Kotlin's `AgentLiveLook(mode, model, effort)`.
+/// An `AgentLiveLook` from its three fields.
 fn look(mode: &str, model: &str, effort: Option<&str>) -> AgentLiveLook {
     AgentLiveLook {
         mode: mode.to_string(),
@@ -366,7 +366,7 @@ fn step_agents_head_each_call() {
     assert!(SessionTranscriptAgent::Antigravity.heads_each_step());
 }
 
-/// The headings half of Kotlin's `stepAgentsHeadEachCall`.
+/// The headings half of what each call of the step agents shows.
 #[test]
 fn step_agents_head_each_call_in_their_headings() {
     let run = [
@@ -641,8 +641,7 @@ fn idle_tabs_read_both_screens() {
 
 // How Grok's turns ended
 
-/// Kotlin's `words`: what `GrokTurnEnds::words` gives, without whether it
-/// failed.
+/// What `GrokTurnEnds::words` gives, without whether it failed.
 fn words(
     stop: Option<&str>,
     ms: Option<f64>,
@@ -654,8 +653,7 @@ fn words(
 }
 
 /// Grok Build 1.0.92's words for each kind of end, as its screen showed them
-/// for a made-up session resumed in a scratch terminal (2026-12-03). Mirrors
-/// iOS `testGrokTurnEndsInItsWords`.
+/// for a made-up session resumed in a scratch terminal (2026-12-03).
 #[test]
 fn grok_turn_ends_in_its_words() {
     let finished = [
@@ -875,7 +873,7 @@ fn grok_turn_ends_in_its_words() {
     assert!(!GrokTurnEnds::words(Some("cancelled"), Some(1.0), None, None, None).1);
 }
 
-/// Kotlin's `turnCompleted`: a `turn_completed` update as Grok writes it.
+/// A `turn_completed` update as Grok writes it.
 fn turn_completed(stop: &str, ms: Option<i32>, at: i64, meta: &str) -> String {
     let elapsed = ms
         .map(|ms| format!(",\"elapsed_ms\":{ms}"))
@@ -1076,7 +1074,7 @@ fn grok_turn_ends_command_reads_the_file_as_it_grows() {
     );
 }
 
-/// Kotlin's `scanner.feed(bytes)`: the whole chunk.
+/// Feeds the scanner the whole chunk.
 fn feed(scanner: &mut SessionTranscriptScanner, text: &str) {
     let bytes = text.as_bytes();
     scanner.feed(bytes, 0, i32::try_from(bytes.len()).expect("a short log"));
@@ -1220,8 +1218,7 @@ fn grok_turn_ends_stand_under_their_turns() {
 
 /// Grok Build's own model list (`~/.grok/models_cache.json`, its shape in
 /// 1.0.92): New Session offers its models in its order with the efforts each
-/// takes, and puts the pick on the command line. Mirrors iOS
-/// `testGrokModelListGivesTheStartOptions`.
+/// takes, and puts the pick on the command line.
 #[test]
 fn grok_model_list_gives_the_start_options() {
     let file = [
@@ -1404,7 +1401,7 @@ fn start_and_resume_arguments() {
     );
 }
 
-/// The part of Kotlin's `startAndResumeArguments` that needs no start
+/// The part of the start and resume arguments that needs no start
 /// options: which agents take an id, and the source Herdr knows each by.
 #[test]
 fn start_and_resume_arguments_ids_and_sources() {
@@ -1923,7 +1920,7 @@ fn which_switches_the_agent_saves() {
     );
 }
 
-/// The part of Kotlin's `whichSwitchesTheAgentSaves` that needs
+/// The part of which switches the agent saves that needs
 /// `AgentKind::live_mode_saves`.
 #[test]
 fn which_mode_switches_the_agent_saves() {

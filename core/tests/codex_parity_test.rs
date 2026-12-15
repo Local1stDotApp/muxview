@@ -1,9 +1,8 @@
-//! Port of `CodexParityTest.kt` (itself a port of
-//! `apple/Tests/MuxviewCoreTests/CodexParityTests.swift`): what Claude Code
-//! had fixed, checked on Codex CLI 0.169 (its input box before a message, its
-//! pickers Herdr reads as idle, its background terminals, `/new`, idle tabs,
-//! and compactions and plans in the log). Screens as `herdr agent read`
-//! printed them on 2026-11-15 (a lab session, not anyone's own).
+//! What Claude Code had fixed, checked on Codex CLI 0.169 (its input box
+//! before a message, its pickers Herdr reads as idle, its background
+//! terminals, `/new`, idle tabs, and compactions and plans in the log).
+//! Screens as `herdr agent read` printed them on 2026-11-15 (a lab session,
+//! not anyone's own).
 
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::*;
@@ -344,7 +343,8 @@ fn the_folder_trust_question_is_answered_with_the_arrows() {
             .map(|key| key.1)
             .collect::<Vec<_>>()
     );
-    // A digit does nothing there: the arrows move to the choice, Enter picks it.
+    // A digit does nothing there: the arrows move to the choice, Enter picks
+    // it.
     assert!(CodexScreens::picks_with_arrows(&dialog));
     assert_eq!(
         strings(&["enter"]),

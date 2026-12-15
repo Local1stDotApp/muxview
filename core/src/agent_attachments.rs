@@ -1,6 +1,3 @@
-// Port of agent/AgentAttachments.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G4
-
 use crate::prelude::*;
 
 /// Images and files the person adds to a message. The agent runs on the server
@@ -8,14 +5,14 @@ use crate::prelude::*;
 /// server's `/tmp` (`xfiles-<token>-<name>`, 0600, as the iOS terminal's paste
 /// does) and the message names it. Claude Code takes an `@/path` mention as the
 /// file itself, an image included, without asking to read outside the project;
-/// Codex is given the path. Mirrors `AgentAttachments` on iOS.
+/// Codex is given the path.
 pub struct AgentAttachments;
 
 impl AgentAttachments {
     pub const DIRECTORY: &str = "/tmp";
 
     /// `/tmp` is shared; what was on the phone must not be world-readable
-    /// (0600). A `u32`, not Kotlin's Int: it is `AgentHostFiles::create_new`'s
+    /// (0600). A `u32`: it is `AgentHostFiles::create_new`'s
     /// `mode`.
     pub const FILE_MODE: u32 = 0o600;
 
@@ -27,7 +24,7 @@ impl AgentAttachments {
     pub fn remote_name(preferred: &str) -> String {
         let last = kt::substring_after_last(preferred, "/");
         let replaced = last.replace('\0', "_").replace(':', "-");
-        // Java's `\s+`: runs of ASCII whitespace.
+        // Runs of ASCII whitespace.
         let cleaned = replaced
             .split([' ', '\t', '\n', '\u{0B}', '\u{0C}', '\r'])
             .filter(|part| !part.is_empty())
@@ -125,7 +122,7 @@ impl AgentAttachments {
 
     /// `reference` placed between `start` and `end` of `text`, set apart from
     /// the words around it, and where the cursor goes after it. Offsets count
-    /// UTF-16 units, as Kotlin's do; Kotlin's defaults put it at the end
+    /// UTF-16 units. Clients usually put it at the end
     /// (`start` = the text's length, `end` = `start`).
     pub fn inserting(reference: &str, text: &str, start: i32, end: i32) -> (String, i32) {
         let length = kt::utf16_len(text) as i32;

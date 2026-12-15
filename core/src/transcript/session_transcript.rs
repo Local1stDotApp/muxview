@@ -1,6 +1,3 @@
-// Port of agent/transcript/SessionTranscript.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G1
-
 use crate::prelude::*;
 use SessionTranscriptEntryKind as Kind;
 use std::cmp::Ordering;
@@ -40,7 +37,7 @@ impl SessionTranscript {
     /// The file extensions a session log has.
     pub const EXTENSIONS: &[&str] = &["jsonl", "ndjson"];
 
-    /// A transcript with Kotlin's defaults for the other fields: no run
+    /// A transcript with the other fields at their defaults: no run
     /// details, nothing queued, taken back or in the background, no open calls.
     pub fn new(
         agent: SessionTranscriptAgent,
@@ -156,7 +153,7 @@ pub struct SessionTranscriptEntry {
 }
 
 impl SessionTranscriptEntry {
-    /// An entry with no reply heading, mark or call id (Kotlin's defaults).
+    /// An entry with no reply heading, mark or call id.
     pub fn new(kind: SessionTranscriptEntryKind, text: impl Into<String>) -> Self {
         SessionTranscriptEntry {
             kind,
@@ -244,11 +241,11 @@ pub struct SessionTranscriptScanner {
     saw_side_message: bool,
     saw_side: bool,
     on_sidechain: bool,
-    /// Set only by the scanner (Kotlin's `private set`).
+    /// Set only by the scanner.
     pub title: Option<String>,
-    /// Set only by the scanner (Kotlin's `private set`).
+    /// Set only by the scanner.
     pub agent: Option<SessionTranscriptAgent>,
-    /// Set only by the scanner (Kotlin's `private set`).
+    /// Set only by the scanner.
     pub run: SessionTranscriptRun,
     /// Claude Code's queue of messages sent while it works.
     queue: Vec<String>,
@@ -440,10 +437,10 @@ impl SessionTranscriptScanner {
         "write_stdin",
     ];
 
-    /// A JSON string literal, unrolled. Java's needs possessive quantifiers
-    /// so a long one doesn't overflow its stack; this engine doesn't
-    /// backtrack, and as the literal can end in one place only, the plain
-    /// quantifiers match the same. Java's `.` stops at line breaks.
+    /// A JSON string literal, unrolled. A backtracking engine needs possessive
+    /// quantifiers so a long one doesn't overflow its stack; this engine
+    /// doesn't backtrack, and as the literal can end in one place only, the
+    /// plain quantifiers match the same. `.` stops at line breaks.
     const STRING_LITERAL: &str = r#""[^"\\]*(?:\\[^\n\r\x{85}\x{2028}\x{2029}][^"\\]*)*""#;
 
     /// The turns of the main conversation so far.
@@ -536,7 +533,7 @@ impl SessionTranscript {
 
     pub fn parse(text: &str) -> Option<SessionTranscript> {
         let mut scanner = SessionTranscriptScanner::new();
-        // In parts a chunk's range can count (a Kotlin array is never longer).
+        // In parts, as a chunk's range is an i32 count.
         for chunk in text.as_bytes().chunks(1 << 30) {
             scanner.feed(chunk, 0, chunk.len() as i32);
         }
@@ -549,7 +546,7 @@ impl SessionTranscript {
     /// an error: a file with no conversation still gives its head.
     ///
     /// Blocking. `progress` gets the bytes read so far and may return an
-    /// error to stop it. (Kotlin's default for `give_up_after` is 4 MB.)
+    /// error to stop it. `give_up_after` is usually 4 MB.
     pub fn scan(
         mut stream: impl Read,
         text_limit: i32,
@@ -597,8 +594,8 @@ impl SessionTranscript {
     }
 }
 
-/// The first `units` UTF-16 units of `text`, as Kotlin's `take` counts them,
-/// less half an emoji the cut would leave (Kotlin keeps its first half).
+/// The first `units` UTF-16 units of `text`, less half an emoji the cut
+/// would leave (a cut counted in UTF-16 units would keep its first half).
 fn take_utf16(text: &str, units: usize) -> &str {
     let mut count = 0;
     for (at, c) in text.char_indices() {
@@ -652,9 +649,8 @@ impl SessionTranscriptScanner {
         }
     }
 
-    /// Reads `length` bytes of `chunk` from `offset` (Kotlin's defaults: 0
-    /// and the rest of the chunk). A range outside the chunk panics, as
-    /// Kotlin's `require` throws.
+    /// Reads `length` bytes of `chunk` from `offset` (usually 0
+    /// and the rest of the chunk). A range outside the chunk panics.
     pub fn feed(&mut self, chunk: &[u8], offset: i32, length: i32) {
         assert!(
             offset >= 0
@@ -698,7 +694,7 @@ impl SessionTranscriptScanner {
     /// `from_inside`: the lines are a stretch of a log known to be a
     /// session's, read from inside it (the session screen reads a log from
     /// its end). Whatever of the conversation they hold shows then, a run of
-    /// tool calls with nothing said too. (Kotlin's defaults: no turn ends,
+    /// tool calls with nothing said too. (Usually no turn ends,
     /// not from inside.)
     pub fn finish(
         &mut self,
@@ -721,7 +717,8 @@ impl SessionTranscriptScanner {
         } else {
             self.side_entries.clone()
         };
-        // How Grok Build's turns ended, read from its updates file, each under its turn.
+        // How Grok Build's turns ended, read from its updates file, each
+        // under its turn.
         if let Some(ends) = turn_ends.filter(|_| agent == Agent::Grok && self.saw_main) {
             shown = Self::placing(ends, &shown, &self.grok_prompts);
         }
@@ -747,10 +744,9 @@ impl SessionTranscriptScanner {
         self.copy().finish(turn_ends, from_inside)
     }
 
-    /// An independent scanner in the same state, as Kotlin's `copy()` makes
-    /// it: that one leaves out whether the Codex turn under way began with
-    /// the person's message, so a copy takes a compaction in it for a
-    /// `/compact`. (Swift's scanner, a value type, keeps it.)
+    /// An independent scanner in the same state, except that it leaves out
+    /// whether the Codex turn under way began with the person's message, so a
+    /// copy takes a compaction in it for a `/compact`.
     pub fn copy(&self) -> SessionTranscriptScanner {
         let mut other = self.clone();
         other.codex_turn_prompted = false;
@@ -814,7 +810,8 @@ impl SessionTranscriptScanner {
                 self.claude_message(&line, message, kind);
             }
             "system" => {
-                // Grok's log opens with its system prompt, as a line of its own.
+                // Grok's log opens with its system prompt, as a line of its
+                // own.
                 if line.get("subtype").is_none()
                     && matches!(line.get("content"), Some(JsonVal::Str(_)))
                 {
@@ -829,10 +826,12 @@ impl SessionTranscriptScanner {
                     return;
                 };
                 if attachment.get("type").string() == Some("queued_command") {
-                    // A message sent while Claude Code worked, read in the middle of its turn.
+                    // A message sent while Claude Code worked, read in the
+                    // middle of its turn.
                     self.claude_queued_command(&line, attachment);
                 } else if !line.get("isSidechain").is_true() {
-                    // What Claude Code prints for the files, skills and hooks it read in.
+                    // What Claude Code prints for the files, skills and hooks
+                    // it read in.
                     let Some(note) = Self::attachment_note(attachment) else {
                         return;
                     };
@@ -861,14 +860,16 @@ impl SessionTranscriptScanner {
             }
             "turn_context" => {
                 if let Some(payload) = line.get("payload").object() {
-                    // Codex writes the model and effort of each turn ahead of it.
+                    // Codex writes the model and effort of each turn ahead of
+                    // it.
                     if let Some(model) = non_empty(payload.get("model")) {
                         self.run.model = Some(model.to_string());
                     }
                     if let Some(effort) = non_empty(payload.get("effort")) {
                         self.run.effort = Some(effort.to_string());
                     }
-                    // And the permissions it ran under, as one of `/permissions`' presets.
+                    // And the permissions it ran under, as one of
+                    // `/permissions`' presets.
                     let preset = AgentStartOptions::codex_preset(
                         payload.get("approval_policy").string(),
                         payload.get("approvals_reviewer").string(),
@@ -895,7 +896,8 @@ impl SessionTranscriptScanner {
                 match payload.get("type").string() {
                     Some("task_started") => self.codex_turn_prompted = false,
                     Some("turn_aborted") => {
-                        // A turn stopped from the keyboard; Codex's own screen says so.
+                        // A turn stopped from the keyboard; Codex's own
+                        // screen says so.
                         if payload.get("reason").string() != Some("interrupted") {
                             return;
                         }
@@ -916,10 +918,12 @@ impl SessionTranscriptScanner {
                             .string()
                             .or_else(|| payload.get("error").string());
                         if let Some(error) = error.filter(|error| !error.is_empty()) {
-                            // "■ You've hit your usage limit…", in red on Codex's screen.
+                            // "■ You've hit your usage limit…", in red on
+                            // Codex's screen.
                             self.add_marked(Kind::Note, clipped(error, Self::NOTE_LIMIT), "■");
                         }
-                        // "Worked for 1m 50s • 2:39 PM" under the turn's answer.
+                        // "Worked for 1m 50s • 2:39 PM" under the turn's
+                        // answer.
                         if let Some(ms) = payload.get("duration_ms").number() {
                             let at = payload
                                 .get("completed_at")
@@ -936,8 +940,8 @@ impl SessionTranscriptScanner {
                             self.codex_reported(item);
                         }
                     }
-                    // "Heads up, you have less than 25% of your weekly limit left…",
-                    // as Codex's screen warns while it runs.
+                    // "Heads up, you have less than 25% of your weekly limit
+                    // left…", as Codex's screen warns while it runs.
                     Some("token_count") => {
                         if let Some(limits) = payload.get("rate_limits").object() {
                             for warning in self.codex_limit_warnings(limits) {
@@ -949,9 +953,10 @@ impl SessionTranscriptScanner {
                 }
             }
             "compacted" => {
-                // Codex replaced the history above with a summary for the model
-                // ("Context compacted" on its screen). Codex 0.16x keeps that
-                // summary encrypted (`message` is empty); older ones wrote it out.
+                // Codex replaced the history above with a summary for the
+                // model ("Context compacted" on its screen). Codex 0.16x
+                // keeps that summary encrypted (`message` is empty); older
+                // ones wrote it out.
                 self.claim(Agent::Codex);
                 self.add_compaction();
                 let message = line
@@ -1011,7 +1016,8 @@ impl SessionTranscriptScanner {
                         .push((prompt, self.main_entries.len() as i32));
                 }
                 if reason == Some("compaction_meta") && !text.starts_with('<') {
-                    // What replaced the conversation above when it was compacted.
+                    // What replaced the conversation above when it was
+                    // compacted.
                     self.add_compaction();
                     self.compaction = Some(Compaction {
                         automatic: true,
@@ -1061,7 +1067,8 @@ impl SessionTranscriptScanner {
                 }
             }
             "reasoning" => {
-                // Grok keeps its reasoning encrypted; the summary is what it shows.
+                // Grok keeps its reasoning encrypted; the summary is what it
+                // shows.
                 let text = line
                     .get("summary")
                     .objects()
@@ -1184,14 +1191,16 @@ impl SessionTranscriptScanner {
                 }
             }
             "ERROR_MESSAGE" => {
-                // An API error the CLI shows and retries ("No capacity available…").
+                // An API error the CLI shows and retries ("No capacity
+                // available…").
                 let Some(error) = trimmed_non_empty(step.get("error")) else {
                     return;
                 };
                 self.add_marked(Kind::Note, clipped(error, Self::NOTE_LIMIT), "⚠");
             }
             "CHECKPOINT" => {
-                // The summary a compaction left in place of the conversation above.
+                // The summary a compaction left in place of the conversation
+                // above.
                 let summary = trim_space_or_newline(step.get("content").string().unwrap_or(""));
                 self.add_compaction();
                 self.compaction = Some(Compaction {
@@ -1293,7 +1302,8 @@ impl SessionTranscriptScanner {
         }
         match line.get("subtype").string() {
             Some("turn_duration") => {
-                // "✻ Cogitated for 1m 2s · done 6:05 PM", its verb picked by the line's id.
+                // "✻ Cogitated for 1m 2s · done 6:05 PM", its verb picked by
+                // the line's id.
                 let Some(ms) = line.get("durationMs").number() else {
                     return;
                 };
@@ -1315,7 +1325,8 @@ impl SessionTranscriptScanner {
                 self.add_marked(Kind::Note, clipped(&note, Self::NOTE_LIMIT), "●");
             }
             Some("compact_boundary") => {
-                // A log's end may begin here: the break shows, with what follows.
+                // A log's end may begin here: the break shows, with what
+                // follows.
                 self.claim(Agent::ClaudeCode);
                 self.add_compaction();
                 let trigger = line
@@ -1329,7 +1340,8 @@ impl SessionTranscriptScanner {
                 });
             }
             Some("local_command") => {
-                // A command handled by Claude Code itself (/fast, /restart) or what it printed.
+                // A command handled by Claude Code itself (/fast, /restart)
+                // or what it printed.
                 let Some(text) = line.get("content").string() else {
                     return;
                 };
@@ -1337,7 +1349,8 @@ impl SessionTranscriptScanner {
                 self.add_message(Kind::User, text, None, None);
             }
             Some(subtype @ ("informational" | "away_summary")) => {
-                // "● Goal still active · the API was unavailable…", "※ recap: …".
+                // "● Goal still active · the API was unavailable…", "※ recap:
+                // …".
                 let Some(text) = line.get("content").string() else {
                     return;
                 };
@@ -1391,14 +1404,15 @@ impl SessionTranscriptScanner {
     }
 
     fn claude_message(&mut self, line: &JsonValObj, message: &JsonValObj, role: &str) {
-        // Notes the client wrote for the model are not the conversation. Another
-        // session's message is marked so too, and Claude Code shows it all the same
-        // ("› Message from @…").
+        // Notes the client wrote for the model are not the conversation.
+        // Another session's message is marked so too, and Claude Code shows
+        // it all the same ("› Message from @…").
         if line.get("isMeta").is_true() && origin(line) != Some("peer") {
             return;
         }
         if line.get("isCompactSummary").is_true() {
-            // The summary that replaced a compacted history: kept with the break.
+            // The summary that replaced a compacted history: kept with the
+            // break.
             let summary = Self::compact_summary(message.get("content"));
             let automatic = self
                 .compaction
@@ -1424,7 +1438,8 @@ impl SessionTranscriptScanner {
             self.note_background_start(line, content);
             if let Some(notice) = content.string().and_then(Self::task_notification) {
                 // Background work reporting back starts a turn of its own;
-                // Claude Code shows it as a line of its own, not as the person's.
+                // Claude Code shows it as a line of its own, not as the
+                // person's.
                 self.run.prompt_at_millis = self.line_at.or(self.run.prompt_at_millis);
                 self.finish_background(notice);
                 return;
@@ -1445,7 +1460,8 @@ impl SessionTranscriptScanner {
                 if let Some(effort) = non_empty(line.get("effort")) {
                     self.run.effort = Some(effort.to_string());
                 }
-                // One heading per answer, over the first of its lines that shows.
+                // One heading per answer, over the first of its lines that
+                // shows.
                 let id = message.get("id").string();
                 if id.is_none() || id != self.replied_message.as_deref() {
                     self.replied_message = id.map(str::to_string);
@@ -1480,7 +1496,8 @@ impl SessionTranscriptScanner {
                         self.add(Kind::Thinking, clipped(text, Self::MESSAGE_LIMIT));
                     }
                 }
-                // A tool the API runs (the advisor); its result comes back encrypted.
+                // A tool the API runs (the advisor); its result comes back
+                // encrypted.
                 Some("server_tool_use") => {
                     let name = block.get("name").string().unwrap_or("tool");
                     self.add(tool(name), Self::input_summary(block.get("input")));
@@ -1800,14 +1817,16 @@ impl SessionTranscriptScanner {
                     return;
                 }
             } else if is_output(&text) {
-                // What a command printed, as the terminal greys it under the command.
+                // What a command printed, as the terminal greys it under the
+                // command.
                 let output = Rules::OUTPUT_TAGS
                     .iter()
                     .filter_map(|tag| span(tag, &text))
                     .collect::<Vec<_>>()
                     .join("\n");
                 if self.compaction.is_some() {
-                    // "Compacted (ctrl+o to see full summary)": the break says it.
+                    // "Compacted (ctrl+o to see full summary)": the break
+                    // says it.
                     self.add_compaction();
                     return;
                 }
@@ -1824,7 +1843,8 @@ impl SessionTranscriptScanner {
                     // A shell command run from the prompt ("! git status").
                     text = input;
                 } else if origin.is_none() {
-                    // Older logs don't say who wrote a line; the shapes the CLI writes tell.
+                    // Older logs don't say who wrote a line; the shapes the
+                    // CLI writes tell.
                     let trimmed = trim_space_or_newline(&text);
                     let inner = Rules::NOTE_TAGS_WITHOUT_ORIGIN
                         .iter()
@@ -1840,7 +1860,8 @@ impl SessionTranscriptScanner {
                         return;
                     }
                     if Rules::NOTE_TEXTS_WITHOUT_ORIGIN.contains(&trimmed) {
-                        // "[Request interrupted by user]", as Claude Code words it under the message.
+                        // "[Request interrupted by user]", as Claude Code
+                        // words it under the message.
                         self.add_marked(
                             Kind::Note,
                             "Interrupted · What should Claude do instead?".to_string(),
@@ -1897,8 +1918,9 @@ impl SessionTranscriptScanner {
                     self.codex_turn_prompted = true;
                     self.add(Kind::User, clipped(&typed, Self::MESSAGE_LIMIT));
                 } else {
-                    // A plan from Plan mode comes in tags; Codex's screen shows it as "Proposed Plan".
-                    // Memory citations are for the app; Codex's screen leaves them out.
+                    // A plan from Plan mode comes in tags; Codex's screen
+                    // shows it as "Proposed Plan". Memory citations are for
+                    // the app; Codex's screen leaves them out.
                     let plan = Self::unwrapping("proposed_plan", &texts.join("\n"));
                     let said = removing_spans("oai-mem-citation", &plan);
                     let text = trim_space_or_newline(&said);
@@ -1913,7 +1935,8 @@ impl SessionTranscriptScanner {
                 let parsed = arguments.string().and_then(parse_json);
                 let input = parsed.as_ref().or(arguments);
                 let name = item.get("name").string().unwrap_or("tool");
-                // A question Codex asks shows as its titles and choices, not as JSON.
+                // A question Codex asks shows as its titles and choices, not
+                // as JSON.
                 let questions = if name.starts_with("request_user_input") {
                     Self::codex_questions(input)
                 } else {
@@ -1925,8 +1948,8 @@ impl SessionTranscriptScanner {
                 );
             }
             Some("reasoning") => {
-                // The summary Codex shows of its reasoning ("**Reading the log**");
-                // the reasoning itself is encrypted.
+                // The summary Codex shows of its reasoning ("**Reading the
+                // log**"); the reasoning itself is encrypted.
                 let mut parts = item.get("summary").objects().unwrap_or_default();
                 parts.extend(item.get("content").objects().unwrap_or_default());
                 let text = parts
@@ -1948,8 +1971,9 @@ impl SessionTranscriptScanner {
             Some("custom_tool_call") => {
                 self.claim(Agent::Codex);
                 let name = item.get("name").string().unwrap_or("tool");
-                // Codex 0.16x runs commands as a few lines of script for its `exec`
-                // tool (`tools.exec_command({cmd:"…"})`); the command is what it ran.
+                // Codex 0.16x runs commands as a few lines of script for its
+                // `exec` tool (`tools.exec_command({cmd:"…"})`); the command
+                // is what it ran.
                 let code = if name == "exec" {
                     item.get("input").string()
                 } else {
@@ -1995,13 +2019,15 @@ impl SessionTranscriptScanner {
                     && item.get("call_id").string() == Some(script.call_id.as_str())
                 {
                     self.codex_script = None;
-                    // What the script told the model; Codex's screen showed each step instead.
+                    // What the script told the model; Codex's screen showed
+                    // each step instead.
                     if script.reported && !script.keeps_row {
                         return;
                     }
                 }
                 let raw = item.get("output");
-                // The output is often a JSON string holding the text and an exit code.
+                // The output is often a JSON string holding the text and an
+                // exit code.
                 let parsed = raw.string().and_then(parse_json);
                 let wrapped = parsed
                     .as_ref()
@@ -2654,7 +2680,8 @@ impl SessionTranscriptScanner {
     // region What Claude Code prints
 
     /// The verb of the line that ends a turn: one of eight, picked by the
-    /// line's id the way Claude Code picks it (a Java string hash).
+    /// line's id the way Claude Code picks it (a 32-bit string hash of its
+    /// UTF-16 units).
     pub fn turn_verb(uuid: &str) -> String {
         let hash = kt::string_hash_code(uuid) as u32 as usize;
         Self::TURN_VERBS[hash % Self::TURN_VERBS.len()].to_string()
@@ -2672,7 +2699,7 @@ impl SessionTranscriptScanner {
         let mut days = (ms / 86_400_000.0) as i32;
         let mut hours = ((ms % 86_400_000.0) / 3_600_000.0) as i32;
         let mut minutes = ((ms % 3_600_000.0) / 60_000.0) as i32;
-        // Java's Math.round: halves go up.
+        // Halves go up.
         let mut seconds = ((ms % 60_000.0) / 1000.0).round() as i64 as i32;
         if seconds == 60 {
             seconds = 0;
@@ -3126,7 +3153,8 @@ impl SessionTranscriptScanner {
         if let (Some(obj), Some(uses)) = (obj, uses)
             && obj.get("status").string() == Some("completed")
         {
-            // A subagent's end: "Done (5 tool uses · 45.8k tokens · 27s)", then what it said.
+            // A subagent's end: "Done (5 tool uses · 45.8k tokens · 27s)",
+            // then what it said.
             let mut parts = vec![counted(uses, "tool use")];
             if let Some(tokens) = obj.get("totalTokens").number() {
                 parts.push(compact(tokens as i32) + " tokens");
@@ -3859,7 +3887,7 @@ impl SessionTranscriptScanner {
     // endregion
 }
 
-// The scanner's patterns, Java's with its ASCII classes spelled out: `\s` is
+// The scanner's patterns, with their ASCII classes spelled out: `\s` is
 // SPACE, `\w` is WORD and `\d` is [0-9].
 const SPACE: &str = r"[ \t\n\x0B\x0C\r]";
 const WORD: &str = "[A-Za-z0-9_]";
@@ -3907,7 +3935,7 @@ fn stdin_field(key: &str) -> Regex {
 static STDIN_CHARS: LazyLock<Regex> = LazyLock::new(|| stdin_field("chars"));
 static STDIN_SESSION: LazyLock<Regex> = LazyLock::new(|| stdin_field("session_id"));
 
-/// Kotlin's private `JsonVal?` extensions, on a member that may be missing.
+/// Accessors on a `JsonVal` member that may be missing.
 trait Field<'a>: Copy {
     /// `.string`: a string's value; `None` for anything else.
     fn string(self) -> Option<&'a str>;
@@ -4072,7 +4100,7 @@ fn compact(n: i32) -> String {
     }
 }
 
-/// JavaScript's `\s`, which the CLI's pattern stops at, and the rest.
+/// What the CLI's pattern stops at: JavaScript's `\s` and the rest.
 fn stops_url(c: char) -> bool {
     c <= ' '
         || ('\u{2000}'..='\u{200A}').contains(&c)
@@ -4248,23 +4276,23 @@ fn local_path(text: &str) -> String {
     uri_path(text).unwrap_or_else(|| kt::drop(text, 7).to_string())
 }
 
-/// What `java.net.URI(text).path` gives for a `file://` address: the path
+/// The path of a `file://` address as a strict URI parser gives it: the path
 /// after the authority, up to a query or fragment, with its escapes decoded;
-/// `None` where Java refuses the address.
+/// `None` where such a parser refuses the address.
 fn uri_path(text: &str) -> Option<String> {
     let rest = &text["file://".len()..];
     let (before_fragment, fragment) = rest.split_once('#').unwrap_or((rest, ""));
     let (hierarchical, query) = before_fragment
         .split_once('?')
         .unwrap_or((before_fragment, ""));
-    // Java wants an authority or a path after "//".
+    // A URI needs an authority or a path after "//".
     if hierarchical.is_empty() {
         return None;
     }
     let path = hierarchical
         .find('/')
         .map_or("", |slash| &hierarchical[slash..]);
-    // RFC 2396's characters, and the others Java lets through.
+    // RFC 2396's characters, and the others a URI parser lets through.
     let legal = |c: char| {
         c.is_ascii_alphanumeric()
             || "-_.!~*'();:@&=+$,/%".contains(c)
@@ -4296,7 +4324,7 @@ fn uri_path(text: &str) -> Option<String> {
     Some(kt::string_from_utf8(&decoded))
 }
 
-/// Each `%` followed by two hex digits, as Java's URI parser wants.
+/// Each `%` followed by two hex digits, as a URI parser wants.
 fn escapes_are_whole(text: &str) -> bool {
     let bytes = text.as_bytes();
     let mut at = 0;
@@ -4382,8 +4410,8 @@ fn removing_spans(tag: &str, text: &str) -> String {
     out
 }
 
-/// Foundation's `CharacterSet.whitespaces`; Kotlin's `isWhitespace` differs
-/// by a few characters.
+/// Foundation's `CharacterSet.whitespaces`, which differs from Unicode
+/// whitespace by a few characters.
 fn is_space(c: char) -> bool {
     matches!(
         c,
@@ -4397,7 +4425,7 @@ fn is_space_or_newline(c: char) -> bool {
     is_space(c) || matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }
 
-/// A line break as Swift's `isNewline` takes one.
+/// A line break: `\n` to `\r`, NEL, LS or PS.
 fn is_newline_char(c: char) -> bool {
     matches!(
         c,
@@ -4411,7 +4439,7 @@ fn trim_space_or_newline(text: &str) -> &str {
 
 /// Compact JSON with sorted keys and escaped slashes, as `JSONSerialization`
 /// writes it with `.sortedKeys`. Stops early once there is more than a
-/// summary shows, counting UTF-16 units as Kotlin does.
+/// summary shows, counting UTF-16 units.
 #[derive(Default)]
 struct SortedJson {
     text: String,
@@ -4611,7 +4639,7 @@ impl CodexUserText {
     const REQUEST_HEADINGS: &[&str] = &["## My request for Codex:", "## My request:"];
 
     /// The message's own blocks as the person wrote them; `None` when the
-    /// client wrote all of it. (Kotlin's `typed(blocks: List<String>)`.)
+    /// client wrote all of it.
     pub fn typed(blocks: &[impl AsRef<str>]) -> Option<String> {
         let kept: Vec<String> = blocks
             .iter()
@@ -4625,8 +4653,7 @@ impl CodexUserText {
     }
 
     /// One block as the person wrote it, with the files that came with it on
-    /// their own lines; `None` for one the client wrote. (Kotlin's
-    /// `typed(raw: String)`.)
+    /// their own lines; `None` for one the client wrote.
     pub fn typed_block(raw: &str) -> Option<String> {
         let text = raw.trim_matches(AgentText::is_space_or_newline);
         if text.is_empty() || text.starts_with("# AGENTS.md instructions for ") {
@@ -4791,7 +4818,7 @@ impl CodexUserText {
     }
 }
 
-/// Swift's `Character.isNewline`.
+/// A line break: `\n` to `\r`, NEL, LS or PS.
 fn is_newline(c: char) -> bool {
     matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
 }

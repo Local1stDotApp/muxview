@@ -1,6 +1,3 @@
-// Port of agent/AgentSetupSummary.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G5
-
 use crate::prelude::*;
 use std::cmp::Ordering;
 
@@ -8,8 +5,7 @@ use std::cmp::Ordering;
 /// skills, subagents, commands, notes and rules there are, the settings file,
 /// and the installed plugins.
 ///
-/// Kotlin compares the byte arrays by content in a hand-written `equals`;
-/// the derived equality here does the same.
+/// The byte arrays compare by content, as the derived equality here does.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct AgentSetupSummary {
     pub counts: IndexMap<AgentDocumentKind, i32>,
@@ -103,7 +99,7 @@ impl AgentSetupSummary {
         let mut plugin: Option<String> = None;
         let mut plugins: Vec<CodexPlugin> = Vec::new();
         let mut collected: Vec<&str> = Vec::new();
-        // Every "\n" ends a line, CRLF included (as on iOS since it split by scalar).
+        // Every "\n" ends a line, CRLF included (the text is split by scalar).
         for raw in output.split('\n') {
             if let Some(path) = &plugin {
                 if raw == "xf-plugin-end" || raw == "xf-plugin-end\r" {
@@ -119,8 +115,9 @@ impl AgentSetupSummary {
             }
             if let Some(name) = &file {
                 if raw == "xf-file-end" || raw == "xf-file-end\r" {
-                    // The newline `echo` adds after the file is the one this split
-                    // consumed; what was collected is the file as written.
+                    // The newline `echo` adds after the file is the one this
+                    // split consumed; what was collected is the file as
+                    // written.
                     let data = collected.join("\n").into_bytes();
                     if name == "settings" {
                         settings = Some(data.clone());
@@ -149,7 +146,7 @@ impl AgentSetupSummary {
                 if parts.len() != 3 {
                     continue;
                 }
-                // Swift's Int is 64 bits; a count past i32::MAX is dropped here.
+                // A count past i32::MAX is dropped.
                 let Some(count) =
                     AgentText::integer(parts[2]).and_then(|count| i32::try_from(count).ok())
                 else {
@@ -177,8 +174,7 @@ impl AgentSetupSummary {
 }
 
 /// A plugin Codex installed, from its `.codex-plugin/plugin.json`. Codex
-/// manages them itself (`/plugins`); the Setup tab lists them. Mirrors
-/// `CodexPlugin` on iOS.
+/// manages them itself (`/plugins`); the Setup tab lists them.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CodexPlugin {
     /// `name` in the manifest.
@@ -195,7 +191,8 @@ pub struct CodexPlugin {
 }
 
 impl CodexPlugin {
-    /// `path` is `…/plugins/cache/<marketplace>/<plugin>/<version>/.codex-plugin/plugin.json`.
+    /// `path` is
+    /// `…/plugins/cache/<marketplace>/<plugin>/<version>/.codex-plugin/plugin.json`.
     pub fn from_manifest(manifest: &str, path: &str) -> Option<CodexPlugin> {
         let root = Json::parse(manifest).ok()?;
         root.as_obj()?;
@@ -248,13 +245,12 @@ impl CodexPlugin {
         newest
     }
 
-    /// As Swift's `.numeric` compare: runs of digits by their value. Kotlin
-    /// returns an `Int` of the same sign.
+    /// Numeric compare: runs of digits by their value.
     pub fn compare_versions(a: &str, b: &str) -> Ordering {
         let pa = version_runs(a);
         let pb = version_runs(b);
-        // Kotlin tests the first UTF-16 unit with `Char.isDigit()`, which
-        // takes a digit of any script; half of a surrogate pair is none.
+        // Tests the first UTF-16 unit as a digit of any script; half of a
+        // surrogate pair is none.
         let starts_with_digit = |run: &str| {
             run.chars()
                 .next()
@@ -277,8 +273,8 @@ impl CodexPlugin {
     }
 }
 
-/// What `Regex("\\d+|\\D+").findAll` finds: runs of ASCII digits (Java's
-/// `\d`) and runs of everything else.
+/// What `Regex("\\d+|\\D+").findAll` finds: runs of ASCII digits
+/// and runs of everything else.
 fn version_runs(text: &str) -> Vec<&str> {
     let mut runs = Vec::new();
     let mut start = 0;
@@ -297,11 +293,11 @@ fn version_runs(text: &str) -> Vec<&str> {
     runs
 }
 
-/// Java's `String.CASE_INSENSITIVE_ORDER` as the JDK (16 and later) has it:
-/// UTF-16 units compared through `Character.toUpperCase` and then
-/// `Character.toLowerCase`, a surrogate pair as one code point, and then
-/// the lengths in units. Android's runtime compares the units of a pair one
-/// by one instead, which orders a few characters above U+FFFF differently.
+/// Case-insensitive order as the JDK (16 and later) has it: UTF-16 units
+/// compared after upper-casing and then lower-casing each, a surrogate pair
+/// as one code point, and then the lengths in units. Android's runtime
+/// compares the units of a pair one by one instead, which orders a few
+/// characters above U+FFFF differently.
 fn case_insensitive_order(a: &str, b: &str) -> Ordering {
     let a: Vec<u16> = a.encode_utf16().collect();
     let b: Vec<u16> = b.encode_utf16().collect();
@@ -421,7 +417,8 @@ impl CodexConfigToml {
     /// `None`. A new key goes after the last top-level line, before the first
     /// table.
     pub fn setting(key: &str, value: Option<&str>, text: &str) -> String {
-        // Foundation's `components(separatedBy: "\n")`: the "\n" of a CRLF splits too.
+        // Foundation's `components(separatedBy: "\n")`: the "\n" of a CRLF
+        // splits too.
         let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
         let crlf = lines[0].ends_with('\r');
         let line = value.map(|value| {
@@ -465,7 +462,7 @@ impl CodexConfigToml {
     }
 
     /// The line of a top-level `key = …`, before any `[table]`: an index
-    /// into `lines`, so a `usize` where Kotlin has an `Int`.
+    /// into `lines`.
     pub fn key_line(key: &str, lines: &[impl AsRef<str>]) -> Option<usize> {
         for (index, raw) in lines.iter().enumerate() {
             let raw = raw.as_ref();

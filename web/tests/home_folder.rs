@@ -1,4 +1,4 @@
-//! Port of HomeFolderTest.kt: the login's home folder, where the agent's
+//! The login's home folder, where the agent's
 //! folder sits.
 
 use muxview_core::{AgentHome, AgentKind};

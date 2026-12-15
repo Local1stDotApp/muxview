@@ -1,7 +1,5 @@
-//! Port of ClaudeScreensTest.kt, itself a port of
-//! `apple/Tests/MuxviewCoreTests/ClaudeScreensTests.swift`: Claude Code
-//! 2.1.325's screens, as `herdr agent read --source visible` printed them on
-//! 2026-11-14.
+//! Claude Code 2.1.325's screens, as `herdr agent read --source visible`
+//! printed them on 2026-11-14.
 
 use muxview_core::*;
 

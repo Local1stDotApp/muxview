@@ -1,6 +1,3 @@
-// Port of agent/ClaudeLiveSwitch.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G5
-
 use crate::prelude::*;
 use std::thread::sleep;
 use std::time::Duration;
@@ -16,7 +13,7 @@ pub struct ClaudeLiveSettings {
 }
 
 impl ClaudeLiveSettings {
-    /// Settings with Kotlin's default background, nothing running
+    /// Settings with no background running
     /// (`ClaudeScreens.Background.NONE`).
     pub fn new(mode: &str, effort: Option<&str>) -> Self {
         ClaudeLiveSettings {
@@ -58,8 +55,7 @@ impl ClaudeSwitchOutcome {
 /// Changing a running Claude Code session from the phone, with the keys a
 /// person uses at the desk (see `ClaudeScreens`). Nothing is written: the
 /// pickers' `s` key applies a pick to this session only, and Shift+Tab never
-/// saves. Every call blocks. Mirrors the `AgentRemote` extension in
-/// `ClaudeLiveSwitch.swift` on iOS.
+/// saves. Every call blocks.
 ///
 /// Errors are `HerdrError`s with these codes, or Herdr's own; the screen puts
 /// them in words.
@@ -86,7 +82,7 @@ pub struct AgentRestingScreen {
     pub asking: bool,
 }
 
-// Kotlin's extension functions on `AgentRemote` in this file.
+// The live-switch methods of `AgentRemote`.
 impl AgentRemote {
     /// The mode Claude Code's footer shows now; `None` when its input box is
     /// not on screen (a menu or a dialog is up).
@@ -96,8 +92,8 @@ impl AgentRemote {
 
     /// The mode and effort Claude Code shows now, from one read of its
     /// screen; `None` when its input box is not on screen. `tries` reads
-    /// again while a menu or a question is still closing (Kotlin's default
-    /// is 1).
+    /// again while a menu or a question is still closing (1 unless a client
+    /// asks for more).
     pub fn live_settings(
         &self,
         agent: &HerdrAgent,
@@ -216,7 +212,8 @@ impl AgentRemote {
                 break;
             }
             let before = slider.selected;
-            // From automatic (no mark) the slider is walked down to its first level.
+            // From automatic (no mark) the slider is walked down to its first
+            // level.
             let keys = match before {
                 Some(at) => ClaudeScreens::moves(at, target, "left", "right"),
                 None => vec!["left".to_string(); slider.levels.len()],
@@ -320,7 +317,8 @@ impl AgentRemote {
         match started {
             Ok(started) => Ok(started),
             Err(error) => {
-                // The pane closed with Claude Code (it was the pane's own command): a new one.
+                // The pane closed with Claude Code (it was the pane's own
+                // command): a new one.
                 let Some(cwd) = agent.cwd.as_deref() else {
                     return Err(error);
                 };
@@ -338,8 +336,8 @@ impl AgentRemote {
 
     /// What each Claude Code runs in the background, by agent id, from one
     /// read of the bottom of their screens. An agent whose screen shows no
-    /// input box (a dialog is up) is left out. Kotlin's `herdr == null` is
-    /// `!host.uses_herdr()`.
+    /// input box (a dialog is up) is left out. Without Herdr
+    /// (`!host.uses_herdr()`) there are none.
     pub fn backgrounds(
         &self,
         agents: &[HerdrAgent],
@@ -469,15 +467,15 @@ impl AgentRemote {
     }
 
     /// The picker did not do what was asked: it is closed without a pick.
-    /// Kotlin's `giveUp` throws; this returns the error to throw.
+    /// Returns the error for the caller to throw.
     fn give_up(&self, agent: &HerdrAgent) -> AgentError {
         let _ = self.send_keys(agent, &["esc".to_string()]);
         menu_up()
     }
 
     /// Reads the screen until `parse` finds what it looks for; `None` when it
-    /// never does. The agent redraws a moment after a key lands. Kotlin's
-    /// `tries` defaults to 10.
+    /// never does. The agent redraws a moment after a key lands. `tries` is
+    /// usually 10.
     fn wait_for<T>(
         &self,
         agent: &HerdrAgent,
@@ -498,7 +496,8 @@ impl AgentRemote {
 
 fn live_mode(screen: &str) -> Option<String> {
     ClaudeInputBox::parse(screen)?;
-    // A footer that names no mode is Manual, as versions before 2.1.3xx draw it.
+    // A footer that names no mode is Manual, as versions before 2.1.3xx draw
+    // it.
     Some(ClaudeScreens::permission_mode(screen).unwrap_or_else(|| "default".to_string()))
 }
 

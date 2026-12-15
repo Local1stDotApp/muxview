@@ -1,7 +1,3 @@
-// Port of agent/AgentTurnWatchTest.kt in
-// android/agent-core/src/test/kotlin/app/local1st/muxview, itself a port of
-// `apple/Tests/MuxviewCoreTests/AgentTurnWatchTests.swift`.
-
 use muxview_core::prelude::*;
 
 type Ending = AgentTurnWatchEnding;

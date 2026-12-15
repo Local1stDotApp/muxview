@@ -1,12 +1,8 @@
-// Port of agent/ClaudeScreens.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G3
-
 use crate::prelude::*;
 
 /// Claude Code's own screens for changing a running session, read off its
 /// terminal: the permission mode in its footer, the `/model` picker, the
-/// `/effort` slider, and the question it may ask before a switch. Mirrors
-/// `ClaudeScreens` on iOS.
+/// `/effort` slider, and the question it may ask before a switch.
 ///
 /// XFiles changes a running session the way a person does at the desk, with
 /// Claude Code's own keys: Shift+Tab steps through the permission modes, and
@@ -19,8 +15,9 @@ pub struct ClaudeScreens;
 
 impl ClaudeScreens {
     /// The modes Shift+Tab steps through, in its order. Bypass is in the
-    /// cycle only when Claude Code started with `--dangerously-skip-permissions`
-    /// or `--allow-dangerously-skip-permissions`.
+    /// cycle only when Claude Code started with
+    /// `--dangerously-skip-permissions` or
+    /// `--allow-dangerously-skip-permissions`.
     pub const MODE_CYCLE: &[&str] = &[
         "auto",
         "default",
@@ -206,7 +203,8 @@ impl ClaudeScreens {
     /// The working line on a screen read with `--format ansi`, with the steps
     /// under way over it, which only the colours tell from calls that have
     /// ended. A screen without colours (herdr-core keeps none) keeps what the
-    /// plain reading finds under the nearest call (`ClaudeScreensActivity::progress`).
+    /// plain reading finds under the nearest call
+    /// (`ClaudeScreensActivity::progress`).
     pub fn activity_from_ansi(ansi_screen: &str) -> Option<ClaudeScreensActivity> {
         let mut activity = Self::activity(&ClaudeInputBox::plain_text(ansi_screen))?;
         if !ansi_screen.contains("\u{1B}[") {
@@ -481,8 +479,7 @@ impl ClaudeScreens {
     pub fn effort_slider(screen: &str) -> Option<ClaudeScreensEffortSlider> {
         let lines = plain_lines(screen);
         let labels_index = lines.iter().rposition(|line| is_effort_labels(line))?;
-        // Each level and the column it starts at, in UTF-16 units as the
-        // Kotlin counts them.
+        // Each level and the column it starts at, in UTF-16 units.
         let labels: Vec<u16> = lines[labels_index].encode_utf16().collect();
         let space = u16::from(b' ');
         let mut levels: Vec<(String, usize)> = Vec::new();
@@ -635,7 +632,8 @@ impl ClaudeScreens {
         let answer_text = Self::unwrapped(&answer_lines, columns, indent);
         let answering = answer_lines.len() == 1 && is_working(&answer_lines[0]);
 
-        // Claude Code adds "· " and a notice after the hints; only hints name keys.
+        // Claude Code adds "· " and a notice after the hints; only hints name
+        // keys.
         let hints: Vec<&str> = footer
             .as_deref()
             .map(|footer| {
@@ -679,7 +677,8 @@ impl ClaudeScreens {
                 _ => {}
             }
         }
-        // Esc always closes it, whatever the footer shows meanwhile ("Forking…").
+        // Esc always closes it, whatever the footer shows meanwhile
+        // ("Forking…").
         if !keys.iter().any(|it| it.key == "esc") {
             keys.push(key("esc", "esc", "close"));
         }
@@ -734,7 +733,8 @@ impl ClaudeScreens {
                     && !trimmed_end.starts_with(' ')
                     && previous_width + gap + word_width > width
                 {
-                    // Wide text breaks between characters, with no space to put back.
+                    // Wide text breaks between characters, with no space to
+                    // put back.
                     let wide = last.chars().next_back().is_some_and(|c| char_width(c) > 1)
                         || trimmed_end
                             .chars()
@@ -831,7 +831,7 @@ pub struct ClaudeScreensActivity {
 }
 
 impl ClaudeScreensActivity {
-    /// The required fields; the rest take their Kotlin defaults.
+    /// The required fields; the rest take their usual values (empty or off).
     pub fn new(verb: &str, elapsed: Option<i32>, details: &[String], notes: &[String]) -> Self {
         ClaudeScreensActivity {
             verb: verb.to_string(),
@@ -846,7 +846,7 @@ impl ClaudeScreensActivity {
     }
 
     /// The line as the terminal shows it, `seconds` later than it was read
-    /// (Kotlin's default is 0).
+    /// (0 unless a client asks for another).
     pub fn line(&self, seconds: i32) -> String {
         match self.parenthetical(seconds) {
             Some(parenthetical) => format!("{} {parenthetical}", self.verb),
@@ -855,7 +855,7 @@ impl ClaudeScreensActivity {
     }
 
     /// `(25m 9s · ↓ 105.6k tokens)`, `seconds` later than it was read
-    /// (Kotlin's default is 0).
+    /// (0 unless a client asks for another).
     pub fn parenthetical(&self, seconds: i32) -> Option<String> {
         let mut parts: Vec<String> = Vec::new();
         if let Some(elapsed) = self.elapsed {
@@ -973,7 +973,7 @@ pub struct ClaudeScreensQuestionChoice {
 /// place it shows. While it is up, the panel takes every key, and a message
 /// typed then is lost: Esc goes first (`AgentRemote::prompt`).
 ///
-/// Port of the Swift `ClaudeScreens.SideQuestion`; checked against Claude
+/// Checked against Claude
 /// Code 2.1.329 (2026-11-20).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ClaudeScreensSideQuestion {
@@ -1196,9 +1196,8 @@ fn squeezed(text: &str) -> String {
     text.chars().filter(|&c| !kt::is_whitespace(c)).collect()
 }
 
-/// Kotlin's `contains` on strings, which compares UTF-16 units.
 /// Whether a step shows the call that was `given` (both squeezed, in UTF-16
-/// units as Kotlin counts them): its first or last 24 units are there, and
+/// units): its first or last 24 units are there, and
 /// from them the screen goes on as the call does until the call's input
 /// ends, the screen cuts it short (`…`), the step ends, or the screen closes
 /// what it shows of it (`)`, ` · `). Calls often start alike, as with a `cd`
@@ -1270,7 +1269,8 @@ fn progress(above: usize, lines: &[String]) -> Vec<String> {
         let line = &lines[at - 1];
         let trimmed = kt::trim(line);
         if matches!(trimmed.chars().next(), Some('●' | '⏺')) {
-            // The call itself shows in the conversation; only what is under it is new.
+            // The call itself shows in the conversation; only what is under
+            // it is new.
             if trimmed.contains('(') && !found.is_empty() {
                 found.reverse();
                 return found;
@@ -1452,8 +1452,7 @@ fn plain_lines(screen: &str) -> Vec<String> {
         .collect()
 }
 
-/// Swift's `split(separator: " ")`: the words, without the empty ones
-/// between spaces.
+/// The words, without the empty ones between spaces.
 fn words(line: &str) -> Vec<&str> {
     line.split(' ').filter(|word| !word.is_empty()).collect()
 }

@@ -1,5 +1,5 @@
 //! What the page is sent: the agent core's types as JSON objects and lists,
-//! with the Kotlin server's short field names.
+//! with the page's short field names.
 
 use indexmap::IndexMap;
 use muxview_core::json::{JsonVal, JsonValObj};
@@ -13,8 +13,8 @@ use muxview_core::{
 
 use crate::config::HostConfig;
 
-/// A value that goes into a JSON object as the Kotlin server's maps take
-/// it: `None` is `null`.
+/// A value that goes into a JSON object as the page expects it: `None` is
+/// `null`.
 pub trait IntoJson {
     fn json(self) -> JsonVal;
 }
@@ -70,7 +70,7 @@ impl IntoJson for i32 {
 impl IntoJson for i64 {
     fn json(self) -> JsonVal {
         // Every number the server sends fits a double exactly, as it does
-        // in the Kotlin server's JSON.
+        // in the page's JSON.
         JsonVal::Num(self as f64)
     }
 }
@@ -110,7 +110,7 @@ impl<T: IntoJson> IntoJson for Option<T> {
 }
 
 /// A JSON object from `"key" => value` pairs, in order; a key given twice
-/// keeps its first place and its last value, as Kotlin's `mapOf` does.
+/// keeps its first place and its last value, as in a map.
 #[macro_export]
 macro_rules! obj {
     ($($key:expr => $value:expr),* $(,)?) => {{
@@ -152,7 +152,7 @@ pub fn agent(agent: &HerdrAgent) -> JsonVal {
     }
 }
 
-/// Adds `more`'s fields after `base`'s, as Kotlin's map `+` does.
+/// Adds `more`'s fields after `base`'s, as a map union does.
 fn plus(base: JsonVal, more: JsonVal) -> JsonVal {
     match (base, more) {
         (JsonVal::Obj(mut base), JsonVal::Obj(more)) => {

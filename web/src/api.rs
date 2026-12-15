@@ -1,4 +1,4 @@
-//! The page's API, answered as the Kotlin server's `Api.kt` answers it.
+//! The page's API.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -50,7 +50,7 @@ impl WebState {
     }
 }
 
-/// The longest message the page sends, in UTF-16 units as Kotlin counts.
+/// The longest message the page sends, in UTF-16 units.
 const MAX_MESSAGE: usize = 200_000;
 
 /// The longest word the page completes or searches for.
@@ -598,7 +598,8 @@ fn hosts(state: &WebState, call: &Call) -> Reply {
     Reply::json(StatusCode::OK, &obj! { "hosts" => hosts })
 }
 
-/// What was typed and not sent, in every conversation: every browser finds the same.
+/// What was typed and not sent, in every conversation: every browser finds
+/// the same.
 fn drafts(state: &WebState, call: &Call) -> Reply {
     if let Some(answer) = denied(state, call, false) {
         return answer;
@@ -606,7 +607,8 @@ fn drafts(state: &WebState, call: &Call) -> Reply {
     Reply::json(StatusCode::OK, &obj! { "drafts" => state.drafts.all() })
 }
 
-/// One conversation's draft, as its message box holds it; a blank box keeps none.
+/// One conversation's draft, as its message box holds it; a blank box keeps
+/// none.
 async fn save_draft(state: &WebState, mut call: Call) -> Reply {
     if let Some(answer) = denied(state, &call, true) {
         return answer;
@@ -777,8 +779,7 @@ impl WebError {
 
 pub type WebResult<T> = Result<T, WebError>;
 
-/// The answer for a call that failed, as the Kotlin server's `handled`
-/// gives it.
+/// The answer for a call that failed.
 pub fn failed(call: &Call, error: WebError) -> Reply {
     let message = error.message();
     match &error {
@@ -804,13 +805,13 @@ pub fn failed(call: &Call, error: WebError) -> Reply {
     }
 }
 
-/// The Kotlin server's `handled { … }`.
+/// The reply for a call, or its failure's answer.
 pub(crate) fn handled(call: &Call, result: WebResult<Reply>) -> Reply {
     result.unwrap_or_else(|error| failed(call, error))
 }
 
 /// Runs blocking work (SSH, the agent core) off the server's threads. A
-/// panic, such as a core function that is not ported yet, comes back as an
+/// panic, such as one from a core function, comes back as an
 /// error instead of taking the server down.
 pub async fn io<T: Send + 'static>(
     work: impl FnOnce() -> WebResult<T> + Send + 'static,
@@ -1223,8 +1224,8 @@ async fn details(state: &WebState, mut call: Call) -> Reply {
     )
 }
 
-/// `take(n)` counted in UTF-16 units, as Kotlin counts: a character cut in
-/// half becomes `?`, as Java's UTF-8 encoder writes the half left over.
+/// `take(n)` counted in UTF-16 units: a character cut in
+/// half becomes `?`, as a UTF-8 encoder writes the half left over.
 pub(crate) fn take_utf16(text: &str, n: usize) -> String {
     let mut taken = String::new();
     let mut units = 0;
@@ -1286,7 +1287,8 @@ async fn events(state: &Arc<WebState>, call: &Call) -> Reply {
         let hello = Json::obj(&[("stream", &stream.id), ("host", &host.config.name)]);
         let hello = SseEvent::with_id("hello", hello, &stream.id);
         let mut quiet = 0u32;
-        // The first look follows the hello at once; only then does the stream wait.
+        // The first look follows the hello at once; only then does the stream
+        // wait.
         let mut gone = sender.send(bytes::Bytes::from(hello.text())).await.is_err();
         while !gone {
             let looked = {

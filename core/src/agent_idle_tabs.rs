@@ -1,11 +1,7 @@
-// Port of agent/AgentIdleTabs.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G6
-
 use crate::prelude::*;
 
 /// Tabs XFiles opened in Herdr, closed once the agent in them has sat idle
-/// past its prompt cache. Mirrors `AgentIdleTabs` on iOS; the commands
-/// are the same bytes.
+/// past its prompt cache. Every client sends the same command bytes.
 ///
 /// Every New Session, and every Continue of a session that is not running,
 /// opens a tab; nothing else closes them. Claude Code keeps its prompt cache
@@ -121,7 +117,7 @@ impl AgentIdleTabs {
         let mut used: HashSet<&str> = HashSet::from([current.id.as_str()]);
         loop {
             let previous = current;
-            // The first of the earliest, as Kotlin's `minByOrNull` takes it.
+            // The first of the earliest: ties keep the first.
             let next = log
                 .cleared
                 .iter()
@@ -145,7 +141,7 @@ impl AgentIdleTabs {
     }
 
     // The times come from the server's `stat`, so the arithmetic wraps as
-    // Kotlin's Long does rather than overflowing.
+    // 64-bit integers do rather than overflowing.
     fn follows(next: &AgentIdleTabsLogFile, previous: &AgentIdleTabsLogFile, sure: bool) -> bool {
         if let Some(parent) = &next.parent {
             return *parent == previous.id;
@@ -474,7 +470,8 @@ impl AgentIdleTabs {
             {
                 // The line starts with a quote, so the colon comes after it.
                 let key = line[1..colon].trim_matches('"');
-                // The first of each: the totals come before the per-call breakdown.
+                // The first of each: the totals come before the per-call
+                // breakdown.
                 if let Some(value) = kt::to_int_or_null(&line[colon + 1..]) {
                     reading.tokens.entry(key.to_string()).or_insert(value);
                 }
@@ -582,7 +579,7 @@ fn log_id(raw: &str) -> Option<String> {
 }
 
 impl AgentIdleTabs {
-    /// Kotlin's `claimed - id`.
+    /// `claimed` without `id`.
     pub(crate) fn without(claimed: &IndexSet<String>, id: &str) -> IndexSet<String> {
         let mut rest = claimed.clone();
         rest.shift_remove(id);
@@ -625,7 +622,7 @@ impl LogReading {
             id: file_id,
             born: self.born,
             modified: self.modified,
-            // Kotlin's Int sum, which wraps.
+            // A 32-bit sum, which wraps.
             context_tokens: (!counts.is_empty()).then(|| {
                 counts
                     .iter()
@@ -673,7 +670,7 @@ pub struct AgentIdleTabsLogFile {
 }
 
 impl AgentIdleTabsLogFile {
-    /// A log file with Kotlin's defaults: no birth time, no parent, not left.
+    /// A log file with no birth time, no parent, not left.
     pub fn new(id: &str, modified: i64, context_tokens: Option<i32>) -> Self {
         AgentIdleTabsLogFile {
             id: id.to_string(),
@@ -697,7 +694,7 @@ pub struct AgentIdleTabsLog {
 }
 
 impl AgentIdleTabsLog {
-    /// A Claude Code log with nothing cleared after it (Kotlin's defaults).
+    /// A Claude Code log with nothing cleared after it (the defaults).
     pub fn new(file: AgentIdleTabsLogFile) -> Self {
         AgentIdleTabsLog {
             file,

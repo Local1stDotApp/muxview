@@ -1,6 +1,3 @@
-// Port of agent/AgentLiveSummary.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G3
-
 use crate::prelude::*;
 
 /// How many of one agent's sessions on a server need the person or are
@@ -18,8 +15,8 @@ impl AgentLiveSummary {
     }
 
     /// Counts per agent kind; panes running something else are left out. A
-    /// kind shows up once one of its sessions waits or works, as in the
-    /// Kotlin, which stores a count only then.
+    /// kind shows up once one of its sessions waits or works, and a count is
+    /// stored only then.
     pub fn by_kind(agents: &[HerdrAgent]) -> IndexMap<AgentKind, AgentLiveSummary> {
         let mut result: IndexMap<AgentKind, AgentLiveSummary> = IndexMap::new();
         for agent in agents {

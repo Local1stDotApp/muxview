@@ -358,17 +358,17 @@ impl FfiTranscriptScanner {
             .map(|transcript| FfiTranscript::from(&transcript))
     }
 
-    /// An independent scanner in exactly the same state, as a copy of
-    /// Swift's scanner (a value) is.
+    /// An independent scanner in exactly the same state, for the iOS
+    /// app, whose scanner is a value that is copied on write.
     pub fn duplicate(&self) -> Arc<Self> {
         Arc::new(FfiTranscriptScanner {
             scanner: Mutex::new(self.scanner().clone()),
         })
     }
 
-    /// An independent scanner in the same state, as Kotlin's `copy()` makes
-    /// it: that one leaves out whether the Codex turn under way began with
-    /// the person's message.
+    /// An independent scanner in the same state, for the Android app's
+    /// `copy()`: that one leaves out whether the Codex turn under way began
+    /// with the person's message.
     pub fn copy(&self) -> Arc<Self> {
         Arc::new(FfiTranscriptScanner {
             scanner: Mutex::new(self.scanner().copy()),
@@ -701,7 +701,7 @@ pub fn search_text(entry: FfiEntry) -> String {
     TranscriptSearch::text(&entry.into())
 }
 
-/// Where `needle` is found in `text`, as Find on iOS finds it.
+/// Where `needle` is found in `text`, as Find finds it.
 #[uniffi::export]
 pub fn search_ranges(needle: String, text: String) -> Vec<FfiRange> {
     TranscriptSearch::ranges(&needle, &text)

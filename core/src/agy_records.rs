@@ -1,6 +1,3 @@
-// Port of agent/AgyRecords.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G1
-
 use crate::prelude::*;
 
 /// What the Antigravity CLI (`agy`) keeps about a conversation outside its
@@ -128,7 +125,7 @@ impl AgyRecords {
     }
 
     /// Two hex digits a byte, as `od` prints them; an odd last digit is
-    /// left out. Counted in UTF-16 units, as Kotlin's string is.
+    /// left out. Counted in UTF-16 units.
     pub fn bytes(hex: &str) -> Option<Vec<u8>> {
         let units: Vec<u16> = hex.encode_utf16().collect();
         if units.len() < 2 {

@@ -1,5 +1,4 @@
-//! Port of `AgentDialogLayoutTest.kt` (itself a port of
-//! `apple/Tests/AgentDialogLayoutTests.swift`): Claude Code's dialogs as
+//! Claude Code's dialogs as
 //! `herdr agent read --source visible` returned them from Claude Code
 //! 2.1.337 (119 columns), sorted for the native card.
 
@@ -516,7 +515,8 @@ fn a_tall_bash_command_whose_top_scrolled_off_keeps_its_warning() {
     let layout = layout(&text_);
     assert_eq!(
         vec![
-            // The gutter the terminal draws down the command is left to the card's block.
+            // The gutter the terminal draws down the command is left to the
+            // card's block.
             code(vec![
                 plain("out = {}"),
                 plain("for name in names:"),
@@ -567,7 +567,8 @@ fn dialogs_without_numbered_choices_keep_the_terminal_card() {
 #[test]
 fn every_line_of_the_dialog_lands_in_the_layout() {
     let (rule, dashes) = (rule(), dashes());
-    // Nothing the terminal shows is dropped: each word is in a part, a choice or the footer.
+    // Nothing the terminal shows is dropped: each word is in a part, a choice
+    // or the footer.
     let text_ = screen(&[
         &rule,
         " Bash command",
@@ -846,7 +847,7 @@ fn assert_every_word_lands(text: &str) {
         ]);
     }
     shown.push(layout.footer.clone().unwrap_or_default());
-    // Java's `\s` is ASCII.
+    // `\s` is ASCII whitespace here.
     let joined = shown.join(" ");
     let words: std::collections::HashSet<&str> = Regex::new(r"[ \t\n\x0B\x0C\r()]+")
         .unwrap()

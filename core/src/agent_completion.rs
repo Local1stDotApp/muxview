@@ -1,13 +1,9 @@
-// Port of agent/AgentCompletion.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G6
-
 use crate::prelude::*;
 
 /// Completion in the message box, as the CLIs complete what is typed into
 /// their own: `/` at the start of a message offers the agent's commands, and
 /// `@` before a word offers files and folders in the session's folder.
-/// Mirrors `AgentCompletion` on iOS; spec/completion/cases.json holds the
-/// samples both run.
+/// spec/completion/cases.json holds the samples every client runs.
 ///
 /// The CLI's own box is never typed into to ask it: the person's half-typed
 /// words would show at the desk, and every key would cost a round trip. The
@@ -86,7 +82,7 @@ impl AgentCompletion {
     /// CLI runs one command per name.
     pub fn merged(kind: AgentKind, custom: &[AgentCommand]) -> Vec<AgentCommand> {
         let mut seen = HashSet::new();
-        // Kotlin's `order.indexOf(source)`: a built-in one, at -1, goes first.
+        // A built-in one, at -1, goes first.
         let rank = |source: AgentCommandSource| match source {
             AgentCommandSource::BuiltIn => -1,
             AgentCommandSource::Project => 0,
@@ -204,7 +200,7 @@ impl AgentCompletion {
     /// How well `query` appears in `text`, as the fuzzy search Claude Code
     /// uses scores it: the typos per letter plus a hundredth for each
     /// character before the match; `None` past 0.3. Up to three letters must
-    /// appear as typed. Letters are UTF-16 units, as in Kotlin.
+    /// appear as typed. Letters are UTF-16 units.
     pub fn near_score(query: &str, text: &str) -> Option<f64> {
         let query: Vec<u16> = query.encode_utf16().collect();
         let text: Vec<u16> = text.encode_utf16().collect();
@@ -256,8 +252,8 @@ impl AgentCompletion {
 
     /// The words of `description` that start with `word`, counted once each,
     /// with words such as `claude.md` also read without their dots. `word`
-    /// holds only `a`–`z` and `0`–`9`, so byte offsets count as Kotlin's
-    /// character offsets do.
+    /// holds only `a`–`z` and `0`–`9`, so byte offsets equal character
+    /// offsets.
     pub fn description_hits(description: &str, word: &str) -> i32 {
         let lower = description.to_lowercase();
         let mut text = lower.clone();
@@ -430,7 +426,7 @@ impl AgentCompletion {
 }
 
 static COMPOUND: LazyLock<Regex> = LazyLock::new(|| {
-    // Java's `\s` is ASCII whitespace; Rust's would be Unicode.
+    // `\s` here is ASCII whitespace; Rust's would be Unicode.
     Regex::new(r"(?:^|[^a-z0-9])[a-z0-9]+(?:[^a-z0-9 \t\n\x0B\x0C\r]+[a-z0-9]+)+")
         .expect("a valid pattern")
 });
@@ -443,14 +439,13 @@ fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_lowercase() || byte.is_ascii_digit()
 }
 
-/// Kotlin's `Char.isWhitespace()` on one UTF-16 unit: half of a surrogate
-/// pair is not whitespace.
+/// Whitespace as `kt::is_whitespace` has it, on one UTF-16 unit: half of a
+/// surrogate pair is not whitespace.
 fn is_space_unit(unit: u16) -> bool {
     char::from_u32(unit as u32).is_some_and(kt::is_whitespace)
 }
 
-/// The characters of `query` appear in `text` in order, by UTF-16 unit as
-/// Kotlin's `indexOf(Char)` looks for them.
+/// The characters of `query` appear in `text` in order, by UTF-16 unit.
 fn in_order(query: &str, text: &str) -> bool {
     let text: Vec<u16> = text.encode_utf16().collect();
     let mut at = 0;
@@ -502,7 +497,7 @@ pub struct AgentCommand {
 }
 
 impl AgentCommand {
-    /// A built-in command with Kotlin's defaults: no hint, no aliases, no
+    /// A built-in command with the defaults: no hint, no aliases, no
     /// plugin.
     pub fn new(name: &str, description: &str) -> Self {
         AgentCommand {
@@ -555,7 +550,7 @@ pub struct AgentCompletionItem {
 }
 
 impl AgentCompletionItem {
-    /// A row with Kotlin's defaults: no tag, no hint.
+    /// A row with the defaults: no tag, no hint.
     pub fn new(label: &str, detail: &str, insert: &str, kind: AgentCompletionItemKind) -> Self {
         AgentCompletionItem {
             label: label.to_string(),
@@ -594,7 +589,7 @@ impl AgentCompletionItemKind {
         AgentCompletionItemKind::Folder,
     ];
 
-    /// Kotlin's `name`, which the web server sends lowercased (`"folder"`).
+    /// The name the web server sends, lowercased (`"folder"`).
     pub fn name(self) -> &'static str {
         match self {
             AgentCompletionItemKind::Command => "COMMAND",
@@ -626,7 +621,8 @@ impl AgentCommandFiles {
     pub fn roots(home: &AgentHome, cwd: Option<&str>) -> Vec<AgentCommandFilesRoot> {
         let folder = home.path.trim_end_matches('/');
         let login = AgentPath::deleting_last_component(folder);
-        // A session started in the home folder has no project folder of its own.
+        // A session started in the home folder has no project folder of its
+        // own.
         let project = cwd.map(|cwd| cwd.trim_end_matches('/')).filter(|cwd| {
             !cwd.is_empty()
                 && format!("{cwd}/.claude") != folder
@@ -694,7 +690,8 @@ impl AgentCommandFiles {
                 r#"if [ -f "$h/settings.json" ]; then echo xf-settings; head -c 65536 "$h/settings.json"; echo; echo xf-settings-end; fi"#
                     .to_string(),
             );
-            // Each plugin's folder, from Claude Code's record of what is installed.
+            // Each plugin's folder, from Claude Code's record of what is
+            // installed.
             lines.push(format!(
                 r#"if [ -f "$h/plugins/installed_plugins.json" ]; then sed -n 's/.*"installPath"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$h/plugins/installed_plugins.json" | while IFS= read -r p; do echo "xf-plugin $p"; for f in "$p"/commands/*.md "$p"/skills/*/SKILL.md; do [ -f "$f" ] || continue; echo "xf-doc p $f"; {HEAD}; echo; echo xf-end; done; done; fi"#
             ));
@@ -774,7 +771,8 @@ impl AgentCommandFiles {
     }
 
     /// A plugin's name and its key in `enabledPlugins` (`name@marketplace`),
-    /// from where Claude Code put it: `plugins/cache/<marketplace>/<name>/<version>`.
+    /// from where Claude Code put it:
+    /// `plugins/cache/<marketplace>/<name>/<version>`.
     pub fn plugin_name(folder: &str) -> (String, String) {
         let parts = AgentText::split(folder.trim_end_matches('/'), '/', true);
         let from_end = |back: usize| parts.len().checked_sub(back).and_then(|at| parts.get(at));
@@ -788,7 +786,8 @@ impl AgentCommandFiles {
         let Some(text) = settings else {
             return IndexSet::new();
         };
-        // Kotlin turns away only a file it cannot read; every failure here is one.
+        // Only a file that cannot be read is turned away; every failure here
+        // is one.
         let Ok(root) = AgentSettingsJson::read(text.as_bytes()) else {
             return IndexSet::new();
         };
@@ -803,7 +802,8 @@ impl AgentCommandFiles {
 
     fn r#loop(documents: AgentDocumentKind) -> &'static str {
         match documents {
-            // Skills synced from the account sit one level deeper, under `synced/<account>/`.
+            // Skills synced from the account sit one level deeper, under
+            // `synced/<account>/`.
             AgentDocumentKind::Skill => r#"for f in "$r"/*/SKILL.md "$r"/synced/*/*/SKILL.md; do"#,
             _ => r#"find "$r" -type f -name '*.md' 2>/dev/null | sort | while IFS= read -r f; do"#,
         }

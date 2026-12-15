@@ -1,7 +1,3 @@
-// Port of agent/AgentSessionSearchTest.kt in
-// android/agent-core/src/test/kotlin/app/local1st/muxview, itself a port of
-// `apple/Tests/MuxviewCoreTests/AgentSessionSearchTests.swift`.
-
 use muxview_core::prelude::*;
 
 fn session(id: &str, size: i64, title: Option<&str>, earlier: &[&str]) -> AgentSession {
@@ -47,7 +43,7 @@ fn the_script_quotes_the_text_and_the_files() {
     assert_eq!(script.last().map(String::as_str), Some("echo xf-done"));
     assert!(!AgentSessionSearch::script("分页", &strings(&["/x"]))[3].contains(" -i"));
     assert!(AgentSessionSearch::script("分页", &strings(&["/x"]))[3].contains("XFI= perl"));
-    // Byte for byte as on iOS.
+    // Byte for byte the same on every client.
     assert_eq!(
         script[2],
         r#"q='it'\''s'; v='!(/^\{"type":"(api-request|file-history-|last-prompt|session-owner|frame-link|atis-latch|cost-state|mode")/ || (/"isMeta":true/ && !/"origin":\{"kind":"peer"/) || /"isSidechain":true|"type":"(queue-operation|session_meta|turn_context)"/ || (/"type":"attachment"/ && !/"type":"(queued_command|file|already_read_file|directory|compact_file_reference|pdf_reference|nested_memory|invoked_skills|skill_listing|agent_listing_delta|plan_file_reference|mcp_resource|task_status|goal_status|hook_blocking_error|hook_non_blocking_error|hook_error_during_execution|hook_stopped_continuation|hook_cancelled|hook_system_message|hook_permission_decision)"/) || (/"origin":\{"kind":"/ && !/"origin":\{"kind":"(human|peer|task-notification)"/)) && length($0) <= 262144 { if (/"tool_use_id":"|"type":"(tool_use|function_call|function_call_output|custom_tool_call|custom_tool_call_output|local_shell_call)"/) t[nt++ % 3] = $0; else m[nm++ % 3] = $0 } END { for (i = (nm > 3 ? nm - 3 : 0); i < nm; i++) print "xf-line " m[i % 3]; for (i = (nt > 3 ? nt - 3 : 0); i < nt; i++) print "xf-tool " t[i % 3] }'"#
@@ -190,8 +186,8 @@ fn the_words_around_a_match_keep_whole_characters() {
     let words = AgentSessionSearch::snippet("MATCH", &text, 40, 90).expect("a snippet");
     assert!(words.contains("the match"), "{words}");
     assert!(!words.contains('\u{FFFD}'));
-    // Kotlin checks the words do not start with half of an emoji: here they
-    // start with the whole one the cut fell in.
+    // The words never start with half of an emoji: here they start with the
+    // whole one the cut fell in.
     assert!(words.starts_with('😀'), "{words}");
 }
 

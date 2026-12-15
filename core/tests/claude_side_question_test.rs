@@ -1,7 +1,5 @@
-//! Port of ClaudeSideQuestionTest.kt, itself a port of
-//! `apple/Tests/MuxviewCoreTests/ClaudeSideQuestionTests.swift`: Claude Code
-//! 2.1.329's `/btw` panel, as `herdr agent read --source visible` printed it
-//! on 2026-11-20 (119 columns).
+//! Claude Code 2.1.329's `/btw` panel, as `herdr agent read --source visible`
+//! printed it on 2026-11-20 (119 columns).
 
 use muxview_core::*;
 
@@ -175,7 +173,8 @@ fn lists_and_wide_text_keep_their_lines() {
         "    古老的灯塔。",
     ]
     .map(str::to_string);
-    // A 47-column box holds 23 wide characters (46 columns); the next one did not fit.
+    // A 47-column box holds 23 wide characters (46 columns); the next one did
+    // not fit.
     assert_eq!(
         "Steps:\n1. Open the panel\n2. Read the answer\n灯塔在挪威南端，最早在一六五五年点亮，是挪威最古老的灯塔。",
         ClaudeScreens::unwrapped(&lines, 52, 4),

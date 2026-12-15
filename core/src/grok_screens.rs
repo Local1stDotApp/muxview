@@ -1,11 +1,7 @@
-// Port of agent/GrokScreens.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G3
-
 use crate::prelude::*;
 
 /// Grok Build's own screens (1.0.92), as `herdr agent read --source visible`
-/// prints them. The Swift original is
-/// `apple/Sources/MuxviewCore/Agents/GrokScreens.swift`.
+/// prints them.
 ///
 /// The input box is a rounded frame over a line of key hints, with the model
 /// and the permission mode set into its bottom edge:
@@ -40,7 +36,7 @@ impl GrokScreens {
         let (top, bottom) = box_range(&lines)?;
         let inside = &rows[top + 1..bottom];
         let first = inside.first()?;
-        // Columns count UTF-16 units, as the Kotlin's do.
+        // Columns count UTF-16 units.
         let mark = kt::byte_to_utf16(&first.plain, first.plain.find('❯')?);
         let mut start = mark + 1;
         if first.plain[kt::utf16_to_byte(&first.plain, start)..].starts_with(' ') {
@@ -260,7 +256,7 @@ impl GrokScreens {
 
     /// Where the rows' descriptions start: the first word after a gap of two
     /// spaces or more, the same in most rows (the leftmost on a tie). A UTF-16
-    /// column, as the Kotlin counts it.
+    /// column.
     pub fn description_column(texts: &[String]) -> Option<i32> {
         let space = u16::from(b' ');
         let mut columns: HashMap<usize, i32> = HashMap::new();
@@ -296,7 +292,7 @@ impl GrokScreens {
         Self::dialog_lines(&Self::plain_lines(screen))
     }
 
-    /// `dialog` on lines already read (Kotlin's `dialog(lines)` overload).
+    /// `dialog` on lines already read.
     pub fn dialog_lines(lines: &[String]) -> Option<String> {
         if let Some(ask) = lines
             .iter()
@@ -377,7 +373,7 @@ impl GrokScreens {
     pub fn trust_key(line: &str) -> Option<String> {
         let trimmed = kt::trim(line);
         let key = trimmed.chars().next_back()?;
-        // Kotlin reads one UTF-16 unit: half of a surrogate pair is no letter.
+        // Reads one UTF-16 unit: half of a surrogate pair is no letter.
         if key.len_utf16() != 1
             || !kt::is_letter(key)
             || !key.is_lowercase()
@@ -536,7 +532,7 @@ pub struct GrokScreensPickerRow {
 }
 
 impl GrokScreensPickerRow {
-    /// A row with no mark (Kotlin's default).
+    /// A row with no mark (no mark unless set).
     pub fn new(label: &str) -> Self {
         GrokScreensPickerRow {
             label: label.to_string(),

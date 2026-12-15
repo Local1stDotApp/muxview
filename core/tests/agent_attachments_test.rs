@@ -1,5 +1,3 @@
-//! Port of `AgentAttachmentsTest.kt`.
-
 use muxview_core::prelude::*;
 
 fn strings(items: &[&str]) -> Vec<String> {
@@ -48,8 +46,8 @@ fn two_files_with_one_name_get_two_paths() {
 
 #[test]
 fn an_inserted_reference_stands_apart_from_the_words() {
-    // Kotlin's defaults put the reference at the end: start = the text's
-    // length, end = start.
+    // By default the reference goes at the end: start = the text's length,
+    // end = start.
     assert_eq!(
         ("look @/t/a.jpg at this".to_string(), 14),
         AgentAttachments::inserting("@/t/a.jpg", "look at this", 4, 4)
@@ -72,9 +70,8 @@ fn an_inserted_reference_stands_apart_from_the_words() {
     );
 }
 
-/// Not in the Kotlin tests, whose token is the JVM's `UUID.randomUUID()`:
-/// the Rust one is a random version 4 UUID's 32 hex digits too, a new one
-/// each time.
+/// The token is a random version 4 UUID's 32 hex digits, a new one each
+/// time.
 #[test]
 fn a_token_is_a_random_uuids_hex_digits() {
     let token = AgentAttachments::token();

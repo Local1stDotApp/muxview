@@ -1,6 +1,3 @@
-// Port of ToolOutputTest.kt: mirrors `ToolOutputTests` on iOS, with the same
-// numbers; the rows must match.
-
 use muxview_core::prelude::*;
 
 fn lines(count: i32) -> String {
@@ -10,7 +7,7 @@ fn lines(count: i32) -> String {
         .join("\n")
 }
 
-/// Kotlin's `substring(start, end)`, in UTF-16 units.
+/// `text` from `start` to `end`, in UTF-16 units.
 fn substring(text: &str, start: i32, end: i32) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
     String::from_utf16(&units[start as usize..end as usize]).expect("whole characters")
@@ -121,7 +118,7 @@ fn a_line_longer_than_a_row_is_cut_between_characters() {
     assert_eq!("head", substring(&text, parts[0].start, parts[0].end));
     assert_eq!(vec![span(0, 0)], ToolOutput::parts(""));
     assert_eq!(vec![span(0, 8)], ToolOutput::parts("one line"));
-    // The same rows as on iOS for the same text.
+    // The rows for the same text.
     assert_eq!(
         vec![
             span(0, 4),

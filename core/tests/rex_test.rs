@@ -1,6 +1,5 @@
-//! Port of `RexTest.kt`: Rex (`rex` 1.0.1) as the clients read it, from what
-//! it printed on the agent fixture (`install.sh --mux rex`). Mirrors iOS
-//! `RexTests`.
+//! Rex (`rex` 1.0.1) as the clients read it, from what it printed on the
+//! agent fixture (`install.sh --mux rex`).
 
 mod rex_lines;
 
@@ -24,8 +23,7 @@ fn obj(json: &str) -> JsonValObj {
         .expect("a JSON object")
 }
 
-/// The `HerdrError` a call failed with: Kotlin's
-/// `assertThrows(HerdrError::class.java)`.
+/// The `HerdrError` a call failed with.
 fn herdr_error<T: std::fmt::Debug>(result: Result<T>) -> HerdrError {
     match result {
         Err(AgentError::Herdr(error)) => error,
@@ -85,7 +83,7 @@ fn agents_from_the_list() {
     );
 }
 
-/// The part of Kotlin's `agentsFromTheList` that needs `AgentIdleTabs`.
+/// The part of reading agents from the list that needs `AgentIdleTabs`.
 #[test]
 fn agents_from_the_list_are_no_tabs_of_ours() {
     let agents = Rex::agents(LIST).unwrap();
@@ -307,7 +305,7 @@ fn screens() {
     assert_eq!("$ \n", Rex::screen("$ \n", true).unwrap());
 }
 
-/// The part of Kotlin's `screens` that needs `ClaudeInputBox::plain_text`.
+/// The part of reading screens that needs `ClaudeInputBox::plain_text`.
 #[test]
 fn screens_as_plain_text() {
     assert_eq!("Try it\n\n", Rex::screen(VT, false).unwrap());
@@ -437,8 +435,8 @@ fn commands() {
     );
 }
 
-/// The lines of the live command that ask Rex, byte for byte as the Swift
-/// client builds them.
+/// The lines of the live command that ask Rex, byte for byte as the clients
+/// build them.
 #[test]
 fn list_lines() {
     assert_eq!(rex_lines::list_lines(), Rex::list_lines());

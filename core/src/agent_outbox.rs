@@ -1,6 +1,3 @@
-// Port of agent/AgentOutbox.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G2
-
 use crate::prelude::*;
 
 /// Messages typed in the app that the agent's log does not show yet.
@@ -10,7 +7,7 @@ use crate::prelude::*;
 /// after its current step when it is busy. A message sent here shows at once
 /// instead, marked as on its way, and leaves the outbox when the log has it.
 ///
-/// An immutable value, like the Swift struct it ports.
+/// An immutable value.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AgentOutbox {
     pub messages: Vec<AgentOutboxMessage>,
@@ -337,7 +334,7 @@ pub enum AgentOutboxState {
 impl AgentOutboxState {
     pub const ALL: [Self; 4] = [Self::Waiting, Self::Sending, Self::Sent, Self::Queued];
 
-    /// The Kotlin enum's `name`, which the web server sends lowercased.
+    /// The state's name, which the web server sends lowercased.
     pub fn name(self) -> &'static str {
         match self {
             Self::Waiting => "WAITING",
@@ -366,7 +363,7 @@ pub struct AgentOutboxMessage {
 
 impl AgentOutboxMessage {
     /// A message nothing was taken back before and no read has missed yet
-    /// (Kotlin's defaults).
+    /// (the defaults).
     pub fn new(id: i32, text: impl Into<String>, state: AgentOutboxState, after: i32) -> Self {
         AgentOutboxMessage {
             id,

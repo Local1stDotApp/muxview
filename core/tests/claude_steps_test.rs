@@ -1,5 +1,4 @@
-//! Port of ClaudeStepsTest.kt, itself a port of
-//! `apple/Tests/ClaudeStepsTests.swift`: the steps Claude Code draws as under
+//! The steps Claude Code draws as under
 //! way over its working line, read off a screen with its colours, as the
 //! Feishu bridge reads them (feishu-bridge/src/screens/claude_screens.rs,
 //! whose cases these are), and told from calls the log already holds with
@@ -337,7 +336,8 @@ fn the_log_keeps_which_calls_have_not_come_back() {
             .collect::<Vec<_>>()
     );
     assert_eq!(IndexSet::from(["b1".to_string()]), running.open_calls);
-    // A call whose output was empty has come back too, though nothing shows of it.
+    // A call whose output was empty has come back too, though nothing shows
+    // of it.
     assert_eq!(
         IndexSet::<String>::new(),
         log(&[ASKED, FETCH_CALL, DOWNLOAD_CALL, FETCHED, DOWNLOADED]).open_calls

@@ -1,11 +1,7 @@
-// Port of agent/ClaudeInputBox.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G3
-
 use crate::prelude::*;
 
 /// Claude Code's own input box, read off its screen; Codex's box is read into
 /// the same shape (`CodexScreens::input_box`) and emptied the same way.
-/// Mirrors `ClaudeInputBox` on iOS.
 ///
 /// Herdr types a message after whatever the box already holds, and Claude
 /// Code puts a message back in the box when it is stopped before it answers.
@@ -37,7 +33,7 @@ impl ClaudeInputBox {
         "Message @",
     ];
 
-    /// The required fields; `suggestion` takes its Kotlin default.
+    /// The required fields; `suggestion` starts as `None`.
     pub fn new(text: &str, lines: i32) -> Self {
         ClaudeInputBox {
             text: text.to_string(),
@@ -101,7 +97,7 @@ impl ClaudeInputBox {
         if kt::is_whitespace(last) {
             return text.to_string();
         }
-        // Java's `\s+`: the last word after the last run of ASCII whitespace.
+        // The last word after the last run of ASCII whitespace.
         let word = text.rsplit(is_java_space).next().unwrap_or(text);
         if word.starts_with('@') {
             format!("{text} ")
@@ -151,7 +147,8 @@ impl ClaudeInputBox {
             return None;
         }
 
-        // The prompt mark and the space after it (Claude Code draws a no-break space).
+        // The prompt mark and the space after it (Claude Code draws a
+        // no-break space).
         let start = if matches!(first.plain.chars().nth(1), Some(' ' | '\u{A0}')) {
             2
         } else {
@@ -206,7 +203,7 @@ fn squeezed(text: &str) -> String {
     text.chars().filter(|&c| !kt::is_whitespace(c)).collect()
 }
 
-/// Java's `\s`: ASCII whitespace only.
+/// ASCII whitespace only.
 fn is_java_space(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r')
 }
@@ -217,9 +214,9 @@ fn is_whitespace_unit(unit: u16) -> bool {
 }
 
 /// One screen line with its colours taken out, keeping which characters were
-/// dim and which were in reverse video (Claude Code's cursor). Codex's screens
-/// are read with it too (`CodexScreens::input_is_empty`). Kotlin builds it from
-/// the raw line in its constructor; the owner ports that as `StyledLine::new`.
+/// dim and which were in reverse video (Claude Code's cursor). Codex's
+/// screens are read with it too (`CodexScreens::input_is_empty`).
+/// `StyledLine::new` builds it from the raw line.
 pub struct StyledLine {
     pub plain: String,
     dim: Vec<bool>,
@@ -230,9 +227,9 @@ pub struct StyledLine {
 }
 
 impl StyledLine {
-    /// Reads one raw screen line. The flags are kept per UTF-16 unit, as the
-    /// Kotlin indexes them; a half of a surrogate pair that an escape cut off
-    /// reads as U+FFFD, one unit like it.
+    /// Reads one raw screen line. The flags are kept per UTF-16 unit; a half
+    /// of a surrogate pair that an escape cut off reads as U+FFFD, one unit
+    /// like it.
     pub fn new(raw: &str) -> Self {
         let raw: Vec<u16> = raw.encode_utf16().collect();
         let mut text: Vec<u16> = Vec::with_capacity(raw.len());

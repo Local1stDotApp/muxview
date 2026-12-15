@@ -1,7 +1,5 @@
-// Port of agent/transcript/TranscriptSearchTest.kt in
-// android/agent-core/src/test/kotlin/app/local1st/muxview, itself a port of
-// `TranscriptSearchTests` in `apple/Tests/MuxviewCoreTests/ClaudeScreensTests.swift`,
-// with the samples in spec/find/cases.json, which iOS and the web page run too.
+// Transcript search, with the samples in spec/find/cases.json, which iOS and
+// the web page run too.
 
 use muxview_core::*;
 
@@ -135,7 +133,7 @@ fn ranges_for_highlighting() {
         ranges.iter().map(|range| range.start).collect::<Vec<_>>(),
         vec![0, 2, 6]
     );
-    // Kotlin's `last`: the range's last unit.
+    // The range's last unit.
     assert_eq!(
         ranges.iter().map(|range| range.end - 1).collect::<Vec<_>>(),
         vec![1, 3, 7]

@@ -1,14 +1,11 @@
-// Port of agent/AgentSettings.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G5
-
 use crate::prelude::*;
 use std::cmp::Ordering;
 
 /// What the Setup tab shows from Claude Code's `settings.json`, and the
 /// single-key changes its pickers and switches make.
 ///
-/// Kotlin's secondary constructor that reads the fields from the file's bytes
-/// is [`AgentClaudeSettings::from_settings`].
+/// [`AgentClaudeSettings::from_settings`] reads the fields from the file's
+/// bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct AgentClaudeSettings {
     /// `model` as written; `None` when the file leaves it to Claude Code.
@@ -144,9 +141,9 @@ impl AgentPlugins {
 }
 
 /// Reads and writes `settings.json` the way Foundation's `JSONSerialization`
-/// does on iOS, so the same file saved from either platform comes out the
-/// same: two-space indent, `"key": value`, sorted keys, `/` not escaped, an
-/// empty object as an open and a close brace with a blank line between.
+/// does, so the same file saved from any client comes out the same: two-space
+/// indent, `"key": value`, sorted keys, `/` not escaped, an empty object as an
+/// open and a close brace with a blank line between.
 /// Everything a form does not touch goes through unchanged.
 ///
 /// The crate's `Json` codec is not used here because it turns every number
@@ -159,10 +156,9 @@ pub struct AgentSettingsJsonNumeral {
     pub text: String,
 }
 
-/// A value `AgentSettingsJson` reads or writes: Kotlin's `Any?` there, which
-/// holds a `Map<String, Any?>`, a `List<Any?>`, a `String`, a `Numeral`, a
-/// `Boolean` or null. Named like `JsonVal`'s variants; `Num` keeps the
-/// number's own spelling.
+/// A value `AgentSettingsJson` reads or writes: an object, an array, a
+/// string, a number, a boolean or null. Named like `JsonVal`'s variants;
+/// `Num` keeps the number's own spelling.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentSettingsJsonValue {
     Obj(IndexMap<String, AgentSettingsJsonValue>),
@@ -220,8 +216,8 @@ impl AgentSettingsJson {
         }
     }
 
-    /// The file's text, with the line break it ends in. Kotlin's can throw
-    /// for a value of a type it cannot write; every value here can be.
+    /// The file's text, with the line break it ends in. Every value here can be
+    /// written, so it never fails.
     pub fn data(root: &IndexMap<String, AgentSettingsJsonValue>) -> Vec<u8> {
         let mut text = Self::write(root);
         text.push('\n');
@@ -259,7 +255,8 @@ impl AgentSettingsJson {
         } else {
             0
         };
-        // Decoding leniently would write replacement characters back into the file.
+        // Decoding leniently would write replacement characters back into the
+        // file.
         std::str::from_utf8(&data[start..])
             .map(str::to_string)
             .map_err(|_| AgentError::io("settings.json is not valid UTF-8"))
@@ -346,15 +343,15 @@ impl AgentSettingsJson {
     }
 }
 
-/// Kotlin's `AgentSettingsJson.Reader`. It walks the text's UTF-16 units, as
-/// the Kotlin does, so a file it refuses names the same character.
+/// The reader behind `AgentSettingsJson`. It walks the text's UTF-16 units, so
+/// a file it refuses names the same character in every client.
 struct SettingsReader {
     text: Vec<u16>,
     at: usize,
-    /// How deep the objects and arrays around `at` nest. The Kotlin recurses
-    /// until the JVM's stack runs out; Rust cannot catch a stack overflow, so
-    /// a file nested deeper than `Json::MAX_DEPTH` is refused instead. No
-    /// settings file comes near it.
+    /// How deep the objects and arrays around `at` nest. Recursing
+    /// without a limit would run the stack out, and Rust cannot catch a stack
+    /// overflow, so a file nested deeper than `Json::MAX_DEPTH` is refused
+    /// instead. No settings file comes near it.
     depth: usize,
 }
 
@@ -631,7 +628,7 @@ fn is_low_surrogate(unit: u16) -> bool {
     (0xDC00..=0xDFFF).contains(&unit)
 }
 
-/// The order Foundation's `.sortedKeys` gives on iOS, which is also what
+/// The order Foundation's `.sortedKeys` gives, which is also what
 /// `localizedStandardCompare` gives and not plain code order: punctuation,
 /// then digits, then letters; letters without regard to case; runs of digits
 /// by their value (`item2` before `item10`). When that leaves two keys level,
@@ -640,14 +637,13 @@ fn is_low_surrogate(unit: u16) -> bool {
 ///
 /// Checked against Foundation for printable ASCII. Other characters sort
 /// after the letters in UTF-16 code order, where Foundation would file `é`
-/// next to `e`. Kotlin's `Comparator<String>` object: [`Self::compare`]
-/// returns an `Ordering` for `sort_by`.
+/// next to `e`. [`Self::compare`] returns an `Ordering` for `sort_by`.
 pub struct AgentSettingsJsonKeyOrder;
 
 impl AgentSettingsJsonKeyOrder {
     const MARKS: &str = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
 
-    /// Compared by UTF-16 unit, as the Kotlin compares its `Char`s.
+    /// Compared by UTF-16 unit, each unit by its value.
     pub fn compare(a: &str, b: &str) -> Ordering {
         let a: Vec<u16> = a.encode_utf16().collect();
         let b: Vec<u16> = b.encode_utf16().collect();

@@ -1,6 +1,3 @@
-// Port of agent/GrokTurnEnds.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G1
-
 use crate::prelude::*;
 
 /// How Grok Build's turns ended, as its screen closes each one under the
@@ -229,7 +226,7 @@ impl GrokTurnEnds {
     /// How long, as Grok writes it: "9.9s" under ten seconds, then "12s",
     /// "1m5s", "1h0m"; each unit cut, not rounded.
     pub fn duration(ms: f64) -> String {
-        // Java's `maxOf(0.0, ms)`: NaN stays NaN, and -0.0 gives 0.0.
+        // Never below zero: NaN stays NaN, and -0.0 gives 0.0.
         let value = if ms.is_nan() || ms > 0.0 { ms } else { 0.0 };
         if value < 10_000.0 {
             return format!("{}s", kt::format_fixed(value / 1000.0, 1));

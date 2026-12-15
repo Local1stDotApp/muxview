@@ -1,6 +1,3 @@
-// Port of AgentPermissionsTest.kt in android/agent-core/src/test/kotlin/app/local1st/muxview/agent,
-// itself a port of `apple/Tests/MuxviewCoreTests/AgentPermissionsTests.swift`.
-
 use muxview_core::*;
 
 const SETTINGS: &str = r#"{
@@ -108,9 +105,9 @@ fn saving_keeps_everything_the_form_does_not_show() {
     let text = text(&saved);
     assert!(text.contains("\"defaultMode\": \"acceptEdits\""), "{text}");
     assert!(!text.contains("\" : "), "Keys are written the usual way");
-    // A value that happens to look like a separator is left alone. (The Swift checks
-    // this on the helper that rewrites Foundation's `"key" : value`; the port writes
-    // `"key": value` itself, so the same line goes through a save here.)
+    // A value that happens to look like a separator is left alone. (The
+    // helper that rewrites `"key" : value` is not needed here: this writes
+    // `"key": value` itself, so the same line goes through a save.)
     assert_eq!(
         "{\n  \"a\": \"x\\\" : y\"\n}\n",
         self::text(
@@ -225,8 +222,8 @@ fn rules_are_trimmed_and_not_repeated() {
     assert_eq!(None, AgentPermissions::cleaned("   ", &[]));
 }
 
-// Kotlin only: the reader and writer that stand in for Foundation's JSONSerialization.
-// Every expected text below is what the Swift original writes for the same file.
+// The reader and writer that stand in for Foundation's JSONSerialization.
+// Every expected text below is what that writes for the same file.
 
 fn resaved(file: &str) -> String {
     text(
@@ -417,7 +414,8 @@ fn numbers_and_other_values_are_carried_through_as_written() {
             r#"{"a":10,"c":1.5,"e":0,"m":true,"n":false,"o":null,"p":100000000000000000000000,"q":-7,"big":18446744073709551615,"neg":-9223372036854775808,"h":123456789.123456789,"e2":0.30000000000000004}"#
         )
     );
-    // Foundation would respell these (0.10000000000000001, 100000, 10); the port leaves a number alone.
+    // Foundation would respell these (0.10000000000000001, 100000, 10); the
+    // port leaves a number alone.
     assert_eq!(
         "{\n  \"a\": 0.1,\n  \"b\": 1e5,\n  \"c\": 10.0\n}\n",
         resaved(r#"{"a":0.1,"b":1e5,"c":10.0}"#)

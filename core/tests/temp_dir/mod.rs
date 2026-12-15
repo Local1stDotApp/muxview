@@ -1,6 +1,5 @@
 //! A folder of a test's own under the system's temporary folder, removed
-//! when the test is done: Kotlin's `createTempDirectory` and
-//! `deleteRecursively`.
+//! when the test is done.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};

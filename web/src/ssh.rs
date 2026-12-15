@@ -1,9 +1,9 @@
 //! A host reached over SSH, as the agent core's `AgentHost`: one connection,
 //! made when it is first needed, carries every command and file the core asks
 //! for, and a connection that died is replaced once before a failure is
-//! reported. A port of the Kotlin `SshHost` (sshj), with its messages, its
-//! timeouts and the order it tries things in, so a page shows the same
-//! failure whichever server it talks to.
+//! reported. It keeps the messages, timeouts and order of
+//! attempts of the Android app's `SshHost` (sshj, in `android/agent-ssh`), so
+//! a page shows the same failure as the app.
 
 use crate::config::{java_io_message, java_path, os_reason};
 use crate::host_keys::{
@@ -28,9 +28,10 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-/// sshj's connect timeout, as the Kotlin host sets it.
+/// sshj's connect timeout, as the Android `SshHost` sets it.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-/// sshj's keep-alive: a request every 30 seconds, given up after five unanswered.
+/// sshj's keep-alive: a request every 30 seconds, given up after five
+/// unanswered.
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(30);
 const KEEPALIVE_MAX: usize = 5;
 /// How long sshj waits for a channel to close after its output ended.
@@ -38,7 +39,7 @@ const JOIN_TIMEOUT: Duration = Duration::from_secs(5);
 /// sshj's connection and SFTP timeouts.
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(30);
 const SFTP_TIMEOUT_SECONDS: u64 = 30;
-/// The SFTP write size the Kotlin host uses.
+/// The SFTP write size, as the Android `SshHost` uses.
 const CHUNK: usize = 32 * 1024;
 const EXHAUSTED: &str = "Exhausted available authentication methods";
 /// sshj's words when the connection ends under a command.
@@ -61,7 +62,8 @@ static IO: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
         .thread_name("ssh-io")
         .enable_all()
         .build()
-        // Without it no host can be reached at all; there is nothing to fall back on.
+        // Without it no host can be reached at all; there is nothing to fall
+        // back on.
         .expect("the SSH runtime could not start")
 });
 
@@ -118,9 +120,11 @@ impl SshLogin {
 /// Why signing in failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConnectError {
-    /// The Kotlin host's words: mostly "Couldn't sign in to NAME (ADDRESS:PORT): …".
+    /// The Android `SshHost`'s words: mostly "Couldn't sign in to NAME
+    /// (ADDRESS:PORT): …".
     Failed(String),
-    /// Only with [`HostKeys::Asking`]: the host showed a key no one trusted yet.
+    /// Only with [`HostKeys::Asking`]: the host showed a key no one trusted
+    /// yet.
     UnknownHostKey(UnknownHostKey),
 }
 
@@ -136,7 +140,7 @@ impl fmt::Display for ConnectError {
 impl std::error::Error for ConnectError {}
 
 impl From<ConnectError> for AgentError {
-    /// Both are IOExceptions in Kotlin, which the core reports by their message.
+    /// Both are I/O errors, which the core reports by their message.
     fn from(error: ConnectError) -> AgentError {
         AgentError::io(error.to_string())
     }
@@ -203,7 +207,8 @@ impl SshHost {
         }
     }
 
-    /// `work` on the open connection; once more on a new one if the old one had died.
+    /// `work` on the open connection; once more on a new one if the old one
+    /// had died.
     fn retrying_once<T, E: From<AgentError>>(
         &self,
         mut work: impl FnMut(&Arc<Connection>) -> std::result::Result<T, E>,
@@ -547,7 +552,7 @@ impl Attempt {
     }
 }
 
-/// The address resolved as Java resolves it (IPv4 first), then a socket to
+/// The address resolved as the JVM resolves it (IPv4 first), then a socket to
 /// the first address within sshj's timeout, worded as the JVM words failures.
 async fn open_socket(
     address: &str,
@@ -641,7 +646,8 @@ async fn sign_in_with_key(
     let hashes: Vec<Option<HashAlg>> = if key.algorithm().is_rsa() {
         match handle.best_supported_rsa_hash().await {
             Ok(Some(best)) => vec![best],
-            // A host that doesn't list its signature algorithms: the strongest first.
+            // A host that doesn't list its signature algorithms: the
+            // strongest first.
             _ => vec![Some(HashAlg::Sha512), Some(HashAlg::Sha256), None],
         }
     } else {
@@ -659,12 +665,12 @@ async fn sign_in_with_key(
     Err(EXHAUSTED.to_string())
 }
 
-/// Runs one command as sshj runs it for the Kotlin host: stdout to its end,
-/// stderr read and dropped so it can't stall the command, the exit status
-/// ignored. When the time is up sshj closes the channel, and the host closes
-/// its side only once the command ends: the answer is then what the command
-/// printed before its time was up. Only a failure after that reads as taking
-/// too long.
+/// Runs one command as sshj runs it for the Android `SshHost`: stdout to its
+/// end, stderr read and dropped so it can't stall the command, the exit
+/// status ignored. When the time is up sshj closes the channel, and the host
+/// closes its side only once the command ends: the answer is then what the
+/// command printed before its time was up. Only a failure after that reads as
+/// taking too long.
 ///
 /// russh forgets a channel it closed and drops the host's close, so the
 /// channel stays open here and the time only freezes the output; the host
@@ -791,7 +797,8 @@ type SftpResult<T> = std::result::Result<T, russh_sftp::client::error::Error>;
 fn sftp_error(error: russh_sftp::client::error::Error) -> AgentError {
     match error {
         russh_sftp::client::error::Error::Status(status) => AgentError::io(status.error_message),
-        // A failed read or write comes back through std's I/O error, holding the host's words.
+        // A failed read or write comes back through std's I/O error, holding
+        // the host's words.
         russh_sftp::client::error::Error::IO(message) => AgentError::io(message),
         other => AgentError::io(other.to_string()),
     }
@@ -843,7 +850,8 @@ impl Sftp {
             .map_err(sftp_error)
     }
 
-    /// The file's attributes; none when nothing is there. Other failures stay failures.
+    /// The file's attributes; none when nothing is there. Other failures stay
+    /// failures.
     pub fn stat_existence(&self, path: &str) -> Result<Option<Attributes>> {
         let path = path.to_string();
         let found = on_io({

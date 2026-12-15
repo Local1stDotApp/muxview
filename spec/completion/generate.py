@@ -53,13 +53,11 @@ def check(doc):
 
 
 def core(doc):
-    # The Kotlin object's lists, built once on first use; each kind's list is
-    # read through a function named like the Kotlin property. The statics skip
+    # The lists are built once on first use; each kind's list is read through
+    # a function named after it. The statics skip
     # rustfmt, so `cargo fmt` leaves the file as written here.
     lines = ["// " + l for l in HEADER.split("\n")]
     lines += [
-        "// Port of agent/AgentCommandList.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.",
-        "// Owner: F",
         "",
         "use crate::prelude::*;",
         "",

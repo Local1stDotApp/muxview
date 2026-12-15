@@ -7,8 +7,8 @@
 //! session's cookie as a hash keyed with the token, never the cookie itself,
 //! and when it runs out. The key is the token, so a new token signs every
 //! browser out. Without a store, sign-ins last as long as the server. The
-//! store's format is the Kotlin server's, byte for byte, so swapping one
-//! server for the other keeps everyone signed in.
+//! store's format is fixed byte for byte, so a data folder written by an
+//! earlier server keeps everyone signed in.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -234,7 +234,7 @@ impl Auth {
 }
 
 /// Writes `.<name>.tmp` beside `path` readable by its owner alone, then moves
-/// it over `path` in one step, as the Kotlin server does.
+/// it over `path` in one step.
 pub(crate) fn write_private(path: &std::path::Path, text: &str) -> Result<(), String> {
     let absolute = std::path::absolute(path).map_err(|error| error.to_string())?;
     let folder = absolute.parent().ok_or_else(|| "no folder".to_string())?;
@@ -247,7 +247,7 @@ pub(crate) fn write_private(path: &std::path::Path, text: &str) -> Result<(), St
         .write(true)
         .create(true)
         .truncate(true)
-        // Java's default 0666 without its read bits: only the owner's comes back below.
+        // 0666 without its read bits: only the owner's comes back below.
         .mode(0o622)
         .open(&temp);
     let mut file = opened.map_err(|error| crate::config::java_io_message(&temp, &error))?;

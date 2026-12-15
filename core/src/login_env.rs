@@ -1,7 +1,3 @@
-// No Kotlin file of its own: the Kotlin and Swift cores still start a login
-// shell for every command meant for one, until the apps move onto this core.
-// Owner: F
-
 use crate::prelude::*;
 use std::sync::{Condvar, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -171,7 +167,8 @@ impl LoginEnvHost {
         loop {
             match &read.last {
                 Some((at, runner)) if at.elapsed() < env.read_for => return runner.clone(),
-                // Another command is reading it again: the last read holds until then.
+                // Another command is reading it again: the last read holds
+                // until then.
                 Some((_, runner)) if read.reading => return runner.clone(),
                 None if read.reading => {
                     let left = Duration::from_millis(LoginEnv::READ_MILLIS.unsigned_abs())

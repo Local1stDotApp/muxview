@@ -1,8 +1,5 @@
-// Port of agent/AgentLogWindowTest.kt in
-// android/agent-core/src/test/kotlin/app/local1st/muxview, itself a port of
-// `apple/Tests/MuxviewCoreTests/AgentLogWindowTests.swift`. The server's side
-// is `AgentLogRange::script`, checked by hand on BSD, GNU and BusyBox tools;
-// `FakeServer` does what it does, without the filtering.
+// The server's side is `AgentLogRange::script`, checked by hand on BSD, GNU
+// and BusyBox tools; `FakeServer` does what it does, without the filtering.
 
 mod temp_dir;
 
@@ -658,7 +655,7 @@ fn the_script_quotes_the_path_and_drops_only_lines_the_transcript_skips() {
             "{kind}"
         );
     }
-    // Byte for byte as on iOS.
+    // The script's exact bytes.
     assert!(script[2].ends_with(
         &(r#"| LC_ALL=C grep -v -E '^\{"type":"(api-request|file-history-|last-prompt|session-owner|frame-link|atis-latch|cost-state|mode")' "#
             .to_string()

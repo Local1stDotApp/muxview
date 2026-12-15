@@ -11,7 +11,7 @@ pub enum FfiError {
     /// Herdr answered with an error, or the core answers in its place.
     Herdr { code: String, reason: String },
     /// A transport that failed, a timeout, a file that could not be read or
-    /// written (Kotlin's `IOException`).
+    /// written (an I/O error).
     Io { reason: String },
     /// The server's reply could not be read (`AgentLogReader.BadReply`).
     BadReply,

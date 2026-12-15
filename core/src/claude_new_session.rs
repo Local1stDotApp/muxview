@@ -1,6 +1,3 @@
-// Port of agent/ClaudeNewSession.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G2
-
 use crate::prelude::*;
 
 /// `/new` in a running Claude Code: its own way to start over, in the same
@@ -98,7 +95,7 @@ impl ClaudeNewSession {
         let earliest = now as f64 - sent_seconds_ago - 5.0;
         let mut newest: Option<&(i64, i64, String)> = None;
         for candidate in found.iter().filter(|(born, _, _)| *born as f64 >= earliest) {
-            // Kotlin's `maxWithOrNull` keeps the first of equals.
+            // Ties keep the first.
             if newest.is_none_or(|best| (best.0, best.1) < (candidate.0, candidate.1)) {
                 newest = Some(candidate);
             }

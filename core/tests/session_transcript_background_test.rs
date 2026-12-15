@@ -1,7 +1,4 @@
-// Port of SessionTranscriptBackgroundTest.kt, itself a port of
-// `SessionTranscriptBackgroundTests` in
-// `apple/Tests/MuxviewCoreTests/ClaudeScreensTests.swift`: lines shaped as
-// Claude Code 2.1.325 writes them.
+// Lines shaped as Claude Code 2.1.325 writes them.
 
 use SessionTranscriptEntryKind as Kind;
 use muxview_core::prelude::*;
@@ -136,7 +133,8 @@ fn a_notice_starts_a_turn_but_is_not_taken_back() {
         format!(
             r#"{{"type":"user","uuid":"n1","parentUuid":"r2","timestamp":"2026-11-14T12:00:00Z","message":{{"role":"user","content":"{notice}"}}}}"#
         ),
-        // A typed message after the same line the notice followed does not drop the notice's line.
+        // A typed message after the same line the notice followed does not
+        // drop the notice's line.
         r#"{"type":"user","uuid":"u2","parentUuid":"r2","timestamp":"2026-11-14T12:00:05Z","message":{"role":"user","content":"Thanks"}}"#.to_string(),
     ]);
     // The notice starts a turn: the working line is timed from it.

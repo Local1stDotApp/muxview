@@ -1,6 +1,6 @@
-//! Port of `HerdrCoreTest.kt`: herdr-core (`hc` 0.1.23) as XFiles reads it,
+//! herdr-core (`hc` 0.1.23) as XFiles reads it,
 //! from what it printed on the agent fixture
-//! (`XFILES_AGENT_FIXTURE_MUX=core`). Mirrors iOS `HerdrCoreTests`.
+//! (`XFILES_AGENT_FIXTURE_MUX=core`).
 
 mod temp_dir;
 
@@ -20,8 +20,7 @@ const SHELL: &str = r#"{"address":"t5","argv":["/bin/bash"],"cols":200,"created_
 
 const FINISHED: &str = r#"{"address":"t6","argv":["true"],"cols":200,"created_ms":1796228074793,"cwd":"/home/xfiles/code","die_with_parent":false,"exit_code":0,"finished_ms":1796228074795,"identity":"ghostty 1.3.2-dev","keep":false,"labels":{},"name":"gone","notify":true,"parent":null,"pid":1044,"reason":"exited","reported":false,"rm":false,"rows":120,"screen":"exact","signal":null,"state":"finished","status":null,"status_ms":null,"template":null,"title":"","turn":0}"#;
 
-/// The `HerdrError` a call failed with: Kotlin's
-/// `assertThrows(HerdrError::class.java)`.
+/// The `HerdrError` a call failed with.
 fn herdr_error<T: std::fmt::Debug>(result: Result<T>) -> HerdrError {
     match result {
         Err(AgentError::Herdr(error)) => error,
@@ -142,7 +141,7 @@ fn agents_from_the_list_and_each_record() {
     ));
 }
 
-/// The part of Kotlin's `agentsFromTheListAndEachRecord` that needs
+/// The part of reading agents from the list and each record that needs
 /// `AgentIdleTabs`.
 #[test]
 fn agents_from_the_list_are_no_tabs_of_ours() {

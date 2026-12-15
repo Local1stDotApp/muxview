@@ -1,6 +1,3 @@
-// Port of agent/AgentLogWindow.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G2
-
 use crate::prelude::*;
 use std::collections::VecDeque;
 use std::io::Read;
@@ -16,7 +13,7 @@ use std::sync::{MutexGuard, PoisonError};
 /// packs the rest with gzip.
 ///
 /// Offsets are the log's own bytes, so a stretch read later joins the ones
-/// before it exactly. The script is the same as the Swift one, byte for byte.
+/// before it exactly. The script is fixed text, byte for byte.
 pub struct AgentLogRange;
 
 impl AgentLogRange {
@@ -195,7 +192,7 @@ pub struct AgentLogRangeStretch {
 }
 
 impl std::fmt::Debug for AgentLogRangeStretch {
-    // Kotlin's toString: the byte count, not the bytes.
+    // The byte count, not the bytes.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -242,7 +239,7 @@ impl AgentPacked {
     }
 }
 
-/// What Java's `GZIPInputStream` reads: one gzip member after another, until
+/// What a gzip reader reads: one gzip member after another, until
 /// what follows is not the start of one.
 fn gunzip(packed: &[u8]) -> Result<Vec<u8>> {
     let mut out = Vec::with_capacity(packed.len().saturating_mul(4));
@@ -262,10 +259,10 @@ fn gunzip(packed: &[u8]) -> Result<Vec<u8>> {
 
 /// A session's conversation, read from its end: the newest stretch first,
 /// what the agent appends as it comes, and earlier stretches when the person
-/// scrolls up. Calls block; they take turns. `Default` reads with Kotlin's
-/// default sizes, `new` with others.
+/// scrolls up. Calls block; they take turns. `Default` reads with the usual
+/// sizes, `new` with others.
 pub struct AgentLogReader {
-    /// Kotlin guards the reader's state with one lock.
+    /// One lock guards the reader's state.
     state: Mutex<AgentLogReaderState>,
 }
 
@@ -372,7 +369,7 @@ impl AgentLogReader {
         self.state().read_earlier(run)
     }
 
-    /// For Find (Kotlin's `readEarlier(run, matching)`): reads back to the
+    /// For Find: reads back to the
     /// newest line before what was read that holds `matching`, in one
     /// stretch, with a few lines before it. None when no earlier line holds
     /// it; nothing is read then. In a session kept in several files, the file
@@ -674,7 +671,7 @@ impl AgentLogReaderState {
         Ok(())
     }
 
-    /// The session's file at `index`; Kotlin's list throws past its ends.
+    /// The session's file at `index`; an index past its ends is an error.
     fn part(&self, index: i32) -> Result<String> {
         usize::try_from(index)
             .ok()
@@ -723,7 +720,7 @@ fn read(
 }
 
 /// Runs a script on the server and returns what it printed, unpacked.
-/// Kotlin's `fun interface Runner`; any closure of that shape is one.
+/// Any closure of that shape is one.
 pub trait AgentLogReaderRunner {
     fn run(&self, lines: &[String]) -> Result<Vec<u8>>;
 }
@@ -745,7 +742,7 @@ pub enum AgentLogReaderOutcome {
     Unchanged,
     /// Something new was read; `transcript` is None while the log holds no
     /// conversation. `version` counts the reader's readings, so an older one
-    /// that arrives late does not replace a newer one (Kotlin's default: 0).
+    /// that arrives late does not replace a newer one (0 unless set).
     Read {
         transcript: Option<SessionTranscript>,
         version: i64,
@@ -765,7 +762,7 @@ pub struct AgentLogReaderEarlier {
 }
 
 impl AgentLogReaderEarlier {
-    /// An earlier reading with Kotlin's default version, 0.
+    /// An earlier reading with version 0.
     pub fn new(transcript: Option<SessionTranscript>, entries: i32, user_messages: i32) -> Self {
         AgentLogReaderEarlier {
             transcript,

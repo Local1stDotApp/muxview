@@ -1,5 +1,4 @@
-//! Port of `AgentHerdrTest.kt`, itself a port of
-//! `apple/Tests/MuxviewCoreTests/AgentHerdrTests.swift`. Replies captured
+//! Replies captured
 //! from Herdr 0.9.5 running Claude Code 2.1.322 (2026-11-12).
 
 mod rex_lines;
@@ -15,7 +14,7 @@ const NEEDS_HERDR: &str = r#"command -v herdr >/dev/null 2>&1 || { echo xf-no-he
 
 /// The script after the PATH, before quoting: Herdr's sessions, then
 /// herdr-core's terminals (the Herdr app's), each where it is installed. The
-/// same literals pin the Swift test.
+/// same literals pin the exact text.
 const LIVE_HERDR: &str = r#"if command -v herdr >/dev/null 2>&1; then { echo default; herdr session list --json 2>/dev/null | tr '{' '\n' | grep -E '"running": ?true' | sed -n 's/.*"name": \{0,1\}"\([A-Za-z0-9_-]*\)".*/\1/p'; } | awk '!seen[$0]++' | while IFS= read -r n; do echo "xf-session $n"; if [ "$n" = default ]; then herdr agent list </dev/null 2>&1; else herdr --session "$n" agent list </dev/null 2>&1; fi; echo; done; else echo xf-no-herdr; fi"#;
 
 const LIVE_CORE: &str = r#"hc=$(command -v herdr-core 2>/dev/null); hs=${HC_SOCKET:-}; if [ -z "$hs" ]; then hf="${XDG_CONFIG_HOME:-$HOME/.config}/herdr-core/config.toml"; if [ -r "$hf" ]; then hs=$(awk '/^[ \t]*\[/ { exit } /^[ \t]*socket[ \t]*=/ { sub(/^[^=]*=[ \t]*/, ""); q = substr($0, 1, 1); if (q == "\"" || q == "\047") { s = substr($0, 2); i = index(s, q); if (i > 1) print substr(s, 1, i - 1) } exit }' "$hf" 2>/dev/null); fi; fi; if [ -z "$hs" ]; then hn=${HC_SESSION:-default}; hr=${XDG_RUNTIME_DIR:-}; if [ -z "$hr" ] && [ -d "/run/user/$(id -u)" ]; then hr="/run/user/$(id -u)"; fi; if [ -n "$hr" ]; then hs="$hr/herdr-core/$hn.sock"; else hs="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-core/$hn/$hn.sock"; fi; fi; if [ -z "$hc" ]; then echo xf-no-hc; elif [ -S "$hs" ]; then echo xf-core; l=$("$hc" ls --json </dev/null 2>&1); printf '%s\n' "$l"; printf '%s\n' "$l" | tr ',' '\n' | sed -n 's/.*"address":"\([A-Za-z0-9]*\)".*/\1/p' | while IFS= read -r a; do "$hc" get --json "$a" </dev/null 2>&1; done; echo; else echo xf-core-stopped; fi"#;
@@ -28,8 +27,7 @@ fn live_body() -> String {
     )
 }
 
-/// The `HerdrError` a call failed with: Kotlin's
-/// `assertThrows(HerdrError::class.java)`.
+/// The `HerdrError` a call failed with.
 fn herdr_error<T: std::fmt::Debug>(result: Result<T>) -> HerdrError {
     match result {
         Err(AgentError::Herdr(error)) => error,
@@ -41,7 +39,7 @@ fn strings(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| item.to_string()).collect()
 }
 
-/// Kotlin's `AgentStartOptions(mode =, effort =, model =)`.
+/// `AgentStartOptions` with the three choices given.
 fn start_options(
     mode: Option<&str>,
     effort: Option<&str>,
@@ -136,7 +134,7 @@ fn no_session_running_and_no_herdr() {
     );
 }
 
-/// Byte for byte the command `HerdrCLI.liveAcrossSessions` builds on iOS.
+/// Byte for byte the command `HerdrCLI::live_across_sessions` builds.
 #[test]
 fn the_live_command_asks_the_locations_session_first() {
     let body = live_body().replace('\'', r"'\''");
@@ -239,8 +237,8 @@ fn commands_quote_what_the_person_typed() {
     );
 }
 
-/// The Swift test prints these (`XFCMD`) for a check against real servers;
-/// here they are held to the exact text the Swift produces.
+/// Commands are held to exact text, which was also checked against real
+/// servers.
 #[test]
 fn commands_are_the_same_text_as_on_ios() {
     let cli = HerdrCLI::new("xfiles");
@@ -339,9 +337,7 @@ fn start_options_are_claude_codes_own_flags() {
 }
 
 /// Codex CLI 0.169's own flags for its `/permissions` presets and `/model`
-/// reasoning levels. The same bytes as
-/// `AgentHerdrTests.testCodexStartOptionsAreCodexsOwnFlags` on iOS, which
-/// prints the command (`XFCMD codex-start-options:`).
+/// reasoning levels.
 #[test]
 fn codex_start_options_are_codexs_own_flags() {
     assert_eq!(
@@ -401,7 +397,7 @@ fn codex_start_options_are_codexs_own_flags() {
             None
         )
     );
-    // The iOS test's `XFCMD codex-start-options:` line, byte for byte.
+    // The command, byte for byte.
     assert_eq!(
         [LOGIN, NEEDS_HERDR, r#"'\''herdr'\'' '\''agent'\'' '\''start'\'' '\''xf-01a1dc33ad59'\'' '\''--kind'\'' '\''codex'\'' '\''--pane'\'' '\''w1:p2'\'' '\''--timeout'\'' '\''45000'\'' '\''--'\'' '\''-c'\'' '\''model_reasoning_effort="high"'\'' 2>&1'"#].concat(),
         HerdrCLI::default().start_agent(
@@ -452,8 +448,7 @@ fn codex_preset_from_turn_context() {
     assert_eq!(None, AgentStartOptions::codex_preset(None, None, None));
 }
 
-/// The same bytes as `AgentHerdrTests.testOptionsGoAheadOfResumeAndPrompt` on
-/// iOS.
+/// Options go ahead of resume and prompt.
 #[test]
 fn options_go_ahead_of_resume_and_prompt() {
     let options = start_options(Some("bypassPermissions"), Some("max"), None);
@@ -498,8 +493,7 @@ fn options_go_ahead_of_resume_and_prompt() {
     );
 }
 
-/// The same bytes as
-/// `AgentHerdrTests.testModelIsAStartOptionForThatSessionOnly` on iOS.
+/// A model is a start option for that session only.
 #[test]
 fn model_is_a_start_option_for_that_session_only() {
     assert_eq!(
@@ -541,8 +535,7 @@ fn model_is_a_start_option_for_that_session_only() {
     );
 }
 
-/// The same bytes as `AgentHerdrTests.testANewClaudeSessionGetsItsIdFromXFiles`
-/// on iOS: the report half of Kotlin's `aNewClaudeSessionGetsItsIdFromXFiles`.
+/// A new Claude session gets its id from XFiles: the report half.
 #[test]
 fn a_new_claude_session_gets_its_id_from_xfiles() {
     let sid = "0e32faf7-19d9-428f-9d14-75288539a16e";
@@ -552,7 +545,7 @@ fn a_new_claude_session_gets_its_id_from_xfiles() {
     );
 }
 
-/// The arguments half of Kotlin's `aNewClaudeSessionGetsItsIdFromXFiles`.
+/// A new Claude session gets its id from XFiles: the arguments half.
 #[test]
 fn a_new_claude_session_gets_its_id_as_an_argument() {
     let sid = "0e32faf7-19d9-428f-9d14-75288539a16e";
@@ -599,7 +592,7 @@ fn model_ids_read_as_people_say_them() {
     assert_eq!("gpt-5-codex", AgentModelName::display("gpt-5-codex"));
 }
 
-/// Port of `testAQuestionWithARuleInsideItsChoicesKeepsThemAll`, from a real
+/// A question with a rule inside its choices keeps them all, from a real
 /// Claude Code 2.1.323 screen.
 #[test]
 fn a_question_with_a_rule_inside_its_choices_keeps_them_all() {
@@ -662,7 +655,7 @@ fn session_name_is_sanitized() {
     assert!(!HerdrCLI::new("x; rm -rf ~").session.contains(';'));
     assert_eq!("default", HerdrCLI::new("").session);
     assert_eq!("default", HerdrCLI::default().session);
-    // What the Swift gives for the same names.
+    // Names are cleaned the same way everywhere.
     assert_eq!("xrm-rf", HerdrCLI::new("x; rm -rf ~").session);
     assert_eq!("my-session", HerdrCLI::new("My--Session__").session);
     assert_eq!(
@@ -967,7 +960,7 @@ fn dashed_separators_inside_a_dialog_are_left_out() {
     );
 }
 
-// Kotlin only: text handling Swift gets from Foundation
+// Text handling the core does itself, such as line ends and no-break spaces
 
 #[test]
 fn a_screen_with_windows_line_ends_and_no_break_spaces_reads_the_same() {

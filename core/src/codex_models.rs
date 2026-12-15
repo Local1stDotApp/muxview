@@ -1,10 +1,6 @@
-// Port of agent/CodexModels.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G5
-
 use crate::prelude::*;
 
 /// One model Codex offers, as `~/.codex/models_cache.json` describes it.
-/// Mirrors `CodexModel` on iOS.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CodexModel {
     /// What `--model` and `config.toml` take (`gpt-6-luna`).
@@ -21,7 +17,7 @@ pub struct CodexModel {
 }
 
 impl CodexModel {
-    /// A model with Kotlin's defaults: no summary, no efforts, no default
+    /// A model with no summary, no efforts, no default
     /// effort, listed.
     pub fn new(slug: &str, display_name: &str) -> Self {
         CodexModel {
@@ -40,7 +36,6 @@ impl CodexModel {
 /// reads it, for the start options, the Setup model picker and the names of
 /// models in a session. Grok Build (1.0.92) keeps the same kind of list under
 /// the same name in `~/.grok`, read into this too for its start options.
-/// Mirrors `CodexModelCatalog` on iOS.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CodexModelCatalog {
     /// In Codex's order (its `priority`).
@@ -85,9 +80,8 @@ impl CodexModelCatalog {
         Self::sorted(&efforts)
     }
 
-    /// As stored in the app record. Kotlin's `List<Map<String, Any?>>`, whose
-    /// values are text, a list of text, a boolean or null, is a list of
-    /// `JsonVal` objects here, which `Json::stringify` writes the same way.
+    /// As stored in the app record: a list of objects whose values are
+    /// text, a list of text, a boolean or null, which `Json::stringify` writes.
     pub fn to_json(&self) -> Vec<IndexMap<String, JsonVal>> {
         let text = |value: &Option<String>| value.clone().map_or(JsonVal::Null, JsonVal::Str);
         self.models
@@ -190,7 +184,8 @@ impl CodexModelCatalog {
                     }
                 }
                 Some(Ranked {
-                    // Kotlin's Double.toLong(), which `as` matches.
+                    // A double truncated to an integer, saturating, as `as`
+                    // does.
                     priority: item
                         .get("priority")
                         .and_then(JsonVal::as_num)
@@ -322,9 +317,9 @@ fn non_empty(value: Option<&JsonVal>) -> Option<&str> {
         .filter(|text| !text.is_empty())
 }
 
-/// Kotlin's `part.take(1).uppercase(Locale.ROOT) + part.drop(1)`. `take(1)`
-/// is one UTF-16 unit, so a first character outside the BMP is half a pair,
-/// which has no uppercase and stays as it is.
+/// The part's first UTF-16 unit uppercased (Locale.ROOT), then the rest. A
+/// first character outside the BMP is half a pair, which has no uppercase and
+/// stays as it is.
 fn uppercase_first_unit(part: &str) -> String {
     let mut chars = part.chars();
     match chars.next() {

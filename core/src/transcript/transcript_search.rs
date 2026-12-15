@@ -1,6 +1,3 @@
-// Port of agent/transcript/TranscriptSearch.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G2
-
 use crate::prelude::*;
 use std::ops::Range;
 use unicode_normalization::char::{decompose_canonical, decompose_compatible};
@@ -46,7 +43,7 @@ impl TranscriptSearch {
     }
 
     /// Every match, in reading order. An empty or blank query finds nothing.
-    /// Kotlin's default `outgoing` is empty.
+    /// `outgoing` is usually empty.
     pub fn matches(
         query: &str,
         transcript: &SessionTranscript,
@@ -60,7 +57,7 @@ impl TranscriptSearch {
         )
     }
 
-    /// The same, over the entries a screen shows. Kotlin's other `matches`.
+    /// The same, over the entries a screen shows.
     pub fn matches_in(
         query: &str,
         title: Option<&str>,
@@ -107,7 +104,7 @@ impl TranscriptSearch {
     }
 
     /// Where `needle` sits in `text`, for highlighting what a row shows, in
-    /// UTF-16 units as on the screens (Kotlin's `start until end`).
+    /// UTF-16 units as on the screens.
     pub fn ranges(needle: &str, text: &str) -> Vec<Range<i32>> {
         let folded = Self::needle(needle);
         if folded.is_empty() || text.is_empty() {
@@ -142,7 +139,7 @@ impl TranscriptSearch {
         if count <= 0 {
             return 0;
         }
-        // Kotlin's Int arithmetic wraps.
+        // Wraps on overflow.
         (current.wrapping_add(delta) % count).wrapping_add(count) % count
     }
 
@@ -361,9 +358,9 @@ const KEPT_MARKS: &[(u32, u32)] = &[
     (0x0ACD, 0x0ACD), (0x0AE2, 0x0AE3), (0x3099, 0x309A), (0xA8FF, 0xA8FF),
 ];
 
-/// Java's `Character.getType(c) == NON_SPACING_MARK`, for the basic plane
-/// only: Foundation lets the marks beyond it through in some places and not
-/// others, so they count everywhere.
+/// Whether `c` is a non-spacing mark (Unicode category Mn), for the basic
+/// plane only: Foundation lets the marks beyond it through in some places and
+/// not others, so they count everywhere.
 fn is_non_spacing_mark(c: char) -> bool {
     let code = c as u32;
     code <= 0xFFFF && in_ranges(NON_SPACING_MARKS, code)

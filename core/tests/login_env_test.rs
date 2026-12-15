@@ -1,6 +1,6 @@
-//! The login shell's environment, read once (`LoginEnv`, `LoginEnvHost`): no
-//! Kotlin original. A scripted host answers most tests; the last ones run
-//! the commands in this computer's `/bin/sh`, with a stand-in login shell.
+//! The login shell's environment, read once (`LoginEnv`, `LoginEnvHost`). A
+//! scripted host answers most tests; the last ones run the commands in this
+//! computer's `/bin/sh`, with a stand-in login shell.
 
 mod temp_dir;
 
@@ -217,7 +217,8 @@ fn behind_runner(command: &str) -> String {
 fn login_commands_run_in_sh_with_the_environment_read_once() {
     let host = Scripted::new(Ok(ENV.to_vec()));
     let wrapped = LoginEnvHost::new(host.clone());
-    // Commands that aren't for the login shell run as they are, and read nothing.
+    // Commands that aren't for the login shell run as they are, and read
+    // nothing.
     let posix = AgentShell::posix(&["ls"]);
     assert_eq!(text(wrapped.exec(&posix, 5_000)), format!("ran {posix}"));
     assert_eq!(text(wrapped.exec("echo hi", 5_000)), "ran echo hi");

@@ -1,5 +1,4 @@
-//! The Kotlin package `app.local1st.muxview.agent.transcript`: reading an
-//! agent's log into a conversation, and what the screens do with it.
+//! Reading an agent's log into a conversation, and what the screens do with it.
 
 pub mod claude_transcript_rules;
 pub mod markdown_document;

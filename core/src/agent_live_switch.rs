@@ -1,6 +1,3 @@
-// Port of agent/AgentLiveSwitch.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G5
-
 use crate::prelude::*;
 use std::thread::sleep;
 use std::time::Duration;
@@ -20,7 +17,7 @@ impl AgentLiveChoice {
         AgentLiveChoice::Effort,
     ];
 
-    /// Kotlin's `name`, which the web server sends lowercased (`"effort"`).
+    /// The name in capitals; the web server sends it lowercased (`"effort"`).
     pub fn name(self) -> &'static str {
         match self {
             AgentLiveChoice::Model => "MODEL",
@@ -43,7 +40,7 @@ pub struct AgentLiveStep {
 }
 
 impl AgentLiveStep {
-    /// A step with Kotlin's default mark, "(current)".
+    /// A step with the usual mark, "(current)".
     pub fn new(choice: AgentLiveChoice, rows: &[String], current: Option<i32>) -> Self {
         AgentLiveStep {
             choice,
@@ -95,7 +92,7 @@ impl AgentLiveSwitch {
     pub const ALL: [AgentLiveSwitch; 2] = [AgentLiveSwitch::Mode, AgentLiveSwitch::Model];
 }
 
-// Kotlin's extension properties and functions on `AgentKind` in this file.
+// Methods on `AgentKind` for live switching.
 impl AgentKind {
     /// Whether a running session's mode, model and effort are switched
     /// through the agent's own keys and pickers here (Claude Code and Codex
@@ -165,7 +162,7 @@ impl AgentKind {
 /// `/model` and `/effort` pickers for the model and effort, each step shown in
 /// the agent's words. Both save some of these as their defaults, as at the
 /// desk (`AgentKind::live_switch_saves`); the app asks before. Every call
-/// blocks. Mirrors `AgentLiveSwitch.swift` on iOS.
+/// blocks.
 ///
 /// Errors are `HerdrError`s with `ClaudeLiveSwitch`'s codes (the menu did not
 /// show, or has no such mode), `HerdrError::AGENT_BLOCKED`,
@@ -213,10 +210,10 @@ impl AgentLive {
     }
 }
 
-// Kotlin's extension functions on `AgentRemote` in this file.
+// Methods on `AgentRemote` for live switching.
 impl AgentRemote {
     /// The mode, model and effort the screen shows; `None` while a picker or
-    /// a dialog is up. Kotlin's `tries` defaults to 1.
+    /// a dialog is up. The usual `tries` is 1.
     pub fn live_look(&self, agent: &HerdrAgent, tries: i32) -> Result<Option<AgentLiveLook>> {
         let Some(kind) = agent.kind() else {
             return Ok(None);
@@ -427,7 +424,8 @@ impl AgentRemote {
             None
         };
         if let Some(models) = models.filter(|models| labels(&models.rows) == shown.rows) {
-            // A model moves the cursor; the slider under the list is then that model's.
+            // A model moves the cursor; the slider under the list is then
+            // that model's.
             let mut picker = models;
             for _ in 0..3 {
                 let Some(at) = picker.cursor else {
@@ -454,7 +452,8 @@ impl AgentRemote {
                 step: AgentLiveStep::new(AgentLiveChoice::Effort, &slider.levels, slider.selected),
             });
         }
-        // The effort: in `/model` under the model picked, or `/effort`'s own slider.
+        // The effort: in `/model` under the model picked, or `/effort`'s own
+        // slider.
         fn slider(s: &str) -> Option<AgyScreensEffortSlider> {
             AgyScreens::model_picker(s)
                 .and_then(|it| it.slider)
@@ -496,8 +495,8 @@ impl AgentRemote {
     }
 
     /// Reads the screen until `parse` finds what it looks for; `None` when it
-    /// never does. The agent redraws a moment after a key lands. Kotlin's
-    /// `tries` defaults to 10.
+    /// never does. The agent redraws a moment after a key lands. The usual
+    /// `tries` is 10.
     fn live_wait<T>(
         &self,
         agent: &HerdrAgent,

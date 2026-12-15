@@ -1,8 +1,5 @@
-// No Kotlin file of its own: moved from the web server's streams.rs and
-// hosts.rs, so every client follows a conversation the same way. The apps'
-// session screens (Android's AgentSessionScreen, iOS's
-// AgentSessionViewController) still do this work in their own code until
-// they move onto this core.
+// How a client follows a conversation, so every client follows it the same
+// way: the web server uses it directly and the apps through the ffi crate.
 
 use crate::prelude::*;
 use std::sync::MutexGuard;

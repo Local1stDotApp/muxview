@@ -1,6 +1,3 @@
-// Port of agent/AgentRemote.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G6
-
 use crate::prelude::*;
 use std::time::Duration;
 
@@ -18,8 +15,7 @@ pub enum AgentLiveState {
 }
 
 /// The agents on one server: their logs through `exec`, their live side
-/// through Herdr, herdr-core or Rex. Every call blocks. Mirrors `AgentRemote`
-/// on iOS.
+/// through Herdr, herdr-core or Rex. Every call blocks.
 #[derive(Clone)]
 pub struct AgentRemote {
     pub host: Arc<dyn AgentHost>,
@@ -59,7 +55,7 @@ impl AgentRemote {
     // ---- Transport ----
 
     /// Runs one command and returns what it printed, bytes that are not
-    /// UTF-8 replaced as Kotlin's `String(bytes, UTF_8)` does. A transport
+    /// UTF-8 replaced with U+FFFD (see `kt::string_from_utf8`). A transport
     /// that died while the app was away is replaced once.
     pub fn run(&self, command: &str, timeout_seconds: i32) -> Result<String> {
         Ok(kt::string_from_utf8(
@@ -116,7 +112,7 @@ impl AgentRemote {
                 listed = AgentSessionScan::apply_codex_index(&index, &listed, home);
             }
         }
-        // Kotlin's `take` throws on a negative count.
+        // A negative count is an error.
         let first_page = usize::try_from(first_page).map_err(|_| {
             AgentError::other(format!(
                 "Requested element count {first_page} is less than zero."
@@ -437,7 +433,7 @@ impl AgentRemote {
         })
     }
 
-    /// Types `text` into the agent and presses Return. Kotlin's `type`.
+    /// Types `text` into the agent and presses Return.
     pub fn r#type(&self, agent: &HerdrAgent, text: &str) -> Result<()> {
         match agent.runtime() {
             Some(runtime) => runtime.check(&self.run(&runtime.send(&agent.pane_id, text), 30)?),
@@ -759,8 +755,8 @@ impl AgentRemote {
     /// opened (`/diff`) is read page by page and closed with `q`, as at the
     /// desk, so the next message reaches Codex's box. None when the command
     /// printed nothing, opened a picker, started a turn, or `cancelled` says
-    /// something else was sent since. Kotlin's defaults are a `timeout_ms` of
-    /// 20 000 and a `cancelled` that always says no.
+    /// something else was sent since. Clients use a `timeout_ms` of 20 000 and,
+    /// unless they cancel, a `cancelled` that always says no.
     pub fn codex_command_output(
         &self,
         agent: &HerdrAgent,
@@ -1395,7 +1391,7 @@ impl AgentRemote {
                     .filter_map(|other| other.session_id.as_deref().map(str::to_lowercase)),
             );
         }
-        // Kotlin's `toInt()` saturates as `as` does, and its `+ 2` wraps.
+        // The conversion to `i32` saturates, and the `+ 2` wraps.
         let minutes = ((elapsed / 60.0) as i32).wrapping_add(2);
         let output = self.run(&ClaudeNewSession::find_command(old_log_path, minutes), 12)?;
         let Some(found) = ClaudeNewSession::parse(&output, &claimed, elapsed) else {
@@ -1534,8 +1530,8 @@ impl AgentRemote {
 
     /// Waits for the agent typed into terminal `address` to come up, after
     /// `typing` it. A terminal XFiles just opened is closed again when the
-    /// agent does not start; its last lines say why. Kotlin's default
-    /// `typing` does nothing.
+    /// agent does not start; its last lines say why. `typing` may do
+    /// nothing.
     pub fn await_agent(
         &self,
         runtime: TerminalRuntime,
@@ -1560,9 +1556,8 @@ impl AgentRemote {
         Err(with_failure_lines(error, &screen))
     }
 
-    /// The wait in `await_agent`, once the agent was typed: Kotlin's `try`
-    /// block, whose failures `await_agent` dresses with the screen's last
-    /// lines.
+    /// The wait in `await_agent`, once the agent was typed: the part whose
+    /// failures `await_agent` dresses with the screen's last lines.
     fn wait_for_agent(
         &self,
         runtime: TerminalRuntime,
@@ -1704,8 +1699,8 @@ impl AgentRemote {
 }
 
 /// When each server was last looked over: for idle tabs, or for a `/new`
-/// typed at the desk (keyed apart). Kotlin's object keeps the times in a
-/// synchronized map, `IDLE_TAB_CLOCK_LAST` here.
+/// typed at the desk (keyed apart). The times are kept in a
+/// synchronized map, `IDLE_TAB_CLOCK_LAST`.
 pub struct IdleTabClock;
 
 /// `IdleTabClock`'s last look at each server, by connection id, in ms.
@@ -1715,7 +1710,7 @@ static IDLE_TAB_CLOCK_LAST: LazyLock<Mutex<HashMap<String, i64>>> =
 impl IdleTabClock {
     /// Whether it is time for another look at `connection_id` (and notes
     /// that it is taken now): always when `force`d, else once `interval_ms`
-    /// passed since the last. Kotlin's default interval is
+    /// passed since the last. The usual interval is
     /// `AgentIdleTabs::INTERVAL_MS`.
     pub fn claim(connection_id: &str, now_ms: i64, force: bool, interval_ms: i64) -> bool {
         // A panic elsewhere while the lock was held leaves the times as they

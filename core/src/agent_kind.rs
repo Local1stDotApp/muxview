@@ -1,6 +1,3 @@
-// Port of agent/AgentKind.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: F
-
 use crate::prelude::*;
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
@@ -34,7 +31,7 @@ impl AgentKind {
         }
     }
 
-    /// Kotlin's `fromRawValue`.
+    /// The kind a raw value names, or `None`.
     pub fn from_raw(raw: &str) -> Option<AgentKind> {
         AgentKind::ALL
             .into_iter()
@@ -284,9 +281,7 @@ impl AgentProbe {
 pub struct AgentShell;
 
 impl AgentShell {
-    /// The same as `AgentShell.pathExport` in
-    /// `apple/Sources/MuxviewCore/Agents/AgentKind.swift`; keep the two the
-    /// same.
+    /// The PATH the agent apps' shells export.
     pub const PATH_EXPORT: &str = concat!(
         r#"export PATH="$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.local/bin:"#,
         r#"$HOME/.cargo/bin:$HOME/.nix-profile/bin:/home/linuxbrew/.linuxbrew/bin:/snap/bin""#,
@@ -353,21 +348,19 @@ impl AgentDisplay {
     }
 }
 
-/// Text handling the Swift original gets from Foundation, spelled out so
-/// every platform reads a server's output the same way.
+/// Text handling spelled out so every platform reads a server's output the
+/// same way.
 ///
-/// Swift's String API works on user-perceived characters (extended grapheme
-/// clusters) and compares them by canonical equivalence: "\r\n" is one
-/// character, a space followed by a combining accent is not a space, and
-/// "é" equals "e" + U+0301. These helpers give the same answers. Where the
-/// Kotlin returns a UTF-16 offset or -1, they return a byte offset into the
-/// same `&str`, or `None`.
+/// Text works on user-perceived characters (extended grapheme clusters) and
+/// compares them by canonical equivalence: "\r\n" is one character, a space
+/// followed by a combining accent is not a space, and "é" equals "e" +
+/// U+0301. Where a UTF-16 offset or -1 would be the answer, these helpers
+/// return a byte offset into the same `&str`, or `None`.
 pub struct AgentText;
 
 impl AgentText {
-    /// Swift's `split(whereSeparator: \.isNewline)`: every Unicode line
-    /// break, CRLF as one; empty lines dropped when `omit_empty` (Kotlin's
-    /// default is true).
+    /// Splits at every Unicode line break, CRLF as one; empty lines are
+    /// dropped when `omit_empty` (true unless a client asks otherwise).
     pub fn lines(text: &str, omit_empty: bool) -> Vec<&str> {
         let mut parts = Vec::new();
         let mut start = 0;
@@ -409,8 +402,7 @@ impl AgentText {
         Self::is_space(ch) || Self::is_newline(ch)
     }
 
-    /// Swift's `Character.isWhitespace`, which leaves the zero-width space
-    /// alone.
+    /// Whitespace as a character: the zero-width space is not one.
     pub fn is_whitespace(ch: char) -> bool {
         ch != '\u{200B}' && Self::is_space_or_newline(ch)
     }
@@ -424,8 +416,8 @@ impl AgentText {
         text.trim_matches(Self::is_space)
     }
 
-    /// User-perceived characters, which is what Swift counts. Cutting by
-    /// code point instead would split an emoji or a flag in two.
+    /// User-perceived characters (grapheme clusters). Cutting by code point
+    /// instead would split an emoji or a flag in two.
     pub fn characters(text: &str) -> Vec<&str> {
         text.graphemes(true).collect()
     }
@@ -450,7 +442,7 @@ impl AgentText {
         }
     }
 
-    /// Swift's `==` on strings: canonical equivalence.
+    /// Equality by canonical equivalence.
     pub fn same(a: &str, b: &str) -> bool {
         if a == b {
             return true;
@@ -462,7 +454,7 @@ impl AgentText {
     }
 
     /// The character `piece` is `ch`. A character that starts with an ASCII
-    /// one is only ever compared by its units, as in the Kotlin.
+    /// one is only ever compared by its units.
     fn is_character(piece: &str, ch: char) -> bool {
         let mut chars = piece.chars();
         match (chars.next(), chars.next()) {
@@ -474,8 +466,8 @@ impl AgentText {
         }
     }
 
-    /// Swift's `hasPrefix`: the byte offset in `text` just after the prefix,
-    /// or `None`.
+    /// Prefix test by whole characters: the byte offset in `text` just after
+    /// the prefix, or `None`.
     pub fn prefix_end(text: &str, prefix: &str) -> Option<usize> {
         if prefix.is_empty() {
             return Some(0);
@@ -508,7 +500,7 @@ impl AgentText {
         Self::prefix_end(text, prefix).is_some()
     }
 
-    /// Swift's `hasSuffix`.
+    /// Suffix test by whole characters.
     pub fn has_suffix(text: &str, suffix: &str) -> bool {
         if suffix.is_empty() {
             return true;
@@ -537,9 +529,8 @@ impl AgentText {
             .all(|(character, wanted)| Self::same(character, wanted))
     }
 
-    /// Swift's `range(of:)` and `contains(_:)`: whole characters only. The
-    /// byte offset of the first match; an empty needle, which the Kotlin
-    /// refuses, finds nothing.
+    /// Substring search by whole characters only. The byte offset of the
+    /// first match; an empty needle finds nothing.
     pub fn index_of(text: &str, needle: &str) -> Option<usize> {
         if needle.is_empty() {
             return None;
@@ -571,14 +562,14 @@ impl AgentText {
         Self::index_of(text, needle).is_some()
     }
 
-    /// Swift's `firstIndex(of:)` for a character: a byte offset.
+    /// The byte offset of the first `ch` as a character.
     pub fn first_index(text: &str, ch: char) -> Option<usize> {
         text.grapheme_indices(true)
             .find(|(_, character)| Self::is_character(character, ch))
             .map(|(at, _)| at)
     }
 
-    /// Swift's `lastIndex(of:)` for a character: a byte offset.
+    /// The byte offset of the last `ch` as a character.
     pub fn last_index(text: &str, ch: char) -> Option<usize> {
         text.grapheme_indices(true)
             .rev()
@@ -586,8 +577,8 @@ impl AgentText {
             .map(|(at, _)| at)
     }
 
-    /// Swift's `split(separator:omittingEmptySubsequences:)` on a character
-    /// (Kotlin's default `omit_empty` is true).
+    /// Splits on a character; `omit_empty` is true unless a client asks
+    /// otherwise.
     pub fn split(text: &str, separator: char, omit_empty: bool) -> Vec<&str> {
         let mut out = Vec::new();
         let mut start = 0;
@@ -608,7 +599,7 @@ impl AgentText {
         out
     }
 
-    /// Swift's `drop(while:)` on the characters `ch`.
+    /// Drops the leading characters that are `ch`.
     pub fn drop_leading(text: &str, ch: char) -> &str {
         let start = text
             .grapheme_indices(true)
@@ -631,9 +622,8 @@ impl AgentText {
         count
     }
 
-    /// Swift's `UInt32(text, radix: 16)` then `Unicode.Scalar(_:)`: an
-    /// optional sign and ASCII hex digits, a code point that is not a
-    /// surrogate. The Kotlin returns the code point; this the character.
+    /// Hex text as a character: an optional sign and ASCII hex digits, a
+    /// code point that is not a surrogate.
     pub fn scalar(hex: &str) -> Option<char> {
         let negative = hex.starts_with('-');
         let digits = if negative || hex.starts_with('+') {
@@ -657,7 +647,7 @@ impl AgentText {
         char::from_u32(u32::try_from(value).ok()?)
     }
 
-    /// Swift's `Int(text)`: an optional sign and ASCII digits, nothing else.
+    /// A whole number: an optional sign and ASCII digits, nothing else.
     pub fn integer(text: &str) -> Option<i64> {
         let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
         if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -690,8 +680,7 @@ impl AgentText {
             .map_or("", |(at, _)| &text[..at])
     }
 
-    /// One ASCII letter or digit, as Swift's `isASCII && (isLetter ||
-    /// isNumber)`.
+    /// One ASCII letter or digit.
     pub fn is_ascii_alphanumeric(character: &str) -> bool {
         character.len() == 1 && character.as_bytes()[0].is_ascii_alphanumeric()
     }

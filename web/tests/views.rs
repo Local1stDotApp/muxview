@@ -1,4 +1,4 @@
-//! Port of ViewsTest.kt: list rows, the conversation's rows, the run's line,
+//! List rows, the conversation's rows, the run's line,
 //! which rows go again, and where Codex's command outputs show.
 
 use muxview_core::json::{Json, JsonVal};

@@ -1,6 +1,3 @@
-// Port of agent/CodexLiveSwitch.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G5
-
 use crate::prelude::*;
 use std::thread::sleep;
 use std::time::Duration;
@@ -21,8 +18,7 @@ pub enum CodexPickStep {
 /// presses the keys for the row picked. Nothing is written: where Codex's
 /// Enter would also save the pick as the default (`enter default`), only `s`
 /// (this session only) is pressed, and a step that offers no `s` is left.
-/// Every call blocks. Mirrors the `AgentRemote` extension in
-/// `CodexLiveSwitch.swift` on iOS.
+/// Every call blocks. The apps' `AgentRemote` extensions call these.
 ///
 /// Errors are `HerdrError`s with `ClaudeLiveSwitch`'s codes (the menu did not
 /// show, or has no such row), `HerdrError::AGENT_BLOCKED`,
@@ -60,10 +56,11 @@ impl CodexLiveSwitch {
     }
 }
 
-// Kotlin's extension functions on `AgentRemote` in this file.
+// The methods on `AgentRemote` in this file.
 impl AgentRemote {
     /// Codex's footer now; `None` while its box is not on screen. `tries`
-    /// reads again while a picker is still closing (Kotlin's default is 1).
+    /// reads again while a picker is still closing (1 unless a client asks
+    /// for another).
     pub fn codex_footer(
         &self,
         agent: &HerdrAgent,
@@ -94,7 +91,8 @@ impl AgentRemote {
             ));
         }
         let ansi = self.read_screen(agent, true)?;
-        // Without colours (herdr-core) its hint reads as text; see `AgentScreens`.
+        // Without colours (herdr-core) its hint reads as text; see
+        // `AgentScreens`.
         let read = if !agent.screen_has_colours() {
             AgentScreens::input_box(AgentKind::Codex, &ansi, true).map(|it| it.is_empty())
         } else {
@@ -300,8 +298,8 @@ impl AgentRemote {
     }
 
     /// Reads the screen until `parse` finds what it looks for; `None` when it
-    /// never does. Codex redraws a moment after a key lands. Kotlin's `tries`
-    /// defaults to 10.
+    /// never does. Codex redraws a moment after a key lands. The usual `tries`
+    /// is 10.
     fn codex_wait<T>(
         &self,
         agent: &HerdrAgent,

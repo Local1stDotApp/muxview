@@ -1,14 +1,11 @@
-// Port of agent/AgentPermissions.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G5
-
 use crate::prelude::*;
 
 /// The permission part of Claude Code's `settings.json`, edited as a form:
 /// the default mode and the allow / deny rules. Everything else in the file
 /// is carried through untouched.
 ///
-/// Kotlin's secondary constructor that reads the form's fields from the
-/// file's bytes is [`AgentPermissions::from_settings`].
+/// [`AgentPermissions::from_settings`] reads the form's fields from the file's
+/// bytes.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct AgentPermissions {
     /// `permissions.defaultMode` as written; `None` when the file does not set

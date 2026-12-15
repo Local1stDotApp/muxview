@@ -1,15 +1,10 @@
-// Port of HerdrError (agent/HerdrCLI.kt) and of the exceptions the Kotlin code
-// throws, in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: F
-
 use std::fmt;
 
-/// What a Kotlin function of the core throws, as one error type. A Kotlin
-/// `throw` becomes `return Err(…)`, and `catch (_: Exception)` matches any
-/// `Err`.
+/// What a function of the core can fail with, as one error type. Any `Err`
+/// is an error to handle, whatever its kind.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AgentError {
-    /// Kotlin's `HerdrError`: Herdr answered with an error, or the core
+    /// Herdr answered with an error, or the core
     /// answers in its place.
     Herdr(HerdrError),
     /// `IOException` and its subclasses: a transport that failed, a timeout,
@@ -44,7 +39,7 @@ impl AgentError {
         AgentError::Herdr(HerdrError::new(code, message))
     }
 
-    /// The exception's `message`, as Kotlin has it.
+    /// The error's message.
     pub fn message(&self) -> &str {
         match self {
             AgentError::Herdr(error) => &error.message,
@@ -53,13 +48,13 @@ impl AgentError {
         }
     }
 
-    /// Kotlin's `catch (e: IOException)`: `BadReply` is an `IOException`
-    /// too, a `HerdrError` is not.
+    /// Whether it is an I/O failure: `BadReply` is one too, a `HerdrError`
+    /// is not.
     pub fn is_io(&self) -> bool {
         matches!(self, AgentError::Io(_) | AgentError::BadReply)
     }
 
-    /// Kotlin's `catch (e: HerdrError)`.
+    /// The `HerdrError`, if that is what failed.
     pub fn as_herdr(&self) -> Option<&HerdrError> {
         match self {
             AgentError::Herdr(error) => Some(error),
@@ -128,7 +123,7 @@ impl HerdrError {
     }
 }
 
-/// Kotlin's `toString()`: `HerdrError(code=…, message=…)`.
+/// Printed as `HerdrError(code=…, message=…)`.
 impl fmt::Debug for HerdrError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(

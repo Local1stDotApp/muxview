@@ -1,7 +1,5 @@
-// Port of AgentIdleTabsTest.kt, itself a port of
-// apple/Tests/MuxviewCoreTests/AgentIdleTabsTests.swift: closing the Herdr
-// tabs XFiles opened once their agents sit idle past the prompt cache, and
-// following Claude Code's own `/new` in the same tab.
+// Closing the Herdr tabs XFiles opened once their agents sit idle past the
+// prompt cache, and following Claude Code's own `/new` in the same tab.
 
 use muxview_core::kt;
 use muxview_core::prelude::*;
@@ -43,7 +41,7 @@ fn home() -> AgentHome {
     }
 }
 
-/// Kotlin's `agent(pane, name, kind, status, session, focused)` with its
+/// An agent from `(pane, name, kind, status, session, focused)` with
 /// defaults: an XFiles tab named after the pane, a Claude Code at rest.
 fn agent(
     pane: &str,
@@ -78,8 +76,8 @@ fn resting(pane: &str) -> HerdrAgent {
     agent(pane, None, "claude", HerdrAgentStatus::Idle, None, false)
 }
 
-/// A Herdr agent with only the fields a test names, as Kotlin's named
-/// arguments give it.
+/// A Herdr agent with only the fields a test names, the rest at their
+/// defaults.
 fn herdr(pane: &str, kind: &str, session_id: Option<&str>) -> HerdrAgent {
     HerdrAgent {
         agent: Some(kind.to_string()),
@@ -90,7 +88,7 @@ fn herdr(pane: &str, kind: &str, session_id: Option<&str>) -> HerdrAgent {
     }
 }
 
-/// Kotlin's `LogFile(id, born, modified, contextTokens)`.
+/// A log file from `(id, born, modified, contextTokens)`.
 fn file(id: &str, born: Option<i64>, modified: i64, tokens: Option<i32>) -> AgentIdleTabsLogFile {
     AgentIdleTabsLogFile {
         born,
@@ -98,7 +96,7 @@ fn file(id: &str, born: Option<i64>, modified: i64, tokens: Option<i32>) -> Agen
     }
 }
 
-/// Kotlin's `Log(file, cleared)`.
+/// A log from `(file, cleared)`.
 fn log(file: AgentIdleTabsLogFile, cleared: Vec<AgentIdleTabsLogFile>) -> AgentIdleTabsLog {
     AgentIdleTabsLog {
         cleared,
@@ -338,7 +336,8 @@ fn a_desk_pane_that_moved_on_is_reported_too() {
 #[test]
 fn a_log_that_names_where_it_was_cleared_from_follows_only_that_one() {
     let old = file("old", None, NOW - 600, Some(1));
-    // Another pane's /clear landed the same second: its log says where it came from.
+    // Another pane's /clear landed the same second: its log says where it
+    // came from.
     let other = AgentIdleTabsLogFile {
         parent: Some("elsewhere".to_string()),
         ..file("other", Some(old.modified), NOW, Some(1))
@@ -823,7 +822,7 @@ fn an_idle_tab_with_an_empty_box_closes() {
     assert!(closes(Some(log(7 * 3_600, 150_000)), Some(screen())));
 }
 
-/// The same bytes as iOS: the commands are shared.
+/// Every client sends the same bytes: the commands are shared.
 #[test]
 fn commands_match_ios() {
     let log = AgentIdleTabs::log_command(

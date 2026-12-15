@@ -1,7 +1,3 @@
-// Port of agent/AgentSessionIndexTest.kt in
-// android/agent-core/src/test/kotlin/app/local1st/muxview, itself a port of
-// `apple/Tests/MuxviewCoreTests/AgentSessionIndexTests.swift`.
-
 mod temp_dir;
 
 use muxview_core::prelude::*;
@@ -62,14 +58,15 @@ fn probe_finds_folders_and_commands() {
         None,
         "An exec that died is not an answer"
     );
-    // The Swift test prints this command (`XFCMD probe`); here it is held to the same text.
+    // The probe command, held to the exact text every client sends.
     assert_eq!(
         AgentProbe::command(),
         LOGIN.to_string()
             + r#"has() { command -v "$1" >/dev/null 2>&1 && return 0; ${SHELL:-/bin/sh} -ic "command -v $1" >/dev/null 2>&1 </dev/null & p=$!; "#
             + r#"(sleep 5; kill $p 2>/dev/null) >/dev/null 2>&1 & k=$!; wait $p; r=$?; kill $k 2>/dev/null; return $r; }; "#
             + r#"for p in claude:.claude codex:.codex grok:.grok agy:.gemini/antigravity-cli; do a=${p%%:*}; d=${p#*:}; [ -d "$HOME/$d" ] && echo "xf-agent $a $HOME/$d" && has $a && echo "xf-bin $a"; done; "#
-            // Rex, where it is installed; RexTest's list lines pin the lines that find it.
+            // Rex, where it is installed; RexTest's list lines pin the lines
+            // that find it.
             + REX_RESOLVE
             + "; "
             + r#"[ -n "$rx" ] && echo xf-rex; "#
@@ -105,7 +102,7 @@ fn list_sorts_newest_first_and_skips_subagent_logs() {
         AgentSessionScan::parse_list("xf-s 1 2 projects/a/b.jsonl", &home()),
         None
     );
-    // `XFCMD list` in the Swift test, for each kind of agent.
+    // The list command, for each kind of agent.
     assert_eq!(AgentSessionScan::list_command(&home()), LIST_CLAUDE);
     assert_eq!(AgentSessionScan::list_command(&codex_home()), LIST_CODEX);
 }
@@ -213,7 +210,8 @@ fn list_keeps_one_entry_per_session() {
     ]
     .join("\n");
     let sessions = AgentSessionScan::parse_list(&output, &home()).expect("a listing");
-    // The newest log that holds anything: an empty one left in another folder is not the session.
+    // The newest log that holds anything: an empty one left in another folder
+    // is not the session.
     assert_eq!(
         sessions.iter().map(|s| s.path.as_str()).collect::<Vec<_>>(),
         vec![
@@ -268,7 +266,7 @@ fn details_decode_json_strings_and_cut_ones() {
         AgentSessionScan::json_value("\"aiTitle\":\"渲染\u{FFFD}", "aiTitle").as_deref(),
         Some("渲染…")
     );
-    // `XFCMD detail` in the Swift test.
+    // The detail command.
     assert_eq!(
         AgentSessionScan::detail_command(
             &[path.to_string(), "it's here.jsonl".to_string()],
@@ -501,7 +499,7 @@ fn codex_sessions_take_their_title_from_the_first_prompt() {
         AgentSessionScan::detail_command(&[path.to_string()], AgentKind::Claude)
             .contains("aiTitle")
     );
-    // `XFCMD codex detail` in the Swift test.
+    // The Codex detail command.
     assert_eq!(command, DETAIL_CODEX);
 }
 
@@ -633,7 +631,7 @@ fn codex_index_gives_every_session_its_folder_and_name() {
         vec!["notes", "harbor"]
     );
 
-    // `XFCMD codex index` and `XFCMD codex name` in the Swift test.
+    // The Codex index and name commands.
     assert_eq!(
         AgentSessionScan::codex_index_command(&codex_home()),
         CODEX_INDEX
@@ -859,8 +857,9 @@ fn list_only_reads_files_with_plain_sh() {
     assert!(AgentSessionScan::find_command(&codex_home(), "x").starts_with("exec /bin/sh -c "));
 }
 
-// Kotlin only: what Swift gets from Foundation is spelled out in the port.
-// Every expected value below is what the Swift original returns for the same input.
+// What Foundation's string handling gives is spelled out in the core: every
+// expected value below is what the iOS app's earlier parser returned for the
+// same input.
 
 #[test]
 fn find_command_takes_only_the_safe_part_of_an_id() {
@@ -883,7 +882,8 @@ fn find_command_takes_only_the_safe_part_of_an_id() {
 fn list_lines_from_any_server_parse_as_on_ios() {
     let first = "f52dbfce-0ad1-4d3e-8917-3f2ca95a152c";
     let second = "956f13c0-6812-4ca1-92d3-7f6c2bbeb235";
-    // CRLF line ends, a fractional time, runs of spaces, and a folder with a space in its name.
+    // CRLF line ends, a fractional time, runs of spaces, and a folder with a
+    // space in its name.
     let windows = AgentSessionScan::parse_list(
         &format!(
             "xf-s 1794470000.5 10 projects/a/{first}.jsonl\r\nxf-s  1794470000  11   projects/a b/{second}.jsonl \r\nxf-done\r\n"
@@ -900,7 +900,8 @@ fn list_lines_from_any_server_parse_as_on_ios() {
         windows[1].path,
         format!("/home/dev/.claude/  projects/a b/{second}.jsonl")
     );
-    // Paths are joined without doubled slashes, whatever the home or the listing holds.
+    // Paths are joined without doubled slashes, whatever the home or the
+    // listing holds.
     let slashes = AgentSessionScan::parse_list(
         &format!("xf-s 6 1 ./p//q/{first}.jsonl\nxf-done"),
         &AgentHome {
@@ -924,7 +925,8 @@ fn list_lines_from_any_server_parse_as_on_ios() {
         ),
         Some(vec![])
     );
-    // The same second: the id decides, so the order does not jump between refreshes.
+    // The same second: the id decides, so the order does not jump between
+    // refreshes.
     let tie = AgentSessionScan::parse_list(
         &format!("xf-s 5 5 a/{second}.jsonl\nxf-s 5 6 b/{first}.jsonl\nxf-done"),
         &home(),
@@ -987,7 +989,8 @@ fn a_value_cut_anywhere_still_decodes_or_is_dropped() {
     // Half of an escaped pair is not a character.
     assert_eq!(value(r"a\ud83d").as_deref(), Some("a…"));
     assert_eq!(value(r"a\ud83d\ude00").as_deref(), Some("a\u{1F600}…"));
-    // The Swift gives up here too: eight steps back do not clear a pair cut in its second half.
+    // It gives up here: eight steps back do not clear a pair cut in its
+    // second half.
     assert_eq!(value(r"a\ud83d\ude"), None);
     // An emoji `cut` split leaves replacement characters behind.
     assert_eq!(
@@ -1071,7 +1074,7 @@ fn project_names_and_folders_follow_the_path() {
     );
 }
 
-// Printed by the Swift tests (`XFCMD …`); both platforms send the same bytes.
+// The commands as sent: every client sends the same bytes.
 const LIST_CLAUDE: &str = r#"exec /bin/sh -c 'cd '\''/home/dev/.claude'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then printf '\''%s\0'\'' projects/*/*.jsonl | xargs -0 stat -c "xf-s %Y %s %n" 2>/dev/null; else printf '\''%s\0'\'' projects/*/*.jsonl | xargs -0 stat -f "xf-s %m %z %N" 2>/dev/null; fi; echo xf-done'"#;
 const LIST_CODEX: &str = r#"exec /bin/sh -c 'cd '\''/home/dev/.codex'\'' 2>/dev/null || { echo xf-done; exit 0; }; if stat -c %Y . >/dev/null 2>&1; then printf '\''%s\0'\'' sessions/*/*/*/*.jsonl | xargs -0 stat -c "xf-s %Y %s %n" 2>/dev/null; else printf '\''%s\0'\'' sessions/*/*/*/*.jsonl | xargs -0 stat -f "xf-s %m %z %N" 2>/dev/null; fi; echo xf-done'"#;
 const DETAIL_CODEX: &str = r#"exec ${SHELL:-/bin/sh} -lc 'export PATH="$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.nix-profile/bin:/home/linuxbrew/.linuxbrew/bin:/snap/bin"; for f in '\''/home/dev/.codex/sessions/2026/11/12/rollout-2026-11-12T16-15-30-019a7c1e-5b2a-7c43-9f0e-3d2b1a4c5e6f.jsonl'\''; do echo "xf-f $f"; head -n 210 "$f" 2>/dev/null | LC_ALL=C grep -E -o -m 1 '\''"type":"(user_message",("client_id":"[^"]*",)?"message"|UserMessage",("[A-Za-z_]+":"[^"]*",)*"content":\[\{"type":"text","text"): ?"(\\.|[^"\\])*"'\'' | sed -E -e '\''s/^.*"(message|text)": ?"/"firstPrompt":"/'\'' -e '\''s/^"firstPrompt":".*## My request( for Codex)?:( |\\n)*/"firstPrompt":"/'\'' | cut -c1-600; LC_ALL=C grep -E -o -m 1 '\''"cwd": ?"(\\.|[^"\\])*"'\'' "$f" 2>/dev/null | cut -c1-1200; done; echo xf-done'"#;

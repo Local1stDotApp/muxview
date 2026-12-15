@@ -1,6 +1,3 @@
-// Port of agent/AgentSessionIndex.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G2
-
 use crate::prelude::*;
 
 /// One session log in an agent's home folder.
@@ -27,9 +24,10 @@ pub struct AgentSession {
     /// The log itself has been read for the fields above. Until it changes, a
     /// list read again takes them over instead of asking the server.
     pub details_loaded: bool,
-    /// The session's earlier files, oldest first. Codex's desktop app starts a
-    /// new file each time it opens a thread again
-    /// (`rollout-<time>-<id>_<file id>.jsonl`), and only the new turns go in it.
+    /// The session's earlier files, oldest first. Codex's desktop app starts
+    /// a new file each time it opens a thread again
+    /// (`rollout-<time>-<id>_<file id>.jsonl`), and only the new turns go in
+    /// it.
     pub earlier_parts: Vec<String>,
 }
 
@@ -38,7 +36,7 @@ impl AgentSession {
     /// knows.
     pub const DISTANT_PAST: f64 = -62_135_769_600.0;
 
-    /// A session whose log has not been read for details (Kotlin's defaults).
+    /// A session whose log has not been read for details (its details unset).
     pub fn new(
         id: impl Into<String>,
         agent: AgentKind,
@@ -341,7 +339,7 @@ impl AgentSessionScan {
         groups
             .into_values()
             .filter_map(|group| {
-                // Kotlin's `maxWith` keeps the first of equals.
+                // Ties keep the first.
                 let mut best = *group.first()?;
                 for &file in &group[1..] {
                     if order(best, file).is_lt() {
@@ -441,8 +439,7 @@ impl AgentSessionScan {
     /// `<uuid>.jsonl` for Claude Code, `rollout-<time>-<uuid>.jsonl` for
     /// Codex (`rollout-<time>-<uuid>_<uuid>.jsonl` for a later file of the
     /// same thread; the first uuid is the thread's). Subagent logs
-    /// (`agent-….jsonl`) are not sessions of their own. Kotlin's one-argument
-    /// `sessionId(fileName)`.
+    /// (`agent-….jsonl`) are not sessions of their own.
     pub fn session_id_of_file(file_name: &str) -> Option<String> {
         let mut stem = AgentPath::deleting_extension(file_name);
         if stem.starts_with("rollout-")
@@ -463,7 +460,7 @@ impl AgentSessionScan {
     }
 
     /// The logs worth a second look: the newest ones, plus the newest of each
-    /// project so every project learns its working folder. Kotlin's defaults
+    /// project so every project learns its working folder. The usual counts
     /// are 60 and 160.
     pub fn detail_candidates(
         sessions: &[AgentSession],
@@ -492,7 +489,7 @@ impl AgentSessionScan {
     /// turn, so they are looked for in the end of the file only: a full pass
     /// over 40 logs (670 MB) took 16 s with BSD grep, the tails about one.
     /// The working folder is in the first lines, and `-m 1` stops there.
-    /// Kotlin's default kind is Claude.
+    /// `kind` is Claude unless a client says otherwise.
     pub fn detail_command(paths: &[String], kind: AgentKind) -> String {
         let files = paths
             .iter()
@@ -782,8 +779,8 @@ impl AgentSessionScan {
 
     /// The session a Codex started a moment ago in `cwd` writes: the newest
     /// such log (its name starts with its start time) that is not a
-    /// subagent's and not one another agent is known to run. Kotlin's
-    /// default `born_after` is None.
+    /// subagent's and not one another agent is known to run. `born_after` is
+    /// None unless a client sets it.
     pub fn new_codex_session(
         index: &AgentSessionScanCodexIndex,
         cwd: &str,
@@ -813,7 +810,7 @@ impl AgentSessionScan {
             {
                 continue;
             }
-            // Kotlin's `maxByOrNull` keeps the first of equals.
+            // Ties keep the first.
             if newest
                 .as_ref()
                 .is_none_or(|(best, _)| kt::compare_utf16(best, name).is_lt())
@@ -919,7 +916,7 @@ impl AgentSessionScan {
 
     /// Working folders and names from Codex's records; subagents' logs leave
     /// the list, as Codex itself lists them under the session they worked
-    /// for. Kotlin's three-argument `apply`.
+    /// for.
     pub fn apply_codex_index(
         index: &AgentSessionScanCodexIndex,
         to: &[AgentSession],
@@ -1014,7 +1011,7 @@ impl AgentSessionScan {
                     Some('u') => {
                         let hex: String = chars.by_ref().take(4).collect();
                         match kt::to_int_radix_or_null(&hex, 16) {
-                            // Kotlin's `toChar()` keeps the low 16 bits.
+                            // Keeps the low 16 bits.
                             Some(unit) => units.push(unit as u16),
                             None => return false,
                         }
@@ -1028,7 +1025,7 @@ impl AgentSessionScan {
         char::decode_utf16(units).any(|unit| unit.is_err())
     }
 
-    /// Swift's `split(separator: " ", maxSplits:)`: empty fields are skipped,
+    /// Splits at spaces, at most `max_splits` times: empty fields are skipped,
     /// and after the last split the rest is kept whole, spaces included (a
     /// file name may hold them).
     fn fields(text: &str, max_splits: usize) -> Vec<String> {
@@ -1057,8 +1054,7 @@ impl AgentSessionScan {
         result
     }
 
-    /// Only what `stat` prints: Kotlin's own parser would also take `1d` or
-    /// ` 1`.
+    /// Only what `stat` prints; `1d` or ` 1` are not taken.
     fn seconds(text: &str) -> Option<f64> {
         if DECIMAL.is_match(text) {
             kt::to_double_or_null(text)
@@ -1142,8 +1138,7 @@ fn without_trailing_slash(path: &str) -> &str {
     }
 }
 
-/// Java's `Math.max` on doubles, which Kotlin's `maxOf` uses: NaN wins, and
-/// 0.0 is above -0.0.
+/// The larger of two doubles: NaN wins, and 0.0 is above -0.0.
 fn java_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {
         f64::NAN
@@ -1247,8 +1242,8 @@ pub struct AgentLiveMatchResult {
     pub unmatched: Vec<HerdrAgent>,
 }
 
-/// The few `NSString` path methods the Swift original leans on, `/` only, as
-/// on a server. Like them, the results have no doubled or trailing slashes.
+/// The few path methods the agent code leans on, `/` only, as on a server.
+/// Like them, the results have no doubled or trailing slashes.
 pub struct AgentPath;
 
 impl AgentPath {

@@ -1,6 +1,5 @@
-// Port of AgentShellQuoteTest.kt in android/agent-core/src/test/kotlin/app/local1st/muxview/agent,
-// itself a port of `apple/Tests/MuxviewCoreTests/AgentShellQuoteTests.swift`: bugs found by
-// checking the two ports against each other.
+// Bugs found while the Android and iOS apps each had their own shell quoting,
+// by checking the two against each other.
 
 use muxview_core::*;
 

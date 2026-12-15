@@ -1,13 +1,10 @@
-// Port of agent/CodexScreens.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G3
-
 use crate::prelude::*;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Codex CLI's own screens (0.169), as `herdr agent read --source visible`
 /// prints them: the footer under its input box, and the pickers `/model` and
 /// `/permissions` open. XFiles reads them to change a running session with the
-/// keys a person uses at the desk. Mirrors `CodexScreens` on iOS.
+/// keys a person uses at the desk.
 ///
 /// The footer reads `GPT-6-Luna high · ~ · thread name`, with "Plan mode
 /// (⇧tab to cycle)" at the end of the line under it while Plan mode is on. A
@@ -409,7 +406,7 @@ impl CodexScreens {
     /// trust question ("Folder access … Trust this folder?") ignores them, and
     /// its keys line offers only `enter continue · esc back`; the arrows move
     /// between its choices. Its plan picker (`enter select`), approvals and
-    /// questions do take digits. Mirrors iOS.
+    /// questions do take digits.
     pub fn picks_with_arrows(dialog: &str) -> bool {
         AgentText::lines(dialog, true).iter().any(|line| {
             let words = AgentText::trim_spaces(line);
@@ -525,8 +522,7 @@ fn is_effort_word(word: &str) -> bool {
 }
 
 fn plain_lines(screen: &str) -> Vec<String> {
-    // The Kotlin also replaces a space with a space, which changes nothing;
-    // a no-break space stays, as it does there.
+    // A no-break space stays as it is.
     screen
         .split('\n')
         .map(|line| line.replace('\r', ""))

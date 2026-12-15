@@ -1,6 +1,5 @@
-// Port of TranscriptFoldTest.kt: the samples in spec/fold/cases.json, which
-// the Swift core runs too, of a folded run of tool calls in one line and of
-// the run under way.
+// The samples in spec/fold/cases.json, of a folded run of tool calls in one
+// line and of the run under way.
 
 use SessionTranscriptEntryKind as Kind;
 use muxview_core::prelude::*;
@@ -57,7 +56,7 @@ fn agent(name: &str) -> SessionTranscriptAgent {
     }
 }
 
-/// Each run reads as its sample says, here, on Android and on iOS.
+/// Each run reads as its sample says.
 #[test]
 fn shared_summaries() {
     let cases = cases();
@@ -77,8 +76,7 @@ fn shared_summaries() {
     }
 }
 
-/// The run under way is the one each sample names, here, on Android and on
-/// iOS.
+/// The run under way is the one each sample names.
 #[test]
 fn shared_runs_under_way() {
     let cases = cases();

@@ -1,6 +1,3 @@
-// Port of agent/AgentDialogLayout.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G3
-
 use crate::prelude::*;
 
 /// A Claude Code dialog sorted into what a native card draws: a title, the
@@ -10,8 +7,7 @@ use crate::prelude::*;
 /// A dialog that doesn't sort cleanly (no numbered choices, say) has no
 /// layout and keeps the terminal card.
 ///
-/// Port of `apple/Sources/Core/Agents/AgentDialogLayout.swift`. Widths count
-/// characters as Swift does, not UTF-16 units.
+/// Widths count characters, not UTF-16 units.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AgentDialogLayout {
     pub parts: Vec<AgentDialogLayoutPart>,
@@ -61,7 +57,7 @@ impl AgentDialogLayout {
         )
     }
 
-    /// Kotlin's `claude(lines, width, topShown)` overload. `top_shown`: the
+    /// `top_shown`: the
     /// dialog starts under its rule, so its title is on the screen; without
     /// it, the top scrolled off.
     pub fn claude_lines(
@@ -343,7 +339,7 @@ impl OpenChoice<'_> {
     }
 }
 
-/// Kotlin's local `close()`: the open choice joins the list.
+/// The open choice joins the list.
 fn close(
     current: &mut Option<OpenChoice>,
     choices: &mut Vec<AgentDialogLayoutChoice>,
@@ -419,7 +415,7 @@ static HINT: LazyLock<Regex> = LazyLock::new(|| {
         .expect("HINT is a valid pattern")
 });
 
-/// Where Java's `$` matches without MULTILINE: before a line terminator that
+/// Where `$` matches without MULTILINE: before a line terminator that
 /// ends the text, else at its end.
 fn java_end(text: &str) -> usize {
     if let Some(rest) = text.strip_suffix("\r\n") {
@@ -494,8 +490,8 @@ static TITLE_GAP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(" {3,}").expect("TITLE_GAP is a valid pattern"));
 
 fn title(line: &str) -> AgentDialogLayoutPart {
-    // Claude Code puts a hint at the far end of some titles
-    // ("Fetch · from the web-fetch agent      ctrl+x r to report unwanted prompt").
+    // Claude Code puts a hint at the far end of some titles ("Fetch · from
+    // the web-fetch agent      ctrl+x r to report unwanted prompt").
     let trimmed = AgentText::trim_spaces(line);
     match TITLE_GAP.find(trimmed) {
         None => AgentDialogLayoutPart::Title {
@@ -520,7 +516,7 @@ fn code_lines(lines: &[String]) -> Vec<AgentDialogLayoutCodeLine> {
         .iter()
         .map(|line| {
             // The indent is spaces that stand alone, one character each; a
-            // blank line is spaces and tabs only. Kotlin cuts UTF-16 units.
+            // blank line is spaces and tabs only. The cut counts UTF-16 units.
             let text = if kt::utf16_len(line) >= indent {
                 line[kt::utf16_to_byte(line, indent)..].to_string()
             } else {
@@ -551,7 +547,7 @@ fn diff_mark(line: &str) -> Option<char> {
     chars.next().filter(|&c| c == '-' || c == '+')
 }
 
-/// ICU's `\s`: `[\t\n\f\r\p{Z}]` (Java's `Character.isSpaceChar`).
+/// ICU's `\s`: `[\t\n\f\r\p{Z}]`.
 fn is_pattern_space(ch: char) -> bool {
     matches!(
         ch,
@@ -560,8 +556,7 @@ fn is_pattern_space(ch: char) -> bool {
     )
 }
 
-/// Java's `Character.isDigit` on one UTF-16 unit: half of a surrogate pair
-/// is no digit.
+/// A digit on one UTF-16 unit: half of a surrogate pair is no digit.
 fn is_unit_digit(ch: char) -> bool {
     ch.len_utf16() == 1 && kt::is_digit(ch)
 }
@@ -644,7 +639,7 @@ fn indentation(line: &str) -> usize {
     count
 }
 
-/// Characters, as Swift counts them.
+/// Characters, not UTF-16 units.
 fn count(text: &str) -> i32 {
     AgentText::characters(text).len() as i32
 }
@@ -655,7 +650,7 @@ fn is_blank(line: &str) -> bool {
 
 /// A line of what a dialog asks about, as older versions draw it: a diff's
 /// numbered line (`  12 -  let …`, `  1 hi`) or a gutter line (`│ …`).
-/// Swift's `^\s*(\d+( |$)|│)`, with ICU's `\s` and `\d`.
+/// Matches `^\s*(\d+( |$)|│)`, with ICU's `\s` and `\d`.
 fn is_code_line(line: &str) -> bool {
     let mut chars = line.chars().peekable();
     while chars.next_if(|&c| is_pattern_space(c)).is_some() {}
@@ -729,7 +724,8 @@ pub struct AgentDialogLayoutChoice {
     /// multi-select question's "Next"), which the arrows reach.
     pub key: Option<String>,
     pub label: String,
-    /// What follows " · " in its line ("auto mode handles these prompts for you").
+    /// What follows " · " in its line ("auto mode handles these prompts for
+    /// you").
     pub note: Option<String>,
     /// The key its line names last: "shift+tab" for "(shift+tab)".
     pub hint: Option<String>,
@@ -746,7 +742,7 @@ pub struct AgentDialogLayoutChoice {
 }
 
 impl AgentDialogLayoutChoice {
-    /// The required fields; the rest take their Kotlin defaults.
+    /// The required fields; the rest are empty or false.
     pub fn new(key: Option<&str>, label: &str, position: i32) -> Self {
         AgentDialogLayoutChoice {
             key: key.map(str::to_string),
@@ -781,7 +777,8 @@ impl AgentDialogLayoutCodeLine {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AgentDialogLayoutPart {
-    /// AskUserQuestion's tabs: "☐ Cache size", "←  ☒ Platforms  ☐ Eviction  ✔ Submit  →".
+    /// AskUserQuestion's tabs: "☐ Cache size", "←  ☒ Platforms  ☐ Eviction  ✔
+    /// Submit  →".
     Tabs { text: String },
     /// "Edit file"; the note is what the line puts at its far end.
     Title { text: String, note: Option<String> },

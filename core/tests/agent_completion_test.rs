@@ -1,5 +1,5 @@
-// Port of AgentCompletionTest.kt: the samples in spec/completion/cases.json,
-// which iOS runs too, and the generated lists.
+// The samples in spec/completion/cases.json, which the iOS tests run too,
+// and the generated lists.
 
 use muxview_core::kt;
 use muxview_core::prelude::*;
@@ -396,7 +396,7 @@ fn file_search_parses_to_the_end_marker() {
     assert_eq!(None, AgentFileSearch::parse("a.md\n"));
 }
 
-/// The scripts are the same on iOS (cases.json holds what both print).
+/// The scripts are the same on every client (cases.json holds what they print).
 #[test]
 fn scripts_match_the_samples() {
     let cases = cases();
@@ -435,8 +435,8 @@ fn write(file: &Path, text: &str) {
     std::fs::write(file, text).expect("a file");
 }
 
-/// Kotlin's `createTempDirectory(prefix)`, removed again when it goes out of
-/// scope, as the tests' `finally` blocks remove theirs.
+/// A temporary directory with a prefix, removed again when it goes out of
+/// scope.
 struct TempDir(PathBuf);
 
 impl TempDir {

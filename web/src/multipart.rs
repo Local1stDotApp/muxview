@@ -1,5 +1,5 @@
 //! Ktor 3.6's multipart reader (`parseMultipart` in ktor-http-cio), which
-//! the Kotlin server's uploads go through: the same boundary rules, part
+//! which uploads go through: the same boundary rules, part
 //! header parsing, limits and failures, read as the body arrives.
 
 use bytes::{Buf, Bytes, BytesMut};
@@ -23,7 +23,7 @@ const PREAMBLE_LIMIT: u64 = 8193;
 
 /// Ktor's `parseBoundaryInternal`: CRLF, `--` and the `boundary` parameter
 /// of `content_type`, or the message Ktor fails with. Read over UTF-16
-/// units, as Kotlin's string is.
+/// units.
 pub fn boundary(content_type: &str) -> Result<Vec<u8>, String> {
     let units: Vec<u16> = content_type.encode_utf16().collect();
     let Some(at) = find_boundary(&units) else {
@@ -96,7 +96,8 @@ fn find_boundary(units: &[u16]) -> Option<usize> {
                     .is_some_and(|c| kt::char_equals_ignore_case(c, char::from(want as u8)))
             })
     };
-    // 0 the value, 1 a parameter's name, 2 its plain value, 3 quoted, 4 escaped.
+    // 0 the value, 1 a parameter's name, 2 its plain value, 3 quoted, 4
+    // escaped.
     let mut state = 0;
     let mut name_length = 0;
     for (at, &unit) in units.iter().enumerate() {

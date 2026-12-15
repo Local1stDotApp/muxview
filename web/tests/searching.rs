@@ -1,4 +1,4 @@
-//! Port of SearchingTest.kt: a search answers one JSON line per batch, and
+//! A search answers one JSON line per batch, and
 //! a session shows once, with the words of its newest file.
 
 use std::collections::{HashMap, HashSet};

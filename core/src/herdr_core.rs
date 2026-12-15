@@ -1,12 +1,7 @@
-// Port of agent/HerdrCore.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G4
-
 use crate::prelude::*;
 
 /// herdr-core (`hc`), Herdr's terminal runtime: the terminals of the Herdr
-/// desktop app, and of `hc run` at the desk (herdr-core 0.1.23). The Swift
-/// original is `apple/Sources/MuxviewCore/Agents/HerdrCore.swift`; the
-/// commands are byte for byte alike.
+/// desktop app, and of `hc run` at the desk (herdr-core 0.1.23).
 ///
 /// Core knows an agent by what the agent itself reports (OSC 7501: Claude
 /// Code, Codex, Grok Build and the Antigravity CLI all do, once the terminal
@@ -52,8 +47,7 @@ impl HerdrCore {
     /// record (`hc get`): the list keeps only a summary, without the program
     /// in front, its process or the terminal's labels. `xf-no-hc` where core
     /// is not installed, `xf-core-stopped` where it does not run. Part of
-    /// `HerdrCLI::live_across_sessions`. (Kotlin's `LIST_LINES`, a function
-    /// here like Rex's.)
+    /// `HerdrCLI::live_across_sessions`.
     pub fn list_lines() -> Vec<String> {
         vec![
             Self::RESOLVE.to_string(),
@@ -171,7 +165,7 @@ impl HerdrCore {
 
     // Replies
 
-    /// The JSON object core printed (`object(_:)` in the Swift original).
+    /// The JSON object core printed.
     /// Its errors come as `{"error":{"kind":…,"message":…}}`.
     pub fn json_object(output: &str) -> Result<JsonValObj> {
         let mut saw_missing = false;
@@ -399,12 +393,13 @@ fn object_of(value: Option<&JsonVal>) -> Option<&JsonValObj> {
     value.and_then(JsonVal::as_obj)
 }
 
-/// Swift's `as? String`: a string and nothing coerced into one.
+/// A string and nothing coerced into one.
 fn string(value: Option<&JsonVal>) -> Option<&str> {
     value.and_then(JsonVal::as_str)
 }
 
-/// Swift's `as? [String] ?? []`: one element of another type voids the list.
+/// The strings of an array, or none: one element of another type voids the
+/// list.
 fn strings(value: Option<&JsonVal>) -> Vec<&str> {
     let Some(items) = value.and_then(JsonVal::as_arr) else {
         return Vec::new();

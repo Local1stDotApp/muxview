@@ -1,12 +1,9 @@
-// Port of json/Json.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: F
-
 use crate::prelude::*;
 use std::collections::BTreeMap;
 
-/// A JSON value, as [`Json::parse`] reads it. Kotlin's sealed `JsonVal`:
-/// each variant holds its one value directly, so `JsonVal.Str(value)` is
-/// `JsonVal::Str(value)` and `(x as? JsonVal.Obj)?.map` is `x.as_obj()`.
+/// A JSON value, as [`Json::parse`] reads it. Each variant holds its one
+/// value directly: `JsonVal::Str(value)` for a string, and `x.as_obj()` for
+/// the members of an object.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonVal {
     Obj(IndexMap<String, JsonVal>),
@@ -17,8 +14,7 @@ pub enum JsonVal {
     Null,
 }
 
-/// The members of a `JsonVal.Obj`, in the order the text has them: the type
-/// a Kotlin parameter of type `JsonVal.Obj` takes.
+/// The members of a `JsonVal.Obj`, in the order the text has them.
 pub type JsonValObj = IndexMap<String, JsonVal>;
 
 static NO_MEMBERS: LazyLock<JsonValObj> = LazyLock::new(IndexMap::new);
@@ -64,7 +60,7 @@ impl JsonVal {
     /// `long(default)`.
     pub fn long_or(&self, default: i64) -> i64 {
         match self {
-            // Kotlin's Double.toLong(): toward zero, saturating, NaN → 0, as `as`.
+            // Toward zero, saturating, NaN → 0, as `as`.
             JsonVal::Num(value) => *value as i64,
             JsonVal::Str(value) => kt::to_long_or_null(value).unwrap_or(default),
             _ => default,
@@ -212,9 +208,8 @@ impl From<JsonValObj> for JsonVal {
     }
 }
 
-/// A value [`Json::stringify`] can write: Kotlin's `stringify(value: Any?)`
-/// takes JSON values, strings, numbers, booleans, null (`None`), maps and
-/// lists of them.
+/// A value [`Json::stringify`] can write: JSON values, strings, numbers,
+/// booleans, null (`None`), maps and lists of them.
 pub trait ToJson {
     fn write_json(&self, out: &mut String);
 }
@@ -330,7 +325,7 @@ impl<K: AsRef<str>, V: ToJson> ToJson for IndexMap<K, V> {
     }
 }
 
-/// A sorted map, as Kotlin's `toSortedMap()` gives.
+/// A map written with its keys sorted.
 impl<K: AsRef<str>, V: ToJson> ToJson for BTreeMap<K, V> {
     fn write_json(&self, out: &mut String) {
         write_members(self.iter(), out);
@@ -361,19 +356,19 @@ impl<T: ToJson + ?Sized> ToJson for Arc<T> {
     }
 }
 
-/// Small JSON object/array codec, Kotlin's `object Json`: its own reader and
+/// Small JSON object/array codec: its own reader and
 /// writer, so every client reads a log the same way.
 pub struct Json;
 
 impl Json {
-    /// How deep objects and arrays may nest. The Kotlin reader recurses until
-    /// the JVM's stack runs out and its callers catch that; Rust cannot catch
-    /// a stack overflow, so the reader stops here first. No real log nests
-    /// anywhere near this deep.
+    /// How deep objects and arrays may nest. A reader that recursed without a
+    /// limit would run the stack out, and Rust cannot catch a stack overflow,
+    /// so the reader stops here first. No real log nests anywhere near this
+    /// deep.
     pub const MAX_DEPTH: usize = 512;
 
     /// `parse(text)`: the first JSON value in `text` (`Null` for blank text);
-    /// what follows it is not read. Fails where the Kotlin reader throws.
+    /// what follows it is not read. Fails on malformed text.
     pub fn parse(text: &str) -> Result<JsonVal> {
         Parser::new(text).parse_value()
     }
@@ -385,7 +380,7 @@ impl Json {
     }
 
     /// `obj(vararg pairs)`: one JSON object; a key given twice keeps its
-    /// first place and its last value, as Kotlin's `toMap()` does.
+    /// first place and its last value.
     pub fn obj(pairs: &[(&str, &dyn ToJson)]) -> String {
         let mut map: IndexMap<&str, &dyn ToJson> = IndexMap::new();
         for (key, value) in pairs {
@@ -401,8 +396,9 @@ impl Json {
         out
     }
 
-    /// A number as Kotlin writes it: whole numbers without a fraction ("12"),
-    /// others as `Double.toString()` ("1.5", "1.0E-5").
+    /// A number as the clients write it: whole numbers without a fraction
+    /// ("12"), others as [`kt::double_to_string`] writes them ("1.5",
+    /// "1.0E-5").
     fn number(value: f64) -> String {
         let whole = value as i64;
         if value == whole as f64 {
@@ -430,7 +426,7 @@ impl Json {
     }
 }
 
-/// The Kotlin parser, over the text's bytes: every token it looks for is
+/// The parser, over the text's bytes: every token it looks for is
 /// ASCII, so a byte offset always sits on a character boundary there.
 struct Parser<'a> {
     src: &'a str,
@@ -449,7 +445,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// The Kotlin message's position, a UTF-16 offset.
+    /// The position the error message reports, a UTF-16 offset.
     fn at(&self) -> usize {
         kt::byte_to_utf16(self.src, self.i)
     }
@@ -585,15 +581,16 @@ impl<'a> Parser<'a> {
                     let unit = self.hex_unit()?;
                     out.push(self.scalar(unit));
                 }
-                // '"', '\\', '/' and any other escaped character stand for themselves.
+                // '"', '\\', '/' and any other escaped character stand for
+                // themselves.
                 _ => out.push(escape),
             }
         }
         Err(self.error("unterminated string".into()))
     }
 
-    /// The four characters after `\u` as Kotlin reads them: `toInt(16)`
-    /// (which takes a sign), then `toChar()`, which keeps the low 16 bits.
+    /// The four characters after `\u` as read here: a hex number
+    /// (which takes a sign), then its low 16 bits.
     fn hex_unit(&mut self) -> Result<u16> {
         let rest = &self.src[self.i..];
         let end = rest.char_indices().nth(4).map_or(rest.len(), |(at, _)| at);
@@ -608,7 +605,7 @@ impl<'a> Parser<'a> {
     }
 
     /// One UTF-16 unit as a character: a high surrogate takes the low one of
-    /// a `\u` escape right after it. A lone surrogate, which a Kotlin string
+    /// a `\u` escape right after it. A lone surrogate, which a UTF-16 string
     /// keeps but a Rust one cannot hold, becomes U+FFFD.
     fn scalar(&mut self, unit: u16) -> char {
         if (0xD800..0xDC00).contains(&unit) && self.src[self.i..].starts_with("\\u") {
@@ -643,8 +640,8 @@ impl<'a> Parser<'a> {
             self.digits();
         }
         let text = &self.src[start..self.i];
-        // Kotlin's `toDouble()` reads only ASCII digits, though `isDigit()`
-        // let other scripts' digits into the number: those fail here too.
+        // A number is read from ASCII digits only, though `digits` lets
+        // other scripts' digits in: those fail here too.
         if !text.is_ascii() {
             return Err(self.error(format!("For input string: \"{text}\"")));
         }
@@ -653,7 +650,7 @@ impl<'a> Parser<'a> {
             .map_err(|_| self.error(format!("For input string: \"{text}\"")))
     }
 
-    /// Kotlin's `while (src[i].isDigit()) i++`: digits of any script.
+    /// Skips digits of any script.
     fn digits(&mut self) {
         while let Some(ch) = self.char_at(self.i) {
             if !kt::is_digit(ch) {

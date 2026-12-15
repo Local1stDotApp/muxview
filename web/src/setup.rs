@@ -1,9 +1,8 @@
-//! Setup, as the apps' Setup tab and the Kotlin server's `Setup.kt`: the
-//! agent's instructions, its documents (skills, subagents, commands, memory,
-//! rules), its settings and plugins, read with one command each and changed
-//! through SFTP. Each change reads the file again first and replaces only
-//! what the form changed; a file the host changed since the page read it is
-//! not written over.
+//! Setup, as the apps' Setup tab: the agent's instructions, its documents
+//! (skills, subagents, commands, memory, rules), its settings and plugins,
+//! read with one command each and changed through SFTP. Each change reads the
+//! file again first and replaces only what the form changed; a file the host
+//! changed since the page read it is not written over.
 
 use http::StatusCode;
 use indexmap::{IndexMap, IndexSet};
@@ -27,7 +26,8 @@ use crate::{obj, views};
 pub struct SetupFiles<'a>(pub &'a Sftp);
 
 impl SetupFiles<'_> {
-    /// As the apps read the agent's files: settings and documents are far smaller.
+    /// As the apps read the agent's files: settings and documents are far
+    /// smaller.
     pub const READ_LIMIT: u64 = 4 * 1024 * 1024;
 
     /// When the file at `path` last changed, in milliseconds since 1970;
@@ -135,7 +135,7 @@ impl Host {
     }
 }
 
-/// A file's bytes as text, as Kotlin decodes UTF-8: a sequence that is not
+/// A file's bytes as text, decoded lossily: a sequence that is not
 /// UTF-8 becomes U+FFFD.
 fn text(data: &[u8]) -> String {
     kt::string_from_utf8(data)
@@ -205,7 +205,8 @@ impl SetupViews {
         };
         match kind {
             AgentKind::Codex => (AgentPath::appending(&home.path, name), name.to_string()),
-            // The Antigravity CLI reads Gemini's GEMINI.md, beside its own folder.
+            // The Antigravity CLI reads Gemini's GEMINI.md, beside its own
+            // folder.
             AgentKind::Agy => (
                 kind.instructions_path(&home.path),
                 "~/.gemini/GEMINI.md".to_string(),
@@ -223,7 +224,8 @@ impl SetupViews {
     ) -> JsonVal {
         let kind = home.kind;
         let (instructions_path, instructions_shown) = Self::instructions(home, Some(summary));
-        // A settings.json that can't be read shows as one that sets nothing, as in the apps.
+        // A settings.json that can't be read shows as one that sets nothing,
+        // as in the apps.
         let claude = (kind == AgentKind::Claude).then(|| {
             summary
                 .settings
@@ -588,7 +590,8 @@ pub async fn create_document(state: &WebState, mut call: Call) -> Reply {
                 "That name can't be used",
             ));
         }
-        // Claude Code needs a subagent's description, and Codex skips a skill without one.
+        // Claude Code needs a subagent's description, and Codex skips a skill
+        // without one.
         if description.is_empty()
             && (kind == AgentDocumentKind::Subagent
                 || (kind == AgentDocumentKind::Skill && home.kind == AgentKind::Codex))
@@ -748,7 +751,8 @@ pub async fn file(state: &WebState, call: &Call) -> Reply {
         Ok(path) => {
             io(move || {
                 host.files(|files| {
-                    // The time first: a change between the two then shows as one at Save.
+                    // The time first: a change between the two then shows as
+                    // one at Save.
                     let at = files.modified_at(&path)?;
                     let data = files.read(&path)?;
                     Ok(obj! {
@@ -883,7 +887,8 @@ pub async fn permissions(state: &WebState, call: &Call) -> Reply {
                     "path" => &path,
                     "host" => &host.config.name,
                 },
-                // A file Claude Code can't read either: the page offers the file itself.
+                // A file Claude Code can't read either: the page offers the
+                // file itself.
                 Err(error) => obj! {
                     "unreadable" => error.message(),
                     "path" => &path,

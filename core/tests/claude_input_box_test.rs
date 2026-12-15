@@ -1,7 +1,5 @@
-//! Port of ClaudeInputBoxTest.kt, itself a port of
-//! `apple/Tests/MuxviewCoreTests/ClaudeInputBoxTests.swift`: screens as
-//! `herdr agent read --source visible --format ansi` printed them for Claude
-//! Code 2.1.325 on 2026-11-14, cut to the box and its footer.
+//! Screens as `herdr agent read --source visible --format ansi` printed them
+//! for Claude Code 2.1.325 on 2026-11-14, cut to the box and its footer.
 
 use muxview_core::*;
 
@@ -54,7 +52,8 @@ fn the_suggestion_a_fresh_session_shows_is_not_text() {
         Some(true),
         ClaudeInputBox::parse(&fresh).map(|parsed| parsed.is_empty())
     );
-    // With a client attached, the cursor sits on its first letter in reverse video.
+    // With a client attached, the cursor sits on its first letter in reverse
+    // video.
     let focused = screen(&[&format!(
         "❯\u{A0}{ESC}[7mT{ESC}[0m{ESC}[2mry \"fix lint errors\"{ESC}[0m\r"
     )]);
@@ -163,7 +162,8 @@ fn no_box_on_a_dialog_or_another_screen() {
     ]
     .join("\n");
     assert_eq!(None, ClaudeInputBox::parse(&dialog));
-    // A question with a rule between its choices: the lines between the rules are not a box.
+    // A question with a rule between its choices: the lines between the rules
+    // are not a box.
     let question = [
         rule(),
         " ☐ Logo source\r".to_string(),
@@ -189,7 +189,8 @@ fn a_message_ending_on_a_mention_gets_a_space() {
         "Look at\n@/tmp/a.png ",
         ClaudeInputBox::submittable("Look at\n@/tmp/a.png")
     );
-    // A mention with words after it, a mail address inside a word, or plain text: as typed.
+    // A mention with words after it, a mail address inside a word, or plain
+    // text: as typed.
     assert_eq!(
         "@/tmp/a.png what color is it?",
         ClaudeInputBox::submittable("@/tmp/a.png what color is it?")

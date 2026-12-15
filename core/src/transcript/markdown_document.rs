@@ -1,6 +1,3 @@
-// Port of agent/transcript/MarkdownDocument.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G2
-
 use crate::prelude::*;
 
 /// Block structure of an agent's Markdown answer. Inline markup stays in the
@@ -271,7 +268,7 @@ impl MarkdownDocument {
                 text: text.to_string(),
             });
         }
-        // Kotlin's `isDigit()` on UTF-16 units: a digit outside the basic
+        // Digits are judged on UTF-16 units: a digit outside the basic
         // plane is a surrogate pair there, which is no digit.
         let digits_end = rest
             .char_indices()
@@ -297,7 +294,7 @@ impl MarkdownDocument {
     }
 }
 
-/// Kotlin's `trim(' ', '\t')`: spaces and tabs only.
+/// Trims spaces and tabs only.
 fn trim_blanks(text: &str) -> &str {
     text.trim_matches([' ', '\t'])
 }
@@ -321,7 +318,7 @@ pub struct MarkdownInlineRun {
 }
 
 impl MarkdownInlineRun {
-    /// A plain run (Kotlin's defaults: no style, no link).
+    /// A plain run: no style, no link.
     pub fn new(text: impl Into<String>) -> Self {
         MarkdownInlineRun {
             text: text.into(),
@@ -370,10 +367,10 @@ struct MarkdownInlineSpan {
     close: usize,
 }
 
-// The text is read as characters where Kotlin reads UTF-16 units. Every
-// marker is ASCII, so the two agree; where Kotlin asks a unit whether it is a
-// letter, a digit or white space, a character outside the basic plane answers
-// as its surrogates would (no).
+// The text is read as characters, not UTF-16 units. Every marker is ASCII,
+// so the two agree; where a unit is asked whether it is a letter, a digit or
+// white space, a character outside the basic plane answers as its surrogates
+// would (no).
 impl MarkdownInline {
     pub fn runs(text: &str) -> Vec<MarkdownInlineRun> {
         let chars: Vec<char> = text.chars().collect();
@@ -675,7 +672,7 @@ fn count_run(text: &[char], start: usize, c: char) -> usize {
         .count()
 }
 
-/// Kotlin's `Char.isLetterOrDigit()` on one UTF-16 unit: a character outside
+/// `isLetterOrDigit` on one UTF-16 unit: a character outside
 /// the basic plane is a surrogate there, neither.
 fn is_letter_or_digit_unit(c: char) -> bool {
     c.len_utf16() == 1 && kt::is_letter_or_digit(c)

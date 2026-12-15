@@ -1,12 +1,9 @@
-// Port of agent/TerminalRuntime.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G4
-
 use crate::prelude::*;
 
 /// herdr-core's terminals or Rex's: neither keeps the session a terminal runs
 /// (it is read off the process, `AgentProcessSession`) nor has hooks, so the
 /// clients drive an agent in either the same way, through the commands each
-/// takes. The Swift original is `TerminalRuntime.swift`.
+/// takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TerminalRuntime {
     Core,

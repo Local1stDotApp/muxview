@@ -1,4 +1,4 @@
-//! Port of StartTest.kt: what a new session can start with, and a terminal
+//! What a new session can start with, and a terminal
 //! started here before its log is found.
 
 mod common;

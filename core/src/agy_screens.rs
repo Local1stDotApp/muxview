@@ -1,11 +1,7 @@
-// Port of agent/AgyScreens.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G3
-
 use crate::prelude::*;
 
 /// The Antigravity CLI's own screens (1.5.22), as `herdr agent read --source
-/// visible` prints them. The Swift original is
-/// `apple/Sources/MuxviewCore/Agents/AgyScreens.swift`.
+/// visible` prints them.
 ///
 /// The input box is a `>` line between two full-width rules, over a footer
 /// that says what the keys do and, on the right, the mode, the model and the
@@ -296,7 +292,7 @@ impl AgentScreens {
     /// The input box, from a screen read with `--format ansi`. `plain`: the
     /// screen came without its colours (herdr-core keeps none for a reader),
     /// so a hint in an empty box reads like typed text; the agents' own hints
-    /// are known by their words. Kotlin's default for `plain` is false.
+    /// are known by their words. `plain` is usually false.
     pub fn input_box(kind: AgentKind, ansi_screen: &str, plain: bool) -> Option<ClaudeInputBox> {
         let found = match kind {
             AgentKind::Claude => ClaudeInputBox::parse(ansi_screen),

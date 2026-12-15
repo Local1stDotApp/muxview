@@ -1,6 +1,3 @@
-// Port of agent/AgentHost.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: F
-
 use crate::prelude::*;
 
 /// One server the agents run on, as a client reaches it. `AgentRemote` runs
@@ -31,7 +28,7 @@ pub trait AgentHost: Send + Sync {
 
     /// Runs `block` with the server's files. A connection that died while
     /// the client was away is replaced once, and `block` runs again on the
-    /// new one. The object-safe form of Kotlin's generic `withFiles`; call
+    /// new one. The object-safe form of a generic `with_files`; call
     /// the free function [`with_files`] for a block that returns a value.
     fn with_files(&self, block: &mut dyn FnMut(&dyn AgentHostFiles) -> Result<()>) -> Result<()>;
 }
@@ -51,9 +48,9 @@ pub trait AgentHostFiles {
     fn remove(&self, path: &str) -> Result<()>;
 }
 
-/// Kotlin's `host.withFiles { files -> … }`: runs `block` with the server's
-/// files and returns what it returned. The block may run twice (once more on
-/// a new connection); the last run's value is the one returned.
+/// Runs `block` with the server's files and returns what it returned. The
+/// block may run twice (once more on a new connection); the last run's value
+/// is the one returned.
 pub fn with_files<T>(
     host: &dyn AgentHost,
     mut block: impl FnMut(&dyn AgentHostFiles) -> Result<T>,

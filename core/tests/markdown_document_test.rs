@@ -1,7 +1,4 @@
-// Port of agent/transcript/MarkdownDocumentTest.kt in
-// android/agent-core/src/test/kotlin/app/local1st/muxview. Blocks port
-// `apple/Tests/MuxviewCoreTests/MarkdownDocumentTests.swift`; inline runs
-// cover what iOS gets from Foundation.
+// Markdown blocks, and inline runs as Foundation's parser reads them.
 
 use muxview_core::*;
 
@@ -168,7 +165,7 @@ fn not_quite_markup() {
 }
 
 /// The plan Codex 0.169 wrote in the lab (inside `<proposed_plan>`), as the
-/// Android shot showed it raw.
+/// Android app showed it raw.
 #[test]
 fn codex_plan() {
     let plan = "# Add hello.sh\n\n### Summary\n- Add `hello.sh` with a `#!/bin/sh` shebang.\n"
@@ -244,12 +241,14 @@ fn inline_styles() {
 
 #[test]
 fn inline_leaves_plain_text_alone() {
-    // Intraword underscores, lone stars, unclosed markers and maths stay as written.
+    // Intraword underscores, lone stars, unclosed markers and maths stay as
+    // written.
     assert_eq!(
         MarkdownInline::runs("snake_case_name"),
         vec![run("snake_case_name")]
     );
-    // `__init__` opens after a space and closes before `.`: strong, as GitHub shows it.
+    // `__init__` opens after a space and closes before `.`: strong, as GitHub
+    // shows it.
     assert_eq!(
         MarkdownInline::runs("see __init__.py"),
         vec![run("see "), strong("init"), run(".py")]

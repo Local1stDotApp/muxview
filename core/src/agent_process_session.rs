@@ -1,13 +1,10 @@
-// Port of agent/AgentProcessSession.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G4
-
 use crate::prelude::*;
 
 /// Which session a running agent writes, read off its process: the record
-/// Claude Code keeps of its running processes (`~/.claude/sessions/<pid>.json`),
-/// Grok Build's (`~/.grok/active_sessions.json`), or the conversation the
-/// Antigravity CLI holds open (`presence/<id>.lock`). The Swift original is
-/// `apple/Sources/MuxviewCore/Agents/AgentProcessSession.swift`.
+/// Claude Code keeps of its running processes
+/// (`~/.claude/sessions/<pid>.json`), Grok Build's
+/// (`~/.grok/active_sessions.json`), or the conversation the Antigravity CLI
+/// holds open (`presence/<id>.lock`).
 ///
 /// It only reads. It stands in for the agent's Herdr integration hook, which a
 /// pane started without it lacks, and serves herdr-core, which has no hooks at
@@ -50,7 +47,7 @@ impl AgentProcessSession {
             AgentKind::Agy => &["/new", "/clear"],
             AgentKind::Claude | AgentKind::Codex => return false,
         };
-        // Java's `\s`: ASCII whitespace only.
+        // ASCII whitespace only.
         let first = kt::trim(text)
             .split([' ', '\t', '\n', '\u{0B}', '\u{0C}', '\r'])
             .next()
@@ -244,7 +241,8 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// A process whose id is known: herdr-core reports each terminal's foreground process.
+/// A process whose id is known: herdr-core reports each terminal's foreground
+/// process.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AgentProcessSessionProcess {
     pub id: String,
@@ -255,8 +253,8 @@ pub struct AgentProcessSessionProcess {
 /// When each agent without a session was last looked up, so a list that
 /// polls Herdr reads the processes now and then, not on every poll.
 pub struct ProcessSessionClock {
-    /// When each `connection|agent` was last asked, in ms; Kotlin's
-    /// `@Synchronized` methods lock it.
+    /// When each `connection|agent` was last asked, in ms; every method
+    /// locks it.
     asked: Mutex<HashMap<String, i64>>,
 }
 
@@ -271,7 +269,7 @@ impl ProcessSessionClock {
         }
     }
 
-    /// The clock every list shares (Kotlin's `shared`).
+    /// The clock every list shares (one per process).
     pub fn shared() -> &'static ProcessSessionClock {
         static SHARED: LazyLock<ProcessSessionClock> = LazyLock::new(ProcessSessionClock::new);
         &SHARED
@@ -302,7 +300,7 @@ impl Default for ProcessSessionClock {
 /// none (Herdr keeps what it is told). By location and terminal, for the
 /// process it was found in; a new process in the terminal starts over.
 pub struct CoreSessionMemory {
-    /// By `connection|agent id`; Kotlin's `@Synchronized` methods lock it.
+    /// By `connection|agent id`; every method locks it.
     known: Mutex<HashMap<String, CoreSessionMemoryEntry>>,
 }
 
@@ -319,7 +317,7 @@ impl CoreSessionMemory {
         }
     }
 
-    /// The memory every client shares (Kotlin's `shared`).
+    /// The memory every client shares (one per process).
     pub fn shared() -> &'static CoreSessionMemory {
         static SHARED: LazyLock<CoreSessionMemory> = LazyLock::new(CoreSessionMemory::new);
         &SHARED
@@ -384,15 +382,15 @@ impl Default for CoreSessionMemory {
     }
 }
 
-/// The session a Herdr pane's agent moved on to with its own `/new` (or a Claude
-/// Code's `/resume`) while Herdr goes on naming the one before (Grok Build takes
-/// no report of it; a Claude Code's stays here until Herdr takes the report), or
-/// that it left the one Herdr names for one nothing names.
-/// By location and pane, for as long as Herdr names the same session as when
-/// the move was found; once Herdr names another (it took the report, or the
-/// pane runs a new process), Herdr is right again.
+/// The session a Herdr pane's agent moved on to with its own `/new` (or a
+/// Claude Code's `/resume`) while Herdr goes on naming the one before (Grok
+/// Build takes no report of it; a Claude Code's stays here until Herdr takes
+/// the report), or that it left the one Herdr names for one nothing names. By
+/// location and pane, for as long as Herdr names the same session as when the
+/// move was found; once Herdr names another (it took the report, or the pane
+/// runs a new process), Herdr is right again.
 pub struct PaneSessionMemory {
-    /// By `connection|agent id`; Kotlin's `@Synchronized` methods lock it.
+    /// By `connection|agent id`; every method locks it.
     known: Mutex<HashMap<String, PaneSessionMemoryEntry>>,
 }
 
@@ -424,7 +422,7 @@ impl PaneSessionMemory {
         }
     }
 
-    /// The memory every client shares (Kotlin's `shared`).
+    /// The memory every client shares (one per process).
     pub fn shared() -> &'static PaneSessionMemory {
         static SHARED: LazyLock<PaneSessionMemory> = LazyLock::new(PaneSessionMemory::new);
         &SHARED
@@ -504,8 +502,9 @@ impl PaneSessionMemory {
         );
     }
 
-    /// For a pane that runs no known session (`PaneSessionMemoryLook::Unknown`),
-    /// the session Herdr names for it: its logs are read from there.
+    /// For a pane that runs no known session
+    /// (`PaneSessionMemoryLook::Unknown`), the session Herdr names for it:
+    /// its logs are read from there.
     pub fn unknown_basis(&self, connection: &str, agent_id: &str) -> Option<String> {
         let known = locked(&self.known);
         let entry = known.get(&format!("{connection}|{agent_id}"))?;

@@ -1,4 +1,4 @@
-//! The page's files, built into the binary and served as the Kotlin server's
+//! The page's files, built into the binary and served the way Ktor's
 //! `staticResources("/", "static") { default("index.html") }` serves them:
 //! a path names a file, else the folder's `index.html`, else the page's
 //! `index.html`, so the page's own routes load the page.
@@ -75,7 +75,7 @@ fn file(resource: &str) -> Option<File> {
 }
 
 /// The `Cache-Control` the page's file at `path` (below the page's folder)
-/// goes with; other files go without one, as from the Kotlin server.
+/// goes with; other files go without one, as Ktor's static resources do.
 pub fn cache_control(path: &str) -> Option<&'static str> {
     if path == INDEX || path.ends_with("/index.html") {
         Some(REVALIDATE)

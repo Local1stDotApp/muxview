@@ -1,7 +1,3 @@
-// Port of agent/AgentOutboxTest.kt in
-// android/agent-core/src/test/kotlin/app/local1st/muxview, itself a port of
-// `apple/Tests/MuxviewCoreTests/AgentOutboxTests.swift`.
-
 use muxview_core::prelude::*;
 
 type State = AgentOutboxState;

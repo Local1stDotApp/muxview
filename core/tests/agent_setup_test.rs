@@ -1,6 +1,3 @@
-// Port of AgentSetupTest.kt in android/agent-core/src/test/kotlin/app/local1st/muxview/agent,
-// itself a port of `AgentSetupTests` in `apple/Tests/MuxviewCoreTests/AgentDocumentTests.swift`.
-
 use muxview_core::prelude::*;
 
 fn text(data: &[u8]) -> String {
@@ -73,7 +70,7 @@ xf-done"#;
     assert!(claude.contains("installed_plugins.json") && claude.contains("settings.json"));
     let codex = AgentSetupSummary::command(&home(AgentKind::Codex, "/home/dev/.codex"));
     assert!(codex.contains("config.toml") && !codex.contains("installed_plugins"));
-    // The Swift test prints these; here they are checked against what it prints.
+    // The whole commands, as the iOS app sent them before the core did.
     assert_eq!(CLAUDE_COMMAND, claude);
     assert_eq!(CODEX_COMMAND, codex);
 }
@@ -249,7 +246,8 @@ fn codex_settings_set_another_way_are_left_to_the_file() {
     assert_eq!(Some(true), summary.map(|s| s.codex_override));
 }
 
-// Kotlin only. Every expectation below is what the Swift original gives for the same input.
+// Every expectation below is what the iOS app's earlier parser gave for the
+// same input.
 
 const PERMISSION_SETTINGS: &str = r#"{
   "model": "opus",

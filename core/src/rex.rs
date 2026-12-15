@@ -1,12 +1,7 @@
-// Port of agent/Rex.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G4
-
 use crate::prelude::*;
 
 /// Rex, Superlogical's terminal and its server (`rex`, 1.0.1): the terminals
-/// of Rex for Mac and of `rex` on any machine. The Swift original is
-/// `apple/Sources/MuxviewCore/Agents/Rex.swift`; the commands are byte for
-/// byte alike.
+/// of Rex for Mac and of `rex` on any machine.
 ///
 /// Rex knows the program in each terminal by its process (`process`) and by
 /// what the program reports itself (OSC 7501, `program_status`): Claude Code,
@@ -20,7 +15,7 @@ use crate::prelude::*;
 /// no terminal to open (`HerdrAgent::can_open_terminal`).
 pub struct Rex;
 
-/// Kotlin's `BLOCK_FUNCTION`, the Lua function the block scripts start with:
+/// `BLOCK_FUNCTION`, the Lua function the block scripts start with:
 /// one terminal block as the clients read it, the process in front, the
 /// status its programs reported, its title. Lua, for `rex do`, which runs on
 /// the server's machine and returns its result as one line of JSON. A macro,
@@ -92,8 +87,8 @@ impl Rex {
 
     /// After an `xf-rex` line, the terminals as `LIST_SCRIPT` returns them;
     /// `xf-no-rex` where Rex is not installed, `xf-rex-stopped` where no
-    /// server runs. Part of `HerdrCLI::live_across_sessions`. (Kotlin's
-    /// `LIST_LINES`, a function here because it quotes a script.)
+    /// server runs. Part of `HerdrCLI::live_across_sessions`. (A function,
+    /// because it quotes a script.)
     pub fn list_lines() -> Vec<String> {
         vec![
             Self::RESOLVE.to_string(),
@@ -123,8 +118,8 @@ impl Rex {
         AgentShell::login(&script)
     }
 
-    /// `--args`: one JSON object, its keys sorted, as the Swift client writes
-    /// it, so the commands are byte for byte alike.
+    /// `--args`: one JSON object, its keys sorted, so the same fields give
+    /// the same command byte for byte.
     pub fn args(fields: &IndexMap<String, String>) -> String {
         let mut sorted: Vec<(&String, &String)> = fields.iter().collect();
         sorted.sort_by(|a, b| kt::compare_utf16(a.0, b.0));
@@ -227,7 +222,7 @@ impl Rex {
 
     // Replies
 
-    /// The JSON object `rex` printed (`object(_:)` in the Swift original). A
+    /// The JSON object `rex` printed. A
     /// failed `rex` prints `xf-rex-error <exit status> <message>`; a script's
     /// own errors come as `{"error":{"kind":…,"message":…}}`.
     pub fn json_object(output: &str) -> Result<JsonValObj> {
@@ -524,7 +519,7 @@ fn object_of(value: Option<&JsonVal>) -> Option<&JsonValObj> {
     value.and_then(JsonVal::as_obj)
 }
 
-/// Swift's `as? String`: a string and nothing coerced into one.
+/// A string and nothing coerced into one.
 fn string(value: Option<&JsonVal>) -> Option<&str> {
     value.and_then(JsonVal::as_str)
 }

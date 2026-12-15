@@ -1,8 +1,8 @@
-//! Which host keys a connection accepts, as the Kotlin `HostKeys` in
+//! Which host keys a connection accepts, as `HostKeys` in
 //! `android/agent-ssh` decides with sshj: a pinned fingerprint, the key the
 //! person trusted (`asking`), or the `known_hosts` file in the data folder.
 //! Fingerprints are read and compared the way sshj's `FingerprintVerifier`
-//! does, so a config that worked with the Kotlin server works here, and one
+//! does, so a config that works in the Android app works here, and one
 //! that failed fails with the same words.
 
 use crate::known_hosts::KnownHostsFile;

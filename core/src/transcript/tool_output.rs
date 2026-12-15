@@ -1,13 +1,10 @@
-// Port of agent/transcript/ToolOutput.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G1
-
 use crate::prelude::*;
 
 /// How a tool's output shows in an open run of tool calls. A short output
 /// shows whole. A longer one folds to its first lines under a toggle that
 /// says how many lines it has; open, it shows all of them, in rows of a
 /// screenful or so, which a list draws and scrolls fast. Places are UTF-16
-/// units, as on iOS, and only "\n" ends a line.
+/// units, and only "\n" ends a line.
 pub struct ToolOutput;
 
 impl ToolOutput {
@@ -157,7 +154,7 @@ impl ToolOutputSpan {
         self.end - self.start
     }
 
-    /// Kotlin's `operator fun contains`: `at` lies in `start until end`.
+    /// Whether `at` lies in `start..end`, end excluded.
     pub fn contains(&self, at: i32) -> bool {
         at >= self.start && at < self.end
     }

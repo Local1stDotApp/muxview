@@ -1,6 +1,3 @@
-// Port of agent/transcript/TranscriptFold.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G2
-
 use crate::prelude::*;
 
 /// A transcript's rows with each run of tool calls and their results folded
@@ -66,7 +63,7 @@ impl TranscriptFoldRowOutput {
     }
 
     /// The stretch of the output this row shows; its span counts UTF-16
-    /// units, as Kotlin's `substring` does.
+    /// units.
     pub fn text(&self) -> String {
         let text = &self.entry.text;
         let from = kt::utf16_to_byte(text, usize::try_from(self.part.start).unwrap_or(0));
@@ -77,8 +74,8 @@ impl TranscriptFoldRowOutput {
 
 impl TranscriptFold {
     /// The rows of `entries`: the runs whose first index is in `expanded`
-    /// open, and the long outputs whose index is in `open_outputs` (empty in
-    /// Kotlin's default) open in full.
+    /// open, and the long outputs whose index is in `open_outputs` (usually
+    /// empty) open in full.
     pub fn rows(
         entries: &[SessionTranscriptEntry],
         expanded: &IndexSet<i32>,

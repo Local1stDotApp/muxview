@@ -1,6 +1,3 @@
-// Port of agent/CodexNewSession.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G2
-
 use crate::prelude::*;
 
 /// A running Codex moving on to a new conversation in the same process and
@@ -71,7 +68,7 @@ impl CodexNewSession {
 
     /// A piece of `text` to look for in a log as Codex writes it (JSON, with
     /// `"` and `\` escaped): its first line up to either of those, at most 80
-    /// characters (UTF-16 units, as Kotlin counts; a character is never cut
+    /// characters (counted in UTF-16 units; a character is never cut
     /// in half). None when that leaves too little to tell one message from
     /// another.
     pub fn needle(text: &str) -> Option<String> {
@@ -168,7 +165,7 @@ impl CodexNewSession {
             if excluding.contains(&id) {
                 continue;
             }
-            // Kotlin's `maxByOrNull` keeps the first of equals.
+            // The first of equals is kept.
             if newest
                 .as_ref()
                 .is_none_or(|(best, _)| kt::compare_utf16(best, name).is_lt())

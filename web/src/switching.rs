@@ -1,10 +1,9 @@
-//! Switching a running session's permissions, model and effort from the
-//! page, with the agent's own keys and pickers as the apps do (the core's
-//! `ClaudeLiveSwitch`, `CodexLiveSwitch` and `AgentLiveSwitch`), as the
-//! Kotlin server's `Switching.kt` does. These calls write nothing
-//! themselves: Claude Code's and Codex's picks hold for the session only,
-//! and where Grok Build or the Antigravity CLI saves a switch as its
-//! default, the page asks first.
+//! Switching a running session's permissions, model and effort from the page,
+//! with the agent's own keys and pickers as the apps do (the core's
+//! `ClaudeLiveSwitch`, `CodexLiveSwitch` and `AgentLiveSwitch`). These calls
+//! write nothing themselves: Claude Code's and Codex's picks hold for the
+//! session only, and where Grok Build or the Antigravity CLI saves a switch
+//! as its default, the page asks first.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -416,7 +415,8 @@ impl Switches {
         let kind = agent
             .kind()
             .ok_or_else(|| menu_missing(AgentKind::Claude))?;
-        // Another step was shown since (another page), or none is: nothing is pressed.
+        // Another step was shown since (another page), or none is: nothing is
+        // pressed.
         let shown = self
             .shown(host, agent, token)
             .ok_or_else(|| menu_missing(kind))?;
@@ -424,7 +424,8 @@ impl Switches {
             Step::Codex(step) => step.rows.len(),
             Step::Live(step) => step.rows.len(),
         };
-        // A row the step doesn't have: nothing is pressed, and the step stays shown.
+        // A row the step doesn't have: nothing is pressed, and the step stays
+        // shown.
         if row < 0 || row as usize >= rows {
             return Err(no_choice(kind, &format!("row {row}")));
         }
@@ -502,7 +503,7 @@ impl Switches {
     }
 }
 
-/// Kotlin's `choice.name.lowercase()`.
+/// The choice's name, lowercased.
 fn choice_name(choice: AgentLiveChoice) -> &'static str {
     match choice {
         AgentLiveChoice::Model => "model",
@@ -723,7 +724,7 @@ pub async fn pick(state: &WebState, mut call: Call) -> Reply {
     let (host, home) = target_or_answer!(state, call, true);
     let id = call.param("id");
     let body = body(&mut call).await;
-    // Kotlin's `long(-1).toInt()`: the low 32 bits.
+    // -1 when missing; the low 32 bits.
     let number = |key: &str| {
         body.as_ref()
             .and_then(|body| body.get(key))

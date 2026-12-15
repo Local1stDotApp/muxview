@@ -1,15 +1,11 @@
-// Port of agent/AgentDocument.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G5
-
 use crate::prelude::*;
 
 /// A Markdown file with YAML front matter: how skills, subagents, commands
 /// and memory notes are written. Only single-value keys are read and
 /// written; everything else in the front matter stays exactly as written.
 ///
-/// The Swift original is a value type; Kotlin's `copy()` is `clone()` here.
-/// `Default` is Kotlin's constructor with every parameter left out;
-/// [`AgentFrontmatterDocument::new`] takes the parts and
+/// A value type: `clone()` copies it. `Default` is the document with every
+/// part left out; [`AgentFrontmatterDocument::new`] takes the parts and
 /// [`AgentFrontmatterDocument::from_text`] reads a file's text. `crlf` is
 /// private, so other modules cannot build one from its fields.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
@@ -26,7 +22,7 @@ pub struct AgentFrontmatterDocument {
 }
 
 impl AgentFrontmatterDocument {
-    /// Kotlin's constructor from the parts. Its defaults are `None`, `""` and
+    /// Builds a document from the parts. Their defaults are `None`, `""` and
     /// `""`, which [`Default`] also gives.
     pub fn new(header: Option<&[String]>, gap: &str, body: &str) -> Self {
         AgentFrontmatterDocument {
@@ -37,10 +33,11 @@ impl AgentFrontmatterDocument {
         }
     }
 
-    /// Kotlin's constructor from a file's text, renamed because Rust has no
-    /// overloads.
+    /// Reads a document from a file's text; named apart from `new` because
+    /// Rust has no overloads.
     pub fn from_text(text: &str) -> Self {
-        // Foundation's `components(separatedBy: "\n")`: the "\n" of a CRLF splits too.
+        // Foundation's `components(separatedBy: "\n")`: the "\n" of a CRLF
+        // splits too.
         let lines: Vec<&str> = text.split('\n').collect();
         let crlf = lines[0].ends_with('\r');
         let close = if is_fence(lines[0]) {
@@ -102,7 +99,8 @@ impl AgentFrontmatterDocument {
             return Some(block(&more, AgentText::same(indicator, ">")));
         }
         if AgentText::has_prefix(rest, "\"") || AgentText::has_prefix(rest, "'") {
-            // A quoted scalar may run over several lines; YAML folds them with spaces.
+            // A quoted scalar may run over several lines; YAML folds them
+            // with spaces.
             let joined = std::iter::once(rest)
                 .chain(more.iter().map(|line| AgentText::trim_spaces(line)))
                 .filter(|line| !line.is_empty())
@@ -120,7 +118,8 @@ impl AgentFrontmatterDocument {
             .filter(|line| !line.is_empty())
             .collect();
         if rest.is_empty() {
-            // `key:` then indented lines: a list or a map, unless it reads as text.
+            // `key:` then indented lines: a list or a map, unless it reads as
+            // text.
             let next = continued.first()?;
             if AgentText::has_prefix(next, "- ")
                 || AgentText::same(next, "-")
@@ -167,7 +166,8 @@ impl AgentFrontmatterDocument {
         self.header = Some(lines);
     }
 
-    /// The blank lines the text starts with, each with its newline, and the rest.
+    /// The blank lines the text starts with, each with its newline, and the
+    /// rest.
     pub fn split_gap(text: &str) -> (String, String) {
         let mut cut = 0;
         for (index, byte) in text.bytes().enumerate() {
@@ -180,9 +180,8 @@ impl AgentFrontmatterDocument {
         (text[..cut].to_string(), text[cut..].to_string())
     }
 
-    /// The key's line and the indented lines that continue it. Kotlin's
-    /// `IntRange` is the half-open `Range` here: `start..end` is Kotlin's
-    /// `start until end`.
+    /// The key's line and the indented lines that continue it, as a
+    /// half-open range: `start..end` excludes the line at `end`.
     pub fn entry_range(key: &str, lines: &[String]) -> Option<std::ops::Range<usize>> {
         let prefix = format!("{key}:");
         let start = lines
@@ -230,11 +229,11 @@ impl AgentFrontmatterDocument {
         out
     }
 
-    /// Swift's `Double(text) != nil || Int(text) != nil`: a decimal or `0x`
+    /// Whether the text is a number: a decimal or `0x`
     /// hexadecimal number, `inf`, `infinity`, or `nan` and `snan` with an
     /// optional `(digits)` or `(0xhex)` payload; any case for the words, an
     /// optional sign, and nothing around it. Every character it accepts is
-    /// ASCII, so walking bytes gives the Kotlin's answers.
+    /// ASCII, so walking bytes gives the same answers as walking characters.
     pub fn reads_as_number(text: &str) -> bool {
         let rest = text
             .strip_prefix('+')
@@ -337,15 +336,15 @@ fn is_plain_safe(value: &str) -> bool {
     if value.chars().any(|ch| ch < '\u{20}' || ch == '\u{7F}') {
         return false;
     }
-    // Only ASCII letters lowercase to the reserved words' letters, so Rust's
-    // lowercasing gives the same answer as Kotlin's here.
+    // Only ASCII letters lowercase to the reserved words' letters, so full
+    // Unicode lowercasing finds exactly the same words.
     if RESERVED.contains(&value.to_lowercase().as_str()) {
         return false;
     }
     !AgentFrontmatterDocument::reads_as_number(value)
 }
 
-/// Swift's `Character.isWhitespace`, which goes by the first scalar.
+/// Whether a character is whitespace, by its first scalar.
 fn is_whitespace(character: &str) -> bool {
     character
         .chars()
@@ -368,8 +367,8 @@ fn without_comment(text: &str) -> &str {
     }
 }
 
-/// Swift's `^[^\s:]+:(\s|$)`. Swift's regular expressions match whole
-/// characters, so a colon with an accent on it is not a colon.
+/// `^[^\s:]+:(\s|$)`, matched on whole characters, so a colon with an accent
+/// on it is not a colon.
 fn starts_with_key(text: &str) -> bool {
     let characters = AgentText::characters(text);
     let mut index = 0;
@@ -542,8 +541,8 @@ impl AgentDocumentKind {
         }
     }
 
-    /// Folder under Claude Code's home. Kotlin's property `folder`, renamed
-    /// because Rust has no overloads and `folder(agent)` keeps the name.
+    /// Folder under Claude Code's home; named apart from `folder(agent)`
+    /// because Rust has no overloads.
     pub fn claude_folder(self) -> &'static str {
         match self {
             AgentDocumentKind::Skill => "skills",
@@ -571,7 +570,8 @@ impl AgentDocumentKind {
             AgentKind::Codex => {
                 self == AgentDocumentKind::Skill || self == AgentDocumentKind::Memory
             }
-            // Grok Build reads `agents/<name>.md` and `rules/*.md` as Claude Code does.
+            // Grok Build reads `agents/<name>.md` and `rules/*.md` as Claude
+            // Code does.
             AgentKind::Grok => {
                 self == AgentDocumentKind::Skill
                     || self == AgentDocumentKind::Subagent
@@ -628,9 +628,11 @@ impl AgentDocuments {
     pub fn list_command(kind: AgentDocumentKind, home: &AgentHome) -> String {
         let root = AgentShell::quote(&AgentPath::appending(&home.path, kind.folder(home.kind)));
         let files = match kind {
-            // Skills synced from the account sit one level deeper, under `synced/<account>/`.
+            // Skills synced from the account sit one level deeper, under
+            // `synced/<account>/`.
             AgentDocumentKind::Skill => r#"for f in "$r"/*/SKILL.md "$r"/synced/*/*/SKILL.md; do"#,
-            // MEMORY.md, memory_summary.md, raw_memories.md, rollout_summaries/…
+            // MEMORY.md, memory_summary.md, raw_memories.md,
+            // rollout_summaries/…
             AgentDocumentKind::Memory => {
                 if home.kind == AgentKind::Codex {
                     r#"find "$r" -type f -name '*.md' 2>/dev/null | sort | while IFS= read -r f; do"#
@@ -677,7 +679,8 @@ impl AgentDocuments {
                 return;
             };
             let name = AgentPath::last_component(&file);
-            // Claude Code's MEMORY.md indexes the notes beside it; Codex's is one of its memories.
+            // Claude Code's MEMORY.md indexes the notes beside it; Codex's is
+            // one of its memories.
             if kind == AgentDocumentKind::Memory
                 && home.kind == AgentKind::Claude
                 && name == "MEMORY.md"
@@ -696,7 +699,7 @@ impl AgentDocuments {
             ));
         };
 
-        // Every "\n" ends a line, CRLF included (as on iOS since it split by scalar).
+        // Every "\n" ends a line, CRLF included (the split is by scalar).
         for raw in output.split('\n') {
             let line = raw.strip_suffix('\r').unwrap_or(raw);
             if line == Self::DONE_MARKER && path.is_none() {
@@ -725,7 +728,7 @@ impl AgentDocuments {
         Some(Self::sorted(&out))
     }
 
-    /// Kotlin's `agent` defaults to Claude Code.
+    /// `agent` is Claude Code for Claude Code's own documents.
     pub fn summarize(
         kind: AgentDocumentKind,
         agent: AgentKind,
@@ -752,7 +755,8 @@ impl AgentDocuments {
             }
             AgentDocumentKind::Subagent => given.unwrap_or_else(|| stem.clone()),
             AgentDocumentKind::Command | AgentDocumentKind::Rule => {
-                // A command is invoked by its file name; subfolders are namespaces.
+                // A command is invoked by its file name; subfolders are
+                // namespaces.
                 let without_extension = AgentPath::deleting_extension(&relative);
                 let parts = AgentText::split(&without_extension, '/', true);
                 if parts.len() > 1 {
@@ -763,7 +767,8 @@ impl AgentDocuments {
             AgentDocumentKind::Memory => {
                 let parts = AgentText::split(&relative, '/', true);
                 if agent == AgentKind::Codex {
-                    // memories/<file>.md, or a subfolder of them (rollout_summaries/…).
+                    // memories/<file>.md, or a subfolder of them
+                    // (rollout_summaries/…).
                     let folders = &parts[..parts.len().saturating_sub(1)];
                     if !folders.is_empty() {
                         group = Some(folders.join("/"));
@@ -837,7 +842,7 @@ impl AgentDocuments {
         if name.is_empty() {
             return Some("agent_name_required".to_string());
         }
-        // Every character allowed is ASCII, so bytes count as Kotlin's units.
+        // Every character allowed is ASCII, so bytes count as UTF-16 units.
         let bytes = name.as_bytes();
         let simple = bytes.len() <= 64
             && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
@@ -877,7 +882,8 @@ impl AgentDocuments {
     pub fn new_text(_kind: AgentDocumentKind, name: &str, description: &str, body: &str) -> String {
         let mut document = AgentFrontmatterDocument::new(
             Some(&[]),
-            // A blank line after the front matter, as Claude Code's own examples have it.
+            // A blank line after the front matter, as Claude Code's own
+            // examples have it.
             if body.is_empty() { "" } else { "\n" },
             // A body ending in "\r\n" already ends in a newline.
             &if body.is_empty() || body.ends_with('\n') {

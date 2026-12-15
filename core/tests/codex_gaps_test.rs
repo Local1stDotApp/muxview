@@ -1,10 +1,7 @@
-// Port of agent/CodexGapsTest.kt in
-// android/agent-core/src/test/kotlin/app/local1st/muxview, itself a port of
-// `apple/Tests/MuxviewCoreTests/CodexGapsTests.swift`: what Claude Code
-// showed and Codex did not: Codex's model list (start options, Setup, model
-// names), what its slash commands print, its memories and plugins. Screens
-// and files from the Codex CLI 0.169 lab on 2026-11-16 (a lab account; the
-// address in `/status` replaced), the same fixtures as iOS.
+// What Claude Code showed and Codex did not: Codex's model list (start
+// options, Setup, model names), what its slash commands print, its memories
+// and plugins. Screens and files from the Codex CLI 0.169 lab on 2026-11-16
+// (a lab account; the address in `/status` replaced).
 
 use muxview_core::prelude::*;
 
@@ -332,7 +329,8 @@ fn diff_view_page_by_page() {
         (1..=56).collect::<Vec<_>>(),
         "each line once, in order"
     );
-    // The fixture's end page was a jump past the lines between: no overlap, nothing doubled.
+    // The fixture's end page was a jump past the lines between: no overlap,
+    // nothing doubled.
     read = CodexCommandOutput::appending(&end.lines, &read);
     assert_eq!(numbers(&read), (1..=56).chain(86..=120).collect::<Vec<_>>());
     assert_eq!(CodexCommandOutput::page(&fixture("ps-after.txt")), None);

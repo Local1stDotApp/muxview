@@ -1,6 +1,3 @@
-// Port of agent/AgentSessionSearch.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G2
-
 use crate::prelude::*;
 
 /// Finds the sessions that mention some text where the conversation shows it.
@@ -8,8 +5,8 @@ use crate::prelude::*;
 /// matches, its newest few matching lines among those the transcript may
 /// show; the app reads them as the session screen does (`verify`), so a
 /// session is listed only when opening it finds the words. Logs are searched
-/// newest first in batches (`batches`). The script is the same as the Swift
-/// one, byte for byte.
+/// newest first in batches (`batches`). The script is the same on every client,
+/// byte for byte.
 pub struct AgentSessionSearch;
 
 impl AgentSessionSearch {
@@ -24,12 +21,11 @@ impl AgentSessionSearch {
     pub const LINE_LIMIT: i32 = 256 * 1024;
 
     /// The bytes of log each batch holds, the first small so the newest
-    /// matches come back quickly, the last one repeating: Kotlin's default
-    /// `sizes` for `batches`.
+    /// matches come back quickly, the last one repeating: the usual `sizes`
+    /// for `batches`.
     pub const BATCH_SIZES: [i64; 3] = [96 << 20, 384 << 20, 1 << 30];
 
-    /// The most logs a batch holds: Kotlin's default `maxFiles` for
-    /// `batches`.
+    /// The most logs a batch holds: the usual `max_files` for `batches`.
     pub const MAX_FILES: i32 = 150;
 
     /// An awk condition true for the log lines the transcript may show: not
@@ -113,8 +109,8 @@ impl AgentSessionSearch {
     }
 
     /// The logs to search, newest first, a batch per server call. The first
-    /// batch is small so the newest matches come back quickly. Kotlin's
-    /// defaults are `BATCH_SIZES` and `MAX_FILES`.
+    /// batch is small so the newest matches come back quickly. The usual
+    /// arguments are `BATCH_SIZES` and `MAX_FILES`.
     pub fn batches(sessions: &[AgentSession], sizes: &[i64], max_files: i32) -> Vec<Vec<String>> {
         let mut out: Vec<Vec<String>> = Vec::new();
         let mut current: Vec<String> = Vec::new();
@@ -126,8 +122,8 @@ impl AgentSessionSearch {
                 // Earlier files' sizes are not listed; the newest one's
                 // stands in.
                 bytes = bytes.wrapping_add(session.size.max(1));
-                // Kotlin fails on an empty `sizes`; here only the file count
-                // splits then.
+                // An empty `sizes` is not an error: only the file count splits
+                // then.
                 let limit = sizes
                     .get(out.len().min(sizes.len().saturating_sub(1)))
                     .copied()
@@ -281,8 +277,8 @@ impl AgentSessionSearch {
     }
 
     /// The text around the last occurrence of `needle`, white space folded;
-    /// `before` and `after` count UTF-16 units, as Kotlin does (its defaults
-    /// are 40 and 90).
+    /// `before` and `after` count UTF-16 units, (the usual
+    /// values are 40 and 90).
     pub fn snippet(needle: &str, text: &str, before: i32, after: i32) -> Option<String> {
         let range = TranscriptSearch::ranges(needle, text).pop()?;
         let length = i32::try_from(kt::utf16_len(text)).unwrap_or(i32::MAX);
@@ -309,7 +305,7 @@ impl AgentSessionSearch {
             return Some(String::new());
         }
         let words = text[from..to]
-            // Java's `\s+`: ASCII white space only.
+            // Runs of ASCII white space.
             .split([' ', '\t', '\n', '\u{0B}', '\u{0C}', '\r'])
             .filter(|word| !word.is_empty())
             .collect::<Vec<_>>();
@@ -357,7 +353,7 @@ pub struct AgentSessionSearchHit {
 }
 
 impl AgentSessionSearchHit {
-    /// A hit with no lines and no snippet yet (Kotlin's defaults).
+    /// A hit with no lines and no snippet yet .
     pub fn new(path: impl Into<String>) -> Self {
         AgentSessionSearchHit {
             path: path.into(),

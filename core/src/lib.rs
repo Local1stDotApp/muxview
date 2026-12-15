@@ -1,11 +1,10 @@
 //! Muxview's agent core: finds the agents on a server, reads their logs and
-//! drives them through Herdr, herdr-core or Rex. A faithful port of the
-//! Kotlin `android/agent-core`, whose code and tests are its specification.
-//! It reaches a server only through [`AgentHost`], which each client
-//! implements; every call blocks.
+//! drives them through Herdr, herdr-core or Rex. The Android and iOS apps
+//! call it through the `ffi` crate. It reaches a server only through
+//! [`AgentHost`], which each client implements; every call blocks.
 //!
-//! One module per Kotlin file, all re-exported here, so the crate reads like
-//! the Kotlin package: [`prelude`] brings every type into scope.
+//! One module per topic, all re-exported here: [`prelude`] brings every type
+//! into scope.
 
 pub mod error;
 pub mod kt;

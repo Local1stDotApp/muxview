@@ -1,6 +1,5 @@
-//! The lines of the live command that ask Rex, byte for byte as the Swift
-//! client builds them: Kotlin's `RexTest.LIST_LINES`, which the agent tests
-//! share. The same literals pin the Swift test (`RexTests.testListLines`).
+//! The lines of the live command that ask Rex, byte for byte as the clients
+//! build them, shared by the Rex and agent tests.
 
 pub const RESOLVE: &str = r##"rx=; for c in "$(command -v rex 2>/dev/null)" "$HOME/.local/bin/rex" "/usr/local/bin/rex" "/usr/bin/rex" "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex" "$HOME/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"; do [ -n "$c" ] && [ -x "$c" ] && [ "$(head -c 2 "$c" 2>/dev/null)" != "#!" ] && REX_AUTOSTART=0 "$c" version </dev/null 2>/dev/null | grep -q "^api: revision" && { rx=$c; break; }; done"##;
 

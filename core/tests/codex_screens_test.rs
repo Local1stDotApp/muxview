@@ -1,12 +1,10 @@
-//! Port of CodexScreensTest.kt, itself a port of
-//! `apple/Tests/MuxviewCoreTests/CodexScreensTests.swift`: Codex CLI 0.169's
-//! screens, as `herdr agent read --source visible` printed them on
-//! 2026-11-15 (a lab session, not anyone's own).
+//! Codex CLI 0.169's screens, as `herdr agent read --source visible` printed
+//! them on 2026-11-15 (a lab session, not anyone's own).
 
 use indexmap::IndexMap;
 use muxview_core::*;
 
-/// Kotlin's `trimIndent()`: the common indent of the lines that are not
+/// Trims the indent: the common indent of the lines that are not
 /// blank comes off every line, and a blank first or last line goes.
 fn trim_indent(text: &str) -> String {
     let lines = kt::lines(text);
@@ -259,7 +257,8 @@ fn footer_over_a_wrapped_thread_name() {
         Some(footer("GPT-6-Luna", Some("medium"), true)),
         CodexScreens::footer(&wrapped_plan())
     );
-    // The shortcuts line is never the footer: no footer while the banner stands.
+    // The shortcuts line is never the footer: no footer while the banner
+    // stands.
     assert_eq!(None, CodexScreens::footer(&effort_banner()));
     // A wrapped line with a dot of its own is not the footer either.
     let dotted = wrapped().replace("  status line", "  status · line");

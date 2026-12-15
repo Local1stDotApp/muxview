@@ -1,6 +1,6 @@
-//! HTTP as the Kotlin server's Ktor answers it.
+//! HTTP as Ktor answers it.
 //!
-//! The page and scripts see Ktor's quirks, and the port keeps the contract
+//! The page and scripts see Ktor's quirks, and the contract stays
 //! exact, so this module reproduces them instead of using a router crate:
 //! empty path segments are dropped while a trailing slash is a segment of its
 //! own, a whole path or query that doesn't decode is a 400 with Ktor's words,
@@ -35,8 +35,7 @@ use tokio::sync::mpsc;
 
 use crate::utf8;
 
-/// The headers every answer carries first, in the order the Kotlin server
-/// sets them.
+/// The headers every answer carries first, in this order.
 const SECURITY_HEADERS: [(&str, &str); 4] = [
     ("x-content-type-options", "nosniff"),
     ("referrer-policy", "no-referrer"),
@@ -57,8 +56,8 @@ pub struct DecodeError(pub String);
 
 /// Ktor's `decodeURLPart` (`plus_is_space` false) and
 /// `decodeURLQueryComponent`: `%XX` runs become their UTF-8 text, malformed
-/// bytes U+FFFD as Java's decoder replaces them. Works in UTF-16 units, as Kotlin does, so the positions in
-/// its error messages match.
+/// bytes U+FFFD. Works in UTF-16 units, so the positions in its error
+/// messages match.
 pub fn decode(text: &str, plus_is_space: bool) -> Result<String, DecodeError> {
     if !text.contains('%') && !(plus_is_space && text.contains('+')) {
         return Ok(text.to_string());
@@ -198,7 +197,7 @@ fn group<'a>(groups: &'a mut Vec<(String, Vec<String>)>, name: &str) -> &'a mut 
     &mut groups[at].1
 }
 
-/// Ktor's pattern for a `Cookie` header, with Java's `\s`.
+/// Ktor's pattern for a `Cookie` header, with `\s` as ASCII whitespace.
 static COOKIE_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r#"(^|;)[ \t\n\x0B\x0C\r]*([^;={} \t\n\x0B\x0C\r]+)[ \t\n\x0B\x0C\r]*(=[ \t\n\x0B\x0C\r]*("[^"]*"|[^;]*))?"#,
@@ -254,9 +253,9 @@ pub struct Request {
 }
 
 impl Request {
-    /// The whole body as UTF-8 text, decoded as Java decodes it. Ktor
-    /// would honour a charset the request names; the page always sends
-    /// UTF-8.
+    /// The whole body as UTF-8 text, decoded with each malformed sequence one
+    /// U+FFFD. Ktor would honour a charset the request names; the page always
+    /// sends UTF-8.
     pub async fn text(&mut self) -> String {
         let Some(body) = self.body.take() else {
             return String::new();
@@ -370,7 +369,7 @@ impl Reply {
         reply.with_body(data, content_type)
     }
 
-    /// The Kotlin server's `call.json`: never cached.
+    /// A JSON answer: never cached.
     pub fn json<T: ToJson + ?Sized>(status: StatusCode, value: &T) -> Reply {
         Reply::json_text(status, Json::stringify(value))
     }
@@ -382,7 +381,7 @@ impl Reply {
             .with_body(Bytes::from(text), "application/json")
     }
 
-    /// The Kotlin server's `call.fail`: `{"error":…,"code":…}`.
+    /// An error answer: `{"error":…,"code":…}`.
     pub fn fail(status: StatusCode, message: &str, code: Option<&str>) -> Reply {
         Reply::json_text(status, Json::obj(&[("error", &message), ("code", &code)]))
     }

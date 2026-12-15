@@ -1,9 +1,9 @@
 //! The host keys seen so far, in OpenSSH's `known_hosts` format, read and
-//! written as sshj's `OpenSSHKnownHosts` does for the Kotlin server's
-//! `KnownHostsFile`: a host seen for the first time is trusted and written
-//! down; a host whose key changed is refused until its line is removed. The
-//! file in the data folder is the Kotlin server's own, so keys it trusted
-//! stay trusted, and a line written here reads the same there.
+//! written as sshj's `OpenSSHKnownHosts` does: a host seen for the first time
+//! is trusted and written down; a host whose key changed is refused until its
+//! line is removed. The file in the data folder is the same one earlier
+//! versions of the server wrote, so keys they trusted stay trusted, and a
+//! line written here reads the same there.
 
 use crate::host_keys::{KeyType, base64, java_base64_decode, key_blob};
 use hmac::{KeyInit, Mac};
@@ -61,7 +61,8 @@ impl KnownHostsFile {
                     .lock
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
-                // Read again first: another host may have been written down since.
+                // Read again first: another host may have been written down
+                // since.
                 let mut current = KnownHosts::read(&self.path);
                 current.entries.push(Entry::Host(HostEntry::new(
                     None,
@@ -84,7 +85,8 @@ pub enum Check {
     Trusted,
     /// Lines for the host hold other keys of this type.
     Changed,
-    /// No line names the host with a key of this type; the host as written down.
+    /// No line names the host with a key of this type; the host as written
+    /// down.
     Unknown(String),
     /// A key type sshj doesn't know, which it never trusts.
     UnknownType,
@@ -152,7 +154,8 @@ impl KnownHosts {
                 continue;
             }
             if host.marker == Some(Marker::CertAuthority) {
-                // Only the authority's type is known: every certificate type may follow.
+                // Only the authority's type is known: every certificate type
+                // may follow.
                 found.extend(
                     KeyType::ALL
                         .into_iter()
@@ -408,7 +411,8 @@ fn decimal_magnitude(text: &str) -> Option<Vec<u8>> {
     Some(bytes[first..].to_vec())
 }
 
-/// `ssh-rsa`'s wire encoding: its name, then the exponent and modulus as mpints.
+/// `ssh-rsa`'s wire encoding: its name, then the exponent and modulus as
+/// mpints.
 fn rsa_blob(e: &[u8], n: &[u8]) -> Vec<u8> {
     fn string(out: &mut Vec<u8>, bytes: &[u8]) {
         out.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
@@ -446,7 +450,8 @@ enum HostMatcher {
 }
 
 impl HostMatcher {
-    /// `createMatcher`; `None` where sshj throws (a hashed host of another shape).
+    /// `createMatcher`; `None` where sshj throws (a hashed host of another
+    /// shape).
     fn new(entry: &str) -> Option<HostMatcher> {
         if entry.contains(',') {
             return crate::java::split(entry, ',')

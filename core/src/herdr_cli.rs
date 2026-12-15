@@ -1,6 +1,3 @@
-// Port of agent/HerdrCLI.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G4
-
 use crate::prelude::*;
 
 /// What Herdr says an agent is doing.
@@ -55,7 +52,8 @@ pub struct HerdrAgent {
     pub agent: Option<String>,
     pub status: HerdrAgentStatus,
     pub cwd: Option<String>,
-    /// The agent's own terminal title; Claude Code puts the session title there.
+    /// The agent's own terminal title; Claude Code puts the session title
+    /// there.
     pub title: Option<String>,
     /// The agent's session id. Present only when the agent's Herdr integration
     /// hook is installed; without it Herdr sees the screen but not the session.
@@ -73,7 +71,7 @@ pub struct HerdrAgent {
 }
 
 impl HerdrAgent {
-    /// An agent in `pane_id` with every other field at its Kotlin default.
+    /// An agent in `pane_id` with every other field at its default.
     pub fn new(pane_id: &str) -> Self {
         HerdrAgent {
             pane_id: pane_id.to_string(),
@@ -91,7 +89,8 @@ impl HerdrAgent {
         }
     }
 
-    /// Pane ids repeat from one Herdr session to the next; the session tells them apart.
+    /// Pane ids repeat from one Herdr session to the next; the session tells
+    /// them apart.
     pub fn id(&self) -> String {
         match &self.session {
             Some(session) => format!("{session}/{}", self.pane_id),
@@ -264,9 +263,8 @@ impl HerdrReadSource {
 /// JSON object; errors go to stderr, which is folded into stdout here so one
 /// parser reads both.
 ///
-/// Kotlin's constructor takes the raw session name (default
-/// `HERDR_DEFAULT_SESSION`) and sanitizes it; the owner ports that as
-/// `HerdrCLI::new`. Equality is by `session`, as in Kotlin.
+/// [`HerdrCLI::new`] takes the raw session name (`HERDR_DEFAULT_SESSION`
+/// unless a client picks another) and sanitizes it. Equality is by `session`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct HerdrCLI {
     /// The session's name, as `sanitize_session_name` leaves it.
@@ -274,13 +272,12 @@ pub struct HerdrCLI {
 }
 
 impl HerdrCLI {
-    /// `SshTerminalRecovery.defaultSessionName` on iOS: the session tmux and
-    /// Zellij attach unless the location names another. Not Herdr's.
+    /// The session tmux and Zellij attach unless the location names another.
+    /// Not Herdr's.
     pub const DEFAULT_SESSION_NAME: &str = "xfiles";
 
-    /// The session a plain `herdr` attaches (`HerdrCLI.defaultSession` on
-    /// iOS). XFiles uses it too, so the desk, the phone and the agent apps
-    /// all see the same workspaces and agents.
+    /// The session a plain `herdr` attaches. XFiles uses it too, so the desk,
+    /// the phone and the agent apps all see the same workspaces and agents.
     pub const HERDR_DEFAULT_SESSION: &str = "default";
 
     const NEEDS_HERDR: &str = "command -v herdr >/dev/null 2>&1 || { echo xf-no-herdr; exit 0; }";
@@ -290,8 +287,8 @@ impl HerdrCLI {
     /// What the commands print where `herdr` is not installed.
     pub const NOT_INSTALLED_MARKER: &str = "xf-no-herdr";
 
-    /// `herdr` for the default session, as at the desk; `herdr --session <name>`
-    /// for another one an agent runs in.
+    /// `herdr` for the default session, as at the desk; `herdr --session
+    /// <name>` for another one an agent runs in.
     pub fn program(&self) -> Vec<String> {
         if self.session == HerdrCLI::HERDR_DEFAULT_SESSION {
             vec!["herdr".to_string()]
@@ -304,8 +301,8 @@ impl HerdrCLI {
         }
     }
 
-    /// Commands for the Herdr session `session` names, sanitized: Kotlin's
-    /// constructor (its default, `HERDR_DEFAULT_SESSION`, is `Default`).
+    /// Commands for the Herdr session `session` names, sanitized. The
+    /// session is `HERDR_DEFAULT_SESSION` unless a client picks another.
     pub fn new(session: &str) -> Self {
         HerdrCLI {
             session: HerdrCLI::sanitize_session_name(session, HerdrCLI::HERDR_DEFAULT_SESSION, 32),
@@ -521,7 +518,8 @@ impl HerdrCLI {
         let running = r#"herdr session list --json 2>/dev/null | tr '{' '\n' | grep -E '"running": ?true' | sed -n 's/.*"name": \{0,1\}"\([A-Za-z0-9_-]*\)".*/\1/p'"#;
         let mut lines = if herdr {
             let mut lines = vec![
-                // A `while read` loop: zsh, a common login shell, does not split `$names`.
+                // A `while read` loop: zsh, a common login shell, does not
+                // split `$names`.
                 format!(
                     r#"if command -v herdr >/dev/null 2>&1; then {{ echo {own}; {running}; }} | awk '!seen[$0]++' | while IFS= read -r n; do "#
                 ) + &format!(
@@ -574,7 +572,8 @@ impl HerdrCLI {
                 continue;
             }
             if agent.is_rex() {
-                // A capture holds the scrollback too, and ends with a line break.
+                // A capture holds the scrollback too, and ends with a line
+                // break.
                 let format = if ansi { " --format vt" } else { "" };
                 script.push(format!(
                     r#"{marker}[ -n "$rx" ] && REX_AUTOSTART=0 "$rx" capture -b {}{format} </dev/null 2>/dev/null | tail -n {lines} | tr -d '\r'"#,
@@ -604,7 +603,8 @@ impl HerdrCLI {
             if ansi {
                 words.extend(["--format".to_string(), "ansi".to_string()]);
             }
-            // An ANSI read ends without a line break; the next marker needs its own line.
+            // An ANSI read ends without a line break; the next marker needs
+            // its own line.
             script.push(format!(
                 "{marker}{} </dev/null 2>&1{}",
                 quoted(&words),
@@ -741,14 +741,12 @@ impl HerdrCLI {
         )
     }
 
-    /// `HerdrCLI.sanitizeSessionName` on iOS
-    /// (`apple/Sources/MuxviewCore/Agents/HerdrCLI.swift`): lowercase
-    /// letters, digits, `-` and `_` only, so the name is safe unquoted in a
-    /// shell command.
+    /// Lowercase letters, digits, `-` and `_` only, so the name is safe
+    /// unquoted in a shell command.
     pub fn sanitize_session_name(raw: &str, fallback: &str, max_length: i32) -> String {
         let lower = raw.to_lowercase();
-        // Java's `Character.isAlphabetic` and its three number categories are
-        // Rust's `is_alphabetic` and `is_numeric`.
+        // Letters and the three number categories are Rust's `is_alphabetic`
+        // and `is_numeric`.
         let mut collapsed: String = AgentText::characters(&lower)
             .into_iter()
             .filter(|character| {
@@ -782,8 +780,7 @@ impl Default for HerdrCLI {
 pub struct HerdrReply;
 
 impl HerdrReply {
-    /// The JSON object in the output (`object(_:)` in the Swift original; the
-    /// word is reserved in Kotlin). A login shell may print a banner first,
+    /// The JSON object in the output. A login shell may print a banner first,
     /// so every line is tried. Fails with Herdr's error for an error reply.
     pub fn json_object(output: &str) -> Result<JsonValObj> {
         let mut saw_missing = false;
@@ -1129,7 +1126,7 @@ impl AgentScreenText {
         while lines.last().is_some_and(|line| line.is_empty()) {
             lines.pop();
         }
-        // Indices are signed, as in the Kotlin: -1 is "no rule".
+        // Indices are signed: -1 is "no rule".
         let last_rule = |lines: &[&str]| -> isize {
             lines
                 .iter()
@@ -1323,13 +1320,12 @@ fn parse_object(line: &str) -> Option<JsonValObj> {
     Json::parse(line).ok().and_then(JsonVal::into_obj)
 }
 
-/// Swift's `as? String`: a string and nothing coerced into one.
+/// A string, and nothing coerced into one.
 fn string(value: Option<&JsonVal>) -> Option<&str> {
     value.and_then(JsonVal::as_str)
 }
 
-/// Swift's `as? [[String: Any]] ?? []`: one element of another type voids
-/// the list.
+/// The array's objects, or none: one element of another type voids the list.
 fn objects(value: Option<&JsonVal>) -> Vec<&JsonValObj> {
     let Some(items) = value.and_then(JsonVal::as_arr) else {
         return Vec::new();

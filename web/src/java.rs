@@ -1,10 +1,10 @@
-//! Java's string behaviour where sshj and Ktor rely on it and Kotlin's `kt`
-//! helpers in the core differ: Java's `trim`, `split` and `parseInt`.
+//! Java's string behaviour where sshj relies on it and the core's `kt`
+//! helpers differ: Java's `trim`, `split` and `parseInt`.
 
 use muxview_core::kt;
 
 /// `String.trim()` in Java: every char up to U+0020 goes from both ends,
-/// which is not Kotlin's `trim()`.
+/// which is not `kt::trim`.
 pub fn trim(text: &str) -> &str {
     text.trim_matches(|c: char| c <= ' ')
 }

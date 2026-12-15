@@ -1,6 +1,4 @@
-// Port of SessionTranscriptTakeBackTest.kt, itself a port of
-// `apple/Tests/MuxviewCoreTests/SessionTranscriptTakeBackTests.swift`. Claude
-// Code takes a message back when it is stopped before it answers (the
+// Claude Code takes a message back when it is stopped before it answers (the
 // message goes back into its input box) and on a rewind; the log keeps the
 // old line, and the next message follows the same line it did. Shapes from
 // Claude Code 2.1.325 logs, 2026-11-14.

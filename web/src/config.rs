@@ -1,5 +1,6 @@
 //! What the server runs with: the environment, then the hosts file it names.
-//! The names, defaults, checks and messages are the Kotlin server's.
+//! The names, defaults, checks and messages are the ones the server has
+//! always had.
 
 use muxview_core::json::{Json, JsonVal};
 use muxview_core::kt;
@@ -16,7 +17,8 @@ pub struct HostConfig {
     pub address: String,
     pub port: i32,
     pub user: String,
-    /// A private key file (OpenSSH or PEM), read when the host is first reached.
+    /// A private key file (OpenSSH or PEM), read when the host is first
+    /// reached.
     pub private_key: Option<String>,
     pub passphrase: Option<String>,
     pub password: Option<String>,
@@ -24,12 +26,13 @@ pub struct HostConfig {
     /// Without one, the first key seen is kept in the data folder and a later
     /// different key is refused.
     pub host_key: Option<String>,
-    /// Whether Herdr keeps sessions running there; without it only history shows.
+    /// Whether Herdr keeps sessions running there; without it only history
+    /// shows.
     pub herdr: bool,
 }
 
 impl HostConfig {
-    /// A host with the Kotlin defaults for every field that has one.
+    /// A host with the defaults for every field that has one.
     pub fn new(id: &str, name: &str, address: &str, user: &str) -> HostConfig {
         HostConfig {
             id: id.to_string(),
@@ -54,7 +57,8 @@ pub struct WebConfig {
     pub token: Option<String>,
     pub bind: String,
     pub port: i32,
-    /// Where the server keeps what it learns (host keys, sign-ins); it never writes elsewhere.
+    /// Where the server keeps what it learns (host keys, sign-ins); it never
+    /// writes elsewhere.
     pub data_dir: PathBuf,
 }
 
@@ -76,7 +80,7 @@ impl WebConfig {
                 "No config file at {file}; set MUXVIEW_CONFIG"
             )));
         }
-        // Read as Kotlin's readText() reads: UTF-8, with U+FFFD where it isn't.
+        // Read as UTF-8, with U+FFFD where it isn't.
         let bytes = std::fs::read(&file)
             .map_err(|error| ConfigError(java_io_message(Path::new(&file), &error)))?;
         Ok(WebConfig {
@@ -116,7 +120,7 @@ pub fn java_path(path: &str) -> String {
     out
 }
 
-/// How Java words a file it could not open: `<path> (<reason>)`.
+/// The wording for a file it could not open: `<path> (<reason>)`.
 pub fn java_io_message(path: &Path, error: &std::io::Error) -> String {
     format!("{} ({})", path.display(), os_reason(error))
 }
@@ -164,7 +168,7 @@ impl ConfigFile {
             .enumerate()
             .map(|(index, value)| host(value, index))
             .collect::<Result<Vec<_>, _>>()?;
-        // Kotlin's groupBy keeps the order the ids first appear in.
+        // The order the ids first appear in is kept.
         let mut repeated: Vec<&str> = Vec::new();
         for (index, host) in parsed.iter().enumerate() {
             let id = host.id.as_str();

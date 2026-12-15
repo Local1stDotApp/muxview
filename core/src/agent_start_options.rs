@@ -1,14 +1,10 @@
-// Port of agent/AgentStartOptions.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G5
-
 use crate::prelude::*;
 
 /// How XFiles starts an agent through Herdr: the permissions and the effort
 /// of the new process, put on its command line the way a person types them
 /// at the desk (`claude --dangerously-skip-permissions --effort max`,
 /// `codex --approve-for-me -c model_reasoning_effort="high"`). Unset adds
-/// nothing, and the agent's own settings decide. Mirrors `AgentStartOptions`
-/// on iOS, word for word on the command line.
+/// nothing, and the agent's own settings decide.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct AgentStartOptions {
     /// One of `modes`; `None` leaves it to the agent's settings.
@@ -252,8 +248,6 @@ impl AgentStartOptions {
 
     /// The efforts to offer; for Codex and Grok Build, those the model takes
     /// (any listed model's for no model), or the usual ones without its list.
-    /// Kotlin's three-argument `efforts`, renamed because Rust has no
-    /// overloads.
     pub fn efforts_for(
         kind: AgentKind,
         model: Option<&str>,
@@ -306,14 +300,13 @@ impl AgentStartOptions {
 
 /// A model id from a session log, as people say it: `claude-opus-5-5` is
 /// "Opus 5.5". Ids of other makers (Codex's `gpt-5-codex`) stay as written.
-/// Mirrors `AgentModelName` on iOS.
 pub struct AgentModelName;
 
 impl AgentModelName {
     pub fn display(id: &str) -> String {
         let mut rest = kt::trim(id);
         let mut suffix = "";
-        // Kotlin lowercases the whole id first; only ASCII lowercases to
+        // The whole id is lowercased first; only ASCII lowercases to
         // these letters, so comparing ASCII without case is the same test.
         let bytes = rest.as_bytes();
         if bytes.len() >= 4 && bytes[bytes.len() - 4..].eq_ignore_ascii_case(b"[1m]") {
@@ -332,7 +325,7 @@ impl AgentModelName {
             .split('-')
             .filter(|part| !part.is_empty())
             .collect();
-        // Kotlin counts eight UTF-16 units that are each a digit; a digit
+        // Eight UTF-16 units that are each a digit count; a digit
         // outside the BMP is two units, neither of them a digit.
         if parts.last().is_some_and(|last| {
             last.chars().count() == 8
@@ -349,7 +342,8 @@ impl AgentModelName {
             .copied()
             .filter(|part| !all_digits(part))
             .collect();
-        // Older ids put the version first (claude-3-5-sonnet); newer ones the family.
+        // Older ids put the version first (claude-3-5-sonnet); newer ones the
+        // family.
         if words.len() != 1 || numbers.is_empty() {
             return id.to_string();
         }
@@ -363,8 +357,8 @@ impl AgentModelName {
     }
 }
 
-/// Kotlin's `text.take(1).uppercase(Locale.ROOT) + text.drop(1)`. `take(1)`
-/// is one UTF-16 unit, so a first character outside the BMP is half a pair,
+/// The first UTF-16 unit uppercased (root locale), the rest as it is. A unit
+/// is not a character, so a first character outside the BMP is half a pair,
 /// which has no uppercase and stays as it is.
 fn uppercase_first_unit(text: &str) -> String {
     let mut chars = text.chars();

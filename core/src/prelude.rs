@@ -1,7 +1,6 @@
-//! What every module starts with (`use crate::prelude::*;`), the way every
-//! Kotlin file of the package sees the others: all of the crate's types and
-//! functions, the `kt` helpers as `kt::…`, and the collections the port maps
-//! Kotlin's onto.
+//! What every module starts with (`use crate::prelude::*;`): all of the
+//! crate's types and functions, the `kt` helpers as `kt::…`, and the
+//! collections the core uses, ordered and hashed.
 
 pub use crate::*;
 
@@ -9,7 +8,7 @@ pub use indexmap::{IndexMap, IndexSet};
 pub use std::collections::{HashMap, HashSet};
 pub use std::sync::{Arc, LazyLock, Mutex};
 
-/// Java's regexes, as far as the core uses them: none needs lookaround or
+/// Regexes, as far as the core uses them: none needs lookaround or
 /// backreferences.
 pub use regex::Regex;
 

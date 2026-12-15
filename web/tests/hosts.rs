@@ -1,4 +1,4 @@
-//! Port of HostsTest.kt: which session each running agent counts for,
+//! Which session each running agent counts for,
 //! including a terminal this server opened that Herdr names no session for.
 //! And what a session list asks the host for: the logs it has not read, a
 //! few commands at once; and a list of folders, the newest log of each.

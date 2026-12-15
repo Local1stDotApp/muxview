@@ -1,6 +1,3 @@
-// Port of agent/AgentTurnWatch.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G2
-
 use crate::prelude::*;
 
 /// The turns the person starts from the phone on one session screen, and
@@ -10,7 +7,7 @@ use crate::prelude::*;
 /// count. A finished turn counts towards the rating prompt like a finished
 /// copy does.
 ///
-/// An immutable value, like the Swift struct it ports.
+/// An immutable value.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct AgentTurnWatch {
     /// The message sent from here whose turn is under way, as typed.
@@ -36,8 +33,8 @@ impl AgentTurnWatch {
 
     /// A message reached the agent from here: typed, or the first message of
     /// a New Session or a Continue. `outbox_id` is its place in the outbox;
-    /// `in_log` says the log already had it when the send returned (Kotlin's
-    /// default is false).
+    /// `in_log` says the log already had it when the send returned (false
+    /// unless a client says so).
     pub fn sent(&self, text: &str, outbox_id: Option<i32>, in_log: bool) -> AgentTurnWatch {
         AgentTurnWatch {
             awaiting: Some(text.to_string()),
@@ -60,9 +57,9 @@ impl AgentTurnWatch {
     }
 
     /// One look at the agent and its log, after the outbox was reconciled
-    /// with it (`landed`: the outbox messages it found in the log, empty in
-    /// Kotlin's default). `finished` goes up by one when the turn sent from
-    /// here has just ended with the agent's answer.
+    /// with it (`landed`: the outbox messages it found in the log, empty
+    /// unless a client passes some). `finished` goes up by one when the turn
+    /// sent from here has just ended with the agent's answer.
     pub fn looked(
         &self,
         status: Option<HerdrAgentStatus>,

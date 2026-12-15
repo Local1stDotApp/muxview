@@ -68,13 +68,11 @@ DOCS = {
 
 
 def core(rules):
-    # The core keeps the Kotlin object's shape: its lists are associated
-    # consts of ClaudeTranscriptRules, sets and maps in the JSON's order.
+    # The lists are associated consts of ClaudeTranscriptRules, sets and
+    # maps in the JSON's order.
     # The impl skips rustfmt, so `cargo fmt` leaves the file as written here.
     lines = ["// " + l for l in HEADER.split("\n")]
     lines += [
-        "// Port of agent/transcript/ClaudeTranscriptRules.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.",
-        "// Owner: F",
         "",
         "#[allow(unused_imports)]",
         "use crate::prelude::*;",

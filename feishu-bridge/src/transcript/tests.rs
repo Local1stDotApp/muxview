@@ -1,6 +1,5 @@
-//! Ported from apple/Tests/MuxviewCoreTests/SessionTranscriptTests.swift (and the take-back
-//! and background suites beside it) and android/…/SessionTranscriptTest.kt,
-//! Claude Code cases only; then spec/transcripts, shared with both.
+//! Claude Code transcript cases, then the samples in spec/transcripts that
+//! every client runs.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -96,7 +95,7 @@ fn users(transcript: &Transcript) -> Vec<&str> {
         .collect()
 }
 
-/// Reads `lines` as a whole log (Swift's `parse`: no line end after the
+/// Reads `lines` as a whole log (no line end after the
 /// last), then a line at a time with a snapshot after each, as a growing
 /// log is read, then in 7-byte chunks. All must agree.
 fn read<S: AsRef<str>>(lines: &[S]) -> Option<Transcript> {
@@ -385,7 +384,8 @@ fn a_folded_run_of_tools_reads_like_claude_code() {
 
 #[test]
 fn pasted_text_shows_without_its_wrapper() {
-    // Claude Code 2.1.325 writes a paste, and a prompt given at start, like this.
+    // Claude Code 2.1.325 writes a paste, and a prompt given at start, like
+    // this.
     let log = [
         r#"{"type":"user","message":{"role":"user","content":"\n\n<pasted_content id=\"313e\">\nKeep a list of rules.\nNo hooks unless needed.\n</pasted_content id=\"313e\">\n"}}"#,
         r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Look at this:\n<pasted_content id=\"a1\">\nerror: no such module\n</pasted_content id=\"a1\">\nWhat broke?"}]}}"#,
@@ -606,7 +606,7 @@ fn subagent_log_is_its_own_conversation() {
     assert_eq!(read(&mixed).expect("a conversation").entries.len(), 6);
 }
 
-// MARK: - Taken back (SessionTranscriptTakeBackTests)
+// MARK: - Taken back
 //
 // Claude Code takes a message back when it is stopped before it answers
 // (the message goes back into its input box) and on a rewind; the log keeps
@@ -750,7 +750,7 @@ fn a_compaction_break_in_front_of_a_stopped_message_stays() {
     );
 }
 
-// MARK: - Background work (SessionTranscriptBackgroundTests)
+// MARK: - Background work
 
 /// Lines shaped as Claude Code 2.1.325 writes them.
 fn started() -> Vec<String> {
@@ -833,7 +833,8 @@ fn a_notice_starts_a_turn_but_is_not_taken_back() {
         kt::instant_parse_millis("2026-11-14T12:00:00Z")
     );
 
-    // A typed message after the same line the notice followed does not drop the notice's line.
+    // A typed message after the same line the notice followed does not drop
+    // the notice's line.
     lines.push(json!({"type": "user", "uuid": "u2", "parentUuid": "r2", "timestamp": "2026-11-14T12:00:05Z", "message": {"role": "user", "content": "Thanks"}}).to_string());
     let thanked = read(&lines).expect("a conversation");
     assert_eq!(
@@ -867,7 +868,7 @@ fn subagent_lines_start_nothing() {
     assert!(read(&lines).expect("a conversation").background.is_empty());
 }
 
-// MARK: - Bytes (Android-only cases)
+// MARK: - Bytes
 
 #[test]
 fn a_chunk_may_end_inside_a_character() {
@@ -1000,7 +1001,7 @@ fn a_growing_log_is_read_whole_lines_at_a_time() {
     assert_eq!(snapshot, scanner.finish());
 }
 
-// MARK: - Shared with both apps (spec/transcripts)
+// MARK: - Shared with every client (spec/transcripts)
 
 const CASES: &str = include_str!("../../../spec/transcripts/cases.json");
 const RULES: &str = include_str!("../../../spec/transcripts/rules.json");

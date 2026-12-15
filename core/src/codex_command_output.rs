@@ -1,6 +1,3 @@
-// Port of agent/CodexCommandOutput.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G2
-
 use crate::prelude::*;
 
 /// What a slash command sent to Codex printed. Codex CLI (0.169) handles
@@ -207,7 +204,7 @@ impl CodexCommandOutput {
         let Some(word) = line.split('/').map(kt::trim).find(|part| !part.is_empty()) else {
             return false;
         };
-        // One UTF-16 unit each, as Kotlin counts a letter.
+        // One UTF-16 unit each.
         word.split(' ').all(|letter| kt::utf16_len(letter) == 1)
     }
 
@@ -217,7 +214,7 @@ impl CodexCommandOutput {
             return None;
         }
         let before = &line[..line.rfind('%')?];
-        // Kotlin's `isDigit()` on UTF-16 units: no digit outside the basic
+        // Digits are judged on UTF-16 units: no digit outside the basic
         // plane.
         let digits_start = before
             .char_indices()

@@ -1,5 +1,5 @@
-// Port of SessionTranscriptTest.kt: the Swift tests' port, then the
-// Android-only cases, then the samples shared with iOS (spec/transcripts).
+// The transcript cases, then the cases for the scanner's own behaviour, then
+// the samples in spec/transcripts.
 
 use SessionTranscriptEntryKind as Kind;
 use muxview_core::prelude::*;
@@ -26,7 +26,7 @@ fn parse(text: &str) -> Option<SessionTranscript> {
     SessionTranscript::parse(text)
 }
 
-/// Kotlin's `feed(bytes)`: the whole chunk.
+/// Feeds the scanner the whole chunk.
 fn feed(scanner: &mut SessionTranscriptScanner, bytes: &[u8]) {
     scanner.feed(bytes, 0, bytes.len() as i32);
 }
@@ -69,7 +69,7 @@ fn claude_log() -> String {
     .join("\n")
 }
 
-// region Ported from Swift
+// region Transcript cases
 
 /// A message sent while Claude Code works joins its queue at once, and
 /// reaches the conversation when read: a user line for the next turn, or a
@@ -138,7 +138,8 @@ fn claude_code_queue_and_mid_turn_messages() {
 
 #[test]
 fn pasted_text_shows_without_its_wrapper() {
-    // Claude Code 2.1.325 writes a paste, and a prompt given at start, like this.
+    // Claude Code 2.1.325 writes a paste, and a prompt given at start, like
+    // this.
     let log = [
         r#"{"type":"user","message":{"role":"user","content":"\n\n<pasted_content id=\"313e\">\nKeep a list of rules.\nNo hooks unless needed.\n</pasted_content id=\"313e\">\n"}}"#,
         r#"{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Look at this:\n<pasted_content id=\"a1\">\nerror: no such module\n</pasted_content id=\"a1\">\nWhat broke?"}]}}"#,
@@ -190,7 +191,7 @@ fn claude_code_run_says_model_effort_mode_and_turn_start() {
     assert_eq!(run, scanner.finish(None, false).unwrap().run);
 }
 
-/// Port of `testAFoldedRunOfToolsReadsLikeClaudeCode`, plus the rows a tap opens.
+/// A folded run of tools reads like Claude Code, plus the rows a tap opens.
 #[test]
 fn a_folded_run_of_tools_reads_like_claude_code() {
     let one = vec![
@@ -284,7 +285,8 @@ fn codex_run_comes_from_turn_context() {
     assert_eq!(Some(1_794_556_801_500), run.prompt_at_millis);
 }
 
-/// Codex CLI 0.169 writes the turn's permissions too: its `/permissions` preset.
+/// Codex CLI 0.169 writes the turn's permissions too: its `/permissions`
+/// preset.
 #[test]
 fn codex_run_names_its_permission_preset() {
     let preset = |context: &str| -> Option<String> {
@@ -857,7 +859,8 @@ fn subagent_turns_give_way_to_the_first_main_entry_of_any_kind() {
         parse(&log).map(|it| it.entries)
     );
 
-    // A subagent's own log is all sidechain: its tool calls are its conversation.
+    // A subagent's own log is all sidechain: its tool calls are its
+    // conversation.
     let sidechain = tools_only().replace(r#"{"type":"#, r#"{"isSidechain":true,"type":"#);
     let mut scanner = SessionTranscriptScanner::new();
     feed(&mut scanner, sidechain.as_bytes());
@@ -901,7 +904,7 @@ fn text_head_cuts_a_long_file_where_a_line_or_character_ends() {
 
 // endregion
 
-// region Android-only cases
+// region Scanner cases
 
 #[test]
 fn codex_paginated_log_gives_the_conversation_once() {
@@ -921,7 +924,7 @@ fn codex_paginated_log_gives_the_conversation_once() {
         format!(r#"{{"timestamp":"2026-11-12T08:00:05.000Z","ordinal":5,"type":"event_msg","payload":{{"type":"item_completed","item":{assistant}}}}}"#),
     ]
     .join("\n");
-    // The Swift scanner gives the same for these lines: the injected
+    // The injected
     // environment block is not a turn, and neither are the event lines.
     let mut expected = SessionTranscript::new(
         SessionTranscriptAgent::Codex,
@@ -1094,7 +1097,7 @@ fn a_growing_log_is_read_in_steps() {
 
 // endregion
 
-// region Shared with iOS (spec/transcripts)
+// region Samples (spec/transcripts)
 
 fn json(name: &str) -> JsonVal {
     let path = format!("{}/../spec/transcripts/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -1119,7 +1122,7 @@ fn kind_name(kind: &Kind) -> String {
     }
 }
 
-/// The samples in cases.json read as they say, here and on iOS.
+/// The samples in cases.json read as they say.
 #[test]
 fn shared_samples() {
     let cases = json("cases.json");
@@ -1226,7 +1229,8 @@ fn compiled_rules_match_the_json() {
 
 // endregion
 
-/// A long command in a Codex script is read without running the regex out of stack.
+/// A long command in a Codex script is read without running the regex out of
+/// stack.
 #[test]
 fn a_long_script_command_is_read() {
     let command = r"echo a\nb ".repeat(20_000);
@@ -1237,7 +1241,8 @@ fn a_long_script_command_is_read() {
     );
 }
 
-/// Claude Code writes another session's message as a meta line, and its screen shows it.
+/// Claude Code writes another session's message as a meta line, and its
+/// screen shows it.
 #[test]
 fn a_message_from_another_session_shows_though_marked_meta() {
     let log = [

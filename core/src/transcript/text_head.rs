@@ -1,11 +1,8 @@
-// Port of agent/transcript/TextHead.kt in android/agent-core/src/main/kotlin/app/local1st/muxview.
-// Owner: G1
-
 use crate::prelude::*;
 use std::io::Read;
 
 /// The start of a text file that is too long to show whole. Equal when the
-/// bytes and the flag are (Kotlin compares the array's content too).
+/// bytes and the flag are (the bytes are compared by content).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TextHead {
     pub data: Vec<u8>,
@@ -18,7 +15,7 @@ impl TextHead {
     /// its head, cut where a line or at least a character ends, instead of
     /// failing.
     ///
-    /// Blocking. Kotlin also stops when its thread is interrupted; Rust
+    /// Blocking. It does not stop when its thread is interrupted, since Rust
     /// threads have no such flag, so a caller that must stop it gives a
     /// stream whose `read` fails.
     pub fn read(mut stream: impl Read, limit: i32) -> Result<TextHead> {

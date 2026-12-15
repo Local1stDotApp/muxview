@@ -1,7 +1,6 @@
 //! Muxview's web server: the page, the API it calls, and an SSH host for the
-//! agent core. A port of the Kotlin server (Ktor and sshj) that was in
-//! `src/main/kotlin`, with the same routes, answers, headers and files, so
-//! either server can take the other's place behind the same data folder.
+//! agent core. Its routes, answers, headers and data-folder files stay as the
+//! page and an existing data folder expect.
 
 pub mod api;
 pub mod attachments;

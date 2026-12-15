@@ -1,12 +1,12 @@
-// Kotlin's string and number semantics, where they differ from Rust's. No
-// Kotlin file of its own: each helper names the Kotlin function it mirrors,
-// checked against Kotlin 2.4 on JDK 25.
-// Owner: F
+// String and number semantics of the Kotlin and Java standard library, where
+// they differ from Rust's, so every client reads the same text the same way.
+// Each helper names the function it matches, checked against Kotlin 2.4 on
+// JDK 25.
 //
-// Kotlin strings are UTF-16; these helpers count `char`s (code points)
-// unless they say UTF-16, which matches Kotlin for all text outside the
+// The JVM's strings are UTF-16; these helpers count `char`s (code points)
+// unless they say UTF-16, which agrees with the JVM for all text outside the
 // astral planes (emoji). Offsets they take or return are byte offsets into
-// the `&str`, except the `utf16_*` conversions. Where Kotlin throws on an
+// the `&str`, except the `utf16_*` conversions. Where the JVM throws on an
 // index out of range, they clamp instead, so input from a server never
 // panics.
 //
@@ -167,7 +167,7 @@ pub fn uppercase_char(c: char) -> char {
     }
 }
 
-/// Kotlin's `ignoreCase = true` comparison of two characters.
+/// The `ignoreCase = true` comparison of two characters.
 pub fn char_equals_ignore_case(a: char, b: char) -> bool {
     if a == b {
         return true;
@@ -263,13 +263,13 @@ pub fn pad_start(s: &str, length: usize, pad: char) -> String {
     out
 }
 
-/// `length`: the text's length in UTF-16 units, as Kotlin, Swift's
+/// `length`: the text's length in UTF-16 units, as the JVM, Swift's
 /// `utf16.count` and JavaScript count it.
 pub fn utf16_len(s: &str) -> usize {
     s.chars().map(char::len_utf16).sum()
 }
 
-/// The byte offset of a UTF-16 offset (from Kotlin, Swift's NSRange or the
+/// The byte offset of a UTF-16 offset (from the JVM, Swift's NSRange or the
 /// web page); one inside a surrogate pair moves to the pair's start, one past
 /// the end to the end.
 pub fn utf16_to_byte(s: &str, utf16: usize) -> usize {
@@ -414,7 +414,7 @@ fn java_malformed_len(bytes: &[u8]) -> usize {
     }
 }
 
-/// Kotlin's `toLongOrNull(radix)`: an optional `+` or `-`, then digits of
+/// `toLongOrNull(radix)`: an optional `+` or `-`, then digits of
 /// [`digit_value_radix`]; null on overflow.
 pub fn to_long_radix_or_null(s: &str, radix: u32) -> Option<i64> {
     let mut chars = s.chars().peekable();
@@ -427,7 +427,7 @@ pub fn to_long_radix_or_null(s: &str, radix: u32) -> Option<i64> {
         chars.next();
         chars.peek()?;
     }
-    // Accumulated negatively, as Kotlin does, so `Long.MIN_VALUE` fits.
+    // Accumulated negatively, so `Long.MIN_VALUE` fits.
     let mut result: i64 = 0;
     for c in chars {
         let digit = digit_value_radix(c, radix)? as i64;
@@ -843,7 +843,7 @@ mod tests {
     }
 
     /// Each case between `<` and `>`: the text a file holding it came back
-    /// as from the Kotlin server, which reads files with Java's decoder.
+    /// as Java's decoder gives it, which the server reading it used.
     #[test]
     fn malformed_utf8_decodes_as_java_decodes_it() {
         let cases: &[(&[u8], &str)] = &[
@@ -871,7 +871,7 @@ mod tests {
         }
     }
 
-    /// Also checked against files the Kotlin server read: a sequence the
+    /// Also checked against files read through Java's decoder: a sequence the
     /// file ends inside is one U+FFFD, except one that can start no
     /// sequence at all.
     #[test]
