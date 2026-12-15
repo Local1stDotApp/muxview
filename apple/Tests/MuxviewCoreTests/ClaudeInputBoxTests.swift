@@ -29,33 +29,6 @@ final class ClaudeInputBoxTests: XCTestCase {
         XCTAssertEqual(ClaudeInputBox.parse(screen: focused)?.isEmpty, true)
     }
 
-    func testAStoppedMessageIsBackInTheBox() throws {
-        let screen = Self.screen([
-            "❯\u{00A0}Tell me a 400 word story\r",
-            "    indented second line ❯ with a chevron\r",
-        ])
-        let box = try XCTUnwrap(ClaudeInputBox.parse(screen: screen))
-        XCTAssertEqual(box.text, "Tell me a 400 word story\n  indented second line ❯ with a chevron")
-        XCTAssertEqual(box.lines, 2)
-        XCTAssertTrue(box.shows("Tell me a 400 word story\n  indented second line ❯ with a chevron"))
-        XCTAssertFalse(box.shows("Tell me a 400 word story"))
-    }
-
-    func testAWrappedLineStillShowsWhatWasTyped() throws {
-        let screen = Self.screen([
-            "❯\u{00A0}This first line is long enough that the box wraps it, This first line\r",
-            "  is long enough that the box wraps it,\r",
-            "  Second short line\r",
-            "  页面已经加载完了。为什么\r",
-            "  列表滚动还是这么卡顿\r",
-        ])
-        let box = try XCTUnwrap(ClaudeInputBox.parse(screen: screen))
-        XCTAssertEqual(box.lines, 5)
-        XCTAssertTrue(box.shows(
-            "This first line is long enough that the box wraps it, This first line is long enough that the box wraps it, \nSecond short line\n页面已经加载完了。为什么列表滚动还是这么卡顿"
-        ))
-    }
-
     func testWhileWorkingTheBoxIsStillThere() throws {
         let working = Self.screen(
             ["\(Self.esc)[0m\(Self.esc)[38;2;153;153;153m❯\u{00A0}\(Self.esc)[0m\r"],

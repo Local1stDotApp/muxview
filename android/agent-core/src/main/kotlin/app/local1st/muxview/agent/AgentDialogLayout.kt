@@ -1,5 +1,6 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.dialogChoiceKeys
 import kotlin.math.abs
 
 /**
@@ -70,12 +71,7 @@ data class AgentDialogLayout(
      * The keys a choice's button sends: its digit, or the arrows from the
      * marked choice to it and Enter, as at the desk.
      */
-    fun keys(choice: Choice): List<String> {
-        choice.key?.let { return listOf(it) }
-        val marked = choices.firstOrNull { it.marked } ?: return emptyList()
-        val steps = choice.position - marked.position
-        return List(abs(steps)) { if (steps > 0) "down" else "up" } + "enter"
-    }
+    fun keys(choice: Choice): List<String> = dialogChoiceKeys(choices.map { it.toFfi() }, choices.indexOf(choice))
 
 }
 

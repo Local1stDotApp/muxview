@@ -1,6 +1,7 @@
 package app.local1st.muxview.agent
 
 import app.local1st.muxview.agent.transcript.HostFailure
+import app.local1st.muxview.ffi.ClaudeScreensStep as FfiClaudeScreensStep
 import app.local1st.muxview.ffi.FfiAgentHost
 import app.local1st.muxview.ffi.FfiAgentKind
 import app.local1st.muxview.ffi.FfiAgentServer
@@ -164,6 +165,29 @@ internal fun FfiClaudeScreensBackground.toBackground() = ClaudeScreens.Backgroun
 )
 
 internal fun FfiClaudeLiveSettings.toSettings() = ClaudeLiveSettings(mode, effort, background.toBackground())
+
+internal fun AgentDialogLayout.Choice.toFfi() = FfiAgentDialogLayoutChoice(
+    key = key,
+    label = label,
+    note = note,
+    hint = hint,
+    detail = detail,
+    marked = marked,
+    checked = checked,
+    setApart = setApart,
+    position = position,
+)
+
+internal fun ClaudeScreens.Activity.toFfi() = FfiClaudeScreensActivity(
+    verb = verb,
+    elapsed = elapsed,
+    details = details,
+    notes = notes,
+    codex = codex,
+    trailing = trailing,
+    progress = progress,
+    steps = steps.map { FfiClaudeScreensStep(it.title, it.under) },
+)
 
 internal fun FfiAgentRestingScreen.toScreen() = AgentRestingScreen(background, asking)
 

@@ -118,16 +118,12 @@ public enum ClaudeScreens {
 
         /// The line as the terminal shows it, `seconds` later than it was read.
         public func line(after seconds: Int = 0) -> String {
-            parenthetical(after: seconds).map { verb + " " + $0 } ?? verb
+            claudeActivityLine(activity: ffi, seconds: Int32(clamping: seconds))
         }
 
         /// `(25m 9s · ↓ 105.6k tokens)`, `seconds` later than it was read.
         public func parenthetical(after seconds: Int = 0) -> String? {
-            let shown = elapsed.map { $0 + max(0, seconds) }
-            var parts = shown.map { [codex ? CodexScreens.elapsed($0) : SessionTranscriptScanner.duration(Double($0 * 1000))] } ?? []
-            parts += details
-            guard !parts.isEmpty else { return trailing }
-            return "(" + parts.joined(separator: codex ? " • " : " · ") + ")" + (trailing.map { " · " + $0 } ?? "")
+            claudeActivityParenthetical(activity: ffi, seconds: Int32(clamping: seconds))
         }
     }
 

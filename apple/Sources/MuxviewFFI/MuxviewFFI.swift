@@ -13671,14 +13671,37 @@ public func logReaderConstants() -> FfiLogReaderConstants  {
     )
 })
 }
-/**
- * Claude Code's working line in a screen read with its colours.
- */
 public func claudeActivityFromAnsi(ansiScreen: String) -> ClaudeScreensActivity?  {
     return try!  FfiConverterOptionTypeClaudeScreensActivity.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_func_claude_activity_from_ansi(
         FfiConverterString.lower(ansiScreen),uniffiCallStatus
+    )
+})
+}
+/**
+ * Claude Code's working line in a screen read with its colours.
+ * The working line `seconds` after it was read: the verb and its
+ * parenthesis ("Processing… (2m 5s · ↓ 9.2k tokens)").
+ */
+public func claudeActivityLine(activity: ClaudeScreensActivity, seconds: Int32) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_claude_activity_line(
+        FfiConverterTypeClaudeScreensActivity_lower(activity),
+        FfiConverterInt32.lower(seconds),uniffiCallStatus
+    )
+})
+}
+/**
+ * The working line's parenthesis `seconds` after it was read.
+ */
+public func claudeActivityParenthetical(activity: ClaudeScreensActivity, seconds: Int32) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_claude_activity_parenthetical(
+        FfiConverterTypeClaudeScreensActivity_lower(activity),
+        FfiConverterInt32.lower(seconds),uniffiCallStatus
     )
 })
 }
@@ -13754,6 +13777,42 @@ public func codexOutputIsCommand(text: String) -> Bool  {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_func_codex_output_is_command(
         FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
+ * The row Codex's picker marks as current.
+ */
+public func codexPickerCurrent(picker: CodexScreensPicker) -> Int32?  {
+    return try!  FfiConverterOptionInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_picker_current(
+        FfiConverterTypeCodexScreensPicker_lower(picker),uniffiCallStatus
+    )
+})
+}
+/**
+ * The row of Codex's picker with `label`, case ignored.
+ */
+public func codexPickerIndexOf(picker: CodexScreensPicker, label: String) -> Int32?  {
+    return try!  FfiConverterOptionInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_codex_picker_index_of(
+        FfiConverterTypeCodexScreensPicker_lower(picker),
+        FfiConverterString.lower(label),uniffiCallStatus
+    )
+})
+}
+/**
+ * The keys the button of `choices[chosen]` sends: its digit, or the arrows
+ * from the marked choice to it and Enter, as at the desk.
+ */
+public func dialogChoiceKeys(choices: [AgentDialogLayoutChoice], chosen: Int32) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_dialog_choice_keys(
+        FfiConverterSequenceTypeAgentDialogLayoutChoice.lower(choices),
+        FfiConverterInt32.lower(chosen),uniffiCallStatus
     )
 })
 }
@@ -15039,7 +15098,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_log_reader_constants() != 40546) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_func_claude_activity_from_ansi() != 39919) {
+    if (uniffi_muxview_ffi_checksum_func_claude_activity_from_ansi() != 63174) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_claude_activity_line() != 45682) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_claude_activity_parenthetical() != 60724) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_func_claude_is_side_question() != 10527) {
@@ -15061,6 +15126,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_func_codex_output_is_command() != 55733) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_picker_current() != 15031) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_codex_picker_index_of() != 35997) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_func_dialog_choice_keys() != 14710) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_func_herdr_agent_arguments() != 60247) {

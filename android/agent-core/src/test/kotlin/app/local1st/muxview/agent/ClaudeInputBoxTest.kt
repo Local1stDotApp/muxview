@@ -39,38 +39,6 @@ class ClaudeInputBoxTest {
     }
 
     @Test
-    fun aStoppedMessageIsBackInTheBox() {
-        val box = ClaudeInputBox.parse(
-            screen(listOf("❯ Tell me a 400 word story\r", "    indented second line ❯ with a chevron\r")),
-        )!!
-        assertEquals("Tell me a 400 word story\n  indented second line ❯ with a chevron", box.text)
-        assertEquals(2, box.lines)
-        assertTrue(box.shows("Tell me a 400 word story\n  indented second line ❯ with a chevron"))
-        assertFalse(box.shows("Tell me a 400 word story"))
-    }
-
-    @Test
-    fun aWrappedLineStillShowsWhatWasTyped() {
-        val box = ClaudeInputBox.parse(
-            screen(
-                listOf(
-                    "❯ This first line is long enough that the box wraps it, This first line\r",
-                    "  is long enough that the box wraps it,\r",
-                    "  Second short line\r",
-                    "  页面已经加载完了。为什么\r",
-                    "  列表滚动还是这么卡顿\r",
-                ),
-            ),
-        )!!
-        assertEquals(5, box.lines)
-        assertTrue(
-            box.shows(
-                "This first line is long enough that the box wraps it, This first line is long enough that the box wraps it, \nSecond short line\n页面已经加载完了。为什么列表滚动还是这么卡顿",
-            ),
-        )
-    }
-
-    @Test
     fun whileWorkingTheBoxIsStillThere() {
         val working = screen(
             listOf("$esc[0m$esc[38;2;153;153;153m❯ $esc[0m\r"),

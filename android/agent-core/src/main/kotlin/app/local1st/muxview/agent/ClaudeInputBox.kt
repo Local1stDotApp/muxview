@@ -34,20 +34,6 @@ data class ClaudeInputBox(
 ) {
     val isEmpty: Boolean get() = text.isEmpty()
 
-    /**
-     * Whether the box shows [typed], as far as a screen can: wrapping moves
-     * line breaks and spaces, and a stand-in may hide any part.
-     */
-    fun shows(typed: String): Boolean {
-        val wanted = squeezed(typed)
-        if (wanted.isEmpty()) return isEmpty
-        val standIns = STAND_IN.findAll(text).toList()
-        if (standIns.isEmpty()) return squeezed(text) == wanted
-        val head = squeezed(text.substring(0, standIns.first().range.first))
-        val tail = squeezed(text.substring(standIns.last().range.last + 1))
-        return wanted.length >= head.length + tail.length && wanted.startsWith(head) && wanted.endsWith(tail)
-    }
-
     companion object {
 
         // Codex shows a long paste as `[Pasted Content 1520 chars]`.

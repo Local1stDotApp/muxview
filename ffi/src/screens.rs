@@ -5,10 +5,11 @@
 //! Pure functions: the apps fetch the screens and logs through the remote.
 
 use muxview_core::{
-    AgentKind, AgentLive, AgentLiveLook, AgentLiveStep, AgentLiveSwitch, AgentProcessSession,
-    AgentScreens, AgentSessionSearch, AgentSessionSearchHit, ClaudeInputBox, ClaudeLiveSwitch,
-    ClaudeScreens, ClaudeScreensActivity, ClaudeScreensSideQuestion, ClaudeScreensSideQuestionKey,
-    ClaudeScreensStep, CodexCommandOutput, CodexNewSession, HerdrCLI, HerdrCore,
+    AgentDialogLayout, AgentDialogLayoutChoice, AgentKind, AgentLive, AgentLiveLook, AgentLiveStep,
+    AgentLiveSwitch, AgentProcessSession, AgentScreens, AgentSessionSearch, AgentSessionSearchHit,
+    ClaudeInputBox, ClaudeLiveSwitch, ClaudeScreens, ClaudeScreensActivity,
+    ClaudeScreensSideQuestion, ClaudeScreensSideQuestionKey, ClaudeScreensStep, CodexCommandOutput,
+    CodexNewSession, CodexScreensPicker, HerdrCLI, HerdrCore,
 };
 
 use crate::FfiAgentKind;
@@ -51,6 +52,50 @@ pub struct ClaudeScreensSideQuestionKey {
 }
 
 /// Claude Code's working line in a screen read with its colours.
+/// The working line `seconds` after it was read: the verb and its
+/// parenthesis ("Processing… (2m 5s · ↓ 9.2k tokens)").
+#[uniffi::export]
+pub fn claude_activity_line(activity: ClaudeScreensActivity, seconds: i32) -> String {
+    activity.line(seconds)
+}
+
+/// The working line's parenthesis `seconds` after it was read.
+#[uniffi::export]
+pub fn claude_activity_parenthetical(
+    activity: ClaudeScreensActivity,
+    seconds: i32,
+) -> Option<String> {
+    activity.parenthetical(seconds)
+}
+
+/// The keys the button of `choices[chosen]` sends: its digit, or the arrows
+/// from the marked choice to it and Enter, as at the desk.
+#[uniffi::export]
+pub fn dialog_choice_keys(choices: Vec<AgentDialogLayoutChoice>, chosen: i32) -> Vec<String> {
+    let layout = AgentDialogLayout {
+        parts: Vec::new(),
+        choices,
+        footer: None,
+    };
+    usize::try_from(chosen)
+        .ok()
+        .and_then(|at| layout.choices.get(at))
+        .map(|choice| layout.keys(choice))
+        .unwrap_or_default()
+}
+
+/// The row Codex's picker marks as current.
+#[uniffi::export]
+pub fn codex_picker_current(picker: CodexScreensPicker) -> Option<i32> {
+    picker.current()
+}
+
+/// The row of Codex's picker with `label`, case ignored.
+#[uniffi::export]
+pub fn codex_picker_index_of(picker: CodexScreensPicker, label: String) -> Option<i32> {
+    picker.index_of(&label)
+}
+
 #[uniffi::export]
 pub fn claude_activity_from_ansi(ansi_screen: String) -> Option<ClaudeScreensActivity> {
     ClaudeScreens::activity_from_ansi(&ansi_screen)

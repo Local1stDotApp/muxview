@@ -167,6 +167,13 @@ extension AgentDialogLayout {
 }
 
 extension AgentDialogLayout.Choice {
+    var ffi: AgentDialogLayoutChoice {
+        AgentDialogLayoutChoice(
+            key: key, label: label, note: note, hint: hint, detail: detail,
+            marked: marked, checked: checked, setApart: setApart, position: Int32(clamping: position)
+        )
+    }
+
     init(_ choice: AgentDialogLayoutChoice) {
         self.init(
             key: choice.key, label: choice.label, note: choice.note, hint: choice.hint, detail: choice.detail,
@@ -239,6 +246,14 @@ extension AgentRestingScreen {
 }
 
 extension ClaudeScreens.Activity {
+    var ffi: ClaudeScreensActivity {
+        ClaudeScreensActivity(
+            verb: verb, elapsed: elapsed.map { Int32(clamping: $0) }, details: details, notes: notes,
+            codex: codex, trailing: trailing, progress: progress,
+            steps: steps.map { ClaudeScreensStep(title: $0.title, under: $0.under) }
+        )
+    }
+
     init(_ activity: ClaudeScreensActivity) {
         self.init(
             verb: activity.verb, elapsed: activity.elapsed.map(Int.init), details: activity.details,

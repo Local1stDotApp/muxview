@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// A Claude Code dialog sorted into what a native card draws: a title, the
 /// code or diff it asks about, its question, its choices and its key hints.
@@ -79,10 +80,8 @@ public struct AgentDialogLayout: Equatable, Sendable {
     /// The keys a choice's button sends: its digit, or the arrows from the
     /// marked choice to it and Enter, as at the desk.
     public func keys(for choice: Choice) -> [String] {
-        if let key = choice.key { return [key] }
-        guard let marked = choices.first(where: \.marked) else { return [] }
-        let steps = choice.position - marked.position
-        return Array(repeating: steps > 0 ? "down" : "up", count: abs(steps)) + ["enter"]
+        guard let chosen = choices.firstIndex(of: choice) else { return choice.key.map { [$0] } ?? [] }
+        return dialogChoiceKeys(choices: choices.map(\.ffi), chosen: Int32(clamping: chosen))
     }
 
 }

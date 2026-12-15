@@ -1,5 +1,8 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.codexPickerCurrent
+import app.local1st.muxview.ffi.codexPickerIndexOf
+
 /**
  * Codex CLI's own screens (0.169), as `herdr agent read --source visible`
  * prints them: the footer under its input box, and the pickers `/model` and
@@ -255,9 +258,9 @@ object CodexScreens {
             val isDefault: Boolean,
         )
 
-        val current: Int? get() = rows.indexOfFirst { it.isCurrent }.takeIf { it >= 0 }
+        val current: Int? get() = codexPickerCurrent(toFfi())
 
-        fun indexOf(label: String): Int? = rows.indexOfFirst { it.label.equals(label, ignoreCase = true) }.takeIf { it >= 0 }
+        fun indexOf(label: String): Int? = codexPickerIndexOf(toFfi(), label)
 
         /** Each level row's `model_reasoning_effort` value, by row index. */
         val levels: Map<Int, String>

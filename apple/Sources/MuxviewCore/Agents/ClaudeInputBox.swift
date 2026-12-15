@@ -32,18 +32,6 @@ public struct ClaudeInputBox: Equatable, Sendable {
 
     public var isEmpty: Bool { text.isEmpty }
 
-    /// Whether the box shows `typed`, as far as a screen can: wrapping moves
-    /// line breaks and spaces, and a stand-in may hide any part.
-    public func shows(_ typed: String) -> Bool {
-        let wanted = Self.squeezed(typed)
-        guard !wanted.isEmpty else { return isEmpty }
-        let standIns = Self.standIns(in: text)
-        guard let first = standIns.first, let last = standIns.last else { return Self.squeezed(text) == wanted }
-        let head = Self.squeezed(text[..<first.lowerBound])
-        let tail = Self.squeezed(text[last.upperBound...])
-        return wanted.count >= head.count + tail.count && wanted.hasPrefix(head) && wanted.hasSuffix(tail)
-    }
-
     /// A screen read with `--format ansi`, without its styling.
     public static func plainText(screen: String) -> String {
         inputBoxPlainText(screen: screen)

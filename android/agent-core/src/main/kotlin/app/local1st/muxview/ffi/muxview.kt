@@ -857,6 +857,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_activity_from_ansi(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_func_claude_activity_line(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_claude_activity_parenthetical(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_is_side_question(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_side_question(
@@ -870,6 +874,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_muxview_ffi_checksum_func_codex_output_background_commands(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_codex_output_is_command(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_codex_picker_current(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_codex_picker_index_of(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_dialog_choice_keys(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_herdr_agent_arguments(
     ): Int
@@ -1667,6 +1677,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_claude_activity_from_ansi(`ansiScreen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_claude_activity_line(`activity`: RustBuffer.ByValue,`seconds`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_claude_activity_parenthetical(`activity`: RustBuffer.ByValue,`seconds`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_claude_is_side_question(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_muxview_ffi_fn_func_claude_side_question(`screen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1681,6 +1695,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_codex_output_is_command(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_muxview_ffi_fn_func_codex_picker_current(`picker`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_codex_picker_index_of(`picker`: RustBuffer.ByValue,`label`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_dialog_choice_keys(`choices`: RustBuffer.ByValue,`chosen`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_herdr_agent_arguments(`kind`: RustBuffer.ByValue,`resume`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`newSessionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_herdr_constants(uniffi_out_err: Pointer, 
@@ -2068,7 +2088,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_log_reader_constants() and 0xFFFF) != 40546) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_claude_activity_from_ansi() and 0xFFFF) != 39919) {
+    if ((lib.uniffi_muxview_ffi_checksum_func_claude_activity_from_ansi() and 0xFFFF) != 63174) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_claude_activity_line() and 0xFFFF) != 45682) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_claude_activity_parenthetical() and 0xFFFF) != 60724) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_claude_is_side_question() and 0xFFFF) != 10527) {
@@ -2090,6 +2116,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_codex_output_is_command() and 0xFFFF) != 55733) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_codex_picker_current() and 0xFFFF) != 15031) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_codex_picker_index_of() and 0xFFFF) != 35997) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_dialog_choice_keys() and 0xFFFF) != 14710) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_herdr_agent_arguments() and 0xFFFF) != 60247) {
@@ -17207,16 +17242,45 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     )
     }
     
-
-        /**
-         * Claude Code's working line in a screen read with its colours.
-         */ fun `claudeActivityFromAnsi`(`ansiScreen`: kotlin.String): ClaudeScreensActivity? {
+ fun `claudeActivityFromAnsi`(`ansiScreen`: kotlin.String): ClaudeScreensActivity? {
             return FfiConverterOptionalTypeClaudeScreensActivity.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_muxview_ffi_fn_func_claude_activity_from_ansi(
     
         
         FfiConverterString.lower(`ansiScreen`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Claude Code's working line in a screen read with its colours.
+         * The working line `seconds` after it was read: the verb and its
+         * parenthesis ("Processing… (2m 5s · ↓ 9.2k tokens)").
+         */ fun `claudeActivityLine`(`activity`: ClaudeScreensActivity, `seconds`: kotlin.Int): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_claude_activity_line(
+    
+        
+        FfiConverterTypeClaudeScreensActivity.lower(`activity`),
+        FfiConverterInt.lower(`seconds`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The working line's parenthesis `seconds` after it was read.
+         */ fun `claudeActivityParenthetical`(`activity`: ClaudeScreensActivity, `seconds`: kotlin.Int): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_claude_activity_parenthetical(
+    
+        
+        FfiConverterTypeClaudeScreensActivity.lower(`activity`),
+        FfiConverterInt.lower(`seconds`),_status)
 }
     )
     }
@@ -17313,6 +17377,51 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
         
         FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The row Codex's picker marks as current.
+         */ fun `codexPickerCurrent`(`picker`: CodexScreensPicker): kotlin.Int? {
+            return FfiConverterOptionalInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_codex_picker_current(
+    
+        
+        FfiConverterTypeCodexScreensPicker.lower(`picker`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The row of Codex's picker with `label`, case ignored.
+         */ fun `codexPickerIndexOf`(`picker`: CodexScreensPicker, `label`: kotlin.String): kotlin.Int? {
+            return FfiConverterOptionalInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_codex_picker_index_of(
+    
+        
+        FfiConverterTypeCodexScreensPicker.lower(`picker`),
+        FfiConverterString.lower(`label`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The keys the button of `choices[chosen]` sends: its digit, or the arrows
+         * from the marked choice to it and Enter, as at the desk.
+         */ fun `dialogChoiceKeys`(`choices`: List<AgentDialogLayoutChoice>, `chosen`: kotlin.Int): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_dialog_choice_keys(
+    
+        
+        FfiConverterSequenceTypeAgentDialogLayoutChoice.lower(`choices`),
+        FfiConverterInt.lower(`chosen`),_status)
 }
     )
     }

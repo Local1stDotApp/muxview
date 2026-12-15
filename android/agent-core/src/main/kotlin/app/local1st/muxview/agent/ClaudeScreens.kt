@@ -1,6 +1,8 @@
 package app.local1st.muxview.agent
 
 import app.local1st.muxview.agent.transcript.SessionTranscriptScanner
+import app.local1st.muxview.ffi.claudeActivityLine
+import app.local1st.muxview.ffi.claudeActivityParenthetical
 import app.local1st.muxview.ffi.claudeIsSideQuestion
 import app.local1st.muxview.ffi.claudeSideQuestion
 import java.util.Locale
@@ -150,19 +152,10 @@ object ClaudeScreens {
         val steps: List<Step> = emptyList(),
     ) {
         /** The line as the terminal shows it, [seconds] later than it was read. */
-        fun line(seconds: Int = 0): String = parenthetical(seconds)?.let { "$verb $it" } ?: verb
+        fun line(seconds: Int = 0): String = claudeActivityLine(toFfi(), seconds)
 
         /** `(25m 9s · ↓ 105.6k tokens)`, [seconds] later than it was read. */
-        fun parenthetical(seconds: Int = 0): String? {
-            val parts = ArrayList<String>()
-            elapsed?.let {
-                val shown = it + maxOf(0, seconds)
-                parts += if (codex) CodexScreens.elapsed(shown) else SessionTranscriptScanner.duration((shown * 1000).toDouble())
-            }
-            parts += details
-            if (parts.isEmpty()) return trailing
-            return parts.joinToString(if (codex) " • " else " · ", prefix = "(", postfix = ")") + (trailing?.let { " · $it" } ?: "")
-        }
+        fun parenthetical(seconds: Int = 0): String? = claudeActivityParenthetical(toFfi(), seconds)
     }
 
     private val spinnerMarks: Set<Char> = setOf('·', '✢', '✳', '✶', '✻', '✽', '*', '∗')

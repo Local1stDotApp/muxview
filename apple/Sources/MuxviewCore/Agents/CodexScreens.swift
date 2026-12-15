@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// Codex CLI's own screens (0.169), as `herdr agent read --source visible`
 /// prints them: the footer under its input box, and the pickers `/model` and
@@ -275,10 +276,10 @@ public enum CodexScreens {
             self.enterSavesDefault = enterSavesDefault
         }
 
-        public var current: Int? { rows.firstIndex(where: \.isCurrent) }
+        public var current: Int? { codexPickerCurrent(picker: ffi).map(Int.init) }
 
         public func index(of label: String) -> Int? {
-            rows.firstIndex { $0.label.caseInsensitiveCompare(label) == .orderedSame }
+            codexPickerIndexOf(picker: ffi, label: label).map(Int.init)
         }
 
         /// Each level row's `model_reasoning_effort` value, by row index.
