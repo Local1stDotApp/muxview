@@ -1538,6 +1538,7 @@ textarea.field {
 
 .step-row {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 2px;
   min-height: var(--tap);

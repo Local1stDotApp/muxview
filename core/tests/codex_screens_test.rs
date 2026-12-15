@@ -404,6 +404,26 @@ fn full_access_question_drawn_over_the_conversation() {
     );
 }
 
+/// A list longer than its window ends in an arrow.
+#[test]
+fn a_long_list_keeps_its_arrow_out_of_the_last_row() {
+    let screen = "• Understood.\n\n  Select Model and Effort\n\n\
+        \u{20} 1. GPT-6.3-Astra         Our most capable and intuitive model.\n\
+        \u{20} 2. GPT-6.2-Sol           Fast, go-to model for coding and everyday work.\n\
+        › 3. GPT-6-Luna (current)  Fast and affordable model for easier tasks.\n\
+        ↓\n\n  enter select · esc back";
+    let picker = CodexScreens::picker(screen).unwrap();
+    assert_eq!("Select Model and Effort", picker.title);
+    assert_eq!(
+        vec!["GPT-6.3-Astra", "GPT-6.2-Sol", "GPT-6-Luna"],
+        labels(&picker)
+    );
+    assert_eq!(
+        "Fast and affordable model for easier tasks.",
+        picker.rows[2].detail
+    );
+}
+
 #[test]
 fn moves_between_rows() {
     assert_eq!(vec!["up", "up"], CodexScreens::moves(3, 1));

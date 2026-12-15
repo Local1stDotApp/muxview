@@ -338,6 +338,8 @@ impl CodexScreens {
                 // The blank line over the first row: the title is above it.
                 index -= 1;
                 break;
+            } else if matches!(line.trim(), "↑" | "↓") {
+                // More rows that way than fit: not part of the row next to it.
             } else if !line.trim().is_empty() {
                 pending.push(line.trim().to_string());
             } else if reversed.is_empty() {
