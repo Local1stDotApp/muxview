@@ -140,11 +140,10 @@ impl AgentPlugins {
     }
 }
 
-/// Reads and writes `settings.json` the way Foundation's `JSONSerialization`
-/// does, so the same file saved from any client comes out the same: two-space
-/// indent, `"key": value`, sorted keys, `/` not escaped, an empty object as an
-/// open and a close brace with a blank line between.
-/// Everything a form does not touch goes through unchanged.
+/// Reads and writes `settings.json` as Claude Code does, whose own saves are
+/// `JSON.stringify` with an indent of two and a line break at the end: a file
+/// it wrote changes only where a form set something. Members keep the order
+/// the file has them in, and a new one goes last.
 ///
 /// The crate's `Json` codec is not used here because it turns every number
 /// into an `f64` and prints compact text. Numbers are kept as written.
@@ -284,13 +283,13 @@ impl AgentSettingsJson {
         depth: usize,
         out: &mut String,
     ) {
-        let mut entries: Vec<(&String, &AgentSettingsJsonValue)> = map.iter().collect();
-        entries.sort_by(|a, b| AgentSettingsJsonKeyOrder::compare(a.0, b.0));
-        Self::block('{', '}', entries.len(), depth, out, |index, out| {
-            let (key, value) = entries[index];
-            Self::quote(key, out);
-            out.push_str(": ");
-            Self::write_value(value, depth + 1, out);
+        let mut members = map.iter();
+        Self::block('{', '}', map.len(), depth, out, |_, out| {
+            if let Some((key, value)) = members.next() {
+                Self::quote(key, out);
+                out.push_str(": ");
+                Self::write_value(value, depth + 1, out);
+            }
         });
     }
 
@@ -303,6 +302,10 @@ impl AgentSettingsJson {
         mut item: impl FnMut(usize, &mut String),
     ) {
         out.push(open);
+        if count == 0 {
+            out.push(close);
+            return;
+        }
         out.push('\n');
         for index in 0..count {
             for _ in 0..=depth {
@@ -312,10 +315,6 @@ impl AgentSettingsJson {
             if index + 1 < count {
                 out.push(',');
             }
-            out.push('\n');
-        }
-        // Foundation prints an empty object or array with a blank line inside.
-        if count == 0 {
             out.push('\n');
         }
         for _ in 0..depth {
@@ -408,8 +407,8 @@ impl SettingsReader {
             self.at += 1;
             self.skip_space();
             let value = self.value()?;
-            // Foundation keeps the first of a repeated key.
-            map.entry(key).or_insert(value);
+            // The last of a repeated key counts, as for Claude Code.
+            map.insert(key, value);
             if self.closes('}')? {
                 self.depth -= 1;
                 return Ok(AgentSettingsJsonValue::Obj(map));
@@ -446,7 +445,8 @@ impl SettingsReader {
         } else if ch == ',' {
             self.at += 1;
             self.skip_space();
-            // Foundation lets one comma before the closing bracket pass.
+            // One comma before the closing bracket, left by a person's own
+            // edit, passes.
             if self.peek_char()? != bracket {
                 return Ok(false);
             }
@@ -628,10 +628,10 @@ fn is_low_surrogate(unit: u16) -> bool {
     (0xDC00..=0xDFFF).contains(&unit)
 }
 
-/// The order Foundation's `.sortedKeys` gives, which is also what
+/// The order names list in, which is what Foundation's
 /// `localizedStandardCompare` gives and not plain code order: punctuation,
 /// then digits, then letters; letters without regard to case; runs of digits
-/// by their value (`item2` before `item10`). When that leaves two keys level,
+/// by their value (`item2` before `item10`). When that leaves two names level,
 /// the first place they differ decides: lowercase before uppercase, fewer
 /// leading zeros first.
 ///

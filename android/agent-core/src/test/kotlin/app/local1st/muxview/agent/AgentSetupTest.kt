@@ -155,39 +155,6 @@ class AgentSetupTest {
 
     @Test
     fun settingsAreWrittenByTheSameWriterAsPermissions() {
-        val expected = """
-            {
-              "hooks": {
-                "SessionStart": [
-                  {
-                    "hooks": [
-                      {
-                        "command": "bash '/home/dev/.claude/hooks/herdr-agent-state.sh' session",
-                        "type": "command"
-                      }
-                    ]
-                  }
-                ]
-              },
-              "model": "sonnet",
-              "permissions": {
-                "additionalDirectories": [
-                  "../shared"
-                ],
-                "allow": [
-                  "Bash(swift test:*)",
-                  "Bash(git log:*)"
-                ],
-                "defaultMode": "default",
-                "deny": [
-                  "Read(./.env)"
-                ]
-              }
-            }
-        """.trimIndent() + "\n"
-        assertEquals(expected, text(AgentClaudeSettings.applying("sonnet", permissionSettings)))
-        val plugin = text(AgentClaudeSettings.applyingPlugin("cloudflare@claude-plugins-official", true, permissionSettings))
-        assertTrue(plugin, plugin.startsWith("{\n  \"enabledPlugins\": {\n    \"cloudflare@claude-plugins-official\": true\n  },\n  \"hooks\": {\n"))
         val saved = AgentPermissions(settings = permissionSettings).applying(to = permissionSettings)
         assertEquals("Either form saving the file gives the same text", text(saved), text(AgentClaudeSettings.applying("opus", saved)))
     }

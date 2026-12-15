@@ -134,7 +134,7 @@ fn an_empty_or_missing_file_is_an_empty_form() {
         permissions.selected_mode(),
         "Not set is its own row: Claude Code's default depends on its version"
     );
-    assert_eq!("{\n\n}\n", text(&permissions.applying(b"\n").unwrap()));
+    assert_eq!("{}\n", text(&permissions.applying(b"\n").unwrap()));
     let one = AgentPermissions {
         deny: owned(&["Read(./.env)"]),
         ..permissions.clone()
@@ -229,8 +229,8 @@ fn rules_are_trimmed_and_not_repeated() {
     assert_eq!(None, AgentPermissions::cleaned("   ", &[]));
 }
 
-// The reader and writer that stand in for Foundation's JSONSerialization.
-// Every expected text below is what that writes for the same file.
+// The writer. Claude Code saves this file with `JSON.stringify` at an indent of
+// two, and a line break at the end; every expected text below is in that form.
 
 fn resaved(file: &str) -> String {
     text(
@@ -241,158 +241,111 @@ fn resaved(file: &str) -> String {
     )
 }
 
+/// A save changes the lines of what the form set, and no other: the file
+/// keeps its own order, and what is new goes last in its block.
 #[test]
-fn a_saved_file_is_laid_out_as_on_ios() {
-    let permissions = AgentPermissions {
-        mode: Some("acceptEdits".to_string()),
-        allow: owned(&[
-            "Bash(swift test:*)",
-            "Bash(git log:*)",
-            "Bash(npm run lint)",
-        ]),
-        deny: Vec::new(),
-    };
-    let expected = r#"{
+fn a_save_changes_only_what_the_form_set() {
+    let file = r#"{
+  "model": "opus",
+  "permissions": {
+    "defaultMode": "default",
+    "allow": [
+      "Bash(swift test:*)"
+    ],
+    "additionalDirectories": [
+      "../shared"
+    ]
+  },
+  "env": {
+    "HTTPS_PROXY": "x",
+    "HTTP_PROXY": "y"
+  },
   "hooks": {
     "SessionStart": [
       {
+        "matcher": "",
         "hooks": [
           {
-            "command": "bash '/home/dev/.claude/hooks/herdr-agent-state.sh' session",
-            "type": "command"
+            "type": "command",
+            "command": "echo hi"
           }
         ]
       }
     ]
   },
-  "model": "opus",
-  "permissions": {
-    "additionalDirectories": [
-      "../shared"
-    ],
-    "allow": [
-      "Bash(swift test:*)",
-      "Bash(git log:*)",
-      "Bash(npm run lint)"
-    ],
-    "defaultMode": "acceptEdits"
-  }
+  "enabledPlugins": {},
+  "alwaysThinkingEnabled": true
 }
 "#;
-    assert_eq!(expected, text(&permissions.applying(settings()).unwrap()));
+    assert_eq!(file, resaved(file));
+    let permissions = AgentPermissions {
+        mode: Some("acceptEdits".to_string()),
+        allow: owned(&["Bash(swift test:*)", "Bash(git log:*)"]),
+        deny: owned(&["Read(./.env)"]),
+    };
+    let saved = text(&permissions.applying(file.as_bytes()).unwrap());
+    let expected = file
+        .replace(
+            "\"defaultMode\": \"default\"",
+            "\"defaultMode\": \"acceptEdits\"",
+        )
+        .replace(
+            "      \"Bash(swift test:*)\"\n",
+            "      \"Bash(swift test:*)\",\n      \"Bash(git log:*)\"\n",
+        )
+        .replace(
+            "      \"../shared\"\n    ]\n",
+            "      \"../shared\"\n    ],\n    \"deny\": [\n      \"Read(./.env)\"\n    ]\n",
+        );
+    assert_eq!(expected, saved);
+    // The other forms go through the same writer.
+    let model = AgentClaudeSettings::applying(Some("sonnet"), file.as_bytes()).unwrap();
+    assert_eq!(file.replace("\"opus\"", "\"sonnet\""), text(&model));
+    let plugin = AgentClaudeSettings::applying_plugin("lint@team", true, file.as_bytes()).unwrap();
+    assert_eq!(
+        file.replace(
+            "\"enabledPlugins\": {}",
+            "\"enabledPlugins\": {\n    \"lint@team\": true\n  }"
+        ),
+        text(&plugin)
+    );
 }
 
 #[test]
-fn empty_objects_and_lists_keep_foundations_blank_line() {
+fn empty_objects_and_lists_stay_on_one_line() {
     assert_eq!(
-        [
-            "{",
-            "  \"a\": {",
-            "",
-            "  },",
-            "  \"b\": [",
-            "",
-            "  ],",
-            "  \"c\": {",
-            "    \"d\": {",
-            "",
-            "    },",
-            "    \"e\": [",
-            "",
-            "    ]",
-            "  },",
-            "  \"f\": [",
-            "    [",
-            "",
-            "    ],",
-            "    {",
-            "",
-            "    }",
-            "  ]",
-            "}",
-            "",
-        ]
-        .join("\n"),
-        resaved(r#"{"a":{},"b":[],"c":{"d":{},"e":[]},"f":[[],{}]}"#)
+        "{\n  \"a\": {},\n  \"b\": [],\n  \"c\": [\n    [],\n    {}\n  ]\n}\n",
+        resaved(r#"{"a":{},"b":[],"c":[[],{}]}"#)
     );
-    // The form's own empty lists and an emptied block are left out instead.
+}
+
+#[test]
+fn a_list_the_form_leaves_alone_stays_as_the_file_has_it() {
+    let file = "{\n  \"permissions\": {\n    \"deny\": [],\n    \"defaultMode\": \"default\",\n    \"allow\": [\n      \"Bash(ls)\",\n      7\n    ]\n  }\n}\n";
+    assert_eq!(file, resaved(file));
+    let mut form = AgentPermissions::from_settings(file.as_bytes()).unwrap();
+    form.mode = Some("plan".to_string());
     assert_eq!(
-        "{\n  \"permissions\": {\n    \"other\": {\n\n    }\n  }\n}\n",
-        resaved(r#"{"permissions":{"allow":[],"deny":[],"other":{}}}"#)
+        file.replace("\"default\"", "\"plan\""),
+        text(&form.applying(file.as_bytes()).unwrap())
     );
-    assert_eq!("{\n\n}\n", resaved(r#"{"permissions":{}}"#));
+    // A list the form empties goes, and so does a block left with nothing.
+    form.allow.clear();
+    assert_eq!(
+        "{\n  \"permissions\": {\n    \"deny\": [],\n    \"defaultMode\": \"plan\"\n  }\n}\n",
+        text(&form.applying(file.as_bytes()).unwrap())
+    );
+    let last = br#"{"a": 1, "permissions": {"defaultMode": "plan"}}"#;
     assert_eq!(
         "{\n  \"a\": 1\n}\n",
-        resaved(r#"{"permissions":"oops","a":1}"#)
+        text(&AgentPermissions::default().applying(last).unwrap())
     );
-}
-
-#[test]
-fn keys_sort_as_foundation_sorts_them() {
-    let file = r#"{"b":1,"A":2,"a":3,"B":4,"item10":1,"item2":2,"Item2":3,"z":0,"_x":1,"$schema":"s","Z":1,"aa":1,"AA":2,"a1":1,"a01":2,"a001":3,"10":1,"9":2,"a b":1,"a-b":1,"a_b":2,"aB":1,"ab":2,"Ab":3,"AB":4,"http_proxy":1,"HTTPS_PROXY":2,"HTTP_PROXY":4,"PATH":3,"PreToolUse":1,"PostToolUse":2,"a.b":1,"a/b":1,"":0}"#;
-    let saved = resaved(file);
-    let keys: Vec<&str> = saved
-        .split('\n')
-        .filter(|line| line.starts_with("  \""))
-        .map(|line| &line[3..line.rfind("\": ").unwrap()])
-        .collect();
+    // What isn't a block of permissions at all stays until the form sets something.
+    let odd = "{\n  \"permissions\": \"oops\"\n}\n";
+    assert_eq!(odd, resaved(odd));
     assert_eq!(
-        vec![
-            "",
-            "_x",
-            "$schema",
-            "9",
-            "10",
-            "a",
-            "A",
-            "a b",
-            "a_b",
-            "a-b",
-            "a.b",
-            "a/b",
-            "a1",
-            "a01",
-            "a001",
-            "aa",
-            "AA",
-            "ab",
-            "aB",
-            "Ab",
-            "AB",
-            "b",
-            "B",
-            "http_proxy",
-            "HTTP_PROXY",
-            "HTTPS_PROXY",
-            "item2",
-            "Item2",
-            "item10",
-            "PATH",
-            "PostToolUse",
-            "PreToolUse",
-            "z",
-            "Z",
-        ],
-        keys
-    );
-    // Nested objects are sorted the same way.
-    let env = resaved(
-        r#"{"env":{"HTTPS_PROXY":"x","HTTP_PROXY":"y","NO_PROXY":"z","no_proxy":"w","A1":"1","A_1":"2","A-1":"3"}}"#,
-    );
-    assert_eq!(
-        vec![
-            "A_1",
-            "A-1",
-            "A1",
-            "HTTP_PROXY",
-            "HTTPS_PROXY",
-            "no_proxy",
-            "NO_PROXY"
-        ],
-        env.split('\n')
-            .filter(|line| line.starts_with("    \""))
-            .map(|line| &line[5..line.rfind("\": ").unwrap()])
-            .collect::<Vec<_>>()
+        "{\n  \"permissions\": {}\n}\n",
+        resaved(r#"{"permissions":{}}"#)
     );
 }
 
@@ -402,17 +355,17 @@ fn numbers_and_other_values_are_carried_through_as_written() {
         [
             "{",
             "  \"a\": 10,",
-            "  \"big\": 18446744073709551615,",
             "  \"c\": 1.5,",
             "  \"e\": 0,",
-            "  \"e2\": 0.30000000000000004,",
-            "  \"h\": 123456789.123456789,",
             "  \"m\": true,",
             "  \"n\": false,",
-            "  \"neg\": -9223372036854775808,",
             "  \"o\": null,",
             "  \"p\": 100000000000000000000000,",
-            "  \"q\": -7",
+            "  \"q\": -7,",
+            "  \"big\": 18446744073709551615,",
+            "  \"neg\": -9223372036854775808,",
+            "  \"h\": 123456789.123456789,",
+            "  \"e2\": 0.30000000000000004",
             "}",
             "",
         ]
@@ -421,8 +374,7 @@ fn numbers_and_other_values_are_carried_through_as_written() {
             r#"{"a":10,"c":1.5,"e":0,"m":true,"n":false,"o":null,"p":100000000000000000000000,"q":-7,"big":18446744073709551615,"neg":-9223372036854775808,"h":123456789.123456789,"e2":0.30000000000000004}"#
         )
     );
-    // Foundation would respell these (0.10000000000000001, 100000, 10); the
-    // port leaves a number alone.
+    // A number keeps its own spelling.
     assert_eq!(
         "{\n  \"a\": 0.1,\n  \"b\": 1e5,\n  \"c\": 10.0\n}\n",
         resaved(r#"{"a":0.1,"b":1e5,"c":10.0}"#)
@@ -430,7 +382,7 @@ fn numbers_and_other_values_are_carried_through_as_written() {
 }
 
 #[test]
-fn text_is_escaped_as_foundation_escapes_it() {
+fn text_is_escaped_as_claude_code_escapes_it() {
     let file = "{\"a\":\"sl/ash \\/ q\\\" bs\\\\ nl\\n tab\\t cr\\r bs\\b ff\\f u1\\u0001 del\\u007f ls\\u2028 e\\u00e9 emoji\\ud83d\\ude00 raw😀 中 <>&' x1f\\u001f nul\\u0000\",\"k/ey\\n\":1}";
     assert_eq!(
         "{\n  \"a\": \"sl/ash / q\\\" bs\\\\ nl\\n tab\\t cr\\r bs\\b ff\\f u1\\u0001 del\u{7F} ls\u{2028} eé emoji😀 raw😀 中 <>&' x1f\\u001f nul\\u0000\",\n  \"k/ey\\n\": 1\n}\n",
@@ -454,11 +406,11 @@ fn text_is_escaped_as_foundation_escapes_it() {
 }
 
 #[test]
-fn what_foundation_reads_is_read_the_same_way() {
-    // The first of a repeated key wins.
+fn a_file_edited_by_hand_is_read_leniently() {
+    // The last of a repeated key counts, where the first one stood.
     assert_eq!(
-        "{\n  \"a\": 1,\n  \"b\": {\n    \"x\": 1\n  },\n  \"n\": null\n}\n",
-        resaved(r#"{"a":1,"a":2,"b":{"x":1},"b":{"y":2},"n":null,"n":1}"#)
+        "{\n  \"a\": 2,\n  \"b\": {\n    \"y\": 2\n  }\n}\n",
+        resaved(r#"{"a":1,"b":{"x":1},"a":2,"b":{"y":2}}"#)
     );
     // One comma before a closing bracket passes.
     assert_eq!(
@@ -468,7 +420,7 @@ fn what_foundation_reads_is_read_the_same_way() {
     // A byte order mark is read and not written back.
     assert_eq!("{\n  \"a\": 1\n}\n", resaved("\u{FEFF}{\"a\":1}"));
     assert_eq!("{\n  \"a\": 1\n}\n", resaved(" \n\t{ \"a\" : 1 }\n "));
-    assert_eq!("{\n\n}\n", resaved(" \t\r\n"));
+    assert_eq!("{}\n", resaved(" \t\r\n"));
     // Values of the wrong type are not rules.
     let odd = AgentPermissions::from_settings(
         br#"{"permissions":{"defaultMode":5,"allow":"x","deny":[1,"a",null,"b",["c"]]}}"#,
@@ -485,7 +437,7 @@ fn what_foundation_reads_is_read_the_same_way() {
 }
 
 #[test]
-fn a_file_foundation_refuses_is_refused() {
+fn a_broken_file_is_refused() {
     let broken = [
         r#"{"a":1} x"#,
         "{\"a\":\"x\ty\"}",

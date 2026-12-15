@@ -53,7 +53,7 @@ final class AgentPermissionsTests: XCTestCase {
         let permissions = try AgentPermissions(settings: Data())
         XCTAssertEqual(permissions, AgentPermissions())
         XCTAssertNil(permissions.selectedMode, "Not set is its own row: Claude Code's default depends on its version")
-        XCTAssertEqual(String(decoding: try permissions.applying(to: Data("\n".utf8)), as: UTF8.self), "{\n\n}\n")
+        XCTAssertEqual(String(decoding: try permissions.applying(to: Data("\n".utf8)), as: UTF8.self), "{}\n")
         var one = permissions
         one.deny = ["Read(./.env)"]
         let saved = try one.applying(to: Data())

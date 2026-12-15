@@ -263,51 +263,6 @@ const PERMISSION_SETTINGS: &str = r#"{
 #[test]
 fn settings_are_written_by_the_same_writer_as_permissions() {
     let permission_settings = PERMISSION_SETTINGS.as_bytes();
-    let expected = r#"{
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "command": "bash '/home/dev/.claude/hooks/herdr-agent-state.sh' session",
-            "type": "command"
-          }
-        ]
-      }
-    ]
-  },
-  "model": "sonnet",
-  "permissions": {
-    "additionalDirectories": [
-      "../shared"
-    ],
-    "allow": [
-      "Bash(swift test:*)",
-      "Bash(git log:*)"
-    ],
-    "defaultMode": "default",
-    "deny": [
-      "Read(./.env)"
-    ]
-  }
-}
-"#;
-    assert_eq!(
-        expected,
-        text(&AgentClaudeSettings::applying(Some("sonnet"), permission_settings).unwrap())
-    );
-    let plugin = text(
-        &AgentClaudeSettings::applying_plugin(
-            "cloudflare@claude-plugins-official",
-            true,
-            permission_settings,
-        )
-        .unwrap(),
-    );
-    assert!(
-        plugin.starts_with("{\n  \"enabledPlugins\": {\n    \"cloudflare@claude-plugins-official\": true\n  },\n  \"hooks\": {\n"),
-        "{plugin}"
-    );
     let saved = AgentPermissions::from_settings(permission_settings)
         .unwrap()
         .applying(permission_settings)
@@ -350,6 +305,47 @@ fn a_plugin_switch_reads_one_and_zero_as_foundation_does() {
                 .unwrap()
         )
     );
+}
+
+#[test]
+fn names_list_without_regard_to_case_and_numbers_by_value() {
+    let sorted = [
+        "",
+        "_x",
+        "$schema",
+        "9",
+        "10",
+        "a",
+        "A",
+        "a b",
+        "a_b",
+        "a-b",
+        "a.b",
+        "a/b",
+        "a1",
+        "a01",
+        "a001",
+        "aa",
+        "AA",
+        "ab",
+        "aB",
+        "Ab",
+        "AB",
+        "b",
+        "B",
+        "item2",
+        "Item2",
+        "item10",
+        "PATH",
+        "PostToolUse",
+        "PreToolUse",
+        "z",
+        "Z",
+    ];
+    let mut names = sorted;
+    names.reverse();
+    names.sort_by(|a, b| AgentSettingsJsonKeyOrder::compare(a, b));
+    assert_eq!(sorted, names);
 }
 
 #[test]

@@ -79,15 +79,18 @@ impl AgentPermissions {
     }
 
     /// Writes the fields back into `to`, which is read again at save time so
-    /// a change made on the server in between is not lost. Keys are sorted,
-    /// so saving twice gives the same file.
+    /// a change made on the server in between is not lost. One the file
+    /// already says is left as the file has it, such as an empty list.
     pub fn applying(&self, to: &[u8]) -> Result<Vec<u8>> {
         let mut root = AgentSettingsJson::read(to)?;
-        let mut permissions = root
+        let block = root
             .get("permissions")
-            .and_then(AgentSettingsJsonValue::as_obj)
-            .cloned()
-            .unwrap_or_default();
+            .and_then(AgentSettingsJsonValue::as_obj);
+        let now = Self::from_block(block);
+        if *self == now {
+            return Ok(AgentSettingsJson::data(&root));
+        }
+        let mut permissions = block.cloned().unwrap_or_default();
         match &self.mode {
             Some(mode) => {
                 permissions.insert(
@@ -99,8 +102,12 @@ impl AgentPermissions {
                 permissions.shift_remove("defaultMode");
             }
         }
-        Self::set(&self.allow, "allow", &mut permissions);
-        Self::set(&self.deny, "deny", &mut permissions);
+        if self.allow != now.allow {
+            Self::set(&self.allow, "allow", &mut permissions);
+        }
+        if self.deny != now.deny {
+            Self::set(&self.deny, "deny", &mut permissions);
+        }
         if permissions.is_empty() {
             root.shift_remove("permissions");
         } else {
