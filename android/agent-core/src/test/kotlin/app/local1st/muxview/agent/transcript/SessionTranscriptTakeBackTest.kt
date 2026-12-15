@@ -13,7 +13,6 @@ import org.junit.Test
  * logs, 2026-11-14.
  */
 class SessionTranscriptTakeBackTest {
-
     private fun user(uuid: String, parent: String?, text: String): String {
         val parentJson = parent?.let { "\"$it\"" } ?: "null"
         return """{"parentUuid":$parentJson,"isSidechain":false,"type":"user","message":{"role":"user","content":"$text"},"uuid":"$uuid"}"""
@@ -22,17 +21,7 @@ class SessionTranscriptTakeBackTest {
     private fun assistant(uuid: String, parent: String, text: String): String =
         """{"parentUuid":"$parent","isSidechain":false,"type":"assistant","message":{"model":"claude-opus-5-5","role":"assistant","content":[{"type":"text","text":"$text"}]},"uuid":"$uuid"}"""
 
-    private fun parse(lines: List<String>): List<Entry> {
-        val whole = SessionTranscript.parse(lines.joinToString("\n"))!!.entries
-        // Read line by line, as a growing log is, the same.
-        val scanner = SessionTranscriptScanner()
-        for (line in lines) {
-            val bytes = (line + "\n").toByteArray()
-            scanner.feed(bytes, 0, bytes.size)
-        }
-        assertEquals(whole, scanner.finish()?.entries)
-        return whole
-    }
+    private fun parse(lines: List<String>): List<Entry> = SessionTranscript.parse(lines.joinToString("\n"))!!.entries
 
     @Test
     fun aMessageStoppedBeforeItsAnswerLeavesForTheOneSentAgain() {

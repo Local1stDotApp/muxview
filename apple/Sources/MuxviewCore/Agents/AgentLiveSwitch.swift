@@ -22,11 +22,6 @@ public struct AgentLiveStep: Equatable, Sendable {
         self.current = current
         self.mark = mark
     }
-
-    init(choice: AgentLiveChoice, rows: [GrokScreens.Picker.Row]) {
-        let current = rows.firstIndex(where: \.isCurrent)
-        self.init(choice: choice, rows: rows.map(\.label), current: current, mark: current.flatMap { rows[$0].mark } ?? "(current)")
-    }
 }
 
 /// How a pick in such a step ended: another step, or the agent back at its
@@ -96,15 +91,6 @@ extension AgentRemote {
     /// picker is still closing.
     public func liveLook(_ agent: HerdrAgent, tries: Int = 1) throws -> AgentLiveLook? {
         try core { try $0.liveLook(agent: agent.ffi, tries: Int32(clamping: tries)) }.map(AgentLiveLook.init)
-    }
-
-    public static func liveLook(kind: AgentKind, screen: String) -> AgentLiveLook? {
-        liveLookOn(kind: kind.ffi, screen: screen).map(AgentLiveLook.init)
-    }
-
-    /// The picker step on the screen, if one of `/model` or `/effort` is up.
-    static func step(kind: AgentKind, screen: String) -> AgentLiveStep? {
-        liveStepOn(kind: kind.ffi, screen: screen).map(AgentLiveStep.init)
     }
 
     /// Presses Shift+Tab until the screen shows `mode`. Returns what it

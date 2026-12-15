@@ -15,7 +15,6 @@ import java.io.File
  * too: a folded run of tool calls in one line, and the run under way.
  */
 class TranscriptFoldTest {
-
     private val cases: JsonVal by lazy {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         // Muxview's root: muxview/ inside XFiles, or the repository itself.

@@ -872,10 +872,8 @@ final class AgentHomeViewController: UITableViewController, UISearchResultsUpdat
     }
 
     private func projectName(_ session: AgentSession) -> String {
-        let cwd = session.cwd ?? knownCwd[session.projectKey]
-        // A Codex log's own folder is the day it ran, not a project.
-        guard session.hasProject || cwd != nil else { return "" }
-        return AgentSessionScan.projectName(cwd: cwd, key: session.projectKey)
+        let name = session.cwd == nil ? knownNames[session.projectKey] : nil
+        return name ?? session.projectName ?? ""
     }
 
     override func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
@@ -898,11 +896,11 @@ final class AgentHomeViewController: UITableViewController, UISearchResultsUpdat
         }
     }
 
-    /// The working folder of each project, from whichever of its logs named it.
-    private var knownCwd: [String: String] {
+    /// The name of each project whose working folder one of its logs gives.
+    private var knownNames: [String: String] {
         var map: [String: String] = [:]
-        for session in sessions {
-            if let cwd = session.cwd, map[session.projectKey] == nil { map[session.projectKey] = cwd }
+        for session in sessions where session.cwd != nil && map[session.projectKey] == nil {
+            map[session.projectKey] = session.projectName
         }
         return map
     }

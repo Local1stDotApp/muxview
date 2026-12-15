@@ -55,10 +55,6 @@ impl FfiAgentHostMemory {
         self.memory.opened(kind.into(), &session_id, &agent);
     }
 
-    pub fn forget_opened(&self, kind: FfiAgentKind, session_id: String) {
-        self.memory.forget_opened(kind.into(), &session_id);
-    }
-
     /// The tabs of these sessions closed after sitting idle past the
     /// prompt cache: a message resumes each in a new tab.
     pub fn note_closed_idle(&self, kind: FfiAgentKind, sessions: Vec<String>) {

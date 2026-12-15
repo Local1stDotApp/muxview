@@ -24,13 +24,6 @@ extension AgentRemote {
         try core { try $0.codexFooter(agent: agent.ffi, tries: Int32(clamping: tries)) }.map(CodexScreens.Footer.init)
     }
 
-    /// One look at a resting Codex's screen: a picker or question it waits
-    /// at though Herdr reads it as idle, what it runs in the background, and
-    /// its footer.
-    public func codexScreen(_ agent: HerdrAgent) throws -> CodexScreens.Look {
-        CodexScreens.Look(try core { try $0.codexScreen(agent: agent.ffi) })
-    }
-
     /// Types `command` (`/model`, `/permissions`) into an idle Codex whose
     /// box is empty and returns the picker it opens.
     public func openCodexPicker(_ agent: HerdrAgent, command: String) throws -> CodexScreens.Picker {
@@ -41,14 +34,6 @@ extension AgentRemote {
     /// offers it, else Enter. Returns what Codex shows next.
     public func pickCodexRow(_ agent: HerdrAgent, in shown: CodexScreens.Picker, row: Int) throws -> CodexPickStep {
         CodexPickStep(try core { try $0.pickCodexRow(agent: agent.ffi, shown: shown.ffi, row: Int32(clamping: row)) })
-    }
-
-    /// Whether the footer names the level and model just picked. Codex's
-    /// default level may read as "default".
-    static func footer(_ footer: CodexScreens.Footer, shows effort: String?, model: String?, isDefault: Bool) -> Bool {
-        if let model, footer.model.caseInsensitiveCompare(model) != .orderedSame { return false }
-        guard let effort else { return true }
-        return footer.effort == effort || (footer.effort == nil && isDefault)
     }
 
     /// Esc until Codex is back at its box, as at the desk; each Esc goes

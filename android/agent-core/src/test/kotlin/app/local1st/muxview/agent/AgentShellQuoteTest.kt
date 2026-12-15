@@ -8,11 +8,6 @@ class AgentShellQuoteTest {
     private val home = AgentHome(AgentKind.CLAUDE, "/home/dev/.claude", binaryInstalled = true)
 
     @Test
-    fun aQuoteHoldsAnApostropheWithACombiningMark() {
-        assertEquals("'a'\\''\u0301; echo PWNED; '\\'''", AgentShell.quote("a'\u0301; echo PWNED; '"))
-    }
-
-    @Test
     fun crlfFilesListLikeAnyOther() {
         val output = "xf-doc /home/dev/.claude/skills/win/SKILL.md\nname: win\r\ndescription: Windows file\r\nxf-body\nBody\r\n\nxf-end\nxf-done\n"
         val items = AgentDocuments.parseList(output, AgentDocumentKind.SKILL, home)

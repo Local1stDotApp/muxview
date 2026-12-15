@@ -9,12 +9,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::{
-    GrokTurnEnds, GrokTurnEndsEnd, Json, MarkdownBlock, MarkdownBlockMarker, MarkdownDocument,
+    GrokTurnEnds, GrokTurnEndsEnd, MarkdownBlock, MarkdownBlockMarker, MarkdownDocument,
     MarkdownInline, SessionTranscript, SessionTranscriptAgent, SessionTranscriptBackgroundTask,
     SessionTranscriptBackgroundTaskKind, SessionTranscriptEntry, SessionTranscriptEntryKind,
-    SessionTranscriptEntryReply, SessionTranscriptRun, SessionTranscriptScanner, TextHead,
-    ToolOutput, ToolOutputSpan, TranscriptFold, TranscriptFoldRow, TranscriptSearch,
-    TranscriptSearchMatch, TranscriptSearchPlace,
+    SessionTranscriptEntryReply, SessionTranscriptRun, SessionTranscriptScanner, ToolOutput,
+    ToolOutputSpan, TranscriptFold, TranscriptFoldRow, TranscriptSearch, TranscriptSearchMatch,
+    TranscriptSearchPlace, text,
 };
 
 // region The conversation
@@ -329,8 +329,7 @@ impl FfiTranscriptScanner {
     }
 
     pub fn feed(&self, chunk: Vec<u8>) {
-        let length = chunk.len() as i32;
-        self.scanner().feed(&chunk, 0, length);
+        self.scanner().feed(&chunk);
     }
 
     /// The conversation once the log has been read to its end; null when it
@@ -423,84 +422,6 @@ pub fn transcript_step_headings(run: Vec<FfiEntry>) -> Vec<String> {
 #[uniffi::export]
 pub fn transcript_one_line(text: String) -> String {
     SessionTranscriptScanner::one_line(&text)
-}
-
-/// A turn's length as Claude Code writes it ("1m 2s").
-#[uniffi::export]
-pub fn transcript_duration(ms: f64) -> String {
-    SessionTranscriptScanner::duration(ms)
-}
-
-/// The text of the first `<tag>…</tag>` in `text`.
-#[uniffi::export]
-pub fn transcript_element(tag: String, text: String) -> Option<String> {
-    SessionTranscriptScanner::element(&tag, &text)
-}
-
-/// The text of every `<tag>…</tag>` wrapped around `text`, unwrapped.
-#[uniffi::export]
-pub fn transcript_unwrapping(tag: String, text: String) -> String {
-    SessionTranscriptScanner::unwrapping(&tag, &text)
-}
-
-/// `text` cut to `limit` UTF-16 units, as the scanner cuts what it keeps.
-#[uniffi::export]
-pub fn transcript_clipped(text: String, limit: i32) -> String {
-    SessionTranscriptScanner::clipped(&text, limit)
-}
-
-/// The commands a Codex script runs, one per line.
-#[uniffi::export]
-pub fn transcript_codex_script_commands(code: String) -> Option<String> {
-    SessionTranscriptScanner::codex_script_commands(&code)
-}
-
-/// A tool call's input (JSON text) as the line that heads it.
-#[uniffi::export]
-pub fn transcript_input_summary(input_json: Option<String>) -> String {
-    let input = input_json.and_then(|json| Json::parse(&json).ok());
-    SessionTranscriptScanner::input_summary(input.as_ref())
-}
-
-/// What a command typed in the session printed, as the note shows it.
-#[uniffi::export]
-pub fn transcript_note_text(raw: String) -> String {
-    SessionTranscriptScanner::note_text(&raw)
-}
-
-/// A tool result's content (JSON text) as text.
-#[uniffi::export]
-pub fn transcript_result_text(content_json: Option<String>) -> String {
-    let content = content_json.and_then(|json| Json::parse(&json).ok());
-    SessionTranscriptScanner::result_text(content.as_ref())
-}
-
-/// What the scanner keeps at most, in UTF-16 units, and the names it gives.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiTranscriptConstants {
-    pub message_limit: i32,
-    pub tool_input_limit: i32,
-    pub tool_result_limit: i32,
-    pub unfiltered_line_limit: i32,
-    pub shown_attachment_types: Vec<String>,
-    pub web_fetch_agent: String,
-    pub web_fetch_name: String,
-}
-
-#[uniffi::export]
-pub fn transcript_constants() -> FfiTranscriptConstants {
-    FfiTranscriptConstants {
-        message_limit: SessionTranscriptScanner::MESSAGE_LIMIT,
-        tool_input_limit: SessionTranscriptScanner::TOOL_INPUT_LIMIT,
-        tool_result_limit: SessionTranscriptScanner::TOOL_RESULT_LIMIT,
-        unfiltered_line_limit: SessionTranscriptScanner::UNFILTERED_LINE_LIMIT,
-        shown_attachment_types: SessionTranscriptScanner::SHOWN_ATTACHMENT_TYPES
-            .iter()
-            .map(|name| name.to_string())
-            .collect(),
-        web_fetch_agent: SessionTranscriptScanner::WEB_FETCH_AGENT.to_string(),
-        web_fetch_name: SessionTranscriptScanner::WEB_FETCH_NAME.to_string(),
-    }
 }
 
 // endregion
@@ -880,25 +801,6 @@ impl From<FfiSpan> for ToolOutputSpan {
     }
 }
 
-/// Past `preview_length` UTF-16 units an output folds even in a few lines;
-/// a row of an open output holds at most `part_lines` lines and
-/// `part_length` units.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
-pub struct FfiToolOutputConstants {
-    pub preview_length: i32,
-    pub part_lines: i32,
-    pub part_length: i32,
-}
-
-#[uniffi::export]
-pub fn tool_output_constants() -> FfiToolOutputConstants {
-    FfiToolOutputConstants {
-        preview_length: ToolOutput::PREVIEW_LENGTH,
-        part_lines: ToolOutput::PART_LINES,
-        part_length: ToolOutput::PART_LENGTH,
-    }
-}
-
 /// How many lines a folded output shows.
 #[uniffi::export]
 pub fn tool_output_preview_lines(failed: bool) -> i32 {
@@ -916,18 +818,6 @@ pub fn tool_output_folds(text: String, failed: bool) -> bool {
     ToolOutput::folds(&text, failed)
 }
 
-/// What a folded output shows.
-#[uniffi::export]
-pub fn tool_output_preview(text: String, failed: bool) -> FfiSpan {
-    FfiSpan::from(&ToolOutput::preview(&text, failed))
-}
-
-/// An open output, cut into stretches of whole lines.
-#[uniffi::export]
-pub fn tool_output_parts(text: String) -> Vec<FfiSpan> {
-    ToolOutput::parts(&text).iter().map(FfiSpan::from).collect()
-}
-
 /// Which of a part's matches the output's `occurrence` is, when it falls in
 /// that part; `starts` are where each match starts.
 #[uniffi::export]
@@ -943,7 +833,7 @@ pub fn tool_output_occurrence_in(part: FfiSpan, starts: Vec<i32>, occurrence: i3
 /// UTF-8 character.
 #[uniffi::export]
 pub fn text_head_cut_at_boundary(data: Vec<u8>) -> Vec<u8> {
-    TextHead::cut_at_boundary(&data)
+    text::cut_at_boundary(&data).to_vec()
 }
 
 // endregion

@@ -8,7 +8,6 @@ import XCTest
 /// (checked 2026-12-10). The same cases pin the Kotlin and Rust cores.
 final class AgentStartTests: XCTestCase {
     private static let old = "7c1e2a90-4b3d-4f5e-8a6b-0c9d8e7f6a5b"
-    private static let new = "3f8b6d21-9e4c-4a7b-b1d2-5e6f7a8b9c0d"
 
     /// Herdr on a server, answering each command by what it asks for, and
     /// remembering every command it ran, its shell quoting taken out.
@@ -50,7 +49,7 @@ final class AgentStartTests: XCTestCase {
         private func reply(_ command: String) -> String {
             let old = AgentStartTests.old
             if command.contains("xf-session") {
-                return "xf-session default\n\(list())\n\n\(HerdrCore.missing)\nxf-done\n"
+                return "xf-session default\n\(list())\n\nxf-no-hc\nxf-done\n"
             } else if command.contains("agent start") {
                 if command.contains(taken) {
                     return #"{"error":{"code":"agent_name_taken","message":"agent name \#(taken) is already used; candidates: pane_id=w1:p4"},"id":"cli:agent:start"}"#
@@ -85,7 +84,7 @@ final class AgentStartTests: XCTestCase {
         }
 
         func withFiles<T>(_ body: (any AgentHostFiles) throws -> T) throws -> T {
-            throw HerdrError(code: HerdrError.noReply, message: "no files here")
+            throw HerdrError(code: "no_reply", message: "no files here")
         }
     }
 

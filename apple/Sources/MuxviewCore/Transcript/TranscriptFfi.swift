@@ -103,17 +103,6 @@ extension SessionTranscript {
     }
 }
 
-extension GrokTurnEnds {
-    var ffi: [FfiGrokPromptEnds] {
-        byPrompt.keys.sorted().map { prompt in
-            FfiGrokPromptEnds(
-                prompt: Int32(prompt),
-                ends: (byPrompt[prompt] ?? []).map { FfiGrokTurnEnd(text: $0.text, atMillis: coreMillis($0.at), failed: $0.failed) }
-            )
-        }
-    }
-}
-
 /// The core's failure as the error Swift code catches.
 func coreError(_ error: FfiError) -> Error {
     switch error {

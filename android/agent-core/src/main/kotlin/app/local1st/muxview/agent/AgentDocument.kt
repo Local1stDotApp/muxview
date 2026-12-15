@@ -4,14 +4,11 @@ import app.local1st.muxview.ffi.FfiFrontmatterDocument
 import app.local1st.muxview.ffi.documentItemPath
 import app.local1st.muxview.ffi.documentKindClaudeFolder
 import app.local1st.muxview.ffi.documentKindInfo
-import app.local1st.muxview.ffi.documentsConstants
 import app.local1st.muxview.ffi.documentsListCommand
 import app.local1st.muxview.ffi.documentsNameProblem
 import app.local1st.muxview.ffi.documentsNewLocation
 import app.local1st.muxview.ffi.documentsNewText
 import app.local1st.muxview.ffi.documentsParseList
-import app.local1st.muxview.ffi.documentsSummarize
-import app.local1st.muxview.ffi.frontmatterEncode
 
 /**
  * A Markdown file with YAML front matter: how skills, subagents, commands
@@ -57,11 +54,6 @@ class AgentFrontmatterDocument private constructor(internal val native: FfiFront
     override fun hashCode(): Int = native.hashCode()
 
     override fun toString(): String = native.toString()
-
-    companion object {
-        /** [value] as a header line writes it: quoted when YAML would read it as something else. */
-        fun encode(value: String): String = frontmatterEncode(value)
-    }
 }
 
 // The kinds of documents
@@ -101,12 +93,6 @@ enum class AgentDocumentKind(val rawValue: String) {
 
     /** The front matter carries the name and the file is named after it. */
     val namesFile: Boolean get() = documentKindInfo(toFfi(), AgentKind.CLAUDE.toFfi()).namesFile
-
-    fun available(agent: AgentKind): Boolean = documentKindInfo(toFfi(), agent.toFfi()).available
-
-    companion object {
-        fun fromRawValue(raw: String): AgentDocumentKind? = entries.firstOrNull { it.rawValue == raw }
-    }
 }
 
 /** One document as the lists show it. */
@@ -131,10 +117,6 @@ data class AgentDocumentSummary(
 
 /** The documents of one kind under a home: listed with one `exec`, made new from a name. */
 object AgentDocuments {
-    private val constants by lazy { documentsConstants() }
-
-    val DONE_MARKER: String get() = constants.doneMarker
-
     /** Prints, per file, its path, its front matter and its first three non-blank lines. */
     fun listCommand(kind: AgentDocumentKind, home: AgentHome): String = documentsListCommand(kind.toFfi(), home.toFfi())
 

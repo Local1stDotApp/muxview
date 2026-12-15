@@ -6,20 +6,14 @@ import app.local1st.muxview.agent.transcript.SessionTranscript.Entry
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry.Kind
 import app.local1st.muxview.json.Json
 import app.local1st.muxview.json.JsonVal
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** Port of `apple/Tests/MuxviewCoreTests/SessionTranscriptTests.swift`, then the Android-only cases. */
 class SessionTranscriptTest {
-
     private val claudeLog = listOf(
         """{"type":"mode","mode":"default","sessionId":"s"}""",
         """{"type":"user","isMeta":true,"message":{"role":"user","content":"<local-command-caveat>ignore</local-command-caveat>"}}""",
@@ -73,14 +67,6 @@ class SessionTranscriptTest {
             transcript.entries.filter { it.kind == Kind.User }.map { it.text },
         )
 
-        // Read in two pieces, the queue is the same.
-        val scanner = SessionTranscriptScanner()
-        val bytes = start.joinToString("\n").toByteArray()
-        scanner.feed(bytes, 0, 300)
-        assertEquals(listOf<String>(), scanner.snapshot()?.queued.orEmpty())
-        scanner.feed(bytes, 300, bytes.size - 300)
-        assertEquals(queuedNow.queued, scanner.snapshot()!!.queued)
-
         // Taking the queue back to edit it empties it.
         val popped = SessionTranscript.parse(
             (start + """{"type":"queue-operation","operation":"popAll","sessionId":"s","content":"Also run the tests"}""").joinToString("\n"),
@@ -125,13 +111,6 @@ class SessionTranscriptTest {
         assertEquals("xhigh", run.effort)
         assertEquals("bypassPermissions", run.permissionMode)
         assertEquals(1_794_585_010_250L, run.promptAtMillis)
-
-        // Read in two pieces, the run is the same.
-        val scanner = SessionTranscriptScanner()
-        val bytes = log.toByteArray()
-        scanner.feed(bytes, 0, 700)
-        scanner.feed(bytes, 700, bytes.size - 700)
-        assertEquals(run, scanner.finish()!!.run)
     }
 
     /** Port of `testAFoldedRunOfToolsReadsLikeClaudeCode`, plus the rows a tap opens. */
@@ -290,15 +269,6 @@ class SessionTranscriptTest {
         )
         // Each set off from the left with the mark the terminal gives it.
         assertEquals(listOf("⎿", "⎿", "●", "※"), transcript.entries.filter { it.kind == Kind.Note }.map { it.mark })
-
-        // Read line by line, as a growing log is, the same; a snapshot in
-        // between leaves the scanner as it was.
-        val scanner = SessionTranscriptScanner()
-        for (line in compactedLog.split("\n")) {
-            scanner.feed((line + "\n").toByteArray())
-            scanner.snapshot()
-        }
-        assertEquals(transcript.entries, scanner.finish()?.entries)
     }
 
     @Test
@@ -401,8 +371,6 @@ class SessionTranscriptTest {
             ),
             transcript.entries,
         )
-        assertEquals("Rename the field", CodexUserText.typed("## My request for Codex:\nRename the field"))
-        assertEquals("Plain text", CodexUserText.request("Plain text"))
     }
 
     @Test
@@ -431,94 +399,6 @@ class SessionTranscriptTest {
         val mixed = """{"type":"assistant","isSidechain":true,"message":{"role":"assistant","content":[{"type":"text","text":"early chatter"}]}}""" +
             "\n" + claudeLog
         assertEquals(6, SessionTranscript.parse(mixed)?.entries?.size)
-    }
-
-    /** Tool calls with nothing said, read from inside a session's log. */
-    private val toolsOnly = listOf(
-        """{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Check the sources","signature":"s"}]}}""",
-        """{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"curl -s example.com"}}]}}""",
-        """{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"<html>"}]}}""",
-    ).joinToString("\n")
-
-    @Test
-    fun aStretchOfASessionShowsToolCallsWithNothingSaid() {
-        val scanner = SessionTranscriptScanner()
-        scanner.feed(toolsOnly.toByteArray())
-        // A whole file needs someone to say something in it; a stretch of a
-        // log known to be a session's does not.
-        assertNull(scanner.snapshot())
-        val stretch = scanner.snapshot(fromInside = true)!!
-        assertEquals(Agent.CLAUDE_CODE, stretch.agent)
-        assertEquals(
-            listOf(
-                Entry(Kind.Thinking, "Check the sources"),
-                Entry(Kind.Tool("Bash"), "curl -s example.com"),
-                Entry(Kind.ToolResult(failed = false), "<html>"),
-            ),
-            stretch.entries,
-        )
-
-        // Lines that show nothing are still nothing.
-        val bookkeeping = SessionTranscriptScanner()
-        bookkeeping.feed(("""{"type":"data-flow-records","records":[]}""" + "\n").toByteArray())
-        assertNull(bookkeeping.finish(fromInside = true))
-    }
-
-    @Test
-    fun aStretchThatBeginsAtACompactionShowsTheBreak() {
-        val log = listOf(
-            """{"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"auto","preTokens":249046}}""",
-            """{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"This session is being continued from a previous conversation that ran out of context.\n\nSummary:\nThe plan"}}""",
-            """{"type":"attachment","attachment":{"type":"skill_listing","isInitial":true,"skillCount":3}}""",
-        ).joinToString("\n")
-        val scanner = SessionTranscriptScanner()
-        scanner.feed(log.toByteArray())
-        val stretch = scanner.finish(fromInside = true)!!
-        assertEquals(Agent.CLAUDE_CODE, stretch.agent)
-        assertEquals(listOf<Kind>(Kind.Compacted(automatic = true)), stretch.entries.map { it.kind })
-    }
-
-    @Test
-    fun subagentTurnsGiveWayToTheFirstMainEntryOfAnyKind() {
-        // A main log's stretch that begins inside a subagent's run (older
-        // Claude Code wrote its turns into the main log).
-        val log = listOf(
-            """{"type":"user","isSidechain":true,"message":{"role":"user","content":"Find the flaky test"}}""",
-            """{"type":"assistant","isSidechain":true,"message":{"role":"assistant","content":[{"type":"text","text":"It is UploadTests."}]}}""",
-            """{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":"It is UploadTests."}]}}""",
-            """{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"swift test"}}]}}""",
-            """{"type":"assistant","isSidechain":true,"message":{"role":"assistant","content":[{"type":"text","text":"late chatter"}]}}""",
-        ).joinToString("\n")
-        assertEquals(
-            listOf(
-                Entry(Kind.ToolResult(failed = false), "It is UploadTests."),
-                Entry(Kind.Tool("Bash"), "swift test"),
-            ),
-            SessionTranscript.parse(log)?.entries,
-        )
-
-        // A subagent's own log is all sidechain: its tool calls are its conversation.
-        val sidechain = toolsOnly.replace("""{"type":""", """{"isSidechain":true,"type":""")
-        val scanner = SessionTranscriptScanner()
-        scanner.feed(sidechain.toByteArray())
-        assertEquals(3, scanner.finish(fromInside = true)?.entries?.size)
-    }
-
-    @Test
-    fun textHeadCutsALongFileWhereALineOrCharacterEnds() {
-        val short = TextHead.read(ByteArrayInputStream("abc".toByteArray()), limit = 3)
-        assertEquals(TextHead("abc".toByteArray(), truncated = false), short)
-
-        val lines = "0123456789\n".repeat(20)
-        val head = TextHead.read(ByteArrayInputStream(lines.toByteArray()), limit = 60)
-        assertTrue(head.truncated)
-        assertEquals("0123456789\n".repeat(5), String(head.data, Charsets.UTF_8))
-
-        // No line end near the cut: a split character goes, a whole one stays.
-        val cjk = "文".repeat(10).toByteArray()
-        assertEquals("文文", String(TextHead.cutAtBoundary(cjk.copyOf(8)), Charsets.UTF_8))
-        assertEquals("文文文", String(TextHead.cutAtBoundary(cjk.copyOf(9)), Charsets.UTF_8))
-        assertArrayEquals("plain".toByteArray(), TextHead.cutAtBoundary("plain".toByteArray()))
     }
 
     // endregion
@@ -558,30 +438,6 @@ class SessionTranscriptTest {
     }
 
     @Test
-    fun aChunkMayEndInsideACharacter() {
-        val log = """{"type":"user","message":{"role":"user","content":"修复构建 🚀"}}""" + "\n" +
-            """{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"完成 ✅"}]}}""" + "\n"
-        val data = log.toByteArray()
-        val expected = listOf(Entry(Kind.User, "修复构建 🚀"), Entry(Kind.Assistant, "完成 ✅"))
-
-        fun entriesWhenCutAt(cut: Int): List<Entry>? {
-            val scanner = SessionTranscriptScanner()
-            scanner.feed(data, 0, cut)
-            scanner.feed(data, cut, data.size - cut)
-            return scanner.finish()?.entries
-        }
-
-        // One byte into the three bytes of 修, and two into the four of 🚀.
-        val insideCjk = log.substringBefore("修").toByteArray().size + 1
-        val insideEmoji = log.substringBefore("🚀").toByteArray().size + 2
-        assertEquals(expected, entriesWhenCutAt(insideCjk))
-        assertEquals(expected, entriesWhenCutAt(insideEmoji))
-        for (cut in 1 until data.size) {
-            assertEquals("cut at byte $cut", expected, entriesWhenCutAt(cut))
-        }
-    }
-
-    @Test
     fun aLargeIrrelevantLineBetweenTurnsIsSkipped() {
         val blob = "{\"type\":\"api-request-blob\",\"data\":\"" + "x".repeat(300 * 1024) + "\"}"
         val log = listOf(
@@ -591,70 +447,6 @@ class SessionTranscriptTest {
         ).joinToString("\n")
         val expected = listOf(Entry(Kind.User, "before the blob"), Entry(Kind.Assistant, "after the blob"))
         assertEquals(expected, SessionTranscript.parse(log)?.entries)
-
-        // The same when the blob arrives in pieces, as it does from a file.
-        val data = log.toByteArray()
-        val scanner = SessionTranscriptScanner()
-        var index = 0
-        while (index < data.size) {
-            val length = minOf(4096, data.size - index)
-            scanner.feed(data, index, length)
-            index += length
-        }
-        assertEquals(expected, scanner.finish()?.entries)
-    }
-
-    @Test
-    fun aBrokenLineIsSkippedNotTheFile() {
-        val bytes = ByteArrayOutputStream()
-        fun line(text: String) = bytes.write((text + "\n").toByteArray())
-        line("""{"type":"user","message":{"role":"user","content":"first"}}""")
-        line("""{"type":"user","message":{"role":"user","content":"never closed""")
-        line("""{"type":"user","message":{"role":"user","content":"short escape \u12"}}""")
-        line("""{"type":"user","message":{"role":"user","content":"no hex \uZZZZ"}}""")
-        line("""{"type":"user","message":{"role":"user","content":"comma"} "x"}""")
-        line("not json at all")
-        line("{")
-        line("[]")
-        line("null")
-        // Bytes that are not UTF-8.
-        bytes.write("{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"".toByteArray())
-        bytes.write(byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0xE4.toByte(), 0xBF.toByte()))
-        line("\"}}")
-        line("""{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"last"}]}}""")
-
-        val scanner = SessionTranscriptScanner()
-        scanner.feed(bytes.toByteArray())
-        assertEquals(
-            listOf(Entry(Kind.User, "first"), Entry(Kind.Assistant, "last")),
-            scanner.finish()?.entries,
-        )
-    }
-
-    @Test
-    fun aGrowingLogIsReadInSteps() {
-        val first = """{"type":"user","message":{"role":"user","content":"one"}}"""
-        val second = """{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"two"}]}}"""
-        val third = """{"type":"user","message":{"role":"user","content":"three"}}"""
-        val scanner = SessionTranscriptScanner()
-        assertNull(scanner.snapshot())
-
-        // The agent is in the middle of writing the second line.
-        scanner.feed((first + "\n" + second.take(40)).toByteArray())
-        assertEquals(listOf(Entry(Kind.User, "one")), scanner.snapshot()?.entries)
-
-        // The line is whole but its line end has not arrived: it shows, and
-        // it is not counted twice once the line end comes.
-        scanner.feed(second.drop(40).toByteArray())
-        assertEquals(listOf(Entry(Kind.User, "one"), Entry(Kind.Assistant, "two")), scanner.snapshot()?.entries)
-        assertEquals(1, scanner.entries.size)
-
-        scanner.feed(("\n" + third + "\n").toByteArray())
-        val all = listOf(Entry(Kind.User, "one"), Entry(Kind.Assistant, "two"), Entry(Kind.User, "three"))
-        val snapshot = scanner.snapshot()
-        assertNotNull(snapshot)
-        assertEquals(all, snapshot?.entries)
-        assertEquals(snapshot, scanner.finish())
     }
 
     // endregion

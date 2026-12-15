@@ -4,16 +4,14 @@ use std::fmt;
 /// is an error to handle, whatever its kind.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AgentError {
-    /// Herdr answered with an error, or the core
-    /// answers in its place.
+    /// Herdr answered with an error, or the core answers in its place.
     Herdr(HerdrError),
-    /// `IOException` and its subclasses: a transport that failed, a timeout,
-    /// a file that could not be read or written.
+    /// A transport that failed, a timeout, a file that could not be read or
+    /// written.
     Io(String),
-    /// `AgentLogReader.BadReply`, an `IOException` with a fixed message.
+    /// An answer that could not be read ([`Self::BAD_REPLY_MESSAGE`]).
     BadReply,
-    /// Any other exception: `error(…)`'s `IllegalStateException`,
-    /// `require`'s `IllegalArgumentException`, a parse that failed.
+    /// Anything else: text that does not parse, a state that cannot be.
     Other(String),
 }
 
@@ -21,20 +19,17 @@ pub enum AgentError {
 pub type Result<T, E = AgentError> = std::result::Result<T, E>;
 
 impl AgentError {
-    /// The message of `AgentLogReader.BadReply`.
+    /// What [`AgentError::BadReply`] says.
     pub const BAD_REPLY_MESSAGE: &str = "The server's reply could not be read";
 
-    /// An `IOException(message)`.
     pub fn io(message: impl Into<String>) -> Self {
         AgentError::Io(message.into())
     }
 
-    /// Any other exception with this message.
     pub fn other(message: impl Into<String>) -> Self {
         AgentError::Other(message.into())
     }
 
-    /// A `HerdrError(code, message)`.
     pub fn herdr(code: impl Into<String>, message: impl Into<String>) -> Self {
         AgentError::Herdr(HerdrError::new(code, message))
     }

@@ -3,10 +3,8 @@ package app.local1st.muxview.agent
 import app.local1st.muxview.json.Json
 import app.local1st.muxview.json.JsonVal
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.File
-import kotlin.io.path.createTempDirectory
 
 /** The samples in spec/completion/cases.json, which iOS runs too, and the generated lists. */
 class AgentCompletionTest {
@@ -33,13 +31,6 @@ class AgentCompletionTest {
         return AgentCompletionToken(kind, parts[1].long().toInt(), parts[2].long().toInt(), parts[3].str())
     }
 
-    private fun source(tag: String): AgentCommandSource = when (tag) {
-        "user" -> AgentCommandSource.USER
-        "project" -> AgentCommandSource.PROJECT
-        "builtIn" -> AgentCommandSource.BUILT_IN
-        else -> AgentCommandSource.PLUGIN
-    }
-
     @Test
     fun tokens() {
         for (sample in cases["tokens"]!!.arr()) {
@@ -60,48 +51,5 @@ class AgentCompletionTest {
         }
     }
 
-    private fun AgentCommandSource.tag(): String = when (this) {
-        AgentCommandSource.USER -> "user"
-        AgentCommandSource.PROJECT -> "project"
-        AgentCommandSource.BUILT_IN -> "builtIn"
-        AgentCommandSource.PLUGIN -> "plugin"
-    }
-
-    @Test
-    fun fileSearchParsesToTheEndMarker() {
-        assertEquals(listOf("a.md", "src/b.ts"), AgentFileSearch.parse("a.md\nsrc/b.ts\nxf-done\n"))
-        assertNull(AgentFileSearch.parse("a.md\n"))
-    }
-
     // ---- The scripts, run here by /bin/sh on made-up folders ----
-
-    private fun sh(command: String): String {
-        val process = ProcessBuilder("/bin/sh", "-c", command).redirectErrorStream(false).start()
-        val out = process.inputStream.readBytes().toString(Charsets.UTF_8)
-        process.waitFor()
-        return out
-    }
-
-    private fun write(file: File, text: String) {
-        file.parentFile.mkdirs()
-        file.writeText(text)
-    }
-
-    @Test
-    fun fileSearchKeepsToGitsList() {
-        if (sh("command -v git").isBlank()) return
-        val dir = createTempDirectory("muxview-git").toFile()
-        try {
-            write(File(dir, ".gitignore"), "build/\n")
-            write(File(dir, "build/out.js"), "x")
-            write(File(dir, "lib/tool.js"), "x")
-            sh("cd '${dir.path}' && git init -q . && git add lib/tool.js .gitignore")
-            write(File(dir, "lib/new.js"), "x")
-            val found = AgentFileSearch.parse(sh(AgentFileSearch.command(dir.path, "js")))!!
-            assertEquals(setOf("lib/tool.js", "lib/new.js"), found.toSet())
-        } finally {
-            dir.deleteRecursively()
-        }
-    }
-
 }

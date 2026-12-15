@@ -811,8 +811,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_attachment_reference(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_attachment_remote_name(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_attachment_token(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_completion_apply(
@@ -823,15 +821,19 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_completion_file_items(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_func_completion_files_narrowed(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_func_completion_limit(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_completion_merged(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_completion_near_score(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_completion_token(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_claude_activity_from_ansi(
+    external fun uniffi_muxview_ffi_checksum_func_agent_session_title(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_agents_live_summary(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_session_project_name(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_func_sessions_live(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_activity_line(
     ): Int
@@ -839,15 +841,9 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_is_side_question(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_claude_side_question(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_switch_codes(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_codex_new_session_starts(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_codex_new_session_starts_fresh(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_codex_output_background_commands(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_codex_output_is_command(
     ): Int
@@ -869,27 +865,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_herdr_sanitize_session_name(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_input_box_plain_text(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_live_look_on(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_live_mode_saves(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_live_step_on(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_live_switch_info(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_live_switch_saves(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_process_session_moves_on(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_process_session_starts_new(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_screens_activity(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_screens_dialog_keys(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_screens_idle_dialog(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_screens_keys_pressed(
     ): Int
@@ -907,35 +889,21 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_session_search_verify(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_side_question_copy_key(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_agent_model_display(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_settings_applying(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_settings_applying_plugin(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_claude_settings_known_models(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_settings_offered_models(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_settings_read(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_codex_catalog_command_lines(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_codex_catalog_display_name(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_codex_catalog_efforts(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_codex_catalog_from_json(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_codex_catalog_listed(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_codex_catalog_model(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_codex_catalog_parse(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_codex_catalog_to_json(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_codex_config_editable(
     ): Int
@@ -953,8 +921,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_document_kind_info(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_documents_constants(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_documents_list_command(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_documents_name_problem(
@@ -965,17 +931,9 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_documents_parse_list(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_documents_sorted(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_documents_summarize(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_frontmatter_encode(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_permissions_applying(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_permissions_cleaned(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_permissions_known_modes(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_permissions_offered_modes(
     ): Int
@@ -994,8 +952,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_muxview_ffi_checksum_func_start_constants(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_start_options_arguments(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_start_options_codex_preset(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_start_options_codex_preset_label(
     ): Int
@@ -1039,45 +995,21 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_text_head_cut_at_boundary(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_tool_output_constants(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_tool_output_folds(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_tool_output_line_count(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_tool_output_occurrence_in(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_tool_output_parts(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_tool_output_preview(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_tool_output_preview_lines(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_transcript_clipped(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_transcript_codex_script_commands(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_transcript_constants(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_transcript_duration(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_transcript_element(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_transcript_input_summary(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_transcript_may_contain(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_transcript_note_text(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_transcript_one_line(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_transcript_parse(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_func_transcript_result_text(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_func_transcript_step_headings(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_func_transcript_unwrapping(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_add(
     ): Int
@@ -1123,8 +1055,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_forget_closed_idle(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_forget_opened(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_note_closed_idle(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_note_started(
@@ -1141,8 +1071,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagenthost_exec(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_ansi_screen(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_answer(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_close_codex_picker(
@@ -1151,25 +1079,17 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_close_live_picker(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_codex_command_output(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_codex_conversation(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_codex_footer(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_codex_models(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_codex_screen(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_codex_session_holding(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_commands(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_completion_files(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_dialog(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_dialog_read(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_focus(
     ): Int
@@ -1213,8 +1133,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_run(
     ): Int
-    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_run_bytes(
-    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_run_packed(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_screen(
@@ -1222,8 +1140,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_send_keys(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_session(
-    ): Int
-    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_session_after_clear(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_session_after_new(
     ): Int
@@ -1378,8 +1294,6 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_muxview_ffi_fn_method_ffiagenthostmemory_forget_closed_idle(`ptr`: Long,`kind`: RustBuffer.ByValue,`session`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_muxview_ffi_fn_method_ffiagenthostmemory_forget_opened(`ptr`: Long,`kind`: RustBuffer.ByValue,`sessionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
     external fun uniffi_muxview_ffi_fn_method_ffiagenthostmemory_note_closed_idle(`ptr`: Long,`kind`: RustBuffer.ByValue,`sessions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_muxview_ffi_fn_method_ffiagenthostmemory_note_started(`ptr`: Long,`agentId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1408,8 +1322,6 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_muxview_ffi_fn_constructor_ffiagentremote_new(`host`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_ansi_screen(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_answer(`ptr`: Long,`agent`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_close_codex_picker(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1418,25 +1330,17 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_close_live_picker(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
-    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_codex_command_output(`ptr`: Long,`agent`: RustBuffer.ByValue,`command`: RustBuffer.ByValue,`before`: RustBuffer.ByValue,`timeoutMs`: Long,`cancelled`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_codex_conversation(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_codex_footer(`ptr`: Long,`agent`: RustBuffer.ByValue,`tries`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_codex_models(`ptr`: Long,`home`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_codex_screen(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_codex_session_holding(`ptr`: Long,`home`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,`cwd`: RustBuffer.ByValue,`excluding`: RustBuffer.ByValue,`sentAtMs`: Long,`minutes`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_commands(`ptr`: Long,`home`: RustBuffer.ByValue,`cwd`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_completion_files(`ptr`: Long,`cwd`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_dialog(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_dialog_read(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_focus(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1480,8 +1384,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_run(`ptr`: Long,`command`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_run_bytes(`ptr`: Long,`command`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_run_packed(`ptr`: Long,`lines`: RustBuffer.ByValue,`timeoutSeconds`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_screen(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1489,8 +1391,6 @@ internal object UniffiLib {
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_send_keys(`ptr`: Long,`agent`: RustBuffer.ByValue,`keys`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_session(`ptr`: Long,`home`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_session_after_clear(`ptr`: Long,`agent`: RustBuffer.ByValue,`oldSessionId`: RustBuffer.ByValue,`oldLogPath`: RustBuffer.ByValue,`sentAtMs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_session_after_new(`ptr`: Long,`agent`: RustBuffer.ByValue,`oldSessionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1592,8 +1492,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_attachment_reference(`path`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_attachment_remote_name(`preferred`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_attachment_token(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_completion_apply(`text`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`item`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1604,15 +1502,19 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_completion_file_items(`paths`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_completion_files_narrowed(`listedFor`: RustBuffer.ByValue,`paths`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_completion_limit(uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_muxview_ffi_fn_func_completion_merged(`kind`: RustBuffer.ByValue,`custom`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_completion_near_score(`query`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_completion_token(`text`: RustBuffer.ByValue,`cursor`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_claude_activity_from_ansi(`ansiScreen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_muxview_ffi_fn_func_agent_session_title(`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_agents_live_summary(`agents`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_session_project_name(`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_sessions_live(`sessions`: RustBuffer.ByValue,`agents`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_claude_activity_line(`activity`: RustBuffer.ByValue,`seconds`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1620,16 +1522,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_claude_is_side_question(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_muxview_ffi_fn_func_claude_side_question(`screen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_claude_switch_codes(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_codex_new_session_starts(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
     external fun uniffi_muxview_ffi_fn_func_codex_new_session_starts_fresh(`dialog`: RustBuffer.ByValue,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_muxview_ffi_fn_func_codex_output_background_commands(`output`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_codex_output_is_command(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_muxview_ffi_fn_func_codex_picker_current(`picker`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1650,27 +1546,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_herdr_sanitize_session_name(`raw`: RustBuffer.ByValue,`fallback`: RustBuffer.ByValue,`maxLength`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_input_box_plain_text(`screen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_live_look_on(`kind`: RustBuffer.ByValue,`screen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_live_mode_saves(`kind`: RustBuffer.ByValue,`current`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_live_step_on(`kind`: RustBuffer.ByValue,`screen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_live_switch_info(`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_live_switch_saves(`kind`: RustBuffer.ByValue,`what`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_process_session_moves_on(`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_muxview_ffi_fn_func_process_session_starts_new(`text`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_muxview_ffi_fn_func_screens_activity(`kind`: RustBuffer.ByValue,`screen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_screens_dialog_keys(`kind`: RustBuffer.ByValue,`dialog`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_screens_idle_dialog(`kind`: RustBuffer.ByValue,`screen`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_screens_keys_pressed(`key`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`dialog`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1688,35 +1570,21 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_muxview_ffi_fn_func_session_search_verify(`hit`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_side_question_copy_key(uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_agent_model_display(`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_claude_settings_applying(`model`: RustBuffer.ByValue,`settings`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_claude_settings_applying_plugin(`key`: RustBuffer.ByValue,`enabled`: Byte,`settings`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_claude_settings_known_models(uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_claude_settings_offered_models(`model`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_claude_settings_read(`settings`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_codex_catalog_command_lines(`home`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_codex_catalog_display_name(`slug`: RustBuffer.ByValue,`catalog`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_codex_catalog_efforts(`catalog`: RustBuffer.ByValue,`slug`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_codex_catalog_from_json(`json`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_codex_catalog_listed(`catalog`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_codex_catalog_model(`catalog`: RustBuffer.ByValue,`slug`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_codex_catalog_parse(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_codex_catalog_to_json(`catalog`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_codex_config_editable(`key`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
@@ -1734,8 +1602,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_document_kind_info(`kind`: RustBuffer.ByValue,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_documents_constants(uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_documents_list_command(`kind`: RustBuffer.ByValue,`home`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_documents_name_problem(`name`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1746,17 +1612,9 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_documents_parse_list(`output`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`home`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_documents_sorted(`items`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_documents_summarize(`kind`: RustBuffer.ByValue,`agent`: RustBuffer.ByValue,`root`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`document`: Long,`excerpt`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_frontmatter_encode(`value`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_permissions_applying(`permissions`: RustBuffer.ByValue,`to`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_permissions_cleaned(`rule`: RustBuffer.ByValue,`existing`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_permissions_known_modes(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_permissions_offered_modes(`permissions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1775,8 +1633,6 @@ internal object UniffiLib {
     external fun uniffi_muxview_ffi_fn_func_start_constants(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_start_options_arguments(`options`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`codex`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_start_options_codex_preset(`approval`: RustBuffer.ByValue,`reviewer`: RustBuffer.ByValue,`sandbox`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_start_options_codex_preset_label(`preset`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1820,45 +1676,21 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_text_head_cut_at_boundary(`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_tool_output_constants(uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_tool_output_folds(`text`: RustBuffer.ByValue,`failed`: Byte,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_muxview_ffi_fn_func_tool_output_line_count(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_muxview_ffi_fn_func_tool_output_occurrence_in(`part`: RustBuffer.ByValue,`starts`: RustBuffer.ByValue,`occurrence`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_tool_output_parts(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_tool_output_preview(`text`: RustBuffer.ByValue,`failed`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_tool_output_preview_lines(`failed`: Byte,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_muxview_ffi_fn_func_transcript_clipped(`text`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_transcript_codex_script_commands(`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_transcript_constants(uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_transcript_duration(`ms`: Double,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_transcript_element(`tag`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_transcript_input_summary(`inputJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_transcript_may_contain(`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
-    external fun uniffi_muxview_ffi_fn_func_transcript_note_text(`raw`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_transcript_one_line(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_transcript_parse(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_transcript_result_text(`contentJson`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_transcript_step_headings(`run`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_muxview_ffi_fn_func_transcript_unwrapping(`tag`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_muxview_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1994,9 +1826,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_attachment_reference() and 0xFFFF) != 33907) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_attachment_remote_name() and 0xFFFF) != 32599) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_attachment_token() and 0xFFFF) != 30847) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2012,19 +1841,25 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_completion_file_items() and 0xFFFF) != 5141) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_muxview_ffi_checksum_func_completion_files_narrowed() and 0xFFFF) != 55518) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_muxview_ffi_checksum_func_completion_limit() and 0xFFFF) != 46777) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_completion_merged() and 0xFFFF) != 24268) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_completion_near_score() and 0xFFFF) != 52658) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_completion_token() and 0xFFFF) != 6820) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_claude_activity_from_ansi() and 0xFFFF) != 63174) {
+    if ((lib.uniffi_muxview_ffi_checksum_func_agent_session_title() and 0xFFFF) != 8418) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_agents_live_summary() and 0xFFFF) != 14121) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_session_project_name() and 0xFFFF) != 29987) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_func_sessions_live() and 0xFFFF) != 15513) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_claude_activity_line() and 0xFFFF) != 45682) {
@@ -2036,19 +1871,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_claude_is_side_question() and 0xFFFF) != 10527) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_claude_side_question() and 0xFFFF) != 20636) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_claude_switch_codes() and 0xFFFF) != 13769) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_codex_new_session_starts() and 0xFFFF) != 38687) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_codex_new_session_starts_fresh() and 0xFFFF) != 23579) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_codex_output_background_commands() and 0xFFFF) != 31223) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_codex_output_is_command() and 0xFFFF) != 55733) {
@@ -2081,16 +1907,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_herdr_sanitize_session_name() and 0xFFFF) != 34611) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_input_box_plain_text() and 0xFFFF) != 48803) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_live_look_on() and 0xFFFF) != 42233) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_live_mode_saves() and 0xFFFF) != 15851) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_live_step_on() and 0xFFFF) != 48048) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_live_switch_info() and 0xFFFF) != 25828) {
@@ -2099,19 +1916,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_live_switch_saves() and 0xFFFF) != 49523) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_process_session_moves_on() and 0xFFFF) != 30283) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_process_session_starts_new() and 0xFFFF) != 47708) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_screens_activity() and 0xFFFF) != 60269) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_screens_dialog_keys() and 0xFFFF) != 35729) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_screens_idle_dialog() and 0xFFFF) != 42337) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_screens_keys_pressed() and 0xFFFF) != 8800) {
@@ -2138,9 +1943,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_session_search_verify() and 0xFFFF) != 17782) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_side_question_copy_key() and 0xFFFF) != 21638) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_agent_model_display() and 0xFFFF) != 30132) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2150,16 +1952,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_claude_settings_applying_plugin() and 0xFFFF) != 45706) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_claude_settings_known_models() and 0xFFFF) != 22428) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_claude_settings_offered_models() and 0xFFFF) != 14276) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_claude_settings_read() and 0xFFFF) != 34269) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_codex_catalog_command_lines() and 0xFFFF) != 22010) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_codex_catalog_display_name() and 0xFFFF) != 7637) {
@@ -2169,18 +1965,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_codex_catalog_from_json() and 0xFFFF) != 37593) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_codex_catalog_listed() and 0xFFFF) != 58053) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_codex_catalog_model() and 0xFFFF) != 39160) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_codex_catalog_parse() and 0xFFFF) != 52740) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_codex_catalog_to_json() and 0xFFFF) != 38920) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_codex_config_editable() and 0xFFFF) != 48984) {
@@ -2207,9 +1991,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_document_kind_info() and 0xFFFF) != 29561) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_documents_constants() and 0xFFFF) != 29913) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_documents_list_command() and 0xFFFF) != 7619) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2225,22 +2006,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_documents_parse_list() and 0xFFFF) != 38680) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_documents_sorted() and 0xFFFF) != 48455) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_documents_summarize() and 0xFFFF) != 60698) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_frontmatter_encode() and 0xFFFF) != 43735) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_permissions_applying() and 0xFFFF) != 22398) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_permissions_cleaned() and 0xFFFF) != 60284) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_permissions_known_modes() and 0xFFFF) != 41089) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_permissions_offered_modes() and 0xFFFF) != 5427) {
@@ -2268,9 +2037,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_start_options_arguments() and 0xFFFF) != 60312) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_start_options_codex_preset() and 0xFFFF) != 13682) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_start_options_codex_preset_label() and 0xFFFF) != 49632) {
@@ -2336,9 +2102,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_text_head_cut_at_boundary() and 0xFFFF) != 42904) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_constants() and 0xFFFF) != 63086) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_folds() and 0xFFFF) != 20116) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2348,37 +2111,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_occurrence_in() and 0xFFFF) != 4783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_parts() and 0xFFFF) != 49155) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_preview() and 0xFFFF) != 5607) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_tool_output_preview_lines() and 0xFFFF) != 61706) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_clipped() and 0xFFFF) != 34324) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_codex_script_commands() and 0xFFFF) != 55328) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_constants() and 0xFFFF) != 24) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_duration() and 0xFFFF) != 22101) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_element() and 0xFFFF) != 3566) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_input_summary() and 0xFFFF) != 55986) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_transcript_may_contain() and 0xFFFF) != 31653) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_note_text() and 0xFFFF) != 46862) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_transcript_one_line() and 0xFFFF) != 30918) {
@@ -2387,13 +2123,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_transcript_parse() and 0xFFFF) != 9262) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_result_text() and 0xFFFF) != 61584) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_func_transcript_step_headings() and 0xFFFF) != 48876) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_func_transcript_unwrapping() and 0xFFFF) != 62555) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_add() and 0xFFFF) != 46847) {
@@ -2462,9 +2192,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_forget_closed_idle() and 0xFFFF) != 23225) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_forget_opened() and 0xFFFF) != 34877) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_note_closed_idle() and 0xFFFF) != 14779) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2489,9 +2216,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagenthost_exec() and 0xFFFF) != 40665) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_ansi_screen() and 0xFFFF) != 4223) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_answer() and 0xFFFF) != 33331) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2504,9 +2228,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_close_live_picker() and 0xFFFF) != 58566) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_codex_command_output() and 0xFFFF) != 34993) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_codex_conversation() and 0xFFFF) != 63661) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2516,12 +2237,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_codex_models() and 0xFFFF) != 44540) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_codex_screen() and 0xFFFF) != 24994) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_codex_session_holding() and 0xFFFF) != 14917) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_commands() and 0xFFFF) != 59462) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2529,9 +2244,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_dialog() and 0xFFFF) != 51517) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_dialog_read() and 0xFFFF) != 59326) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_focus() and 0xFFFF) != 15750) {
@@ -2597,9 +2309,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_run() and 0xFFFF) != 37354) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_run_bytes() and 0xFFFF) != 31476) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_run_packed() and 0xFFFF) != 11518) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2610,9 +2319,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_session() and 0xFFFF) != 39010) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_session_after_clear() and 0xFFFF) != 8841) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_session_after_new() and 0xFFFF) != 42062) {
@@ -4393,8 +4099,6 @@ public interface FfiAgentHostMemoryInterface {
     
     fun `forgetClosedIdle`(`kind`: FfiAgentKind, `session`: kotlin.String)
     
-    fun `forgetOpened`(`kind`: FfiAgentKind, `sessionId`: kotlin.String)
-    
     /**
      * The tabs of these sessions closed after sitting idle past the
      * prompt cache: a message resumes each in a new tab.
@@ -4564,20 +4268,6 @@ open class FfiAgentHostMemory: Disposable, AutoCloseable, FfiAgentHostMemoryInte
         
         FfiConverterTypeFfiAgentKind.lower(`kind`),
         FfiConverterString.lower(`session`),_status)
-}
-    }
-    
-    
-
-    override fun `forgetOpened`(`kind`: FfiAgentKind, `sessionId`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagenthostmemory_forget_opened(
-        it,
-        
-        FfiConverterTypeFfiAgentKind.lower(`kind`),
-        FfiConverterString.lower(`sessionId`),_status)
 }
     }
     
@@ -4772,8 +4462,6 @@ public object FfiConverterTypeFfiAgentHostMemory: FfiConverter<FfiAgentHostMemor
 
 public interface FfiAgentRemoteInterface {
     
-    fun `ansiScreen`(`agent`: HerdrAgent): kotlin.String
-    
     fun `answer`(`agent`: HerdrAgent, `key`: kotlin.String)
     
     fun `closeCodexPicker`(`agent`: HerdrAgent)
@@ -4782,29 +4470,17 @@ public interface FfiAgentRemoteInterface {
     
     fun `closeLivePicker`(`agent`: HerdrAgent)
     
-    /**
-     * Sends a command Codex answers in its conversation and waits for the
-     * answer; null when none came before the timeout or `cancelled`.
-     */
-    fun `codexCommandOutput`(`agent`: HerdrAgent, `command`: kotlin.String, `before`: List<kotlin.String>?, `timeoutMs`: kotlin.Long, `cancelled`: FfiCancelled): kotlin.String?
-    
     fun `codexConversation`(`agent`: HerdrAgent): List<kotlin.String>?
     
     fun `codexFooter`(`agent`: HerdrAgent, `tries`: kotlin.Int): CodexScreensFooter?
     
     fun `codexModels`(`home`: FfiAgentHome): CodexModelCatalog?
     
-    fun `codexScreen`(`agent`: HerdrAgent): CodexScreensLook
-    
-    fun `codexSessionHolding`(`home`: FfiAgentHome, `text`: kotlin.String, `cwd`: kotlin.String, `excluding`: List<kotlin.String>, `sentAtMs`: kotlin.Long, `minutes`: kotlin.Int): kotlin.String?
-    
     fun `commands`(`home`: FfiAgentHome, `cwd`: kotlin.String?): List<AgentCommand>
     
     fun `completionFiles`(`cwd`: kotlin.String, `query`: kotlin.String): List<kotlin.String>
     
     fun `dialog`(`agent`: HerdrAgent): kotlin.String
-    
-    fun `dialogRead`(`agent`: HerdrAgent): AgentDialogRead
     
     fun `focus`(`agent`: HerdrAgent)
     
@@ -4858,8 +4534,6 @@ public interface FfiAgentRemoteInterface {
      */
     fun `run`(`command`: kotlin.String, `timeoutSeconds`: kotlin.Int): kotlin.String
     
-    fun `runBytes`(`command`: kotlin.String, `timeoutSeconds`: kotlin.Int): kotlin.ByteArray
-    
     /**
      * Runs a script whose output comes back gzipped, and unpacks it.
      */
@@ -4870,8 +4544,6 @@ public interface FfiAgentRemoteInterface {
     fun `sendKeys`(`agent`: HerdrAgent, `keys`: List<kotlin.String>)
     
     fun `session`(`home`: FfiAgentHome, `id`: kotlin.String): FfiAgentSession?
-    
-    fun `sessionAfterClear`(`agent`: HerdrAgent, `oldSessionId`: kotlin.String, `oldLogPath`: kotlin.String, `sentAtMs`: kotlin.Long): kotlin.String?
     
     fun `sessionAfterNew`(`agent`: HerdrAgent, `oldSessionId`: kotlin.String): kotlin.String?
     
@@ -5028,21 +4700,6 @@ open class FfiAgentRemote: Disposable, AutoCloseable, FfiAgentRemoteInterface
     }
 
     
-    @Throws(FfiException::class)override fun `ansiScreen`(`agent`: HerdrAgent): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_ansi_screen(
-        it,
-        
-        FfiConverterTypeHerdrAgent.lower(`agent`),_status)
-}
-    }
-    )
-    }
-    
-
-    
     @Throws(FfiException::class)override fun `answer`(`agent`: HerdrAgent, `key`: kotlin.String)
         = 
     callWithHandle {
@@ -5104,29 +4761,6 @@ open class FfiAgentRemote: Disposable, AutoCloseable, FfiAgentRemoteInterface
     
 
     
-    /**
-     * Sends a command Codex answers in its conversation and waits for the
-     * answer; null when none came before the timeout or `cancelled`.
-     */
-    @Throws(FfiException::class)override fun `codexCommandOutput`(`agent`: HerdrAgent, `command`: kotlin.String, `before`: List<kotlin.String>?, `timeoutMs`: kotlin.Long, `cancelled`: FfiCancelled): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_codex_command_output(
-        it,
-        
-        FfiConverterTypeHerdrAgent.lower(`agent`),
-        FfiConverterString.lower(`command`),
-        FfiConverterOptionalSequenceString.lower(`before`),
-        FfiConverterLong.lower(`timeoutMs`),
-        FfiConverterTypeFfiCancelled.lower(`cancelled`),_status)
-}
-    }
-    )
-    }
-    
-
-    
     @Throws(FfiException::class)override fun `codexConversation`(`agent`: HerdrAgent): List<kotlin.String>? {
             return FfiConverterOptionalSequenceString.lift(
     callWithHandle {
@@ -5173,41 +4807,6 @@ open class FfiAgentRemote: Disposable, AutoCloseable, FfiAgentRemoteInterface
     
 
     
-    @Throws(FfiException::class)override fun `codexScreen`(`agent`: HerdrAgent): CodexScreensLook {
-            return FfiConverterTypeCodexScreensLook.lift(
-    callWithHandle {
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_codex_screen(
-        it,
-        
-        FfiConverterTypeHerdrAgent.lower(`agent`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(FfiException::class)override fun `codexSessionHolding`(`home`: FfiAgentHome, `text`: kotlin.String, `cwd`: kotlin.String, `excluding`: List<kotlin.String>, `sentAtMs`: kotlin.Long, `minutes`: kotlin.Int): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_codex_session_holding(
-        it,
-        
-        FfiConverterTypeFfiAgentHome.lower(`home`),
-        FfiConverterString.lower(`text`),
-        FfiConverterString.lower(`cwd`),
-        FfiConverterSequenceString.lower(`excluding`),
-        FfiConverterLong.lower(`sentAtMs`),
-        FfiConverterInt.lower(`minutes`),_status)
-}
-    }
-    )
-    }
-    
-
-    
     @Throws(FfiException::class)override fun `commands`(`home`: FfiAgentHome, `cwd`: kotlin.String?): List<AgentCommand> {
             return FfiConverterSequenceTypeAgentCommand.lift(
     callWithHandle {
@@ -5245,21 +4844,6 @@ open class FfiAgentRemote: Disposable, AutoCloseable, FfiAgentRemoteInterface
     callWithHandle {
     uniffiRustCallWithError(FfiException) { _status ->
     UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_dialog(
-        it,
-        
-        FfiConverterTypeHerdrAgent.lower(`agent`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(FfiException::class)override fun `dialogRead`(`agent`: HerdrAgent): AgentDialogRead {
-            return FfiConverterTypeAgentDialogRead.lift(
-    callWithHandle {
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_dialog_read(
         it,
         
         FfiConverterTypeHerdrAgent.lower(`agent`),_status)
@@ -5612,22 +5196,6 @@ open class FfiAgentRemote: Disposable, AutoCloseable, FfiAgentRemoteInterface
     
 
     
-    @Throws(FfiException::class)override fun `runBytes`(`command`: kotlin.String, `timeoutSeconds`: kotlin.Int): kotlin.ByteArray {
-            return FfiConverterByteArray.lift(
-    callWithHandle {
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_run_bytes(
-        it,
-        
-        FfiConverterString.lower(`command`),
-        FfiConverterInt.lower(`timeoutSeconds`),_status)
-}
-    }
-    )
-    }
-    
-
-    
     /**
      * Runs a script whose output comes back gzipped, and unpacks it.
      */
@@ -5686,24 +5254,6 @@ open class FfiAgentRemote: Disposable, AutoCloseable, FfiAgentRemoteInterface
         
         FfiConverterTypeFfiAgentHome.lower(`home`),
         FfiConverterString.lower(`id`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(FfiException::class)override fun `sessionAfterClear`(`agent`: HerdrAgent, `oldSessionId`: kotlin.String, `oldLogPath`: kotlin.String, `sentAtMs`: kotlin.Long): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(FfiException) { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_session_after_clear(
-        it,
-        
-        FfiConverterTypeHerdrAgent.lower(`agent`),
-        FfiConverterString.lower(`oldSessionId`),
-        FfiConverterString.lower(`oldLogPath`),
-        FfiConverterLong.lower(`sentAtMs`),_status)
 }
     }
     )
@@ -7547,44 +7097,6 @@ public object FfiConverterTypeAgentDialogLayoutChoice: FfiConverterRustBuffer<Ag
 
 
 
-data class AgentDialogRead (
-    val `text`: kotlin.String
-    , 
-    val `layout`: AgentDialogLayout?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeAgentDialogRead: FfiConverterRustBuffer<AgentDialogRead> {
-    override fun read(buf: ByteBuffer): AgentDialogRead {
-        return AgentDialogRead(
-            FfiConverterString.read(buf),
-            FfiConverterOptionalTypeAgentDialogLayout.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: AgentDialogRead) = (
-            FfiConverterString.allocationSize(value.`text`) +
-            FfiConverterOptionalTypeAgentDialogLayout.allocationSize(value.`layout`)
-    )
-
-    override fun write(value: AgentDialogRead, buf: ByteBuffer) {
-            FfiConverterString.write(value.`text`, buf)
-            FfiConverterOptionalTypeAgentDialogLayout.write(value.`layout`, buf)
-    }
-}
-
-
-
 data class AgentDocumentSummary (
     val `kind`: AgentDocumentKind
     , 
@@ -8776,49 +8288,6 @@ public object FfiConverterTypeCodexScreensFooter: FfiConverterRustBuffer<CodexSc
 
 
 
-data class CodexScreensLook (
-    val `dialog`: kotlin.String?
-    , 
-    val `background`: kotlin.Int?
-    , 
-    val `footer`: CodexScreensFooter?
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeCodexScreensLook: FfiConverterRustBuffer<CodexScreensLook> {
-    override fun read(buf: ByteBuffer): CodexScreensLook {
-        return CodexScreensLook(
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterOptionalTypeCodexScreensFooter.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: CodexScreensLook) = (
-            FfiConverterOptionalString.allocationSize(value.`dialog`) +
-            FfiConverterOptionalInt.allocationSize(value.`background`) +
-            FfiConverterOptionalTypeCodexScreensFooter.allocationSize(value.`footer`)
-    )
-
-    override fun write(value: CodexScreensLook, buf: ByteBuffer) {
-            FfiConverterOptionalString.write(value.`dialog`, buf)
-            FfiConverterOptionalInt.write(value.`background`, buf)
-            FfiConverterOptionalTypeCodexScreensFooter.write(value.`footer`, buf)
-    }
-}
-
-
-
 data class CodexScreensPicker (
     val `title`: kotlin.String
     , 
@@ -9081,6 +8550,29 @@ data class FfiAgentSession (
     val `detailsLoaded`: kotlin.Boolean
     , 
     val `earlierParts`: List<kotlin.String>
+    , 
+    /**
+     * The first line of the title or prompt, short enough for a list row.
+     */
+    val `displayTitle`: kotlin.String?
+    , 
+    /**
+     * Groups sessions into projects: the working folder when known, else
+     * the folder the agent keeps that folder's logs in.
+     */
+    val `projectKey`: kotlin.String
+    , 
+    /**
+     * The project's name; `None` for a session in none, such as a Codex
+     * session whose working folder is not known (its log's folder is the day
+     * it ran).
+     */
+    val `projectName`: kotlin.String?
+    , 
+    /**
+     * Whether a list still has to read the log.
+     */
+    val `needsDetails`: kotlin.Boolean
     
 ){
     
@@ -9108,6 +8600,10 @@ public object FfiConverterTypeFfiAgentSession: FfiConverterRustBuffer<FfiAgentSe
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -9122,7 +8618,11 @@ public object FfiConverterTypeFfiAgentSession: FfiConverterRustBuffer<FfiAgentSe
             FfiConverterOptionalString.allocationSize(value.`firstPrompt`) +
             FfiConverterOptionalString.allocationSize(value.`cwd`) +
             FfiConverterBoolean.allocationSize(value.`detailsLoaded`) +
-            FfiConverterSequenceString.allocationSize(value.`earlierParts`)
+            FfiConverterSequenceString.allocationSize(value.`earlierParts`) +
+            FfiConverterOptionalString.allocationSize(value.`displayTitle`) +
+            FfiConverterString.allocationSize(value.`projectKey`) +
+            FfiConverterOptionalString.allocationSize(value.`projectName`) +
+            FfiConverterBoolean.allocationSize(value.`needsDetails`)
     )
 
     override fun write(value: FfiAgentSession, buf: ByteBuffer) {
@@ -9137,6 +8637,10 @@ public object FfiConverterTypeFfiAgentSession: FfiConverterRustBuffer<FfiAgentSe
             FfiConverterOptionalString.write(value.`cwd`, buf)
             FfiConverterBoolean.write(value.`detailsLoaded`, buf)
             FfiConverterSequenceString.write(value.`earlierParts`, buf)
+            FfiConverterOptionalString.write(value.`displayTitle`, buf)
+            FfiConverterString.write(value.`projectKey`, buf)
+            FfiConverterOptionalString.write(value.`projectName`, buf)
+            FfiConverterBoolean.write(value.`needsDetails`, buf)
     }
 }
 
@@ -9894,44 +9398,6 @@ public object FfiConverterTypeFfiDocumentKindInfo: FfiConverterRustBuffer<FfiDoc
 
 
 
-data class FfiDocumentsConstants (
-    val `doneMarker`: kotlin.String
-    , 
-    val `headBytes`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFfiDocumentsConstants: FfiConverterRustBuffer<FfiDocumentsConstants> {
-    override fun read(buf: ByteBuffer): FfiDocumentsConstants {
-        return FfiDocumentsConstants(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FfiDocumentsConstants) = (
-            FfiConverterString.allocationSize(value.`doneMarker`) +
-            FfiConverterInt.allocationSize(value.`headBytes`)
-    )
-
-    override fun write(value: FfiDocumentsConstants, buf: ByteBuffer) {
-            FfiConverterString.write(value.`doneMarker`, buf)
-            FfiConverterInt.write(value.`headBytes`, buf)
-    }
-}
-
-
-
 /**
  * An entry with every field, `reply`, `mark` and `call` included (the
  * core's equality leaves those out; this one doesn't).
@@ -10124,6 +9590,26 @@ data class FfiHerdrConstants (
      * Herdr's own default session, the one every device shares.
      */
     val `herdrDefaultSession`: kotlin.String
+    , 
+    /**
+     * The session herdr-core's agents carry, and the one Rex's do: names no
+     * Herdr session can have.
+     */
+    val `coreSession`: kotlin.String
+    , 
+    val `rexSession`: kotlin.String
+    , 
+    /**
+     * The PATH a login shell gets before a program is looked for, so a
+     * terminal finds the same ones.
+     */
+    val `pathExport`: kotlin.String
+    , 
+    /**
+     * `$rx`: where Superlogical's `rex` is, told from another program of
+     * that name. It holds no single quote.
+     */
+    val `rexResolve`: kotlin.String
     
 ){
     
@@ -10142,17 +9628,29 @@ public object FfiConverterTypeFfiHerdrConstants: FfiConverterRustBuffer<FfiHerdr
         return FfiHerdrConstants(
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: FfiHerdrConstants) = (
             FfiConverterString.allocationSize(value.`defaultSessionName`) +
-            FfiConverterString.allocationSize(value.`herdrDefaultSession`)
+            FfiConverterString.allocationSize(value.`herdrDefaultSession`) +
+            FfiConverterString.allocationSize(value.`coreSession`) +
+            FfiConverterString.allocationSize(value.`rexSession`) +
+            FfiConverterString.allocationSize(value.`pathExport`) +
+            FfiConverterString.allocationSize(value.`rexResolve`)
     )
 
     override fun write(value: FfiHerdrConstants, buf: ByteBuffer) {
             FfiConverterString.write(value.`defaultSessionName`, buf)
             FfiConverterString.write(value.`herdrDefaultSession`, buf)
+            FfiConverterString.write(value.`coreSession`, buf)
+            FfiConverterString.write(value.`rexSession`, buf)
+            FfiConverterString.write(value.`pathExport`, buf)
+            FfiConverterString.write(value.`rexResolve`, buf)
     }
 }
 
@@ -10252,6 +9750,142 @@ public object FfiConverterTypeFfiInserted: FfiConverterRustBuffer<FfiInserted> {
     override fun write(value: FfiInserted, buf: ByteBuffer) {
             FfiConverterString.write(value.`text`, buf)
             FfiConverterInt.write(value.`cursor`, buf)
+    }
+}
+
+
+
+data class FfiLiveMatch (
+    /**
+     * Running agents by the id of the session they are in.
+     */
+    val `bySession`: Map<kotlin.String, HerdrAgent>
+    , 
+    /**
+     * Running agents whose log could not be told apart.
+     */
+    val `unmatched`: List<HerdrAgent>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLiveMatch: FfiConverterRustBuffer<FfiLiveMatch> {
+    override fun read(buf: ByteBuffer): FfiLiveMatch {
+        return FfiLiveMatch(
+            FfiConverterMapStringTypeHerdrAgent.read(buf),
+            FfiConverterSequenceTypeHerdrAgent.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLiveMatch) = (
+            FfiConverterMapStringTypeHerdrAgent.allocationSize(value.`bySession`) +
+            FfiConverterSequenceTypeHerdrAgent.allocationSize(value.`unmatched`)
+    )
+
+    override fun write(value: FfiLiveMatch, buf: ByteBuffer) {
+            FfiConverterMapStringTypeHerdrAgent.write(value.`bySession`, buf)
+            FfiConverterSequenceTypeHerdrAgent.write(value.`unmatched`, buf)
+    }
+}
+
+
+
+/**
+ * What [`sessions_live`] compares of a session.
+ */
+data class FfiLiveMatchRow (
+    val `id`: kotlin.String
+    , 
+    val `cwd`: kotlin.String?
+    , 
+    val `title`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLiveMatchRow: FfiConverterRustBuffer<FfiLiveMatchRow> {
+    override fun read(buf: ByteBuffer): FfiLiveMatchRow {
+        return FfiLiveMatchRow(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLiveMatchRow) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterOptionalString.allocationSize(value.`cwd`) +
+            FfiConverterOptionalString.allocationSize(value.`title`)
+    )
+
+    override fun write(value: FfiLiveMatchRow, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterOptionalString.write(value.`cwd`, buf)
+            FfiConverterOptionalString.write(value.`title`, buf)
+    }
+}
+
+
+
+/**
+ * How many of one agent's sessions wait for the person or work.
+ */
+data class FfiLiveSummary (
+    val `kind`: FfiAgentKind
+    , 
+    val `waiting`: kotlin.Int
+    , 
+    val `working`: kotlin.Int
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiLiveSummary: FfiConverterRustBuffer<FfiLiveSummary> {
+    override fun read(buf: ByteBuffer): FfiLiveSummary {
+        return FfiLiveSummary(
+            FfiConverterTypeFfiAgentKind.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiLiveSummary) = (
+            FfiConverterTypeFfiAgentKind.allocationSize(value.`kind`) +
+            FfiConverterInt.allocationSize(value.`waiting`) +
+            FfiConverterInt.allocationSize(value.`working`)
+    )
+
+    override fun write(value: FfiLiveSummary, buf: ByteBuffer) {
+            FfiConverterTypeFfiAgentKind.write(value.`kind`, buf)
+            FfiConverterInt.write(value.`waiting`, buf)
+            FfiConverterInt.write(value.`working`, buf)
     }
 }
 
@@ -10845,54 +10479,6 @@ public object FfiConverterTypeFfiTakenBack: FfiConverterRustBuffer<FfiTakenBack>
 
 
 
-/**
- * Past `preview_length` UTF-16 units an output folds even in a few lines;
- * a row of an open output holds at most `part_lines` lines and
- * `part_length` units.
- */
-data class FfiToolOutputConstants (
-    val `previewLength`: kotlin.Int
-    , 
-    val `partLines`: kotlin.Int
-    , 
-    val `partLength`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFfiToolOutputConstants: FfiConverterRustBuffer<FfiToolOutputConstants> {
-    override fun read(buf: ByteBuffer): FfiToolOutputConstants {
-        return FfiToolOutputConstants(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FfiToolOutputConstants) = (
-            FfiConverterInt.allocationSize(value.`previewLength`) +
-            FfiConverterInt.allocationSize(value.`partLines`) +
-            FfiConverterInt.allocationSize(value.`partLength`)
-    )
-
-    override fun write(value: FfiToolOutputConstants, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`previewLength`, buf)
-            FfiConverterInt.write(value.`partLines`, buf)
-            FfiConverterInt.write(value.`partLength`, buf)
-    }
-}
-
-
-
 data class FfiTranscript (
     val `agent`: FfiTranscriptAgent
     , 
@@ -11001,72 +10587,6 @@ public object FfiConverterTypeFfiTranscriptChange: FfiConverterRustBuffer<FfiTra
     override fun write(value: FfiTranscriptChange, buf: ByteBuffer) {
             FfiConverterInt.write(value.`keep`, buf)
             FfiConverterTypeFfiTranscript.write(value.`transcript`, buf)
-    }
-}
-
-
-
-/**
- * What the scanner keeps at most, in UTF-16 units, and the names it gives.
- */
-data class FfiTranscriptConstants (
-    val `messageLimit`: kotlin.Int
-    , 
-    val `toolInputLimit`: kotlin.Int
-    , 
-    val `toolResultLimit`: kotlin.Int
-    , 
-    val `unfilteredLineLimit`: kotlin.Int
-    , 
-    val `shownAttachmentTypes`: List<kotlin.String>
-    , 
-    val `webFetchAgent`: kotlin.String
-    , 
-    val `webFetchName`: kotlin.String
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeFfiTranscriptConstants: FfiConverterRustBuffer<FfiTranscriptConstants> {
-    override fun read(buf: ByteBuffer): FfiTranscriptConstants {
-        return FfiTranscriptConstants(
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterSequenceString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: FfiTranscriptConstants) = (
-            FfiConverterInt.allocationSize(value.`messageLimit`) +
-            FfiConverterInt.allocationSize(value.`toolInputLimit`) +
-            FfiConverterInt.allocationSize(value.`toolResultLimit`) +
-            FfiConverterInt.allocationSize(value.`unfilteredLineLimit`) +
-            FfiConverterSequenceString.allocationSize(value.`shownAttachmentTypes`) +
-            FfiConverterString.allocationSize(value.`webFetchAgent`) +
-            FfiConverterString.allocationSize(value.`webFetchName`)
-    )
-
-    override fun write(value: FfiTranscriptConstants, buf: ByteBuffer) {
-            FfiConverterInt.write(value.`messageLimit`, buf)
-            FfiConverterInt.write(value.`toolInputLimit`, buf)
-            FfiConverterInt.write(value.`toolResultLimit`, buf)
-            FfiConverterInt.write(value.`unfilteredLineLimit`, buf)
-            FfiConverterSequenceString.write(value.`shownAttachmentTypes`, buf)
-            FfiConverterString.write(value.`webFetchAgent`, buf)
-            FfiConverterString.write(value.`webFetchName`, buf)
     }
 }
 
@@ -13975,38 +13495,6 @@ public object FfiConverterOptionalTypeAgentLiveLook: FfiConverterRustBuffer<Agen
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeAgentLiveStep: FfiConverterRustBuffer<AgentLiveStep?> {
-    override fun read(buf: ByteBuffer): AgentLiveStep? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeAgentLiveStep.read(buf)
-    }
-
-    override fun allocationSize(value: AgentLiveStep?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeAgentLiveStep.allocationSize(value)
-        }
-    }
-
-    override fun write(value: AgentLiveStep?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeAgentLiveStep.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterOptionalTypeClaudeInputBox: FfiConverterRustBuffer<ClaudeInputBox?> {
     override fun read(buf: ByteBuffer): ClaudeInputBox? {
         if (buf.get().toInt() == 0) {
@@ -14061,102 +13549,6 @@ public object FfiConverterOptionalTypeClaudeLiveSettings: FfiConverterRustBuffer
         } else {
             buf.put(1)
             FfiConverterTypeClaudeLiveSettings.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeClaudeScreensActivity: FfiConverterRustBuffer<ClaudeScreensActivity?> {
-    override fun read(buf: ByteBuffer): ClaudeScreensActivity? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeClaudeScreensActivity.read(buf)
-    }
-
-    override fun allocationSize(value: ClaudeScreensActivity?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeClaudeScreensActivity.allocationSize(value)
-        }
-    }
-
-    override fun write(value: ClaudeScreensActivity?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeClaudeScreensActivity.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeClaudeScreensSideQuestion: FfiConverterRustBuffer<ClaudeScreensSideQuestion?> {
-    override fun read(buf: ByteBuffer): ClaudeScreensSideQuestion? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeClaudeScreensSideQuestion.read(buf)
-    }
-
-    override fun allocationSize(value: ClaudeScreensSideQuestion?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeClaudeScreensSideQuestion.allocationSize(value)
-        }
-    }
-
-    override fun write(value: ClaudeScreensSideQuestion?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeClaudeScreensSideQuestion.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterOptionalTypeCodexModel: FfiConverterRustBuffer<CodexModel?> {
-    override fun read(buf: ByteBuffer): CodexModel? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeCodexModel.read(buf)
-    }
-
-    override fun allocationSize(value: CodexModel?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeCodexModel.allocationSize(value)
-        }
-    }
-
-    override fun write(value: CodexModel?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeCodexModel.write(value, buf)
         }
     }
 }
@@ -15567,6 +14959,62 @@ public object FfiConverterSequenceTypeFfiInlineRun: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeFfiLiveMatchRow: FfiConverterRustBuffer<List<FfiLiveMatchRow>> {
+    override fun read(buf: ByteBuffer): List<FfiLiveMatchRow> {
+        val len = buf.getInt()
+        return List<FfiLiveMatchRow>(len) {
+            FfiConverterTypeFfiLiveMatchRow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiLiveMatchRow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiLiveMatchRow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiLiveMatchRow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiLiveMatchRow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiLiveSummary: FfiConverterRustBuffer<List<FfiLiveSummary>> {
+    override fun read(buf: ByteBuffer): List<FfiLiveSummary> {
+        val len = buf.getInt()
+        return List<FfiLiveSummary>(len) {
+            FfiConverterTypeFfiLiveSummary.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiLiveSummary>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiLiveSummary.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiLiveSummary>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiLiveSummary.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFfiOutboxMessage: FfiConverterRustBuffer<List<FfiOutboxMessage>> {
     override fun read(buf: ByteBuffer): List<FfiOutboxMessage> {
         val len = buf.getInt()
@@ -15669,34 +15117,6 @@ public object FfiConverterSequenceTypeFfiSearchMatch: FfiConverterRustBuffer<Lis
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiSearchMatch.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeFfiSpan: FfiConverterRustBuffer<List<FfiSpan>> {
-    override fun read(buf: ByteBuffer): List<FfiSpan> {
-        val len = buf.getInt()
-        return List<FfiSpan>(len) {
-            FfiConverterTypeFfiSpan.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<FfiSpan>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeFfiSpan.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<FfiSpan>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeFfiSpan.write(it, buf)
         }
     }
 }
@@ -15974,6 +15394,45 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
         }
     }
 }
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterMapStringTypeHerdrAgent: FfiConverterRustBuffer<Map<kotlin.String, HerdrAgent>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, HerdrAgent> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, HerdrAgent>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterTypeHerdrAgent.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, HerdrAgent>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterTypeHerdrAgent.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, HerdrAgent>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterTypeHerdrAgent.write(v, buf)
+        }
+    }
+}
         /**
          * Every agent the apps know, in the order they list them.
          */ fun `agentKinds`(): List<AgentKindInfo> {
@@ -16037,20 +15496,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
         
         FfiConverterString.lower(`path`),
         FfiConverterTypeFfiAgentKind.lower(`kind`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * A name for a file on the server, from the one the person's file has.
-         */ fun `attachmentRemoteName`(`preferred`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_attachment_remote_name(
-    
-        
-        FfiConverterString.lower(`preferred`),_status)
 }
     )
     }
@@ -16134,6 +15579,24 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
 
         /**
+         * The paths a word typed further (`query`) still matches in the listing made
+         * for the word before it, `listed_for`; `None` when the files have to be
+         * listed again.
+         */ fun `completionFilesNarrowed`(`listedFor`: kotlin.String, `paths`: List<kotlin.String>, `query`: kotlin.String): List<kotlin.String>? {
+            return FfiConverterOptionalSequenceString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_completion_files_narrowed(
+    
+        
+        FfiConverterString.lower(`listedFor`),
+        FfiConverterSequenceString.lower(`paths`),
+        FfiConverterString.lower(`query`),_status)
+}
+    )
+    }
+    
+
+        /**
          * How many items a list offers at most.
          */ fun `completionLimit`(): kotlin.Int {
             return FfiConverterInt.lift(
@@ -16141,37 +15604,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     UniffiLib.uniffi_muxview_ffi_fn_func_completion_limit(
     
         _status)
-}
-    )
-    }
-    
-
-        /**
-         * The agent's commands with the server's own (`custom`) among them.
-         */ fun `completionMerged`(`kind`: FfiAgentKind, `custom`: List<AgentCommand>): List<AgentCommand> {
-            return FfiConverterSequenceTypeAgentCommand.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_completion_merged(
-    
-        
-        FfiConverterTypeFfiAgentKind.lower(`kind`),
-        FfiConverterSequenceTypeAgentCommand.lower(`custom`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * How near `text` is to `query` when the letters are in order but apart;
-         * null when they aren't all there.
-         */ fun `completionNearScore`(`query`: kotlin.String, `text`: kotlin.String): kotlin.Double? {
-            return FfiConverterOptionalDouble.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_completion_near_score(
-    
-        
-        FfiConverterString.lower(`query`),
-        FfiConverterString.lower(`text`),_status)
 }
     )
     }
@@ -16192,13 +15624,62 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     )
     }
     
- fun `claudeActivityFromAnsi`(`ansiScreen`: kotlin.String): ClaudeScreensActivity? {
-            return FfiConverterOptionalTypeClaudeScreensActivity.lift(
+
+        /**
+         * The pane's title when it says something about the session, not only which
+         * program runs there.
+         */ fun `agentSessionTitle`(`agent`: HerdrAgent): kotlin.String? {
+            return FfiConverterOptionalString.lift(
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_claude_activity_from_ansi(
+    UniffiLib.uniffi_muxview_ffi_fn_func_agent_session_title(
     
         
-        FfiConverterString.lower(`ansiScreen`),_status)
+        FfiConverterTypeHerdrAgent.lower(`agent`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The counts for each agent's app row; an agent with neither is left out.
+         */ fun `agentsLiveSummary`(`agents`: List<HerdrAgent>): List<FfiLiveSummary> {
+            return FfiConverterSequenceTypeFfiLiveSummary.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_agents_live_summary(
+    
+        
+        FfiConverterSequenceTypeHerdrAgent.lower(`agents`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * The name of the project whose logs an agent keeps in the folder `key`,
+         * where no log says which working folder that is.
+         */ fun `sessionProjectName`(`key`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_session_project_name(
+    
+        
+        FfiConverterString.lower(`key`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Joins the listed logs with what Herdr says is running right now.
+         */ fun `sessionsLive`(`sessions`: List<FfiLiveMatchRow>, `agents`: List<HerdrAgent>, `kind`: FfiAgentKind): FfiLiveMatch {
+            return FfiConverterTypeFfiLiveMatch.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_sessions_live(
+    
+        
+        FfiConverterSequenceTypeFfiLiveMatchRow.lower(`sessions`),
+        FfiConverterSequenceTypeHerdrAgent.lower(`agents`),
+        FfiConverterTypeFfiAgentKind.lower(`kind`),_status)
 }
     )
     }
@@ -16249,40 +15730,12 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     )
     }
     
-
-        /**
-         * The `/btw` panel on the screen; null when there is none.
-         */ fun `claudeSideQuestion`(`screen`: kotlin.String): ClaudeScreensSideQuestion? {
-            return FfiConverterOptionalTypeClaudeScreensSideQuestion.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_claude_side_question(
-    
-        
-        FfiConverterString.lower(`screen`),_status)
-}
-    )
-    }
-    
  fun `claudeSwitchCodes`(): FfiClaudeSwitchCodes {
             return FfiConverterTypeFfiClaudeSwitchCodes.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_muxview_ffi_fn_func_claude_switch_codes(
     
         _status)
-}
-    )
-    }
-    
-
-        /**
-         * Whether `text` starts a new Codex session (`/new`, `/clear`).
-         */ fun `codexNewSessionStarts`(`text`: kotlin.String): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_codex_new_session_starts(
-    
-        
-        FfiConverterString.lower(`text`),_status)
 }
     )
     }
@@ -16298,20 +15751,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
         
         FfiConverterString.lower(`dialog`),
         FfiConverterString.lower(`key`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The background commands `/ps` lists; null when the output is not its.
-         */ fun `codexOutputBackgroundCommands`(`output`: kotlin.String): List<kotlin.String>? {
-            return FfiConverterOptionalSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_codex_output_background_commands(
-    
-        
-        FfiConverterString.lower(`output`),_status)
 }
     )
     }
@@ -16464,36 +15903,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
 
         /**
-         * A screen's text without its colours.
-         */ fun `inputBoxPlainText`(`screen`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_input_box_plain_text(
-    
-        
-        FfiConverterString.lower(`screen`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * What the screen says a Grok Build or an Antigravity CLI runs; null when
-         * its box is not on screen.
-         */ fun `liveLookOn`(`kind`: FfiAgentKind, `screen`: kotlin.String): AgentLiveLook? {
-            return FfiConverterOptionalTypeAgentLiveLook.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_live_look_on(
-    
-        
-        FfiConverterTypeFfiAgentKind.lower(`kind`),
-        FfiConverterString.lower(`screen`),_status)
-}
-    )
-    }
-    
-
-        /**
          * The file the agent writes when its mode goes from `current` to `target`.
          */ fun `liveModeSaves`(`kind`: FfiAgentKind, `current`: kotlin.String?, `target`: kotlin.String): kotlin.String? {
             return FfiConverterOptionalString.lift(
@@ -16504,21 +15913,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
         FfiConverterTypeFfiAgentKind.lower(`kind`),
         FfiConverterOptionalString.lower(`current`),
         FfiConverterString.lower(`target`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The picker step on the screen, if one of `/model` or `/effort` is up.
-         */ fun `liveStepOn`(`kind`: FfiAgentKind, `screen`: kotlin.String): AgentLiveStep? {
-            return FfiConverterOptionalTypeAgentLiveStep.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_live_step_on(
-    
-        
-        FfiConverterTypeFfiAgentKind.lower(`kind`),
-        FfiConverterString.lower(`screen`),_status)
 }
     )
     }
@@ -16552,51 +15946,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
 
         /**
-         * Whether an agent of `kind` moves to a new log of its own when its
-         * process carries on (Grok Build, the Antigravity CLI).
-         */ fun `processSessionMovesOn`(`kind`: FfiAgentKind): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_process_session_moves_on(
-    
-        
-        FfiConverterTypeFfiAgentKind.lower(`kind`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Whether `text` starts a new session in such an agent.
-         */ fun `processSessionStartsNew`(`text`: kotlin.String, `kind`: FfiAgentKind): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_process_session_starts_new(
-    
-        
-        FfiConverterString.lower(`text`),
-        FfiConverterTypeFfiAgentKind.lower(`kind`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The working line of `kind`'s screen.
-         */ fun `screensActivity`(`kind`: FfiAgentKind, `screen`: kotlin.String): ClaudeScreensActivity? {
-            return FfiConverterOptionalTypeClaudeScreensActivity.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_screens_activity(
-    
-        
-        FfiConverterTypeFfiAgentKind.lower(`kind`),
-        FfiConverterString.lower(`screen`),_status)
-}
-    )
-    }
-    
-
-        /**
          * The keys a dialog of `kind` offers, in its order.
          */ fun `screensDialogKeys`(`kind`: FfiAgentKind, `dialog`: kotlin.String): List<FfiDialogKey> {
             return FfiConverterSequenceTypeFfiDialogKey.lift(
@@ -16606,21 +15955,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
         
         FfiConverterTypeFfiAgentKind.lower(`kind`),
         FfiConverterString.lower(`dialog`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * A dialog `kind` shows while it waits; null when there is none.
-         */ fun `screensIdleDialog`(`kind`: FfiAgentKind, `screen`: kotlin.String): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_screens_idle_dialog(
-    
-        
-        FfiConverterTypeFfiAgentKind.lower(`kind`),
-        FfiConverterString.lower(`screen`),_status)
 }
     )
     }
@@ -16746,20 +16080,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
 
         /**
-         * The phone's copy key: Claude Code's `c` copies to the clipboard of the
-         * computer Herdr runs on.
-         */ fun `sideQuestionCopyKey`(): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_side_question_copy_key(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
          * A model id as people read it ("claude-opus-5-5" as "Opus 5.5").
          */ fun `agentModelDisplay`(`id`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
@@ -16807,19 +16127,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
 
         /**
-         * The models the picker offers, as Claude Code's aliases.
-         */ fun `claudeSettingsKnownModels`(): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_claude_settings_known_models(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
          * The rows to offer for a file whose `model` is `model`: not set, the
          * known aliases, and the file's own value when it is another.
          */ fun `claudeSettingsOfferedModels`(`model`: kotlin.String?): List<kotlin.String?> {
@@ -16844,20 +16151,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
         
         FfiConverterByteArray.lower(`settings`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The command that reads a home's models cache.
-         */ fun `codexCatalogCommandLines`(`home`: FfiAgentHome): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_codex_catalog_command_lines(
-    
-        
-        FfiConverterTypeFfiAgentHome.lower(`home`),_status)
 }
     )
     }
@@ -16896,60 +16189,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
         
         FfiConverterOptionalString.lower(`json`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The models Codex's picker lists.
-         */ fun `codexCatalogListed`(`catalog`: CodexModelCatalog): List<CodexModel> {
-            return FfiConverterSequenceTypeCodexModel.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_codex_catalog_listed(
-    
-        
-        FfiConverterTypeCodexModelCatalog.lower(`catalog`),_status)
-}
-    )
-    }
-    
- fun `codexCatalogModel`(`catalog`: CodexModelCatalog, `slug`: kotlin.String): CodexModel? {
-            return FfiConverterOptionalTypeCodexModel.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_codex_catalog_model(
-    
-        
-        FfiConverterTypeCodexModelCatalog.lower(`catalog`),
-        FfiConverterString.lower(`slug`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The catalog in the models cache's text.
-         */ fun `codexCatalogParse`(`text`: kotlin.String): CodexModelCatalog? {
-            return FfiConverterOptionalTypeCodexModelCatalog.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_codex_catalog_parse(
-    
-        
-        FfiConverterString.lower(`text`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The catalog as JSON text, for the apps to save.
-         */ fun `codexCatalogToJson`(`catalog`: CodexModelCatalog): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_codex_catalog_to_json(
-    
-        
-        FfiConverterTypeCodexModelCatalog.lower(`catalog`),_status)
 }
     )
     }
@@ -17054,16 +16293,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     )
     }
     
- fun `documentsConstants`(): FfiDocumentsConstants {
-            return FfiConverterTypeFfiDocumentsConstants.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_documents_constants(
-    
-        _status)
-}
-    )
-    }
-    
 
         /**
          * The command that lists a home's documents of `kind`.
@@ -17145,55 +16374,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
 
         /**
-         * The documents in the order the lists show them.
-         */ fun `documentsSorted`(`items`: List<AgentDocumentSummary>): List<AgentDocumentSummary> {
-            return FfiConverterSequenceTypeAgentDocumentSummary.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_documents_sorted(
-    
-        
-        FfiConverterSequenceTypeAgentDocumentSummary.lower(`items`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * A document's summary from its front matter and first lines: how a
-         * list shows it. `root` is the folder of its kind.
-         */ fun `documentsSummarize`(`kind`: AgentDocumentKind, `agent`: FfiAgentKind, `root`: kotlin.String, `path`: kotlin.String, `document`: FfiFrontmatterDocument, `excerpt`: List<kotlin.String>): AgentDocumentSummary {
-            return FfiConverterTypeAgentDocumentSummary.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_documents_summarize(
-    
-        
-        FfiConverterTypeAgentDocumentKind.lower(`kind`),
-        FfiConverterTypeFfiAgentKind.lower(`agent`),
-        FfiConverterString.lower(`root`),
-        FfiConverterString.lower(`path`),
-        FfiConverterTypeFfiFrontmatterDocument.lower(`document`),
-        FfiConverterSequenceString.lower(`excerpt`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * `value` as a header line writes it: quoted when YAML would read it as
-         * something else.
-         */ fun `frontmatterEncode`(`value`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_frontmatter_encode(
-    
-        
-        FfiConverterString.lower(`value`),_status)
-}
-    )
-    }
-    
-
-        /**
          * `to` with this block in place of its own, the rest of the file kept.
          */
     @Throws(FfiException::class) fun `permissionsApplying`(`permissions`: AgentPermissions, `to`: kotlin.ByteArray): kotlin.ByteArray {
@@ -17219,16 +16399,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
         
         FfiConverterString.lower(`rule`),
         FfiConverterSequenceString.lower(`existing`),_status)
-}
-    )
-    }
-    
- fun `permissionsKnownModes`(): List<kotlin.String> {
-            return FfiConverterSequenceString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_permissions_known_modes(
-    
-        _status)
 }
     )
     }
@@ -17345,22 +16515,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
         FfiConverterTypeAgentStartOptions.lower(`options`),
         FfiConverterTypeFfiAgentKind.lower(`kind`),
         FfiConverterOptionalTypeCodexModelCatalog.lower(`codex`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The preset a Codex config's approval policy, reviewer and sandbox make.
-         */ fun `startOptionsCodexPreset`(`approval`: kotlin.String?, `reviewer`: kotlin.String?, `sandbox`: kotlin.String?): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_start_options_codex_preset(
-    
-        
-        FfiConverterOptionalString.lower(`approval`),
-        FfiConverterOptionalString.lower(`reviewer`),
-        FfiConverterOptionalString.lower(`sandbox`),_status)
 }
     )
     }
@@ -17667,16 +16821,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     )
     }
     
- fun `toolOutputConstants`(): FfiToolOutputConstants {
-            return FfiConverterTypeFfiToolOutputConstants.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_tool_output_constants(
-    
-        _status)
-}
-    )
-    }
-    
 
         /**
          * Whether an output is long enough to fold.
@@ -17722,35 +16866,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
 
         /**
-         * An open output, cut into stretches of whole lines.
-         */ fun `toolOutputParts`(`text`: kotlin.String): List<FfiSpan> {
-            return FfiConverterSequenceTypeFfiSpan.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_tool_output_parts(
-    
-        
-        FfiConverterString.lower(`text`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * What a folded output shows.
-         */ fun `toolOutputPreview`(`text`: kotlin.String, `failed`: kotlin.Boolean): FfiSpan {
-            return FfiConverterTypeFfiSpan.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_tool_output_preview(
-    
-        
-        FfiConverterString.lower(`text`),
-        FfiConverterBoolean.lower(`failed`),_status)
-}
-    )
-    }
-    
-
-        /**
          * How many lines a folded output shows.
          */ fun `toolOutputPreviewLines`(`failed`: kotlin.Boolean): kotlin.Int {
             return FfiConverterInt.lift(
@@ -17765,88 +16880,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
 
         /**
-         * `text` cut to `limit` UTF-16 units, as the scanner cuts what it keeps.
-         */ fun `transcriptClipped`(`text`: kotlin.String, `limit`: kotlin.Int): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_clipped(
-    
-        
-        FfiConverterString.lower(`text`),
-        FfiConverterInt.lower(`limit`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The commands a Codex script runs, one per line.
-         */ fun `transcriptCodexScriptCommands`(`code`: kotlin.String): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_codex_script_commands(
-    
-        
-        FfiConverterString.lower(`code`),_status)
-}
-    )
-    }
-    
- fun `transcriptConstants`(): FfiTranscriptConstants {
-            return FfiConverterTypeFfiTranscriptConstants.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_constants(
-    
-        _status)
-}
-    )
-    }
-    
-
-        /**
-         * A turn's length as Claude Code writes it ("1m 2s").
-         */ fun `transcriptDuration`(`ms`: kotlin.Double): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_duration(
-    
-        
-        FfiConverterDouble.lower(`ms`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The text of the first `<tag>…</tag>` in `text`.
-         */ fun `transcriptElement`(`tag`: kotlin.String, `text`: kotlin.String): kotlin.String? {
-            return FfiConverterOptionalString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_element(
-    
-        
-        FfiConverterString.lower(`tag`),
-        FfiConverterString.lower(`text`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * A tool call's input (JSON text) as the line that heads it.
-         */ fun `transcriptInputSummary`(`inputJson`: kotlin.String?): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_input_summary(
-    
-        
-        FfiConverterOptionalString.lower(`inputJson`),_status)
-}
-    )
-    }
-    
-
-        /**
          * Whether a file of this name may hold a session log.
          */ fun `transcriptMayContain`(`name`: kotlin.String): kotlin.Boolean {
             return FfiConverterBoolean.lift(
@@ -17855,20 +16888,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
         
         FfiConverterString.lower(`name`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * What a command typed in the session printed, as the note shows it.
-         */ fun `transcriptNoteText`(`raw`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_note_text(
-    
-        
-        FfiConverterString.lower(`raw`),_status)
 }
     )
     }
@@ -17903,20 +16922,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
 
         /**
-         * A tool result's content (JSON text) as text.
-         */ fun `transcriptResultText`(`contentJson`: kotlin.String?): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_result_text(
-    
-        
-        FfiConverterOptionalString.lower(`contentJson`),_status)
-}
-    )
-    }
-    
-
-        /**
          * Each call in a run on a line of its own ("Ran  git status").
          */ fun `transcriptStepHeadings`(`run`: List<FfiEntry>): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
@@ -17925,21 +16930,6 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
         
         FfiConverterSequenceTypeFfiEntry.lower(`run`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * The text of every `<tag>…</tag>` wrapped around `text`, unwrapped.
-         */ fun `transcriptUnwrapping`(`tag`: kotlin.String, `text`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_muxview_ffi_fn_func_transcript_unwrapping(
-    
-        
-        FfiConverterString.lower(`tag`),
-        FfiConverterString.lower(`text`),_status)
 }
     )
     }

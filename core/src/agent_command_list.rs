@@ -3,13 +3,11 @@
 
 use crate::prelude::*;
 
-/// The slash commands each CLI offers by itself; see
-/// spec/completion/commands.json.
+/// The slash commands each CLI offers by itself; see spec/completion/commands.json.
 pub struct AgentCommandList;
 
 impl AgentCommandList {
-    /// Claude Code 2.1.337, 2026-12-07; aliases and hints from its command
-    /// definitions
+    /// Claude Code 2.1.337, 2026-12-07; aliases and hints from its command definitions
     pub fn claude() -> &'static [AgentCommand] {
         &CLAUDE
     }

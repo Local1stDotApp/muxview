@@ -105,19 +105,6 @@ class AgentDocumentTest {
     }
 
     @Test
-    fun valuesAreQuotedOnlyWhenYamlNeedsIt() {
-        assertEquals("release-notes", AgentFrontmatterDocument.encode("release-notes"))
-        assertEquals("Draft notes, then stop.", AgentFrontmatterDocument.encode("Draft notes, then stop."))
-        assertEquals("\"Use when: asked\"", AgentFrontmatterDocument.encode("Use when: asked"))
-        assertEquals("\"- starts like a list\"", AgentFrontmatterDocument.encode("- starts like a list"))
-        assertEquals("\"yes\"", AgentFrontmatterDocument.encode("yes"))
-        assertEquals("\"42\"", AgentFrontmatterDocument.encode("42"))
-        assertEquals("\"two\\nlines \\\"q\\\"\"", AgentFrontmatterDocument.encode("two\nlines \"q\""))
-        assertEquals("\"\"", AgentFrontmatterDocument.encode(""))
-        assertEquals("修复登录", AgentFrontmatterDocument.encode("修复登录"))
-    }
-
-    @Test
     fun aFileWithoutFrontMatterGetsOneWhenAKeyIsSet() {
         val document = AgentFrontmatterDocument(text = "Just text\n")
         assertNull(document.header)
@@ -259,34 +246,6 @@ class AgentDocumentTest {
 
     // Kotlin only: Swift's String rules, which the port follows. Every expectation
     // below is what the Swift original returns for the same input.
-
-    @Test
-    fun theOtherListCommandsAreTheSameAsOnIos() {
-        assertEquals(SUBAGENTS_COMMAND.replace("/agents'", "/commands'"), AgentDocuments.listCommand(AgentDocumentKind.COMMAND, home))
-        assertEquals(SUBAGENTS_COMMAND.replace("/agents'", "/rules'"), AgentDocuments.listCommand(AgentDocumentKind.RULE, home))
-        val codex = AgentHome(kind = AgentKind.CODEX, path = "/home/dev/.codex/", binaryInstalled = true)
-        assertEquals(SKILLS_COMMAND.replace("/.claude/", "/.codex/"), AgentDocuments.listCommand(AgentDocumentKind.SKILL, codex))
-        assertEquals("exec /bin/sh -c 'a; it'\\''s'", AgentShell.posix(listOf("a", "it's")))
-    }
-
-    @Test
-    fun quotingFollowsSwiftsCharacters() {
-        // A space or a colon with a mark on it is another character.
-        assertEquals("\" \u0301x\"", AgentFrontmatterDocument.encode(" \u0301x"))
-        assertEquals("a: \u0301b", AgentFrontmatterDocument.encode("a: \u0301b"))
-        assertEquals("a:\u0301", AgentFrontmatterDocument.encode("a:\u0301"))
-        // U+1FEF is canonically a backtick.
-        assertEquals("\"\u1fefx\"", AgentFrontmatterDocument.encode("\u1fefx"))
-        // Swift's Double reads these, so they are quoted ...
-        for (number in listOf("0x1A", "inf", "-Infinity", "nan(1)", "snan", ".5", "5.", "1e5", "+5")) {
-            assertEquals(number, "\"$number\"", AgentFrontmatterDocument.encode(number))
-        }
-        // ... and not these.
-        for (word in listOf("0X1A", "1_000", "nan(a)", "1e", "١٢")) {
-            assertEquals(word, word, AgentFrontmatterDocument.encode(word))
-        }
-        assertEquals("\"tab\\there\\r\\x01\\x7F\u0085\"", AgentFrontmatterDocument.encode("tab\there\r\u0001\u007f\u0085"))
-    }
 
     @Test
     fun namesAreAsciiWithNothingAfter() {

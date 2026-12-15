@@ -7,7 +7,6 @@ import app.local1st.muxview.ffi.codexConfigValue
 import app.local1st.muxview.ffi.setupCommand
 import app.local1st.muxview.ffi.setupParse
 
-
 /**
  * What the Setup tab shows next to its rows, read with one `exec`: how many
  * skills, subagents, commands, notes and rules there are, the settings file,

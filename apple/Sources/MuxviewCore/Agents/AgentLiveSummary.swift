@@ -1,4 +1,5 @@
 import Foundation
+import MuxviewFFI
 
 /// How many of one agent's sessions on a server need the person or are
 /// busy, for the meta line of its app row.
@@ -14,17 +15,11 @@ public struct AgentLiveSummary: Equatable, Sendable {
 
     public var isQuiet: Bool { waiting == 0 && working == 0 }
 
-    /// Counts per agent kind; panes running something else are left out.
+    /// The counts for each agent's app row; an agent with neither is left out.
     public static func byKind(_ agents: [HerdrAgent]) -> [AgentKind: AgentLiveSummary] {
-        var result: [AgentKind: AgentLiveSummary] = [:]
-        for agent in agents {
-            guard let kind = agent.kind else { continue }
-            switch agent.status {
-            case .blocked: result[kind, default: AgentLiveSummary()].waiting += 1
-            case .working: result[kind, default: AgentLiveSummary()].working += 1
-            case .idle, .done, .unknown: break
-            }
-        }
-        return result
+        guard !agents.isEmpty else { return [:] }
+        return Dictionary(uniqueKeysWithValues: agentsLiveSummary(agents: agents.map(\.ffi)).map {
+            (AgentKind($0.kind), AgentLiveSummary(waiting: Int($0.waiting), working: Int($0.working)))
+        })
     }
 }

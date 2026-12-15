@@ -4,7 +4,6 @@ import app.local1st.muxview.agent.transcript.SessionTranscript.BackgroundTask
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry.Kind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -23,18 +22,7 @@ class SessionTranscriptBackgroundTest {
             """"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_2","content":"Async agent launched successfully."}]}}""",
     )
 
-    private fun parse(lines: List<String>): SessionTranscript {
-        val whole = SessionTranscript.parse(lines.joinToString("\n"))!!
-        // Read line by line, as a growing log is, the same.
-        val scanner = SessionTranscriptScanner()
-        for (line in lines) {
-            val bytes = (line + "\n").toByteArray()
-            scanner.feed(bytes, 0, bytes.size)
-            scanner.snapshot()
-        }
-        assertEquals(whole, scanner.finish())
-        return whole
-    }
+    private fun parse(lines: List<String>): SessionTranscript = SessionTranscript.parse(lines.joinToString("\n"))!!
 
     @Test
     fun backgroundWorkOpensAndReportsBack() {

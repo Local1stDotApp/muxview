@@ -43,7 +43,7 @@ fn parse(lines: &[String]) -> SessionTranscript {
     let mut scanner = SessionTranscriptScanner::new();
     for line in lines {
         let bytes = format!("{line}\n").into_bytes();
-        scanner.feed(&bytes, 0, bytes.len() as i32);
+        scanner.feed(&bytes);
         scanner.snapshot(None, false);
     }
     assert_eq!(Some(whole.clone()), scanner.finish(None, false));

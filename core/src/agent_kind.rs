@@ -50,11 +50,6 @@ impl AgentKind {
         }
     }
 
-    /// The folder's own name, the last part of `folder_name`.
-    pub fn folder_leaf_name(self) -> &'static str {
-        AgentPath::name(self.folder_name())
-    }
-
     /// Product name; not translated.
     pub fn display_name(self) -> &'static str {
         match self {
@@ -156,15 +151,6 @@ impl AgentKind {
     /// the Antigravity CLI pick their own.
     pub fn takes_session_id(self) -> bool {
         self == AgentKind::Claude || self == AgentKind::Grok
-    }
-
-    /// The kind whose folder is named `for_folder_name`, the folder's own
-    /// name (not a path). A cheap first check; the store says whether the
-    /// folder at that path is the agent's.
-    pub fn kind(for_folder_name: &str) -> Option<AgentKind> {
-        AgentKind::ALL
-            .into_iter()
-            .find(|kind| kind.folder_leaf_name() == for_folder_name)
     }
 }
 
@@ -335,18 +321,6 @@ impl AgentShell {
     pub fn posix(lines: &[impl AsRef<str>]) -> String {
         let script = lines.iter().map(AsRef::as_ref).collect::<Vec<_>>();
         format!("exec /bin/sh -c {}", Self::quote(&script.join("; ")))
-    }
-}
-
-/// How the agent screens show a path.
-pub struct AgentDisplay;
-
-impl AgentDisplay {
-    /// The path between Unicode left-to-right isolate marks. A path reads
-    /// left to right in every language; without them, an Arabic or Hebrew
-    /// line moves the leading "~/." to its far end ("claude./~").
-    pub fn path(path: &str) -> String {
-        format!("\u{2066}{path}\u{2069}")
     }
 }
 
@@ -723,9 +697,6 @@ mod tests {
     #[test]
     fn kinds_name_their_folders_and_files() {
         assert!(AgentProbe::command().contains("agy:.gemini/antigravity-cli"));
-        assert_eq!(AgentKind::kind(".grok"), Some(AgentKind::Grok));
-        assert_eq!(AgentKind::kind("antigravity-cli"), Some(AgentKind::Agy));
-        assert_eq!(AgentKind::kind(".gemini"), None);
         assert_eq!(
             AgentKind::Grok.instructions_path("/home/dev/.grok"),
             "/home/dev/.grok/AGENTS.md"
@@ -753,7 +724,6 @@ mod tests {
             AgentShell::posix(&["a", "it's"]),
             "exec /bin/sh -c 'a; it'\\''s'"
         );
-        assert_eq!(AgentDisplay::path("~/.claude"), "\u{2066}~/.claude\u{2069}");
     }
 
     #[test]

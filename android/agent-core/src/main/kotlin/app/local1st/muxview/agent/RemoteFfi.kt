@@ -6,19 +6,16 @@ import app.local1st.muxview.ffi.FfiAgentHost
 import app.local1st.muxview.ffi.FfiAgentKind
 import app.local1st.muxview.ffi.FfiAgentServer
 import app.local1st.muxview.ffi.FfiAgentSession
-import app.local1st.muxview.ffi.FfiCancelled
 import app.local1st.muxview.ffi.AgentDialogLayout as FfiAgentDialogLayout
 import app.local1st.muxview.ffi.AgentDialogLayoutChoice as FfiAgentDialogLayoutChoice
 import app.local1st.muxview.ffi.AgentDialogLayoutCodeLine as FfiAgentDialogLayoutCodeLine
 import app.local1st.muxview.ffi.AgentDialogLayoutPart as FfiAgentDialogLayoutPart
-import app.local1st.muxview.ffi.AgentDialogRead as FfiAgentDialogRead
 import app.local1st.muxview.ffi.AgentLiveChoice as FfiAgentLiveChoice
 import app.local1st.muxview.ffi.AgentLiveLook as FfiAgentLiveLook
 import app.local1st.muxview.ffi.AgentLiveOutcome as FfiAgentLiveOutcome
 import app.local1st.muxview.ffi.AgentLiveState as FfiAgentLiveState
 import app.local1st.muxview.ffi.AgentLiveStep as FfiAgentLiveStep
 import app.local1st.muxview.ffi.AgentRestingScreen as FfiAgentRestingScreen
-import app.local1st.muxview.ffi.ClaudeInputBox as FfiClaudeInputBox
 import app.local1st.muxview.ffi.ClaudeLiveSettings as FfiClaudeLiveSettings
 import app.local1st.muxview.ffi.ClaudeScreensActivity as FfiClaudeScreensActivity
 import app.local1st.muxview.ffi.ClaudeScreensBackground as FfiClaudeScreensBackground
@@ -27,7 +24,6 @@ import app.local1st.muxview.ffi.ClaudeScreensSideQuestion as FfiClaudeScreensSid
 import app.local1st.muxview.ffi.ClaudeSwitchOutcome as FfiClaudeSwitchOutcome
 import app.local1st.muxview.ffi.CodexPickStep as FfiCodexPickStep
 import app.local1st.muxview.ffi.CodexScreensFooter as FfiCodexScreensFooter
-import app.local1st.muxview.ffi.CodexScreensLook as FfiCodexScreensLook
 import app.local1st.muxview.ffi.CodexScreensPicker as FfiCodexScreensPicker
 import app.local1st.muxview.ffi.CodexScreensPickerRow as FfiCodexScreensPickerRow
 import app.local1st.muxview.ffi.HerdrAgent as FfiHerdrAgent
@@ -51,10 +47,6 @@ internal class HostBridge(private val host: AgentHost, private val failure: Host
         failure.hosting { host.exec(command, timeoutMillis) }
 }
 
-internal class Cancelled(private val cancelled: () -> Boolean) : FfiCancelled {
-    override fun cancelled(): Boolean = cancelled.invoke()
-}
-
 internal fun FfiAgentKind.toKind(): AgentKind = when (this) {
     FfiAgentKind.CLAUDE -> AgentKind.CLAUDE
     FfiAgentKind.CODEX -> AgentKind.CODEX
@@ -68,6 +60,7 @@ internal fun FfiAgentServer.toServer(): AgentServer = AgentServer(homes.map { it
 
 internal fun AgentSession.toFfi(): FfiAgentSession = FfiAgentSession(
     id, agent.toFfi(), path, mtime, size, title, lastPrompt, firstPrompt, cwd, detailsLoaded, earlierParts,
+    displayTitle, projectKey, projectName, needsDetails,
 )
 
 internal fun FfiAgentSession.toSession(): AgentSession = AgentSession(
@@ -82,6 +75,10 @@ internal fun FfiAgentSession.toSession(): AgentSession = AgentSession(
     cwd = cwd,
     detailsLoaded = detailsLoaded,
     earlierParts = earlierParts,
+    displayTitle = displayTitle,
+    projectKey = projectKey,
+    projectName = projectName,
+    needsDetails = needsDetails,
 )
 
 internal fun HerdrAgent.toFfi(): FfiHerdrAgent = FfiHerdrAgent(
@@ -111,10 +108,6 @@ internal fun FfiAgentLiveState.toState(): AgentLiveState = when (this) {
 }
 
 internal fun FfiHerdrIntegrationState.toState(): HerdrIntegrationState = HerdrIntegrationState.valueOf(name)
-
-internal fun FfiClaudeInputBox.toBox(): ClaudeInputBox = ClaudeInputBox(text, lines, suggestion)
-
-internal fun FfiAgentDialogRead.toRead(): AgentDialogRead = AgentDialogRead(text, layout?.toLayout())
 
 internal fun FfiAgentDialogLayout.toLayout(): AgentDialogLayout = AgentDialogLayout(
     parts = parts.map { it.toPart() },
@@ -242,8 +235,6 @@ internal fun FfiCodexScreensPicker.toPicker() = CodexScreens.Picker(
     offersSessionOnly,
     enterSavesDefault,
 )
-
-internal fun FfiCodexScreensLook.toLook() = CodexScreens.Look(dialog, background, footer?.toFooter())
 
 internal fun FfiCodexPickStep.toStep(): CodexPickStep = when (this) {
     is FfiCodexPickStep.Picker -> CodexPickStep.Picker(picker.toPicker())

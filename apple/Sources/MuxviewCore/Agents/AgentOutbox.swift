@@ -40,26 +40,6 @@ public struct AgentOutbox: Equatable, Sendable {
     public init() {}
 
     public var isEmpty: Bool { messages.isEmpty }
-
-    /// Runs of spaces and line breaks as one space: the agent may keep what
-    /// was typed with different spacing. Claude Code 2.1.3xx also logs a
-    /// message Herdr types in, and its queue, inside
-    /// `<pasted_content id="…">` tags; they are not part of what was typed.
-    static func normalized(_ text: String) -> String {
-        var text = text
-        if text.contains("pasted_content") {
-            text = text.replacingOccurrences(of: #"</?pasted_content(\s[^>]*)?>"#, with: " ", options: .regularExpression)
-        }
-        return text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
-    }
-
-    /// The log keeps the start of a long message, cut with an ellipsis.
-    static func matches(logged: String, typed: String) -> Bool {
-        if logged == typed { return true }
-        guard logged.hasSuffix("…") else { return false }
-        let start = logged.dropLast().trimmingCharacters(in: .whitespaces)
-        return !start.isEmpty && typed.hasPrefix(start)
-    }
 }
 
 extension AgentOutbox {

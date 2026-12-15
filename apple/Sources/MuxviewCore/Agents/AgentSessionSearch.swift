@@ -85,12 +85,4 @@ public enum AgentSessionSearch {
             query: query
         )
     }
-
-    /// A line on its own that makes no conversation but shows: the session's
-    /// title (`ai-title`), or a compaction's summary, a tap away on screen.
-    private static func partial(_ scanner: SessionTranscriptScanner) -> SessionTranscript? {
-        guard scanner.title != nil || !scanner.entries.isEmpty else { return nil }
-        return SessionTranscript(agent: scanner.agent ?? .claudeCode, title: scanner.title, entries: scanner.entries)
-    }
-
 }

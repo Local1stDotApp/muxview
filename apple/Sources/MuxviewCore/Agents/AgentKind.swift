@@ -37,26 +37,8 @@ public enum AgentKind: String, CaseIterable, Sendable, Codable {
     /// Who speaks in a conversation; not translated.
     public var speakerName: String { info.speakerName }
 
-    /// `herdr agent start --kind`, and the label Herdr reports for a pane.
-    public var herdrKind: String { info.herdrKind }
-
-    /// The source name the agent's Herdr integration hook reports a session
-    /// under; Herdr takes a session only from it.
-    public var herdrSource: String { info.herdrSource }
-
     /// The command that starts the agent.
     public var binaryName: String { info.binaryName }
-
-    /// Folders that hold session logs, as a glob under the home folder.
-    /// Claude Code keeps one folder per project; Codex one per day; Grok one
-    /// per session inside one per working folder; the Antigravity CLI one
-    /// per conversation.
-    var sessionDirGlob: String { info.sessionDirGlob }
-
-    /// The log file in each of those folders, as a glob: every `.jsonl` for
-    /// Claude Code and Codex, the one conversation file for Grok and the
-    /// Antigravity CLI (their folders also hold event logs).
-    var sessionFileGlob: String { info.sessionFileGlob }
 
     /// The agent's own instructions file in its home folder.
     public var instructionsFileName: String { info.instructionsFileName }
@@ -70,11 +52,6 @@ public enum AgentKind: String, CaseIterable, Sendable, Codable {
     }
 
     public var settingsFileName: String { info.settingsFileName }
-
-    /// Whether a new session takes its id from XFiles at start
-    /// (`--session-id`), so its log is known before it is written. Codex and
-    /// the Antigravity CLI pick their own.
-    public var takesSessionId: Bool { info.takesSessionId }
 
     /// The kind whose folder is named `name`, the folder's own name (not a
     /// path). A cheap first check; `AgentAppStore.kind(ofFolder:conn:)` says
@@ -133,24 +110,5 @@ public enum AgentShell {
     /// `cargo install` in `~/.cargo/bin`, and a login shell often adds those
     /// only from `.bashrc`, which `sh -lc` never reads. Appending fills that
     /// gap without shadowing what the profile set up.
-    public static let pathExport =
-        #"export PATH="$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.nix-profile/bin:/home/linuxbrew/.linuxbrew/bin:/snap/bin""#
-
-    static func quote(_ text: String) -> String {
-        // Literal: by default Foundation compares composed characters, and an
-        // apostrophe followed by a combining mark would not match, ending the quote early.
-        "'" + text.replacingOccurrences(of: "'", with: "'\\''", options: .literal) + "'"
-    }
-
-    static func login(_ lines: [String]) -> String {
-        let script = ([pathExport] + lines).joined(separator: "; ")
-        return "exec ${SHELL:-/bin/sh} -lc \(quote(script))"
-    }
-
-    /// For scripts that only read files with `find`, `awk` and `head`: plain
-    /// POSIX `sh`, whatever the login shell. zsh, a common login shell, stops
-    /// a whole script when a `for` loop's glob matches nothing.
-    static func posix(_ lines: [String]) -> String {
-        "exec /bin/sh -c \(quote(lines.joined(separator: "; ")))"
-    }
+    public static let pathExport = herdrConstants().pathExport
 }

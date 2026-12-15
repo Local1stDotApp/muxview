@@ -1142,11 +1142,25 @@ impl AgentLiveMatch {
         agents: &[HerdrAgent],
         kind: AgentKind,
     ) -> AgentLiveMatchResult {
+        let rows = sessions.iter().map(|session| AgentLiveMatchRow {
+            id: &session.id,
+            cwd: session.cwd.as_deref(),
+            title: session.title.as_deref(),
+        });
+        Self::of(rows, agents, kind)
+    }
+
+    /// The same, from only what it compares.
+    pub fn of<'a>(
+        sessions: impl Iterator<Item = AgentLiveMatchRow<'a>>,
+        agents: &[HerdrAgent],
+        kind: AgentKind,
+    ) -> AgentLiveMatchResult {
         let mut by_session: IndexMap<String, HerdrAgent> = IndexMap::new();
         let mut unmatched = Vec::new();
-        let mut known: IndexMap<&str, &AgentSession> = IndexMap::new();
+        let mut known: IndexMap<&str, AgentLiveMatchRow> = IndexMap::new();
         for session in sessions {
-            known.entry(session.id.as_str()).or_insert(session);
+            known.entry(session.id).or_insert(session);
         }
         for agent in agents {
             if agent.kind() != Some(kind) {
@@ -1168,19 +1182,19 @@ impl AgentLiveMatch {
             // No integration hook: Herdr knows the folder and the title only.
             // Claude Code shows the session title as its terminal title, so
             // folder plus title picks out one log; anything less is a guess.
-            let candidates: Vec<&AgentSession> = known
+            let candidates: Vec<&str> = known
                 .values()
-                .copied()
                 .filter(|session| {
-                    !by_session.contains_key(&session.id)
+                    !by_session.contains_key(session.id)
                         && agent.cwd.is_some()
-                        && session.cwd == agent.cwd
+                        && session.cwd == agent.cwd.as_deref()
                         && agent.title.is_some()
-                        && session.title == agent.title
+                        && session.title == agent.title.as_deref()
                 })
+                .map(|session| session.id)
                 .collect();
             if let [only] = candidates[..] {
-                by_session.insert(only.id.clone(), agent.clone());
+                by_session.insert(only.to_string(), agent.clone());
             } else {
                 unmatched.push(agent.clone());
             }
@@ -1190,6 +1204,14 @@ impl AgentLiveMatch {
             unmatched,
         }
     }
+}
+
+/// What telling a running agent's log apart needs of a session.
+#[derive(Debug, Clone, Copy)]
+pub struct AgentLiveMatchRow<'a> {
+    pub id: &'a str,
+    pub cwd: Option<&'a str>,
+    pub title: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

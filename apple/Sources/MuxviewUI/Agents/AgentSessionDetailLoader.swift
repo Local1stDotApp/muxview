@@ -5,7 +5,7 @@ import MuxviewCore
 /// Fills in the titles of session rows as they come into view, a batch at a
 /// time. A list holds hundreds of sessions, and reading every log at once
 /// would keep the server busy for seconds; the first read covers only the
-/// newest ones (`AgentSessionScan.detailCandidates`).
+/// list's first page.
 @MainActor
 final class AgentSessionDetailLoader {
     private let context: AgentContext

@@ -6,7 +6,6 @@ import MuxviewFFI
 /// is carried through untouched. The reading and the edits are Muxview's
 /// Rust core (`AgentPermissions`).
 public struct AgentPermissions: Equatable, Sendable {
-
     /// `permissions.defaultMode` as written; nil when the file does not set it.
     /// A value the form does not know (a newer mode) is kept, not replaced.
     public var mode: String?

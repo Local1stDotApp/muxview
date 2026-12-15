@@ -178,7 +178,6 @@ import app.local1st.muxview.agent.HerdrAgentStatus
 import app.local1st.muxview.agent.HerdrError
 import app.local1st.muxview.agent.HerdrIntegrationState
 import app.local1st.muxview.agent.transcript.SessionTranscript
-import app.local1st.muxview.agent.transcript.SessionTranscriptScanner
 import app.local1st.muxview.agent.transcript.TranscriptSearch
 import app.local1st.muxview.agent.transcript.ToolOutput
 import app.local1st.muxview.agent.answer
@@ -1628,7 +1627,7 @@ internal fun AgentSessionScreen(
             // So does a tool call's input, for a match past its folded line.
             val entry = entries.getOrNull(index)
             if (entry != null && entry.kind is SessionTranscript.Entry.Kind.Tool && index !in openInputs) {
-                val folded = TranscriptSearch.text(entry.copy(text = SessionTranscriptScanner.oneLine(entry.text)))
+                val folded = TranscriptSearch.text(entry.copy(text = SessionTranscript.oneLine(entry.text)))
                 if (TranscriptSearch.ranges(findQuery, folded).size <= match.occurrence) openInputs = openInputs + index
             }
         }
@@ -3666,7 +3665,7 @@ private fun TranscriptEntry(
                     buildAnnotatedString {
                         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(what.name) }
                         append("  ")
-                        append(if (inputOpen) entry.text else SessionTranscriptScanner.oneLine(entry.text))
+                        append(if (inputOpen) entry.text else SessionTranscript.oneLine(entry.text))
                     },
                     find,
                     fontFamily = FontFamily.Monospace,

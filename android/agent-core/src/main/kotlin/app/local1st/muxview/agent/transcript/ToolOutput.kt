@@ -1,10 +1,8 @@
 package app.local1st.muxview.agent.transcript
 
 import app.local1st.muxview.ffi.FfiSpan
-import app.local1st.muxview.ffi.toolOutputConstants
 import app.local1st.muxview.ffi.toolOutputFolds
 import app.local1st.muxview.ffi.toolOutputOccurrenceIn
-import app.local1st.muxview.ffi.toolOutputParts
 import app.local1st.muxview.ffi.toolOutputPreviewLines
 
 /**
@@ -22,19 +20,11 @@ object ToolOutput {
         operator fun contains(at: Int): Boolean = at in start until end
     }
 
-    private val constants by lazy { toolOutputConstants() }
-
     /** Lines a folded output shows; a failure shows a little more. */
     fun previewLines(failed: Boolean): Int = toolOutputPreviewLines(failed)
 
     /** Whether the output folds behind a toggle, or is short enough to show whole. */
     fun folds(text: String, failed: Boolean): Boolean = toolOutputFolds(text, failed)
-
-    /**
-     * The open output's rows, end to end. Each ends at a line end where it
-     * can; a line longer than a row is cut between characters, never inside one.
-     */
-    fun parts(text: String): List<Span> = toolOutputParts(text).map { Span(it.start, it.end) }
 
     /**
      * Find's match number [occurrence] in the whole output, as a number among

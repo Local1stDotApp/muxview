@@ -1,5 +1,7 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.agentsLiveSummary
+
 /**
  * How many of one agent's sessions on a server need the person or are
  * busy, for the meta line of its app row.
@@ -12,19 +14,13 @@ data class AgentLiveSummary(
     val isQuiet: Boolean get() = waiting == 0 && working == 0
 
     companion object {
-        /** Counts per agent kind; panes running something else are left out. */
-        fun byKind(agents: List<HerdrAgent>): Map<AgentKind, AgentLiveSummary> {
-            val result = LinkedHashMap<AgentKind, AgentLiveSummary>()
-            for (agent in agents) {
-                val kind = agent.kind ?: continue
-                val summary = result[kind] ?: AgentLiveSummary()
-                when (agent.status) {
-                    HerdrAgentStatus.BLOCKED -> result[kind] = summary.copy(waiting = summary.waiting + 1)
-                    HerdrAgentStatus.WORKING -> result[kind] = summary.copy(working = summary.working + 1)
-                    HerdrAgentStatus.IDLE, HerdrAgentStatus.DONE, HerdrAgentStatus.UNKNOWN -> Unit
-                }
+        /** The counts for each agent's app row; an agent with neither is left out. */
+        fun byKind(agents: List<HerdrAgent>): Map<AgentKind, AgentLiveSummary> =
+            if (agents.isEmpty()) {
+                emptyMap()
+            } else {
+                agentsLiveSummary(agents.map { it.toFfi() })
+                    .associate { it.kind.toKind() to AgentLiveSummary(it.waiting, it.working) }
             }
-            return result
-        }
     }
 }

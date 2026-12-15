@@ -59,9 +59,6 @@ class AgentRemote(val host: AgentHost) {
      */
     fun run(command: String, timeoutSeconds: Int = 25): String = core { it.run(command, timeoutSeconds) }
 
-    /** [run], with the bytes as printed. */
-    fun runBytes(command: String, timeoutSeconds: Int = 25): ByteArray = core { it.runBytes(command, timeoutSeconds) }
-
     /**
      * Runs a POSIX `sh` script and returns what it printed, packed with gzip
      * on the way where the server has it (see [AgentPacked]).
@@ -97,14 +94,6 @@ class AgentRemote(val host: AgentHost) {
      * the default session.
      */
     fun liveState(): AgentLiveState = core { it.liveState() }.toState()
-
-    /**
-     * After a `/new` typed from the phone into a Grok Build or an Antigravity
-     * CLI: the session its process runs now, once it is another than
-     * [oldSessionId]; null until then. Herdr is told, as the hook would.
-     */
-    fun sessionAfterNew(agent: HerdrAgent, oldSessionId: String): String? =
-        core { it.sessionAfterNew(agent.toFfi(), oldSessionId) }
 
     /** The models Codex or Grok Build lists in `/model`, from the list it keeps in its folder; null where it has not fetched one. */
     fun codexModels(home: AgentHome): CodexModelCatalog? = core { it.codexModels(home.toFfi()) }?.toCatalog()
@@ -156,12 +145,6 @@ class AgentRemote(val host: AgentHost) {
     }
 
     /**
-     * What the agent's own input box holds; null for an agent whose box XFiles
-     * cannot read, or a screen without the box (a dialog, a menu over it).
-     */
-    fun inputBox(agent: HerdrAgent): ClaudeInputBox? = core { it.inputBox(agent.toFfi()) }?.toBox()
-
-    /**
      * The next message Claude Code suggests in its empty box, or null. Only a
      * screen read with its colours tells the dim suggestion from typed text
      * (herdr-core keeps none).
@@ -177,13 +160,6 @@ class AgentRemote(val host: AgentHost) {
 
     /** The paths `@` offers in [cwd] for [query], the word typed after it (see [AgentFileSearch]). */
     fun completionFiles(cwd: String, query: String): List<String> = core { it.completionFiles(cwd, query) }
-
-    /**
-     * The agent's screen with its colours where they are kept (Herdr's TUI
-     * and Rex keep them, core does not): they tell a step Claude Code draws as under
-     * way from a call that has ended (`ClaudeScreens.activityFromAnsi`).
-     */
-    fun ansiScreen(agent: HerdrAgent): String = core { it.ansiScreen(agent.toFfi()) }
 
     /** Brings the agent's pane to the front before the terminal attaches. */
     fun focus(agent: HerdrAgent) {
@@ -201,13 +177,6 @@ class AgentRemote(val host: AgentHost) {
      */
     fun dialog(agent: HerdrAgent): String = core { it.dialog(agent.toFfi()) }
 
-    /**
-     * The dialog a blocked agent shows, as its terminal draws it, and for
-     * Claude Code also sorted for a native card when it sorts cleanly: one
-     * read of the screen for both.
-     */
-    fun dialogRead(agent: HerdrAgent): AgentDialogRead = core { it.dialogRead(agent.toFfi()) }.toRead()
-
     fun screen(agent: HerdrAgent): String = core { it.screen(agent.toFfi()) }
 
     /**
@@ -215,21 +184,6 @@ class AgentRemote(val host: AgentHost) {
      * goes, so its output can be told from what was there.
      */
     fun codexConversation(agent: HerdrAgent): List<String>? = core { it.codexConversation(agent.toFfi()) }
-
-    /**
-     * What a slash command sent from here printed (see [CodexCommandOutput]),
-     * once the screen settles. A full-screen view it opened (`/diff`) is read
-     * page by page and closed with `q`, as at the desk, so the next message
-     * reaches Codex's box. Null when the command printed nothing, opened a
-     * picker, started a turn, or [cancelled] says something else was sent since.
-     */
-    fun codexCommandOutput(
-        agent: HerdrAgent,
-        command: String,
-        before: List<String>?,
-        timeoutMs: Long = 20_000,
-        cancelled: () -> Boolean = { false },
-    ): String? = core { it.codexCommandOutput(agent.toFfi(), command, before, timeoutMs, Cancelled(cancelled)) }
 
     // ---- Starting and following sessions ----
 
@@ -249,23 +203,6 @@ class AgentRemote(val host: AgentHost) {
         prompt: String? = null,
         options: AgentStartOptions = AgentStartOptions(),
     ): HerdrAgent = core { it.start(kind.toFfi(), cwd, label, resume, prompt, options.toFfi()) }.toAgent()
-
-    /**
-     * The log a Codex started a moment ago in [cwd] writes, if it is there yet.
-     * [bornWithinSeconds]: the conversation began no more than that long ago (a
-     * `/new` sent from here), on the server's clock.
-     */
-    fun newCodexSession(home: AgentHome, cwd: String, minutes: Int, excluding: Set<String>, bornWithinSeconds: Double? = null): String? =
-        core { it.newCodexSession(home.toFfi(), cwd, minutes, excluding.toList(), bornWithinSeconds) }
-
-    /**
-     * The conversation in [cwd] that holds [text], sent from here a moment ago,
-     * when it is not one of [excluding]: after a `/new` typed at the desk Herdr
-     * goes on naming the conversation before it, and the message went to the
-     * new one.
-     */
-    fun codexSessionHolding(home: AgentHome, text: String, cwd: String, excluding: Set<String>, sentAtMs: Long, minutes: Int): String? =
-        core { it.codexSessionHolding(home.toFfi(), text, cwd, excluding.toList(), sentAtMs, minutes) }
 
     /**
      * Tells Herdr which session an agent runs, as its hook would; the app
@@ -304,13 +241,4 @@ class AgentRemote(val host: AgentHost) {
      */
     fun followClears(home: AgentHome, agents: List<HerdrAgent>, force: Boolean = false, nowMs: Long = System.currentTimeMillis()): List<HerdrAgent> =
         core { remote -> remote.followClears(home.toFfi(), agents.map { it.toFfi() }, force, nowMs) }.map { it.toAgent() }
-
-    /**
-     * The session a `/new` (or `/clear`, `/reset`) sent to [agent] a moment ago
-     * started, once there is one: what Herdr reports for the pane when its hook
-     * told it, or else the log Claude Code began next to the old one. Herdr is
-     * told about a log found that way, as the hook would.
-     */
-    fun sessionAfterClear(agent: HerdrAgent, oldSessionId: String, oldLogPath: String, sentAtMs: Long): String? =
-        core { it.sessionAfterClear(agent.toFfi(), oldSessionId, oldLogPath, sentAtMs) }
 }

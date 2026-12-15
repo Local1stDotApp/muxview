@@ -26,16 +26,6 @@ final class HostBridge: FfiAgentHost, @unchecked Sendable {
     }
 }
 
-final class Cancelled: FfiCancelled, @unchecked Sendable {
-    private let check: () -> Bool
-
-    init(_ check: @escaping () -> Bool) {
-        self.check = check
-    }
-
-    func cancelled() -> Bool { check() }
-}
-
 /// Whole seconds for the core, rounded up so a wait is never cut short.
 func coreSeconds(_ timeout: TimeInterval) -> Int32 {
     Int32(clamping: Int(timeout.rounded(.up)))
@@ -73,13 +63,18 @@ extension AgentSession {
             cwd: session.cwd, detailsLoaded: session.detailsLoaded
         )
         earlierParts = session.earlierParts
+        displayTitle = session.displayTitle
+        projectKey = session.projectKey
+        projectName = session.projectName
+        needsDetails = session.needsDetails
     }
 
     var ffi: FfiAgentSession {
         FfiAgentSession(
             id: id, agent: agent.ffi, path: path, mtime: mtime.timeIntervalSince1970, size: size,
             title: title, lastPrompt: lastPrompt, firstPrompt: firstPrompt, cwd: cwd,
-            detailsLoaded: detailsLoaded, earlierParts: earlierParts
+            detailsLoaded: detailsLoaded, earlierParts: earlierParts,
+            displayTitle: displayTitle, projectKey: projectKey, projectName: projectName, needsDetails: needsDetails
         )
     }
 }
@@ -141,18 +136,6 @@ extension HerdrIntegrationState {
         case .current: .current
         case .outdated: .outdated
         }
-    }
-}
-
-extension ClaudeInputBox {
-    init(_ box: MuxviewFFI.ClaudeInputBox) {
-        self.init(text: box.text, lines: Int(box.lines), suggestion: box.suggestion)
-    }
-}
-
-extension AgentDialogRead {
-    init(_ read: MuxviewFFI.AgentDialogRead) {
-        self.init(text: read.text, layout: read.layout.map(AgentDialogLayout.init))
     }
 }
 
@@ -351,12 +334,6 @@ extension CodexScreens.Picker {
             offersSessionOnly: offersSessionOnly,
             enterSavesDefault: enterSavesDefault
         )
-    }
-}
-
-extension CodexScreens.Look {
-    init(_ look: CodexScreensLook) {
-        self.init(dialog: look.dialog, background: look.background.map(Int.init), footer: look.footer.map(CodexScreens.Footer.init))
     }
 }
 

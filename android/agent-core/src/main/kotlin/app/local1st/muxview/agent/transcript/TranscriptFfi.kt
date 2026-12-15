@@ -1,7 +1,6 @@
 package app.local1st.muxview.agent.transcript
 
 import app.local1st.muxview.agent.AgentLogReader
-import app.local1st.muxview.agent.GrokTurnEnds
 import app.local1st.muxview.agent.HerdrError
 import app.local1st.muxview.ffi.FfiBackgroundTask
 import app.local1st.muxview.ffi.FfiBackgroundTaskKind
@@ -9,8 +8,6 @@ import app.local1st.muxview.ffi.FfiEntry
 import app.local1st.muxview.ffi.FfiEntryKind
 import app.local1st.muxview.ffi.FfiEntryReply
 import app.local1st.muxview.ffi.FfiException
-import app.local1st.muxview.ffi.FfiGrokPromptEnds
-import app.local1st.muxview.ffi.FfiGrokTurnEnd
 import app.local1st.muxview.ffi.FfiTranscript
 import app.local1st.muxview.ffi.FfiTranscriptAgent
 import app.local1st.muxview.ffi.FfiTranscriptRun
@@ -92,10 +89,6 @@ internal fun FfiTranscript.toTranscript(entries: List<SessionTranscript.Entry> =
         background = background.map { it.toTask() },
         openCalls = openCalls.toCollection(LinkedHashSet()),
     )
-
-internal fun GrokTurnEnds.toFfi(): List<FfiGrokPromptEnds> = byPrompt.map { (prompt, ends) ->
-    FfiGrokPromptEnds(prompt, ends.map { FfiGrokTurnEnd(it.text, it.atMillis, it.failed) })
-}
 
 /** The core's failure as the exception Kotlin code catches. */
 internal fun FfiException.toThrowable(): Throwable = when (this) {

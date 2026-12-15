@@ -69,13 +69,6 @@ impl AgentRemote {
         self.codex_wait(agent, tries, CodexScreens::footer)
     }
 
-    /// One look at a resting Codex's screen: a picker or question it waits at
-    /// though Herdr reads it as idle, what it runs in the background, and its
-    /// footer.
-    pub fn codex_screen(&self, agent: &HerdrAgent) -> Result<CodexScreensLook> {
-        Ok(CodexScreens::look(&self.screen(agent)?))
-    }
-
     /// Types `command` (`/model`, `/permissions`) into an idle Codex whose
     /// box is empty and returns the picker it opens.
     pub fn open_codex_picker(

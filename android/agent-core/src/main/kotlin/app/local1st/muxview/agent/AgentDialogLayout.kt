@@ -1,7 +1,6 @@
 package app.local1st.muxview.agent
 
 import app.local1st.muxview.ffi.dialogChoiceKeys
-import kotlin.math.abs
 
 /**
  * A Claude Code dialog sorted into what a native card draws: a title, the
@@ -72,11 +71,4 @@ data class AgentDialogLayout(
      * marked choice to it and Enter, as at the desk.
      */
     fun keys(choice: Choice): List<String> = dialogChoiceKeys(choices.map { it.toFfi() }, choices.indexOf(choice))
-
 }
-
-/**
- * A blocked agent's dialog: its text as the terminal card shows it, and its
- * native layout when it has one.
- */
-data class AgentDialogRead(val text: String, val layout: AgentDialogLayout?)

@@ -88,5 +88,4 @@ object AgentSessionSearch {
      */
     fun verify(hit: Hit, query: String): String? =
         sessionSearchVerify(FfiSessionSearchHit(hit.path, hit.lines, hit.toolLines, hit.snippet), query)
-
 }

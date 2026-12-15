@@ -90,12 +90,6 @@ pub fn claude_settings_read(settings: Vec<u8>) -> Result<FfiClaudeSettings, FfiE
     Ok(AgentClaudeSettings::from_settings(&settings)?.into())
 }
 
-/// The models the picker offers, as Claude Code's aliases.
-#[uniffi::export]
-pub fn claude_settings_known_models() -> Vec<String> {
-    strings(AgentClaudeSettings::KNOWN_MODELS)
-}
-
 /// The rows to offer for a file whose `model` is `model`: not set, the
 /// known aliases, and the file's own value when it is another.
 #[uniffi::export]
@@ -163,11 +157,6 @@ pub struct AgentPermissions {
 #[uniffi::export]
 pub fn permissions_read(settings: Vec<u8>) -> Result<AgentPermissions, FfiError> {
     Ok(AgentPermissions::from_settings(&settings)?)
-}
-
-#[uniffi::export]
-pub fn permissions_known_modes() -> Vec<String> {
-    strings(AgentPermissions::KNOWN_MODES)
 }
 
 #[uniffi::export]
@@ -424,16 +413,6 @@ pub fn start_options_efforts_for(
     AgentStartOptions::efforts_for(kind.into(), model.as_deref(), codex.as_ref())
 }
 
-/// The preset a Codex config's approval policy, reviewer and sandbox make.
-#[uniffi::export]
-pub fn start_options_codex_preset(
-    approval: Option<String>,
-    reviewer: Option<String>,
-    sandbox: Option<String>,
-) -> Option<String> {
-    AgentStartOptions::codex_preset(approval.as_deref(), reviewer.as_deref(), sandbox.as_deref())
-}
-
 /// A model id as people read it ("claude-opus-5-5" as "Opus 5.5").
 #[uniffi::export]
 pub fn agent_model_display(id: String) -> String {
@@ -458,17 +437,6 @@ pub fn codex_model_constants() -> FfiCodexModelConstants {
     }
 }
 
-/// The models Codex's picker lists.
-#[uniffi::export]
-pub fn codex_catalog_listed(catalog: CodexModelCatalog) -> Vec<CodexModel> {
-    catalog.listed()
-}
-
-#[uniffi::export]
-pub fn codex_catalog_model(catalog: CodexModelCatalog, slug: String) -> Option<CodexModel> {
-    catalog.model(&slug).cloned()
-}
-
 #[uniffi::export]
 pub fn codex_catalog_efforts(catalog: CodexModelCatalog, slug: Option<String>) -> Vec<String> {
     catalog.efforts(slug.as_deref())
@@ -479,29 +447,11 @@ pub fn codex_catalog_display_name(slug: String, catalog: Option<CodexModelCatalo
     CodexModelCatalog::display_name(&slug, catalog.as_ref())
 }
 
-/// The command that reads a home's models cache.
-#[uniffi::export]
-pub fn codex_catalog_command_lines(home: FfiAgentHome) -> Vec<String> {
-    CodexModelCatalog::command_lines(&home.into())
-}
-
-/// The catalog in the models cache's text.
-#[uniffi::export]
-pub fn codex_catalog_parse(text: String) -> Option<CodexModelCatalog> {
-    CodexModelCatalog::parse(&text)
-}
-
 /// The catalog the apps saved as JSON (`codex_catalog_to_json`).
 #[uniffi::export]
 pub fn codex_catalog_from_json(json: Option<String>) -> Option<CodexModelCatalog> {
     let value = json.and_then(|json| Json::parse(&json).ok());
     CodexModelCatalog::from_json(value.as_ref())
-}
-
-/// The catalog as JSON text, for the apps to save.
-#[uniffi::export]
-pub fn codex_catalog_to_json(catalog: CodexModelCatalog) -> String {
-    catalog.to_json().to_string()
 }
 
 // endregion
@@ -632,13 +582,6 @@ impl FfiFrontmatterDocument {
     }
 }
 
-/// `value` as a header line writes it: quoted when YAML would read it as
-/// something else.
-#[uniffi::export]
-pub fn frontmatter_encode(value: String) -> String {
-    AgentFrontmatterDocument::encode(&value)
-}
-
 /// What the apps need about a kind of document, for `agent`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiDocumentKindInfo {
@@ -688,27 +631,6 @@ pub fn documents_parse_list(
     AgentDocuments::parse_list(&output, kind, &home.into())
 }
 
-/// A document's summary from its front matter and first lines: how a
-/// list shows it. `root` is the folder of its kind.
-#[uniffi::export]
-pub fn documents_summarize(
-    kind: AgentDocumentKind,
-    agent: FfiAgentKind,
-    root: String,
-    path: String,
-    document: Arc<FfiFrontmatterDocument>,
-    excerpt: Vec<String>,
-) -> AgentDocumentSummary {
-    AgentDocuments::summarize(
-        kind,
-        agent.into(),
-        &root,
-        &path,
-        &document.document(),
-        &excerpt,
-    )
-}
-
 /// What is wrong with `name` for a new document; null when nothing is.
 #[uniffi::export]
 pub fn documents_name_problem(name: String, kind: AgentDocumentKind) -> Option<String> {
@@ -734,26 +656,6 @@ pub fn documents_new_text(
     body: String,
 ) -> String {
     AgentDocuments::new_text(kind, &name, &description, &body)
-}
-
-/// The documents in the order the lists show them.
-#[uniffi::export]
-pub fn documents_sorted(items: Vec<AgentDocumentSummary>) -> Vec<AgentDocumentSummary> {
-    AgentDocuments::sorted(&items)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiDocumentsConstants {
-    pub done_marker: String,
-    pub head_bytes: i32,
-}
-
-#[uniffi::export]
-pub fn documents_constants() -> FfiDocumentsConstants {
-    FfiDocumentsConstants {
-        done_marker: AgentDocuments::DONE_MARKER.to_string(),
-        head_bytes: AgentDocuments::HEAD_BYTES,
-    }
 }
 
 // endregion

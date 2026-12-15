@@ -167,13 +167,6 @@ public final class AgentRemote: @unchecked Sendable {
         try core { try $0.prompt(agent: agent.ffi, text: text) }
     }
 
-    /// What the agent's own input box holds; nil for an agent whose box
-    /// XFiles cannot read, or a screen without the box (a dialog, a menu
-    /// over it).
-    public func inputBox(_ agent: HerdrAgent) throws -> ClaudeInputBox? {
-        try core { try $0.inputBox(agent: agent.ffi) }.map(ClaudeInputBox.init)
-    }
-
     /// The next message Claude Code suggests in its empty box, or nil. Only a
     /// screen read with its colours tells the dim suggestion from typed text
     /// (herdr-core keeps none).
@@ -192,13 +185,6 @@ public final class AgentRemote: @unchecked Sendable {
         try core { try $0.completionFiles(cwd: cwd, query: query) }
     }
 
-    /// The agent's screen with its colours where they are kept (Herdr's TUI
-    /// and Rex keep them, core does not): they tell a step Claude Code draws as
-    /// under way from a call that has ended (`ClaudeScreens.activity(ansiScreen:)`).
-    public func ansiScreen(_ agent: HerdrAgent) throws -> String {
-        try core { try $0.ansiScreen(agent: agent.ffi) }
-    }
-
     /// Brings the agent's pane to the front before the terminal attaches.
     public func focus(_ agent: HerdrAgent) throws {
         try core { try $0.focus(agent: agent.ffi) }
@@ -215,19 +201,6 @@ public final class AgentRemote: @unchecked Sendable {
         try core { try $0.dialog(agent: agent.ffi) }
     }
 
-    /// The dialog a blocked agent shows, as its terminal draws it, and for
-    /// Claude Code also sorted for a native card when it sorts cleanly: one
-    /// read of the screen for both.
-    public func dialogRead(_ agent: HerdrAgent) throws -> AgentDialogRead {
-        AgentDialogRead(try core { try $0.dialogRead(agent: agent.ffi) })
-    }
-
-    /// `lines` of the agent's history and its screen; Herdr's TUI and Rex
-    /// join the lines they wrapped.
-    func readRecent(_ agent: HerdrAgent, lines: Int) throws -> String {
-        try core { try $0.readRecent(agent: agent.ffi, lines: Int32(clamping: lines)) }
-    }
-
     public func screen(_ agent: HerdrAgent) throws -> String {
         try core { try $0.screen(agent: agent.ffi) }
     }
@@ -238,69 +211,7 @@ public final class AgentRemote: @unchecked Sendable {
         try core { try $0.codexConversation(agent: agent.ffi) }
     }
 
-    /// What a slash command sent from here printed (see
-    /// `CodexCommandOutput`), once the screen settles. A full-screen view
-    /// it opened (`/diff`) is read page by page and closed with `q`, as at
-    /// the desk, so the next message reaches Codex's box. Nil when the
-    /// command printed nothing, opened a picker, started a turn, or
-    /// `cancelled` says something else was sent since.
-    public func codexCommandOutput(
-        _ agent: HerdrAgent,
-        command: String,
-        before: [String]?,
-        timeout: TimeInterval = 20,
-        cancelled: () -> Bool = { false }
-    ) throws -> String? {
-        try withoutActuallyEscaping(cancelled) { cancelled in
-            try core {
-                try $0.codexCommandOutput(
-                    agent: agent.ffi, command: command, before: before,
-                    timeoutMs: Int64((timeout * 1000).rounded()), cancelled: Cancelled(cancelled)
-                )
-            }
-        }
-    }
-
     // MARK: - Starting and following sessions
-
-    /// Starts the agent in a herdr-core terminal of its own, as New Session
-    /// does where only core runs agents; nil where core is not installed.
-    func startInCore(kind: AgentKind, cwd: String, name: String, arguments: [String], sessionId known: String?) throws -> HerdrAgent? {
-        try core {
-            try $0.startInCore(kind: kind.ffi, cwd: cwd, name: name, arguments: arguments, known: known)
-        }.map(HerdrAgent.init)
-    }
-
-    /// The log a Codex started a moment ago in `cwd` writes, if it is there yet.
-    /// `bornWithin`: the conversation began no more than that many seconds
-    /// ago (a `/new` sent from here), on the server's clock.
-    public func newCodexSession(
-        home: AgentHome, cwd: String, withinMinutes: Int, excluding: Set<String>, bornWithin: TimeInterval? = nil
-    ) throws -> String? {
-        try core {
-            try $0.newCodexSession(
-                home: home.ffi, cwd: cwd, minutes: Int32(clamping: withinMinutes),
-                excluding: Array(excluding), bornWithinSeconds: bornWithin
-            )
-        }
-    }
-
-    /// The conversation in `cwd` that holds `text`, sent from here a moment
-    /// ago, when it is not one of `excluding`: after a `/new` typed at the desk
-    /// Herdr goes on naming the conversation before it, and the message went
-    /// to the new one.
-    /// `sentAt`: when it was sent, on this device's clock; only a log line
-    /// written since counts.
-    public func codexSessionHolding(
-        home: AgentHome, text: String, cwd: String, excluding: Set<String>, sentAt: Date, withinMinutes: Int
-    ) throws -> String? {
-        try core {
-            try $0.codexSessionHolding(
-                home: home.ffi, text: text, cwd: cwd, excluding: Array(excluding),
-                sentAtMs: Self.millis(sentAt), minutes: Int32(clamping: withinMinutes)
-            )
-        }
-    }
 
     /// Tells Herdr which session an agent runs, as its hook would; the app
     /// knows it once it found the log. Herdr's own state, no file changes.
@@ -337,27 +248,6 @@ public final class AgentRemote: @unchecked Sendable {
         return FfiAgentRemote(host: bridge)
             .followClears(home: home.ffi, agents: agents.map(\.ffi), force: force, nowMs: Self.millis(now))
             .map(HerdrAgent.init)
-    }
-
-    /// The session a `/new` (or `/clear`, `/reset`) sent to `agent` a moment
-    /// ago started, once there is one: what Herdr reports for the pane when
-    /// its hook told it, or else the log Claude Code began next to the old
-    /// one. Herdr is told about a log found that way, as the hook would.
-    public func sessionAfterClear(_ agent: HerdrAgent, oldSessionId: String, oldLogPath: String, sentAt: Date) throws -> String? {
-        try core {
-            try $0.sessionAfterClear(
-                agent: agent.ffi, oldSessionId: oldSessionId, oldLogPath: oldLogPath, sentAtMs: Self.millis(sentAt)
-            )
-        }
-    }
-
-    /// The session a `/new` sent to a Grok Build or an Antigravity CLI a
-    /// moment ago began, once its process runs it (see
-    /// `AgentProcessSession`); nil while it still runs `oldSessionId`.
-    /// Herdr goes on naming the old one, so the move is remembered here, and
-    /// Herdr is told as it would be by a hook.
-    public func sessionAfterNew(_ agent: HerdrAgent, oldSessionId: String) throws -> String? {
-        try core { try $0.sessionAfterNew(agent: agent.ffi, oldSessionId: oldSessionId) }
     }
 
     /// Starts the agent in a new Herdr pane, or returns the pane that already

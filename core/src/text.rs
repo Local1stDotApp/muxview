@@ -50,6 +50,31 @@ pub fn lines(text: &str) -> Vec<&str> {
     lines
 }
 
+/// A long file's first bytes without the broken end its cut left: back to the
+/// last line end when that keeps at least half of them, otherwise off a UTF-8
+/// character split in two.
+pub fn cut_at_boundary(head: &[u8]) -> &[u8] {
+    if let Some(newline) = head.iter().rposition(|&byte| byte == b'\n')
+        && newline >= head.len() / 2
+    {
+        return &head[..=newline];
+    }
+    // A character is at most four bytes, so its first is one of the last four.
+    for (back, &byte) in head.iter().rev().take(4).enumerate() {
+        let length = byte.leading_ones() as usize;
+        if length == 1 {
+            continue;
+        }
+        let whole = length <= back + 1;
+        return if whole {
+            head
+        } else {
+            &head[..head.len() - back - 1]
+        };
+    }
+    head
+}
+
 /// `value` with `decimals` places, as durations and token counts are shown:
 /// the shortest digits that name the number, rounded half up, so 0.25 is
 /// "0.3" and 0.15 is "0.2", where `{:.1}` gives "0.2" and "0.1".

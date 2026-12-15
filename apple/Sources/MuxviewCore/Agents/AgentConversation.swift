@@ -35,10 +35,6 @@ public final class AgentHostMemory: @unchecked Sendable {
         native.opened(kind: kind.ffi, sessionId: sessionId, agent: agent.ffi)
     }
 
-    public func forgetOpened(_ kind: AgentKind, sessionId: String) {
-        native.forgetOpened(kind: kind.ffi, sessionId: sessionId)
-    }
-
     /// These sessions' tabs closed after sitting idle: a message resumes each
     /// in a new tab.
     public func noteClosedIdle(_ kind: AgentKind, sessions: [String]) {

@@ -10,9 +10,6 @@ import app.local1st.muxview.ffi.claudeSettingsRead
 import app.local1st.muxview.ffi.pluginsInstalled
 import app.local1st.muxview.ffi.pluginsSplit
 import java.io.IOException
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 
 /**
  * What the Setup tab shows from Claude Code's `settings.json`, and the
@@ -44,7 +41,6 @@ data class AgentClaudeSettings(
     val offeredModels: List<String?> get() = claudeSettingsOfferedModels(model)
 
     companion object {
-
         private fun read(settings: ByteArray): FfiClaudeSettings = settingsCall { claudeSettingsRead(settings) }
 
         /** Sets or clears `model`, keeping the rest of the file. */

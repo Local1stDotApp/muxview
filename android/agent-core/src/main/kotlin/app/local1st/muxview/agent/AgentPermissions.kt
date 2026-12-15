@@ -50,7 +50,6 @@ data class AgentPermissions(
     fun applying(to: ByteArray): ByteArray = settingsCall { permissionsApplying(ffi, to) }
 
     companion object {
-
         /** A rule as typed: trimmed, and null when empty or already listed. */
         fun cleaned(rule: String, existing: List<String>): String? = permissionsCleaned(rule, existing)
     }

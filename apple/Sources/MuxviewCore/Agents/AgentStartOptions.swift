@@ -51,19 +51,6 @@ public struct AgentStartOptions: Codable, Equatable, Sendable {
     /// Low, Medium, High, Extra high and Max.
     public static let codexEfforts = constants.codexEfforts
 
-    /// Grok Build's `--permission-mode` values, which are Claude Code's
-    /// names, so they read as Claude Code's do; `bypassPermissions` is its
-    /// "always-approve".
-    public static let grokModes = constants.grokModes
-    /// `grok --reasoning-effort`: the levels `/effort` offers on its models.
-    public static let grokEfforts = constants.grokEfforts
-    /// The Antigravity CLI's `--mode` values, by Claude Code's names
-    /// (`accept-edits` is Accept edits); Bypass permissions is its
-    /// `--dangerously-skip-permissions`.
-    public static let agyModes = constants.agyModes
-    /// `agy --effort` levels, lowest first.
-    public static let agyEfforts = constants.agyEfforts
-
     /// Every agent XFiles starts takes them.
     public static func applies(to kind: AgentKind) -> Bool { true }
 
@@ -100,7 +87,6 @@ public struct AgentStartOptions: Codable, Equatable, Sendable {
     public func arguments(for kind: AgentKind, codex: CodexModelCatalog? = nil) -> [String] {
         startOptionsArguments(options: ffi, kind: kind.ffi, codex: codex?.ffi)
     }
-
 }
 
 /// A model id from a session log, as people say it: `claude-opus-5-5` is

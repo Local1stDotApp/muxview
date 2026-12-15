@@ -94,18 +94,6 @@ final class AgentDocumentTests: XCTestCase {
         XCTAssertNil(list.value("tools"))
     }
 
-    func testValuesAreQuotedOnlyWhenYamlNeedsIt() {
-        XCTAssertEqual(AgentFrontmatterDocument.encode("release-notes"), "release-notes")
-        XCTAssertEqual(AgentFrontmatterDocument.encode("Draft notes, then stop."), "Draft notes, then stop.")
-        XCTAssertEqual(AgentFrontmatterDocument.encode("Use when: asked"), "\"Use when: asked\"")
-        XCTAssertEqual(AgentFrontmatterDocument.encode("- starts like a list"), "\"- starts like a list\"")
-        XCTAssertEqual(AgentFrontmatterDocument.encode("yes"), "\"yes\"")
-        XCTAssertEqual(AgentFrontmatterDocument.encode("42"), "\"42\"")
-        XCTAssertEqual(AgentFrontmatterDocument.encode("two\nlines \"q\""), "\"two\\nlines \\\"q\\\"\"")
-        XCTAssertEqual(AgentFrontmatterDocument.encode(""), "\"\"")
-        XCTAssertEqual(AgentFrontmatterDocument.encode("修复登录"), "修复登录")
-    }
-
     func testAFileWithoutFrontMatterGetsOneWhenAKeyIsSet() {
         var document = AgentFrontmatterDocument(text: "Just text\n")
         XCTAssertNil(document.header)

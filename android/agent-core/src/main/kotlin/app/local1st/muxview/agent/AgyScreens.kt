@@ -9,7 +9,6 @@ import app.local1st.muxview.ffi.screensStatusLines
  * whichever agent draws them.
  */
 object AgentScreens {
-
     /** What the agent shows around its box besides what was typed. */
     fun statusLines(kind: AgentKind, screen: String): List<String>? = screensStatusLines(kind.toFfi(), screen)
 
@@ -26,9 +25,9 @@ object AgentScreens {
 
     /**
      * What a dialog's button sends: its key, except a numbered choice in a
-     * Codex list that takes no digits ([CodexScreens.picksWithArrows]), where
-     * the arrows move from the marked choice to it and Enter picks it, as at
-     * the desk. A digit sent there did nothing.
+     * Codex list that takes no digits, where the arrows move from the marked
+     * choice to it and Enter picks it, as at the desk. A digit sent there did
+     * nothing.
      */
     fun keysPressed(key: String, kind: AgentKind, dialog: String): List<String> = screensKeysPressed(key, kind.toFfi(), dialog)
 }

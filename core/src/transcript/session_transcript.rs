@@ -1,7 +1,6 @@
 use crate::prelude::*;
 use SessionTranscriptEntryKind as Kind;
 use std::cmp::Ordering;
-use std::io::Read;
 
 /// A coding agent's session log (Claude Code, Codex, Grok Build, the
 /// Antigravity CLI) read as a conversation. These are JSON Lines files, often
@@ -209,16 +208,6 @@ pub enum SessionTranscriptEntryKind {
     },
 }
 
-/// What reading a session file from a stream gives back.
-#[derive(Debug, Clone)]
-pub struct SessionTranscriptScan {
-    pub transcript: Option<SessionTranscript>,
-    /// The file's text: all of it, or its first `text_limit` bytes cut at a
-    /// line end when `truncated` is set.
-    pub head: Vec<u8>,
-    pub truncated: bool,
-}
-
 /// Feeds on file chunks and keeps the conversation found in them. A chunk may
 /// end anywhere, inside a line or inside a UTF-8 character.
 ///
@@ -362,8 +351,6 @@ impl SessionTranscriptScanner {
         "prompt",
         "skill",
     ];
-
-    const NEWLINE: u8 = 0x0A;
 
     /// The verbs of the line that ends a Claude Code turn.
     const TURN_VERBS: &[&str] = &[
@@ -525,64 +512,8 @@ impl SessionTranscript {
 
     pub fn parse(text: &str) -> Option<SessionTranscript> {
         let mut scanner = SessionTranscriptScanner::new();
-        // In parts, as a chunk's range is an i32 count.
-        for chunk in text.as_bytes().chunks(1 << 30) {
-            scanner.feed(chunk, 0, chunk.len() as i32);
-        }
+        scanner.feed(text.as_bytes());
         scanner.finish(None, false)
-    }
-
-    /// Reads the stream to its end, or stops once the file is past
-    /// `text_limit` and nothing in its first `give_up_after` bytes is a
-    /// conversation, so a large data file is not read through. Size is never
-    /// an error: a file with no conversation still gives its head.
-    ///
-    /// Blocking. `progress` gets the bytes read so far and may return an
-    /// error to stop it. `give_up_after` is usually 4 MB.
-    pub fn scan(
-        mut stream: impl Read,
-        text_limit: i32,
-        give_up_after: i32,
-        progress: Option<&dyn Fn(i64) -> Result<()>>,
-    ) -> Result<SessionTranscriptScan> {
-        let mut scanner = SessionTranscriptScanner::new();
-        let mut head: Vec<u8> = Vec::new();
-        let mut seen: i64 = 0;
-        let mut buffer = vec![0u8; 256 * 1024];
-        loop {
-            let n = match stream.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(n) => n,
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(AgentError::io(error.to_string())),
-            };
-            seen += n as i64;
-            scanner.feed(&buffer, 0, n as i32);
-            let held = head.len() as i64;
-            if held < i64::from(text_limit) {
-                let room = (i64::from(text_limit) - held).min(n as i64) as usize;
-                head.extend_from_slice(&buffer[..room]);
-            }
-            if let Some(progress) = progress {
-                progress(seen)?;
-            }
-            if seen > i64::from(text_limit)
-                && seen > i64::from(give_up_after)
-                && !scanner.has_conversation()
-            {
-                break;
-            }
-        }
-        let truncated = seen > i64::from(text_limit);
-        Ok(SessionTranscriptScan {
-            transcript: scanner.finish(None, false),
-            head: if truncated {
-                TextHead::cut_at_boundary(&head)
-            } else {
-                head
-            },
-            truncated,
-        })
     }
 }
 
@@ -641,38 +572,28 @@ impl SessionTranscriptScanner {
         }
     }
 
-    /// Reads `length` bytes of `chunk` from `offset` (usually 0
-    /// and the rest of the chunk). A range outside the chunk panics.
-    pub fn feed(&mut self, chunk: &[u8], offset: i32, length: i32) {
-        assert!(
-            offset >= 0
-                && length >= 0
-                && i64::from(offset) + i64::from(length) <= chunk.len() as i64,
-            "chunk range"
-        );
-        let end = offset as usize + length as usize;
-        let mut start = offset as usize;
-        while start < end {
-            let Some(newline) = index_of_newline(chunk, start, end) else {
-                break;
-            };
+    /// Reads the log's next bytes, cut anywhere: inside a line, or inside a
+    /// character.
+    pub fn feed(&mut self, mut chunk: &[u8]) {
+        while let Some(newline) = chunk.iter().position(|&byte| byte == b'\n') {
+            let (line, rest) = chunk.split_at(newline);
+            chunk = &rest[1..];
             if self.dropping_line {
                 self.dropping_line = false;
             } else if self.pending.is_empty() {
-                self.consume(&chunk[start..newline]);
+                self.consume(line);
             } else {
-                self.pending.extend_from_slice(&chunk[start..newline]);
+                self.pending.extend_from_slice(line);
                 let pending = std::mem::take(&mut self.pending);
                 self.consume(&pending);
                 self.pending = pending;
             }
             self.clear_pending();
-            start = newline + 1;
         }
-        if start >= end || self.dropping_line {
+        if self.dropping_line {
             return;
         }
-        self.pending.extend_from_slice(&chunk[start..end]);
+        self.pending.extend_from_slice(chunk);
         if self.pending.len() > Self::LINE_LIMIT as usize {
             self.clear_pending();
             self.dropping_line = true;
@@ -2387,13 +2308,6 @@ fn is_typed(content: Option<&Json>) -> bool {
 
 // region Bytes and JSON
 
-fn index_of_newline(bytes: &[u8], from: usize, to: usize) -> Option<usize> {
-    bytes[from..to]
-        .iter()
-        .position(|&byte| byte == SessionTranscriptScanner::NEWLINE)
-        .map(|at| from + at)
-}
-
 fn contains(bytes: &[u8], pattern: &[u8]) -> bool {
     bytes.windows(pattern.len()).any(|window| window == pattern)
 }
@@ -3230,12 +3144,6 @@ impl SessionTranscriptScanner {
         out.extend(removed.iter().map(|line| format!("-{line}")));
         out.extend(added.iter().map(|line| format!("+{line}")));
         Some(out.join("\n"))
-    }
-
-    /// A structured patch as Claude Code draws it: each line numbered, "-" for
-    /// a line taken out, "+" for one put in, "…" between hunks.
-    pub fn diff(hunks: &[JsonObject]) -> String {
-        Self::diff_of(&hunks_of(&hunks.iter().collect::<Vec<_>>()))
     }
 
     pub fn diff_of(hunks: &[SessionTranscriptScannerHunk]) -> String {

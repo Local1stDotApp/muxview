@@ -8,15 +8,8 @@ import XCTest
 final class GrokAgyTests: XCTestCase {
     private typealias Entry = SessionTranscript.Entry
 
-    private static func fixture(_ name: String) throws -> String {
-        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("Fixtures/\(name)")
-        return try String(contentsOf: url, encoding: .utf8)
-    }
-
     private let grok = AgentHome(kind: .grok, path: "/home/dev/.grok", binaryInstalled: true)
     private let agy = AgentHome(kind: .agy, path: "/home/dev/.gemini/antigravity-cli", binaryInstalled: true)
-    private let agyId = "8abc0004-ef56-4a01-ab23-456789abcdef"
 
     // MARK: - Folders
 
@@ -31,8 +24,6 @@ final class GrokAgyTests: XCTestCase {
         XCTAssertFalse(AgentDocumentKind.memory.available(for: .grok))
         XCTAssertFalse(AgentDocumentKind.subagent.available(for: .agy))
     }
-
-    // MARK: - Sessions
 
     // MARK: - Logs
 
@@ -68,47 +59,6 @@ final class GrokAgyTests: XCTestCase {
 
     // MARK: - How Grok's turns ended
 
-    private static func turnCompleted(_ stop: String, ms: Int?, at: Int, meta: String = "") -> String {
-        let elapsed = ms.map { #","elapsed_ms":\#($0)"# } ?? ""
-        return #"{"timestamp":\#(at / 1000),"method":"_x.ai/session/update","params":{"sessionId":"s","update":{"sessionUpdate":"turn_completed","prompt_id":"p","stop_reason":"\#(stop)","usage":{"modelUsage":{"grok-4.7-build":{"inputTokens":1}}}\#(elapsed)},"_meta":{"eventId":"e","agentTimestampMs":\#(at)\#(meta)}}}"#
-    }
-
-    /// The updates file is read as it grows: what the command printed is
-    /// carried on from where the last reading stopped.
-    func testGrokTurnEndsReadFromItsUpdates() throws {
-        let first = [
-            "xf-ends 0 5000",
-            "u 0",
-            Self.turnCompleted("end_turn", ms: 7340, at: 1_796_278_723_085),
-            "u 1",
-            "u 1",
-            Self.turnCompleted("cancelled", ms: 3200, at: 1_796_278_800_000, meta: #","cancelTrigger":"ctrl_c","cancellationCategory":"MidTurnAbort""#),
-            "xf-upto 4800",
-        ].joined(separator: "\n")
-        let read = try XCTUnwrap(GrokTurnEnds.read(Data(first.utf8), continuing: GrokTurnEnds.Reading()))
-        XCTAssertEqual(read.offset, 4800, "up to the last whole line")
-        XCTAssertEqual(read.prompt, 1)
-        XCTAssertEqual(read.ends.byPrompt[0], [GrokTurnEnds.End(text: "Worked for 7.3s", at: Date(timeIntervalSince1970: 1_796_278_723.085), failed: false)])
-        XCTAssertEqual(read.ends.byPrompt[1]?.map(\.text), ["Turn cancelled by user in 3.2s."])
-
-        // A reply to a finished background task is a turn of its own, under the same prompt.
-        let more = "xf-ends 4800 5200\n" + Self.turnCompleted("end_turn", ms: 2000, at: 1_796_278_900_000) + "\nxf-upto 400\n"
-        let later = try XCTUnwrap(GrokTurnEnds.read(Data(more.utf8), continuing: read))
-        XCTAssertEqual(later.offset, 5200)
-        XCTAssertEqual(later.ends.byPrompt[1]?.map(\.text), ["Turn cancelled by user in 3.2s.", "Worked for 2.0s"])
-
-        XCTAssertNil(GrokTurnEnds.read(Data("xf-ends 4800 5200\nu 2\n".utf8), continuing: read), "cut short on the way: asked again")
-        XCTAssertNil(GrokTurnEnds.read(Data("xf-ends 100 5200\nxf-upto 0".utf8), continuing: read), "not where the reading stood")
-        let anew = try XCTUnwrap(GrokTurnEnds.read(Data("xf-ends 0 90\nxf-upto 90".utf8), continuing: later))
-        XCTAssertEqual(anew.ends, GrokTurnEnds(), "a file written anew is read anew")
-        XCTAssertEqual(GrokTurnEnds.read(Data("xf-no-ends\n".utf8), continuing: later), GrokTurnEnds.Reading())
-        XCTAssertNil(GrokTurnEnds.read(Data("grok: not found".utf8), continuing: later))
-
-        let command = GrokTurnEnds.command(logPath: "/home/dev/.grok/sessions/%2Fhome%2Fdev/0199/chat_history.jsonl", from: 4800).joined(separator: "\n")
-        XCTAssertTrue(command.contains("'/home/dev/.grok/sessions/%2Fhome%2Fdev/0199/updates.jsonl'"), command)
-        XCTAssertTrue(command.contains("o=4800"), command)
-    }
-
     /// Grok, like Codex and the Antigravity CLI, heads each tool call on a
     /// line of its own; Claude Code folds a run into one line.
     func testStepAgentsHeadEachCall() throws {
@@ -122,111 +72,6 @@ final class GrokAgyTests: XCTestCase {
             Entry(kind: .tool(name: "Read"), text: "notes/todo.md"),
         ]
         XCTAssertEqual(SessionTranscript.stepHeadings(run), ["Ran  ls -la", "Read  notes/todo.md"])
-    }
-
-    /// Steps of an Antigravity CLI conversation, as `transcript_full.jsonl` keeps them.
-    private static let agyLog = [
-        #"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","created_at":"2026-12-02T15:05:27Z","content":"<USER_REQUEST>\nRun ls -la here.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-02T23:05:27+08:00.\n</ADDITIONAL_METADATA>"}"#,
-        #"{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-02T15:05:27Z","model":"gemini-4-neon-high","tool_calls":[{"name":"run_command","args":{"CommandLine":"ls -la","WaitMsBeforeAsync":5000,"toolSummary":"List directory contents"}}]}"#,
-        #"{"step_index":2,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-12-02T15:05:31Z","content":"Created At: 2026-12-02T23:05:31+08:00\nCompleted At: 2026-12-02T23:05:32+08:00\nCommand exited with code 0.\n\nCommand output:\ntotal 0\r\n"}"#,
-        #"{"step_index":3,"source":"MODEL","type":"GENERIC","status":"DONE","created_at":"2026-12-02T15:08:50Z","content":"Command exited with code 6.\n\nCommand output:\ncurl: (6) Could not resolve host"}"#,
-        #"{"step_index":4,"source":"SYSTEM","type":"SYSTEM_MESSAGE","status":"DONE","content":"A note for the model"}"#,
-        #"{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-02T15:05:32Z","model":"gemini-4-neon-high","content":"The directory is empty."}"#,
-    ].joined(separator: "\n")
-
-    // MARK: - Grok's screens
-
-    func testGrokStatusLinesAreTheBoxEdgeAndTheKeys() throws {
-        // Just started, Grok shows no keys under its box.
-        XCTAssertEqual(GrokScreens.statusLines(screen: try Self.fixture("grok/grok-ready.ansi")), ["Grok 4.7 (high) · always-approve"])
-        XCTAssertEqual(GrokScreens.statusLines(screen: try Self.fixture("grok/grok-working.txt")), [
-            "Grok 4.7 (high) · always-approve",
-            "Shift+Tab:mode  │  Ctrl+c:cancel  │  Ctrl+x:shortcuts",
-        ])
-    }
-
-    func testGrokWorkingLine() throws {
-        let activity = try XCTUnwrap(GrokScreens.activity(screen: try Self.fixture("grok/grok-working.txt")))
-        XCTAssertEqual(activity.verb, "Waiting for response… 2.5s")
-        XCTAssertEqual(activity.trailing, "2.5s ⇣1.33k")
-        XCTAssertNil(GrokScreens.activity(screen: try Self.fixture("grok/grok-ready.ansi")))
-    }
-
-    // MARK: - The Antigravity CLI's screens
-
-    // MARK: - Idle tabs
-
-    // MARK: - Starting them
-
-    // MARK: - The session a process runs
-
-    /// Grok Build's own model list (`~/.grok/models_cache.json`, its shape in
-    /// 1.0.92): New Session offers its models in its order with the efforts
-    /// each takes, and puts the pick on the command line.
-    func testGrokModelListGivesTheStartOptions() throws {
-        let file = """
-        {"fetched_at":"2026-12-03T06:10:13Z","grok_version":"1.0.92","models":{
-         "grok-4.7":{"info":{"id":"grok-4.7","name":"Grok 4.7","description":"The latest model","hidden":false,
-          "reasoning_effort":"high","supports_reasoning_effort":true,"reasoning_efforts":[
-           {"id":"xhigh","value":"xhigh","label":"Extra High","default":false},{"id":"high","value":"high","label":"High","default":true},
-           {"id":"medium","value":"medium","label":"Medium","default":false},{"id":"low","value":"low","label":"Low","default":false}]}},
-         "grok-4.7-build-fast":{"info":{"id":"grok-4.7-build-fast","name":"Grok 4.7 Fast","description":"Fast variant.","hidden":false,
-          "reasoning_effort":"high","supports_reasoning_effort":true,"reasoning_efforts":[
-           {"id":"high","value":"high","default":true},{"id":"low","value":"low","default":false}]}},
-         "grok-4.5":{"info":{"id":"grok-4.5","name":"Grok 4.5","description":null,"hidden":false,
-          "reasoning_effort":"high","supports_reasoning_effort":true,"reasoning_efforts":[
-           {"id":"high","value":"high","default":true},{"id":"medium","value":"medium","default":false},{"id":"low","value":"low","default":false}]}},
-         "grok-internal":{"info":{"id":"grok-internal","name":"Internal","hidden":true,"reasoning_efforts":[]}}
-        }}
-        """
-        let catalog = try XCTUnwrap(CodexModelCatalog.parse(Data(file.utf8)))
-        XCTAssertEqual(catalog.listed.map(\.slug), ["grok-4.7", "grok-4.7-build-fast", "grok-4.5"], "in the file's order, the hidden one left out")
-        XCTAssertEqual(catalog.model("grok-4.7")?.efforts, ["low", "medium", "high", "xhigh"])
-        XCTAssertEqual(catalog.model("grok-4.7")?.defaultEffort, "high")
-        XCTAssertEqual(catalog.model("grok-4.7")?.summary, "The latest model")
-        XCTAssertNil(catalog.model("grok-4.5")?.summary)
-        XCTAssertEqual(CodexModelCatalog.displayName("grok-4.7-build-fast", in: catalog), "Grok 4.7 Fast")
-
-        XCTAssertEqual(AgentStartOptions.models(for: .grok, codex: catalog), ["grok-4.7", "grok-4.7-build-fast", "grok-4.5"])
-        XCTAssertEqual(AgentStartOptions.models(for: .grok, codex: nil), [], "no list read: its settings decide")
-        XCTAssertEqual(AgentStartOptions.efforts(for: .grok, model: "grok-4.5", codex: catalog), ["low", "medium", "high"])
-        XCTAssertEqual(AgentStartOptions.efforts(for: .grok, model: nil, codex: catalog), ["low", "medium", "high", "xhigh"])
-        XCTAssertEqual(AgentStartOptions.efforts(for: .grok, model: nil, codex: nil), AgentStartOptions.grokEfforts)
-
-        let picked = AgentStartOptions(mode: "default", effort: "high", model: "grok-4.7-build-fast")
-        XCTAssertEqual(
-            picked.arguments(for: .grok, codex: catalog),
-            ["--permission-mode", "default", "--model", "grok-4.7-build-fast", "--reasoning-effort", "high"]
-        )
-        // An effort the model does not take, and a model the list lacks, are dropped.
-        XCTAssertEqual(AgentStartOptions(effort: "xhigh", model: "grok-4.5").known(for: .grok, codex: catalog), AgentStartOptions(model: "grok-4.5"))
-        XCTAssertNil(AgentStartOptions(model: "grok-9").known(for: .grok, codex: catalog).model)
-        // Before the list is read, a model picked from it stays.
-        XCTAssertEqual(AgentStartOptions(model: "grok-4.5").known(for: .grok).model, "grok-4.5")
-    }
-
-    // MARK: - Grok's dialog keys
-
-    // MARK: - Switching a running one
-
-    func testGrokPickerStepsInItsWords() throws {
-        let models = try XCTUnwrap(AgentRemote.step(kind: .grok, screen: try Self.fixture("grok/grok-model.txt")))
-        XCTAssertEqual(models, AgentLiveStep(choice: .model, rows: ["Grok 4.7", "Grok 4.7 Fast", "Grok 4.6", "Grok 4.5"], current: 0))
-        XCTAssertEqual(GrokScreens.picker(screen: try Self.fixture("grok/grok-model.txt"))?.cursor, 0)
-        XCTAssertEqual(GrokScreens.picker(screen: try Self.fixture("grok/grok-model-cursor.ansi"))?.cursor, 2)
-        let windows = try XCTUnwrap(AgentRemote.step(kind: .grok, screen: try Self.fixture("grok/grok-model-window.txt")))
-        XCTAssertEqual(windows.choice, .window)
-        XCTAssertEqual(windows.rows, ["256k Default · 256000 tokens", "500k 500000 tokens"])
-        let efforts = try XCTUnwrap(GrokScreens.picker(screen: try Self.fixture("grok/grok-model-effort.ansi")))
-        XCTAssertEqual(efforts.choice, .effort)
-        XCTAssertEqual(efforts.rows.map(\.label), ["Extra High", "High", "Medium", "Low"])
-        XCTAssertEqual(efforts.cursor, 1)
-        // `/effort` marks the level it runs "(active)".
-        let effort = try XCTUnwrap(AgentRemote.step(kind: .grok, screen: try Self.fixture("grok/grok-effort.ansi")))
-        XCTAssertEqual(effort, AgentLiveStep(choice: .effort, rows: ["Extra High", "High", "Medium", "Low"], current: 1, mark: "(active)"))
-        // The list of commands while one is typed is not a picker.
-        XCTAssertNil(AgentRemote.step(kind: .grok, screen: try Self.fixture("grok/grok-slash.txt")))
-        XCTAssertNil(AgentRemote.step(kind: .grok, screen: try Self.fixture("grok/grok-mode-normal.ansi")))
     }
 
     // MARK: - Marks

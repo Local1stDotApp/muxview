@@ -92,7 +92,7 @@ impl AgentRemote {
         &self,
         home: &AgentHome,
         known: &IndexMap<String, AgentSession>,
-        first_page: i32,
+        first_page: usize,
     ) -> Result<Vec<AgentSession>> {
         let listing =
             String::from_utf8_lossy(&self.run_packed(&AgentSessionScan::list_script(home), 40)?)
@@ -111,12 +111,6 @@ impl AgentRemote {
                 listed = AgentSessionScan::apply_codex_index(&index, &listed, home);
             }
         }
-        // A negative count is an error.
-        let first_page = usize::try_from(first_page).map_err(|_| {
-            AgentError::other(format!(
-                "Requested element count {first_page} is less than zero."
-            ))
-        })?;
         let wanted: Vec<AgentSession> = listed.iter().take(first_page).cloned().collect();
         self.with_details(&listed, &wanted)
     }

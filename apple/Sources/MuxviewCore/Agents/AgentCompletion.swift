@@ -30,13 +30,6 @@ public enum AgentCompletion {
         completionBuiltIn(kind: kind.ffi).map(AgentCommand.init)
     }
 
-    /// The CLI's own commands, then those from files: the project's, the
-    /// person's, the plugins'. A name comes once, the first one found, as the
-    /// CLI runs one command per name.
-    public static func merged(_ kind: AgentKind, custom: [AgentCommand]) -> [AgentCommand] {
-        completionMerged(kind: kind.ffi, custom: custom.map(\.ffi)).map(AgentCommand.init)
-    }
-
     /// The commands that match `query` (the word after the `/`), best first,
     /// ranked as the agent's own menu ranks them.
     public static func commandItems(
@@ -151,7 +144,6 @@ public struct AgentCompletionItem: Equatable, Sendable {
     /// run a command picked from their menus with Enter; on a file Enter only
     /// completes.
     public var enterSends: Bool { kind == .command }
-
 }
 
 public struct AgentCompletionEdit: Equatable, Sendable {
@@ -169,61 +161,10 @@ public struct AgentCompletionEdit: Equatable, Sendable {
 /// ignore), else ripgrep's, else `find`, filtered there by the letters typed
 /// so only a short list comes back. An empty word lists the folder itself.
 public enum AgentFileSearch {
-    public static let doneMarker = "xf-done"
-
-    /// The most lines the server sends back for one word.
-    public static let most = 3000
-
-    public static func command(cwd: String, query: String) -> String {
-        var lines: [String] = [AgentShell.pathExport]
-        lines.append("cd " + AgentShell.quote(cwd) + " 2>/dev/null || { echo \(doneMarker); exit 0; }")
-        if query.isEmpty {
-            lines.append("ls -1Ap 2>/dev/null | head -n \(most)")
-        } else {
-            lines.append(
-                "{ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git ls-files -co --exclude-standard 2>/dev/null; "
-                    + "elif command -v rg >/dev/null 2>&1; then rg --files --hidden --max-depth 8 -g '!.git' 2>/dev/null; "
-                    + #"else find . -maxdepth 8 -type f ! -path '*/.git/*' 2>/dev/null | sed 's|^\./||'; fi; } | "#
-                    + "grep -i -e " + AgentShell.quote(pattern(query)) + " | head -n \(most)"
-            )
-        }
-        lines.append("echo \(doneMarker)")
-        return AgentShell.posix(lines)
-    }
-
-    /// The paths, relative to the folder; nil when the output never reached the end marker.
-    public static func parse(_ output: String) -> [String]? {
-        let lines = output.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
-        guard let end = lines.lastIndex(of: doneMarker) else { return nil }
-        return lines[..<end].filter { !$0.isEmpty }
-    }
-
-    /// The paths for `query` out of what the server listed for `listedFor`, or
-    /// nil when that listing can't tell and the server is asked again. A word
-    /// typed on from one listed whole holds its letters in order in what the
-    /// shorter word's held, as `grep -i` takes them. The empty word lists only
-    /// the folder's top level, and a listing cut at `most` lines may lack some.
+    /// The paths for `query` out of what the server listed for `listedFor`,
+    /// or nil when that listing can't tell and the server is asked again.
     public static func narrowed(listedFor: String, paths: [String], query: String) -> [String]? {
-        if listedFor == query { return paths }
-        guard !listedFor.isEmpty, query.hasPrefix(listedFor), paths.count < most else { return nil }
-        let letters = Array(query.lowercased().unicodeScalars)
-        return paths.filter { path in
-            var rest = Substring(path.lowercased()).unicodeScalars[...]
-            for letter in letters {
-                guard let at = rest.firstIndex(of: letter) else { return false }
-                rest = rest[rest.index(after: at)...]
-            }
-            return true
-        }
-    }
-
-    /// A basic regular expression for the letters of `query` in order, with
-    /// anything between them (`a.b` becomes `a.*\..*b`).
-    static func pattern(_ query: String) -> String {
-        query.unicodeScalars.map { scalar -> String in
-            let char = String(scalar)
-            return ".[]*^$\\".unicodeScalars.contains(scalar) ? "\\" + char : char
-        }.joined(separator: ".*")
+        completionFilesNarrowed(listedFor: listedFor, paths: paths, query: query)
     }
 }
 

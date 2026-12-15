@@ -83,17 +83,4 @@ public struct AgentDialogLayout: Equatable, Sendable {
         guard let chosen = choices.firstIndex(of: choice) else { return choice.key.map { [$0] } ?? [] }
         return dialogChoiceKeys(choices: choices.map(\.ffi), chosen: Int32(clamping: chosen))
     }
-
-}
-
-/// A blocked agent's dialog: its text as the terminal card shows it, and
-/// its native layout when it has one.
-public struct AgentDialogRead: Sendable {
-    public let text: String
-    public let layout: AgentDialogLayout?
-
-    public init(text: String, layout: AgentDialogLayout?) {
-        self.text = text
-        self.layout = layout
-    }
 }

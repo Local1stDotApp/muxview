@@ -9,13 +9,13 @@ use std::sync::Arc;
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::{
     AgentCommand, AgentDialogLayout, AgentDialogLayoutChoice, AgentDialogLayoutCodeLine,
-    AgentDialogLayoutPart, AgentDialogRead, AgentError, AgentHost, AgentHostFiles, AgentLiveChoice,
-    AgentLiveLook, AgentLiveOutcome, AgentLiveState, AgentLiveStep, AgentRemote,
-    AgentRestingScreen, AgentServer, AgentSession, AgentStartOptions, ClaudeInputBox,
-    ClaudeLiveSettings, ClaudeScreensBackground, ClaudeScreensBackgroundAgent,
-    ClaudeScreensQuestion, ClaudeScreensQuestionChoice, ClaudeSwitchOutcome, CodexModelCatalog,
-    CodexPickStep, CodexScreensFooter, CodexScreensLook, CodexScreensPicker, CodexScreensPickerRow,
-    HerdrAgent, HerdrAgentStatus, HerdrIntegrationState,
+    AgentDialogLayoutPart, AgentError, AgentHost, AgentHostFiles, AgentLiveChoice, AgentLiveLook,
+    AgentLiveMatch, AgentLiveMatchRow, AgentLiveOutcome, AgentLiveState, AgentLiveStep,
+    AgentLiveSummary, AgentRemote, AgentRestingScreen, AgentServer, AgentSession, AgentSessionScan,
+    AgentStartOptions, ClaudeInputBox, ClaudeLiveSettings, ClaudeScreensBackground,
+    ClaudeScreensBackgroundAgent, ClaudeScreensQuestion, ClaudeScreensQuestionChoice,
+    ClaudeSwitchOutcome, CodexModelCatalog, CodexPickStep, CodexScreensFooter, CodexScreensPicker,
+    CodexScreensPickerRow, HerdrAgent, HerdrAgentStatus, HerdrIntegrationState,
 };
 
 use crate::FfiAgentKind;
@@ -133,12 +133,6 @@ pub struct ClaudeInputBox {
     pub text: String,
     pub lines: i32,
     pub suggestion: Option<String>,
-}
-
-#[uniffi::remote(Record)]
-pub struct AgentDialogRead {
-    pub text: String,
-    pub layout: Option<AgentDialogLayout>,
 }
 
 #[uniffi::remote(Record)]
@@ -291,13 +285,6 @@ pub struct CodexScreensPickerRow {
     pub is_default: bool,
 }
 
-#[uniffi::remote(Record)]
-pub struct CodexScreensLook {
-    pub dialog: Option<String>,
-    pub background: Option<i32>,
-    pub footer: Option<CodexScreensFooter>,
-}
-
 #[uniffi::remote(Enum)]
 pub enum CodexPickStep {
     Picker { picker: CodexScreensPicker },
@@ -319,6 +306,19 @@ pub struct FfiAgentSession {
     pub cwd: Option<String>,
     pub details_loaded: bool,
     pub earlier_parts: Vec<String>,
+    // What the core makes of the fields above. The apps show these and send
+    // them back unread.
+    /// The first line of the title or prompt, short enough for a list row.
+    pub display_title: Option<String>,
+    /// Groups sessions into projects: the working folder when known, else
+    /// the folder the agent keeps that folder's logs in.
+    pub project_key: String,
+    /// The project's name; `None` for a session in none, such as a Codex
+    /// session whose working folder is not known (its log's folder is the day
+    /// it ran).
+    pub project_name: Option<String>,
+    /// Whether a list still has to read the log.
+    pub needs_details: bool,
 }
 
 impl From<FfiAgentSession> for AgentSession {
@@ -341,7 +341,15 @@ impl From<FfiAgentSession> for AgentSession {
 
 impl From<AgentSession> for FfiAgentSession {
     fn from(session: AgentSession) -> Self {
+        let project_key = session.project_key();
+        let project_name = session
+            .has_project()
+            .then(|| AgentSessionScan::project_name(session.cwd.as_deref(), &project_key));
         FfiAgentSession {
+            display_title: session.display_title(),
+            project_key,
+            project_name,
+            needs_details: session.needs_details(),
             id: session.id,
             agent: session.agent.into(),
             path: session.path,
@@ -371,6 +379,76 @@ impl From<AgentServer> for FfiAgentServer {
             rex: server.rex,
         }
     }
+}
+
+/// The name of the project whose logs an agent keeps in the folder `key`,
+/// where no log says which working folder that is.
+#[uniffi::export]
+pub fn session_project_name(key: String) -> String {
+    AgentSessionScan::project_name(None, &key)
+}
+
+/// What [`sessions_live`] compares of a session.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiLiveMatchRow {
+    pub id: String,
+    pub cwd: Option<String>,
+    pub title: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiLiveMatch {
+    /// Running agents by the id of the session they are in.
+    pub by_session: HashMap<String, HerdrAgent>,
+    /// Running agents whose log could not be told apart.
+    pub unmatched: Vec<HerdrAgent>,
+}
+
+/// Joins the listed logs with what Herdr says is running right now.
+#[uniffi::export]
+pub fn sessions_live(
+    sessions: Vec<FfiLiveMatchRow>,
+    agents: Vec<HerdrAgent>,
+    kind: FfiAgentKind,
+) -> FfiLiveMatch {
+    let rows = sessions.iter().map(|session| AgentLiveMatchRow {
+        id: &session.id,
+        cwd: session.cwd.as_deref(),
+        title: session.title.as_deref(),
+    });
+    let found = AgentLiveMatch::of(rows, &agents, kind.into());
+    FfiLiveMatch {
+        by_session: found.by_session.into_iter().collect(),
+        unmatched: found.unmatched,
+    }
+}
+
+/// The pane's title when it says something about the session, not only which
+/// program runs there.
+#[uniffi::export]
+pub fn agent_session_title(agent: HerdrAgent) -> Option<String> {
+    agent.session_title()
+}
+
+/// How many of one agent's sessions wait for the person or work.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiLiveSummary {
+    pub kind: FfiAgentKind,
+    pub waiting: i32,
+    pub working: i32,
+}
+
+/// The counts for each agent's app row; an agent with neither is left out.
+#[uniffi::export]
+pub fn agents_live_summary(agents: Vec<HerdrAgent>) -> Vec<FfiLiveSummary> {
+    AgentLiveSummary::by_kind(&agents)
+        .into_iter()
+        .map(|(kind, summary)| FfiLiveSummary {
+            kind: kind.into(),
+            waiting: summary.waiting,
+            working: summary.working,
+        })
+        .collect()
 }
 
 fn sessions(list: Vec<AgentSession>) -> Vec<FfiAgentSession> {
@@ -406,10 +484,6 @@ impl FfiAgentRemote {
         Ok(self.remote.run(&command, timeout_seconds)?)
     }
 
-    pub fn run_bytes(&self, command: String, timeout_seconds: i32) -> FfiResult<Vec<u8>> {
-        Ok(self.remote.run_bytes(&command, timeout_seconds)?)
-    }
-
     /// Runs a script whose output comes back gzipped, and unpacks it.
     pub fn run_packed(&self, lines: Vec<String>, timeout_seconds: i32) -> FfiResult<Vec<u8>> {
         Ok(self.remote.run_packed(&lines, timeout_seconds)?)
@@ -436,7 +510,7 @@ impl FfiAgentRemote {
         Ok(sessions(self.remote.sessions(
             &home.into(),
             &known,
-            first_page,
+            usize::try_from(first_page).unwrap_or_default(),
         )?))
     }
 
@@ -509,10 +583,6 @@ impl FfiAgentRemote {
         Ok(self.remote.completion_files(&cwd, &query)?)
     }
 
-    pub fn ansi_screen(&self, agent: HerdrAgent) -> FfiResult<String> {
-        Ok(self.remote.ansi_screen(&agent)?)
-    }
-
     pub fn focus(&self, agent: HerdrAgent) -> FfiResult<()> {
         Ok(self.remote.focus(&agent)?)
     }
@@ -523,10 +593,6 @@ impl FfiAgentRemote {
 
     pub fn dialog(&self, agent: HerdrAgent) -> FfiResult<String> {
         Ok(self.remote.dialog(&agent)?)
-    }
-
-    pub fn dialog_read(&self, agent: HerdrAgent) -> FfiResult<AgentDialogRead> {
-        Ok(self.remote.dialog_read(&agent)?)
     }
 
     /// `lines` of the agent's history and its screen; Herdr's TUI and Rex
@@ -541,25 +607,6 @@ impl FfiAgentRemote {
 
     pub fn codex_conversation(&self, agent: HerdrAgent) -> FfiResult<Option<Vec<String>>> {
         Ok(self.remote.codex_conversation(&agent)?)
-    }
-
-    /// Sends a command Codex answers in its conversation and waits for the
-    /// answer; null when none came before the timeout or `cancelled`.
-    pub fn codex_command_output(
-        &self,
-        agent: HerdrAgent,
-        command: String,
-        before: Option<Vec<String>>,
-        timeout_ms: i64,
-        cancelled: Arc<dyn FfiCancelled>,
-    ) -> FfiResult<Option<String>> {
-        Ok(self.remote.codex_command_output(
-            &agent,
-            &command,
-            before.as_deref(),
-            timeout_ms,
-            || cancelled.cancelled(),
-        )?)
     }
 
     // Starting and following sessions
@@ -616,26 +663,6 @@ impl FfiAgentRemote {
         )?)
     }
 
-    pub fn codex_session_holding(
-        &self,
-        home: FfiAgentHome,
-        text: String,
-        cwd: String,
-        excluding: Vec<String>,
-        sent_at_ms: i64,
-        minutes: i32,
-    ) -> FfiResult<Option<String>> {
-        let excluding: IndexSet<String> = excluding.into_iter().collect();
-        Ok(self.remote.codex_session_holding(
-            &home.into(),
-            &text,
-            &cwd,
-            &excluding,
-            sent_at_ms,
-            minutes,
-        )?)
-    }
-
     pub fn report(
         &self,
         agent: HerdrAgent,
@@ -670,18 +697,6 @@ impl FfiAgentRemote {
     ) -> Vec<HerdrAgent> {
         self.remote
             .follow_clears(&home.into(), &agents, force, now_ms)
-    }
-
-    pub fn session_after_clear(
-        &self,
-        agent: HerdrAgent,
-        old_session_id: String,
-        old_log_path: String,
-        sent_at_ms: i64,
-    ) -> FfiResult<Option<String>> {
-        Ok(self
-            .remote
-            .session_after_clear(&agent, &old_session_id, &old_log_path, sent_at_ms)?)
     }
 
     // Switching a running session
@@ -769,10 +784,6 @@ impl FfiAgentRemote {
         Ok(self.remote.codex_footer(&agent, tries)?)
     }
 
-    pub fn codex_screen(&self, agent: HerdrAgent) -> FfiResult<CodexScreensLook> {
-        Ok(self.remote.codex_screen(&agent)?)
-    }
-
     pub fn open_codex_picker(
         &self,
         agent: HerdrAgent,
@@ -800,3 +811,37 @@ impl FfiAgentRemote {
 }
 
 // endregion
+
+#[cfg(test)]
+mod tests {
+    use muxview_core::AgentKind;
+
+    use super::*;
+
+    fn session(agent: AgentKind, path: &str, cwd: Option<&str>) -> FfiAgentSession {
+        let mut session = AgentSession::new("a", agent, path, 1.0, 1);
+        session.first_prompt = Some("\n  Bump the version\nand more".to_string());
+        session.cwd = cwd.map(str::to_string);
+        session.into()
+    }
+
+    #[test]
+    fn a_session_arrives_with_what_a_list_shows_of_it() {
+        let claude = "/h/.claude/projects/-home-dev-atlas/a.jsonl";
+        let known = session(AgentKind::Claude, claude, Some("/home/dev/atlas"));
+        assert_eq!(known.display_title.as_deref(), Some("Bump the version"));
+        assert_eq!(known.project_name.as_deref(), Some("atlas"));
+        assert_eq!(known.project_key, "/h/.claude/projects/-home-dev-atlas");
+        assert!(known.needs_details);
+        let unread = session(AgentKind::Claude, claude, None);
+        assert_eq!(unread.project_name.as_deref(), Some("home-dev-atlas"));
+        assert_eq!(unread.project_key, known.project_key);
+        // A Codex log's folder is the day it ran, not a project.
+        let codex = session(
+            AgentKind::Codex,
+            "/h/.codex/sessions/2026/12/15/a.jsonl",
+            None,
+        );
+        assert_eq!(codex.project_name, None);
+    }
+}

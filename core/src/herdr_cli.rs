@@ -230,12 +230,6 @@ impl HerdrReadSource {
             HerdrReadSource::RecentUnwrapped => "recent-unwrapped",
         }
     }
-
-    pub fn from_raw(raw: &str) -> Option<HerdrReadSource> {
-        HerdrReadSource::ALL
-            .into_iter()
-            .find(|source| source.raw_value() == raw)
-    }
 }
 
 /// Commands for one Herdr session, each a complete SSH `exec` payload.

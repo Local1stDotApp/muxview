@@ -315,8 +315,6 @@ final class SessionTranscriptTests: XCTestCase {
             Entry(kind: .user, text: "The release one"),
             Entry(kind: .user, text: "<div>keep this</div>"),
         ])
-        XCTAssertEqual(CodexUserText.typed("## My request for Codex:\nRename the field"), "Rename the field")
-        XCTAssertEqual(CodexUserText.request(in: "Plain text"), "Plain text")
     }
 
     func testOrdinaryJsonLinesAreNotATranscript() {
@@ -326,25 +324,6 @@ final class SessionTranscriptTests: XCTestCase {
         XCTAssertNil(SessionTranscript.parse(#"{"type":"function_call","name":"shell","arguments":"{}"}"#))
         XCTAssertTrue(SessionTranscript.mayContain(name: "rollout-2026.JSONL"))
         XCTAssertFalse(SessionTranscript.mayContain(name: "report.json"))
-    }
-
-    func testChunkBoundariesAndOversizedLines() throws {
-        // Fed a few bytes at a time, lines split across chunks still parse.
-        var scanner = SessionTranscriptScanner()
-        let data = Data(Self.claudeLog.utf8)
-        var index = 0
-        while index < data.count {
-            let end = min(index + 7, data.count)
-            scanner.feed(data.subdata(in: index..<end))
-            index = end
-        }
-        XCTAssertEqual(scanner.finish()?.entries.count, 6)
-
-        // A big line with no turn in it is skipped without being parsed.
-        let filler = String(repeating: "x", count: SessionTranscriptScanner.unfilteredLineLimit)
-        let blob = #"{"type":"api-request-blob","data":""# + filler + #""}"#
-        let log = blob + "\n" + #"{"type":"user","message":{"role":"user","content":"after the blob"}}"#
-        XCTAssertEqual(SessionTranscript.parse(log)?.entries, [Entry(kind: .user, text: "after the blob")])
     }
 
     func testScanReadsAStreamAndGivesUpOnLargeDataFiles() throws {
@@ -392,69 +371,6 @@ final class SessionTranscriptTests: XCTestCase {
         let mixed = #"{"type":"assistant","isSidechain":true,"message":{"role":"assistant","content":[{"type":"text","text":"early chatter"}]}}"#
             + "\n" + Self.claudeLog
         XCTAssertEqual(SessionTranscript.parse(mixed)?.entries.count, 6)
-    }
-
-    /// Tool calls with nothing said, read from inside a session's log.
-    private static let toolsOnly = [
-        #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Check the sources","signature":"s"}]}}"#,
-        #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"curl -s example.com"}}]}}"#,
-        #"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"<html>"}]}}"#,
-    ].joined(separator: "\n")
-
-    func testAStretchOfASessionShowsToolCallsWithNothingSaid() throws {
-        var scanner = SessionTranscriptScanner()
-        scanner.feed(Data(Self.toolsOnly.utf8))
-        // A whole file needs someone to say something in it; a stretch of a
-        // log known to be a session's does not.
-        var whole = scanner
-        XCTAssertNil(whole.finish())
-        let stretch = try XCTUnwrap(scanner.finish(fromInside: true))
-        XCTAssertEqual(stretch.agent, .claudeCode)
-        XCTAssertEqual(stretch.entries, [
-            Entry(kind: .thinking, text: "Check the sources"),
-            Entry(kind: .tool(name: "Bash"), text: "curl -s example.com"),
-            Entry(kind: .toolResult(failed: false), text: "<html>"),
-        ])
-
-        // Lines that show nothing are still nothing.
-        var bookkeeping = SessionTranscriptScanner()
-        bookkeeping.feed(Data((#"{"type":"data-flow-records","records":[]}"# + "\n").utf8))
-        XCTAssertNil(bookkeeping.finish(fromInside: true))
-    }
-
-    func testAStretchThatBeginsAtACompactionShowsTheBreak() throws {
-        let log = [
-            #"{"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"auto","preTokens":249046}}"#,
-            #"{"type":"user","isCompactSummary":true,"message":{"role":"user","content":"This session is being continued from a previous conversation that ran out of context.\n\nSummary:\nThe plan"}}"#,
-            #"{"type":"attachment","attachment":{"type":"skill_listing","isInitial":true,"skillCount":3}}"#,
-        ].joined(separator: "\n")
-        var scanner = SessionTranscriptScanner()
-        scanner.feed(Data(log.utf8))
-        let stretch = try XCTUnwrap(scanner.finish(fromInside: true))
-        XCTAssertEqual(stretch.agent, .claudeCode)
-        XCTAssertEqual(stretch.entries.map(\.kind), [.compacted(automatic: true)])
-    }
-
-    func testSubagentTurnsGiveWayToTheFirstMainEntryOfAnyKind() throws {
-        // A main log's stretch that begins inside a subagent's run (older
-        // Claude Code wrote its turns into the main log).
-        let log = [
-            #"{"type":"user","isSidechain":true,"message":{"role":"user","content":"Find the flaky test"}}"#,
-            #"{"type":"assistant","isSidechain":true,"message":{"role":"assistant","content":[{"type":"text","text":"It is UploadTests."}]}}"#,
-            #"{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":"It is UploadTests."}]}}"#,
-            #"{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"swift test"}}]}}"#,
-            #"{"type":"assistant","isSidechain":true,"message":{"role":"assistant","content":[{"type":"text","text":"late chatter"}]}}"#,
-        ].joined(separator: "\n")
-        XCTAssertEqual(SessionTranscript.parse(log)?.entries, [
-            Entry(kind: .toolResult(failed: false), text: "It is UploadTests."),
-            Entry(kind: .tool(name: "Bash"), text: "swift test"),
-        ])
-
-        // A subagent's own log is all sidechain: its tool calls are its conversation.
-        let sidechain = Self.toolsOnly.replacingOccurrences(of: #"{"type":"#, with: #"{"isSidechain":true,"type":"#)
-        var scanner = SessionTranscriptScanner()
-        scanner.feed(Data(sidechain.utf8))
-        XCTAssertEqual(scanner.finish(fromInside: true)?.entries.count, 3)
     }
 
     func testTextHeadCutsALongFileWhereALineOrCharacterEnds() throws {
@@ -511,5 +427,4 @@ final class SessionTranscriptTests: XCTestCase {
             XCTAssertEqual(entries.map { [Self.kindName($0.kind), $0.text] + ($0.mark.map { [$0] } ?? []) }, expected, name)
         }
     }
-
 }

@@ -4,8 +4,8 @@ import app.local1st.muxview.ffi.FfiAgentKind
 import app.local1st.muxview.ffi.completionApply
 import app.local1st.muxview.ffi.completionCommandItems
 import app.local1st.muxview.ffi.completionFileItems
+import app.local1st.muxview.ffi.completionFilesNarrowed
 import app.local1st.muxview.ffi.completionLimit
-import app.local1st.muxview.ffi.completionMerged
 import app.local1st.muxview.ffi.completionToken
 import app.local1st.muxview.ffi.AgentCommand as FfiAgentCommand
 import app.local1st.muxview.ffi.AgentCommandSource as FfiAgentCommandSource
@@ -39,10 +39,6 @@ object AgentCompletion {
      * it; a file is a word that starts with `@`, from just after the `@`.
      */
     fun token(text: String, cursor: Int): AgentCompletionToken? = completionToken(text, cursor)?.toToken()
-
-    /** The agent's commands with the server's own ([custom]) among them. */
-    fun merged(kind: AgentKind, custom: List<AgentCommand>): List<AgentCommand> =
-        completionMerged(kind.toFfi(), custom.map { it.toFfi() }).map { it.toCommand() }
 
     /** The commands that match [query], best first. */
     fun commandItems(commands: List<AgentCommand>, query: String, kind: AgentKind, limit: Int = LIMIT): List<AgentCompletionItem> =
@@ -106,7 +102,6 @@ data class AgentCompletionItem(
      * completes.
      */
     val enterSends: Boolean get() = kind == Kind.COMMAND
-
 }
 
 data class AgentCompletionEdit(val text: String, val cursor: Int)
@@ -118,64 +113,12 @@ data class AgentCompletionEdit(val text: String, val cursor: Int)
  * so only a short list comes back. An empty word lists the folder itself.
  */
 object AgentFileSearch {
-    const val DONE_MARKER = "xf-done"
-
-    /** The most lines the server sends back for one word. */
-    const val MOST = 3000
-
-    fun command(cwd: String, query: String): String {
-        val lines = ArrayList<String>()
-        lines += AgentShell.PATH_EXPORT
-        lines += "cd " + AgentShell.quote(cwd) + " 2>/dev/null || { echo $DONE_MARKER; exit 0; }"
-        if (query.isEmpty()) {
-            lines += "ls -1Ap 2>/dev/null | head -n $MOST"
-        } else {
-            lines += "{ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git ls-files -co --exclude-standard 2>/dev/null; " +
-                "elif command -v rg >/dev/null 2>&1; then rg --files --hidden --max-depth 8 -g '!.git' 2>/dev/null; " +
-                "else find . -maxdepth 8 -type f ! -path '*/.git/*' 2>/dev/null | sed 's|^\\./||'; fi; } | " +
-                "grep -i -e " + AgentShell.quote(pattern(query)) + " | head -n $MOST"
-        }
-        lines += "echo $DONE_MARKER"
-        return AgentShell.posix(lines)
-    }
-
-    /** The paths, relative to the folder; null when the output never reached the end marker. */
-    fun parse(output: String): List<String>? {
-        val lines = output.split("\n").map { if (it.endsWith('\r')) it.dropLast(1) else it }
-        val end = lines.lastIndexOf(DONE_MARKER)
-        if (end < 0) return null
-        return lines.subList(0, end).filter { it.isNotEmpty() }
-    }
-
     /**
      * The paths for [query] out of what the server listed for [listedFor], or
-     * null when that listing can't tell and the server is asked again. A word
-     * typed on from one listed whole holds its letters in order in what the
-     * shorter word's held, as `grep -i` takes them. The empty word lists only
-     * the folder's top level, and a listing cut at [MOST] lines may lack some.
+     * null when that listing can't tell and the server is asked again.
      */
-    fun narrowed(listedFor: String, paths: List<String>, query: String): List<String>? {
-        if (listedFor == query) return paths
-        if (listedFor.isEmpty() || !query.startsWith(listedFor) || paths.size >= MOST) return null
-        val letters = query.lowercase()
-        return paths.filter { path ->
-            val text = path.lowercase()
-            var at = 0
-            letters.all { char ->
-                at = text.indexOf(char, at)
-                if (at < 0) false else { at += 1; true }
-            }
-        }
-    }
-
-    /**
-     * A basic regular expression for the letters of [query] in order, with
-     * anything between them (`a.b` becomes `a.*\..*b`).
-     */
-    internal fun pattern(query: String): String = query.codePoints().toArray().joinToString(".*") { point ->
-        val char = String(Character.toChars(point))
-        if (char.length == 1 && char[0] in ".[]*^$\\") "\\$char" else char
-    }
+    fun narrowed(listedFor: String, paths: List<String>, query: String): List<String>? =
+        completionFilesNarrowed(listedFor, paths, query)
 }
 
 // The completion records as they cross to the Rust core and back.

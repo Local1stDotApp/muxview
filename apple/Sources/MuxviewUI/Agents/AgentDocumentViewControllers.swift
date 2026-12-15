@@ -142,7 +142,7 @@ final class AgentDocumentListViewController: UITableViewController {
             for item in items { byProject[item.group ?? "", default: []].append(item) }
             return byProject.keys.sorted().map { key in
                 Group(
-                    title: projectNames[key] ?? AgentSessionScan.projectName(cwd: nil, key: key),
+                    title: projectNames[key] ?? AgentSessionScan.projectName(key: key),
                     footer: nil,
                     items: byProject[key] ?? []
                 )

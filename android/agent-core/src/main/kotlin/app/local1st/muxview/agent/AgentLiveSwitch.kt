@@ -20,12 +20,6 @@ data class AgentLiveStep(
     val current: Int?,
     val mark: String = "(current)",
 ) {
-    companion object {
-        internal fun of(choice: AgentLiveChoice, rows: List<GrokScreens.Picker.Row>): AgentLiveStep {
-            val current = rows.indexOfFirst { it.isCurrent }.takeIf { it >= 0 }
-            return AgentLiveStep(choice, rows.map { it.label }, current, current?.let { rows[it].mark } ?: "(current)")
-        }
-    }
 }
 
 /**

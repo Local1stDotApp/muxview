@@ -39,13 +39,6 @@ public struct CodexModelCatalog: Codable, Equatable, Sendable {
         self.models = models
     }
 
-    private static let constants = codexModelConstants()
-
-    public static let fileName = constants.fileName
-
-    /// Every `model_reasoning_effort` value Codex knows, lowest first.
-    public static let effortOrder = constants.effortOrder
-
     /// The ones `/model` lists.
     public var listed: [CodexModel] { models.filter(\.listed) }
 
@@ -63,10 +56,5 @@ public struct CodexModelCatalog: Codable, Equatable, Sendable {
     /// the way Codex names its models (`gpt-5.6-terra` → `GPT-5.6-Terra`).
     public static func displayName(_ slug: String, in catalog: CodexModelCatalog?) -> String {
         codexCatalogDisplayName(slug: slug, catalog: catalog?.ffi)
-    }
-
-    /// Nil for a file that is missing or not the list.
-    public static func parse(_ data: Data) -> CodexModelCatalog? {
-        codexCatalogParse(text: String(decoding: data, as: UTF8.self)).map(CodexModelCatalog.init)
     }
 }

@@ -388,8 +388,8 @@ private object CodexModelsClock {
  * Fills in the titles of session rows as they come into view, a batch at a
  * time. A list holds hundreds of sessions, and reading every log at once
  * would keep the server busy for seconds; the first read covers only the
- * newest ones ([AgentSessionScan.detailCandidates]). Port of
- * `AgentSessionDetailLoader` in the iOS app. Used on the main thread.
+ * list's first page. Port of `AgentSessionDetailLoader` in the iOS app. Used
+ * on the main thread.
  */
 internal class AgentDetailLoader(
     private val context: AgentContext,
@@ -851,7 +851,7 @@ private fun SearchResults(
             WantDetails(context, session)
             val agent = match.bySession[session.id]
             SessionRow(
-                session, agent, projectName(session), android, Segment(index, found.size),
+                session, agent, session.projectName.orEmpty(), android, Segment(index, found.size),
                 snippet = search.hits[session.id]?.snippet, query = query,
                 tag = "xfiles_agent_result_" + session.id.take(8),
             ) {
@@ -957,7 +957,7 @@ private fun SessionList(
                 WantDetails(context, session)
                 val agent = match.bySession[session.id]
                 SessionRow(
-                    session, agent, projectName(session), android, Segment(index, nowCount),
+                    session, agent, session.projectName.orEmpty(), android, Segment(index, nowCount),
                     background = agent?.let { backgrounds[it.id] } ?: 0,
                 ) {
                     onOpen(AgentPage.Session(session, agent))
@@ -983,7 +983,7 @@ private fun SessionList(
             item(key = "day-$day") { GroupHeader(day) }
             itemsIndexed(list, key = { _, it -> it.id }) { index, session ->
                 WantDetails(context, session)
-                SessionRow(session, null, projectName(session), android, Segment(index, list.size), tag = "xfiles_agent_session_" + session.id.take(8)) {
+                SessionRow(session, null, session.projectName.orEmpty(), android, Segment(index, list.size), tag = "xfiles_agent_session_" + session.id.take(8)) {
                     onOpen(AgentPage.Session(session, null))
                 }
             }
@@ -1011,10 +1011,6 @@ private fun SessionList(
 
 /** A page of the session list. */
 private const val SESSIONS_PAGE = 50
-
-/** None for a Codex session whose working folder is not known: its log's folder is the day it ran. */
-private fun projectName(session: AgentSession): String =
-    if (session.hasProject) AgentSessionScan.projectName(session.cwd, session.projectKey) else ""
 
 /** A row on screen asks for its title, once per version of its log. */
 @Composable

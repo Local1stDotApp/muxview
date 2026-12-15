@@ -2,7 +2,6 @@ package app.local1st.muxview.agent
 
 import app.local1st.muxview.ffi.agentModelDisplay
 import app.local1st.muxview.ffi.startConstants
-import app.local1st.muxview.ffi.startOptionsArguments
 import app.local1st.muxview.ffi.startOptionsCodexPresetLabel
 import app.local1st.muxview.ffi.startOptionsEfforts
 import app.local1st.muxview.ffi.startOptionsEffortsFor
@@ -42,13 +41,6 @@ data class AgentStartOptions(
 
     fun isEmpty(kind: AgentKind): Boolean = startOptionsIsEmpty(toFfi(), kind.toFfi())
 
-    /**
-     * What goes on the agent's command line ahead of its own arguments.
-     * Claude Code takes "default" for Manual, as older versions do.
-     */
-    fun arguments(kind: AgentKind, codex: CodexModelCatalog? = null): List<String> =
-        startOptionsArguments(toFfi(), kind.toFfi(), codex?.toFfi())
-
     companion object {
         private val constants by lazy { startConstants() }
 
@@ -84,7 +76,6 @@ data class AgentStartOptions(
         /** The efforts [model] takes, for [kind]. */
         fun efforts(kind: AgentKind, model: String?, codex: CodexModelCatalog?): List<String> =
             startOptionsEffortsFor(kind.toFfi(), model, codex?.toFfi())
-
     }
 }
 

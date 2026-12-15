@@ -48,9 +48,6 @@ public struct AgentFrontmatterDocument: Equatable, Sendable {
         owned().set(key: key, value: value)
     }
 
-    /// Plain when YAML reads it back unchanged, double-quoted otherwise.
-    static func encode(_ value: String) -> String { frontmatterEncode(value: value) }
-
     public static func == (lhs: Self, rhs: Self) -> Bool { lhs.native == rhs.native }
 
     /// The core's document, copied first when another value shares it.
@@ -115,12 +112,6 @@ public struct AgentDocumentSummary: Equatable, Sendable, Identifiable {
 /// from a name. The commands and their reading are Muxview's Rust core
 /// (`AgentDocuments`).
 public enum AgentDocuments {
-    private static let constants = documentsConstants()
-
-    public static let doneMarker = constants.doneMarker
-    /// Front matter and a few lines of text per file are enough for a list.
-    static let headBytes = Int(constants.headBytes)
-
     /// Prints, per file, its path, its front matter and its first three non-blank lines.
     public static func listCommand(kind: AgentDocumentKind, home: AgentHome) -> String {
         documentsListCommand(kind: kind.ffi, home: home.ffi)

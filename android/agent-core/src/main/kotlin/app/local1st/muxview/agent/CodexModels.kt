@@ -5,8 +5,6 @@ import app.local1st.muxview.json.JsonVal
 import app.local1st.muxview.ffi.codexCatalogDisplayName
 import app.local1st.muxview.ffi.codexCatalogEfforts
 import app.local1st.muxview.ffi.codexCatalogFromJson
-import app.local1st.muxview.ffi.codexCatalogParse
-import app.local1st.muxview.ffi.codexModelConstants
 
 /** One model Codex offers, as `~/.codex/models_cache.json` describes it. Mirrors `CodexModel` on iOS. */
 data class CodexModel(
@@ -56,19 +54,11 @@ data class CodexModelCatalog(
     }
 
     companion object {
-        private val constants by lazy { codexModelConstants() }
-
-        /** Every `model_reasoning_effort` value Codex knows, lowest first. */
-        val EFFORT_ORDER: List<String> get() = constants.effortOrder
-
         /**
          * The model's name as Codex shows it; a slug the list lacks is named the
          * way Codex names its models (`gpt-5.6-terra` → `GPT-5.6-Terra`).
          */
         fun displayName(slug: String, catalog: CodexModelCatalog?): String = codexCatalogDisplayName(slug, catalog?.toFfi())
-
-        /** The catalog in the models cache's text; null when it holds no model. */
-        fun parse(text: String): CodexModelCatalog? = codexCatalogParse(text)?.toCatalog()
 
         /** The catalog as [toJson] stored it. */
         fun fromJson(value: JsonVal?): CodexModelCatalog? = codexCatalogFromJson(value?.let { Json.stringify(it) })?.toCatalog()

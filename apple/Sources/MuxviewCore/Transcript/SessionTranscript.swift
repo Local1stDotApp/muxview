@@ -155,8 +155,8 @@ public struct SessionTranscript: Equatable, Sendable {
     /// The calls the log holds without their result, by id: under way, or
     /// cut off with the process that made them. Claude Code writes most
     /// calls when they end, with their result (2.1.333), and some as they
-    /// start (2.1.334); what its screen draws as under way is told from a
-    /// call that has come back by this (`ClaudeScreens.unlogged`).
+    /// start (2.1.334). They tell a run of steps still going from one that
+    /// is done (`toolsUnderWay`).
     public let openCalls: Set<String>
 
     public init(
@@ -172,8 +172,6 @@ public struct SessionTranscript: Equatable, Sendable {
         self.background = background
         self.openCalls = openCalls
     }
-
-    public static let extensions: Set<String> = ["jsonl", "ndjson"]
 
     public static func mayContain(name: String) -> Bool {
         transcriptMayContain(name: name)
@@ -292,11 +290,9 @@ public struct SessionTranscriptScanner {
     }
 
     /// The conversation once the log has been read to its end; nil when it
-    /// holds none. `turnEnds`: how Grok Build's turns ended. `fromInside`:
-    /// the log was read from inside (a stretch of it), so what is there
-    /// shows even without a message.
-    public mutating func finish(turnEnds: GrokTurnEnds? = nil, fromInside: Bool = false) -> SessionTranscript? {
-        owned().finish(turnEnds: turnEnds?.ffi, fromInside: fromInside).map { SessionTranscript($0) }
+    /// holds none.
+    public mutating func finish() -> SessionTranscript? {
+        owned().finish(turnEnds: nil, fromInside: false).map { SessionTranscript($0) }
     }
 
     /// The core's scanner, this value's own: a copy shares it until one of
@@ -304,174 +300,5 @@ public struct SessionTranscriptScanner {
     private mutating func owned() -> FfiTranscriptScanner {
         if !isKnownUniquelyReferenced(&native) { native = native.duplicate() }
         return native
-    }
-
-    private static let constants = transcriptConstants()
-
-    /// What the scanner keeps of a message, in UTF-16 units.
-    static var messageLimit: Int { Int(constants.messageLimit) }
-    /// What it keeps of a tool call's input.
-    static var toolInputLimit: Int { Int(constants.toolInputLimit) }
-    /// What it keeps of a tool's result.
-    static var toolResultLimit: Int { Int(constants.toolResultLimit) }
-    /// A line longer than this is read only for what the conversation needs.
-    static var unfilteredLineLimit: Int { Int(constants.unfilteredLineLimit) }
-    /// The attachments Claude Code shows in the conversation.
-    static var shownAttachmentTypes: [String] { constants.shownAttachmentTypes }
-    /// The agent and the tool name of a web fetch Claude Code makes for itself.
-    static var webFetchAgent: String { constants.webFetchAgent }
-    static var webFetchName: String { constants.webFetchName }
-
-    /// A turn's length as Claude Code writes it ("1m 2s").
-    static func duration(_ ms: Double) -> String {
-        transcriptDuration(ms: ms)
-    }
-
-    /// The text of the first `<tag>…</tag>` in `text`.
-    static func element(_ tag: String, in text: String) -> String? {
-        transcriptElement(tag: tag, text: text)
-    }
-
-    private static func json(_ value: Any?) -> String? {
-        guard let value, let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) else {
-            return nil
-        }
-        return String(decoding: data, as: UTF8.self)
-    }
-}
-
-/// What the person typed in a Codex user message.
-///
-/// Codex and its apps send more than that in the user's name: the
-/// environment, AGENTS.md, lists of plugins, the page open beside the chat.
-/// Each of those is a tagged block, or AGENTS.md under its own heading, and
-/// one message may carry several. And when files or review guidelines come
-/// with a message, the app lists them first and puts what was typed under
-/// "## My request:" (the IDE extensions: "## My request for Codex:").
-public enum CodexUserText {
-    /// The message's own blocks as the person wrote them; nil when the
-    /// client wrote all of it.
-    public static func typed(blocks: [String]) -> String? {
-        let kept = blocks.compactMap(typed)
-        return kept.isEmpty ? nil : kept.joined(separator: "\n\n")
-    }
-
-    /// One block as the person wrote it, with the files that came with it on
-    /// their own lines; nil for one the client wrote.
-    public static func typed(_ raw: String) -> String? {
-        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !text.hasPrefix("# AGENTS.md instructions for ") else { return nil }
-        if let names = elementNames(text) {
-            // An answer to a question the agent asked through the app.
-            if names == ["send_user_message_question_reply"] { return answers(in: text) }
-            return nil
-        }
-        let request = self.request(in: text)
-        guard !request.isEmpty else { return nil }
-        let files = attachedFiles(in: text)
-        return files.isEmpty ? request : request + "\n\n" + files.map { "📎 " + $0 }.joined(separator: "\n")
-    }
-
-    private static let requestHeadings = ["## My request for Codex:", "## My request:"]
-
-    /// What follows the last "## My request…:" heading, or the whole text
-    /// without one; image tags give way to their names ("[Image #1]").
-    public static func request(in text: String) -> String {
-        var body = Substring(text)
-        var best: Range<String.Index>?
-        for heading in requestHeadings {
-            var searchEnd = text.endIndex
-            // The last one that starts a line.
-            while let found = text.range(of: heading, options: .backwards, range: text.startIndex..<searchEnd) {
-                if found.lowerBound == text.startIndex || text[text.index(before: found.lowerBound)].isNewline {
-                    if best == nil || found.lowerBound > best!.lowerBound { best = found }
-                    break
-                }
-                searchEnd = found.lowerBound
-            }
-        }
-        if let best { body = text[best.upperBound...] }
-        return replacingImageTags(String(body)).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// The names under "# Files mentioned by the user:" or "# Files pasted by
-    /// the user:", one "## name: path" line each.
-    static func attachedFiles(in text: String) -> [String] {
-        guard text.hasPrefix("# Files mentioned by the user:") || text.hasPrefix("# Files pasted by the user:") else { return [] }
-        var names: [String] = []
-        for line in text.split(whereSeparator: \.isNewline).dropFirst() {
-            if requestHeadings.contains(where: { line.hasPrefix($0) }) { break }
-            guard line.hasPrefix("## ") else { continue }
-            var name = line.dropFirst(3)
-            if let cut = name.range(of: ": /", options: .backwards) ?? name.range(of: ": ", options: .backwards) {
-                name = name[..<cut.lowerBound]
-            }
-            let trimmed = name.trimmingCharacters(in: .whitespaces)
-            if !trimmed.isEmpty { names.append(trimmed) }
-        }
-        return names
-    }
-
-    /// The names of the tagged blocks the whole message is made of; nil when
-    /// anything else is in it. Codex's own tags are snake_case (or `skill`),
-    /// which keeps a person's pasted `<div>…</div>` a message.
-    static func elementNames(_ text: String) -> [String]? {
-        var names: [String] = []
-        var rest = Substring(text)
-        while !rest.isEmpty {
-            guard rest.first == "<" else { return nil }
-            let name = String(rest.dropFirst().prefix { $0.isASCII && ($0.isLowercase || $0 == "_") })
-            guard !name.isEmpty, name.contains("_") || name == "skill" else { return nil }
-            let after = rest.dropFirst(1 + name.count).first
-            guard after == ">" || after == " " || after == "\n" else { return nil }
-            guard let close = rest.range(of: "</\(name)>") else { return nil }
-            names.append(name)
-            rest = rest[close.upperBound...].drop { $0.isWhitespace || $0.isNewline }
-        }
-        return names.isEmpty ? nil : names
-    }
-
-    /// `[{"question": …, "answer": …}]` between the tags, as the answers.
-    private static func answers(in text: String) -> String? {
-        guard let open = text.firstIndex(of: "["), let close = text.lastIndex(of: "]"), open < close,
-              let items = try? JSONSerialization.jsonObject(with: Data(text[open...close].utf8)) as? [[String: Any]]
-        else { return nil }
-        let answers = items.compactMap { ($0["answer"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        return answers.isEmpty ? nil : answers.joined(separator: "\n")
-    }
-
-    /// `<image name=[Image #1] path="…"></image>` → `[Image #1]`.
-    private static func replacingImageTags(_ text: String) -> String {
-        guard text.contains("<image") else { return text }
-        var out = ""
-        var rest = Substring(text)
-        while let open = rest.range(of: "<image") {
-            let next = rest[open.upperBound...].first
-            guard next == " " || next == ">" || next == "/" else {
-                out += rest[..<open.upperBound]
-                rest = rest[open.upperBound...]
-                continue
-            }
-            out += rest[..<open.lowerBound]
-            let tail = rest[open.upperBound...]
-            let end = tail.range(of: "</image>")?.upperBound ?? tail.range(of: "/>")?.upperBound ?? tail.range(of: ">")?.upperBound
-            guard let end else {
-                rest = rest[rest.endIndex...]
-                break
-            }
-            let tag = rest[open.lowerBound..<end]
-            if let name = tag.range(of: "name=") {
-                let value = tag[name.upperBound...]
-                if value.first == "[", let closing = value.firstIndex(of: "]") {
-                    out += value[...closing]
-                } else if value.first == "\"", let closing = value.dropFirst().firstIndex(of: "\"") {
-                    out += value[value.index(after: value.startIndex)..<closing]
-                }
-            }
-            rest = rest[end...]
-        }
-        out += rest
-        return out
     }
 }

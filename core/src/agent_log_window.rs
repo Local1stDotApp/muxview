@@ -577,7 +577,7 @@ impl AgentLogReaderState {
     fn rescan(&mut self) {
         self.scanner = SessionTranscriptScanner::new();
         for chunk in &self.chunks {
-            self.scanner.feed(chunk, 0, chunk.len() as i32);
+            self.scanner.feed(chunk);
         }
     }
 
@@ -685,7 +685,7 @@ impl AgentLogReaderState {
         if lines.is_empty() {
             return;
         }
-        self.scanner.feed(&lines, 0, lines.len() as i32);
+        self.scanner.feed(&lines);
         self.chunks.push_back(lines);
     }
 

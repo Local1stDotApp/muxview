@@ -80,22 +80,6 @@ impl CodexModelCatalog {
         Self::sorted(&efforts)
     }
 
-    /// As the apps store it.
-    pub fn to_json(&self) -> Json {
-        let models = self.models.iter().map(|model| {
-            let fields = [
-                ("slug", Json::from(&model.slug)),
-                ("displayName", Json::from(&model.display_name)),
-                ("summary", Json::from(model.summary.as_ref())),
-                ("efforts", Json::from(model.efforts.as_slice())),
-                ("defaultEffort", Json::from(model.default_effort.as_ref())),
-                ("listed", Json::from(model.listed)),
-            ];
-            Json::Object(fields.map(|(key, value)| (key.to_string(), value)).into())
-        });
-        Json::Array(models.collect())
-    }
-
     pub fn sorted(efforts: &IndexSet<String>) -> Vec<String> {
         let known: Vec<String> = Self::EFFORT_ORDER
             .iter()

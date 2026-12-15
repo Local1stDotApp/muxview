@@ -45,7 +45,7 @@ class AgentStartTest {
         private fun list() = """{"id":"cli:agent:list","result":{"agents":[${holderJson()}],"type":"agent_list"}}"""
 
         private fun reply(command: String): String = when {
-            "xf-session" in command -> "xf-session default\n${list()}\n\n${HerdrCore.MISSING}\nxf-done\n"
+            "xf-session" in command -> "xf-session default\n${list()}\n\nxf-no-hc\nxf-done\n"
             "agent start" in command ->
                 if (taken in command) {
                     """{"error":{"code":"agent_name_taken","message":"agent name $taken is already used; candidates: pane_id=w1:p4"},"id":"cli:agent:start"}"""

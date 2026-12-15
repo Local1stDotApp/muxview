@@ -159,12 +159,9 @@ impl Scanner {
 
     /// One whole line, with its line end.
     fn line(&mut self, line: &[u8]) {
-        let Ok(length) = i32::try_from(line.len()) else {
-            return;
-        };
         let before = self.core.entries().len();
         let object = parse(&line[..line.len() - 1]);
-        self.core.feed(line, 0, length);
+        self.core.feed(line);
         if let Some(object) = object {
             self.read(&object, before);
         }

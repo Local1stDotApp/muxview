@@ -121,9 +121,6 @@ fn probe_finds_both_folders() {
         AgentProbe::parse(&output)
     );
     assert!(AgentProbe::command().contains("agy:.gemini/antigravity-cli"));
-    assert_eq!(Some(AgentKind::Grok), AgentKind::kind(".grok"));
-    assert_eq!(Some(AgentKind::Agy), AgentKind::kind("antigravity-cli"));
-    assert_eq!(None, AgentKind::kind(".gemini"));
 }
 
 #[test]
@@ -1066,7 +1063,7 @@ fn grok_turn_ends_command_reads_the_file_as_it_grows() {
 /// Feeds the scanner the whole chunk.
 fn feed(scanner: &mut SessionTranscriptScanner, text: &str) {
     let bytes = text.as_bytes();
-    scanner.feed(bytes, 0, i32::try_from(bytes.len()).expect("a short log"));
+    scanner.feed(bytes);
 }
 
 /// Each end stands under its turn, in front of the next prompt, as Grok's

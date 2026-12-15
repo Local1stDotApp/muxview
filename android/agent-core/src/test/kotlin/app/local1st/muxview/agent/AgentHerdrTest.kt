@@ -1,9 +1,7 @@
 package app.local1st.muxview.agent
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -11,54 +9,7 @@ import org.junit.Test
  * Replies captured from Herdr 0.9.5 running Claude Code 2.1.322 (2026-11-12).
  */
 class AgentHerdrTest {
-    private val listWithHook =
-        """{"id":"cli:agent:list","result":{"agents":[{"agent":"claude","agent_session":{"agent":"claude","kind":"id","source":"herdr:claude","value":"f52dbfce-0ad1-4d3e-8917-3f2ca95a152c"},"agent_status":"blocked","cwd":"/home/dev/code/xfiles","focused":true,"foreground_cwd":"/home/dev/code/xfiles","interactive_ready":true,"name":"cc2","pane_id":"w1:p1","revision":8,"state_change_seq":8,"tab_id":"w1:t1","terminal_id":"term_660109987c5811","terminal_title":"✳ Hello.txt file creation","terminal_title_stripped":"Hello.txt file creation","workspace_id":"w1"},{"agent":"claude","agent_status":"working","cwd":"/home/dev/notes","focused":false,"pane_id":"w1:p2","revision":2,"tab_id":"w1:t2","terminal_id":"term_2","terminal_title_stripped":"Claude Code","workspace_id":"w1"}],"type":"agent_list"}}"""
-
-    private val notRunning =
-        """{"id":"cli:agent:list","error":{"code":"server_not_running","message":"no herdr server is running at /home/dev/.config/herdr/sessions/xfiles/herdr.sock; run `herdr session attach xfiles` to start or attach it"}}"""
-
     // Commands
-
-    @Test
-    fun startOptionsAreClaudeCodesOwnFlags() {
-        assertEquals(emptyList<String>(), AgentStartOptions().arguments(AgentKind.CLAUDE))
-        assertEquals(
-            "what the desk types",
-            listOf("--dangerously-skip-permissions", "--effort", "max"),
-            AgentStartOptions(mode = "bypassPermissions", effort = "max").arguments(AgentKind.CLAUDE),
-        )
-        assertEquals(
-            listOf("--permission-mode", "plan", "--effort", "low"),
-            AgentStartOptions(mode = "plan", effort = "low").arguments(AgentKind.CLAUDE),
-        )
-        // Manual is "default" on the command line; older Claude Code knows no "manual".
-        assertEquals(listOf("--permission-mode", "default"), AgentStartOptions(mode = "default").arguments(AgentKind.CLAUDE))
-        assertEquals(listOf("--effort", "xhigh"), AgentStartOptions(effort = "xhigh").arguments(AgentKind.CLAUDE))
-        // Claude Code's modes mean nothing to Codex.
-        assertEquals(emptyList<String>(), AgentStartOptions(mode = "bypassPermissions").arguments(AgentKind.CODEX))
-        // A value a newer version stored is left out, not passed on.
-        val newer = AgentStartOptions(mode = "dontAsk", effort = "ludicrous")
-        assertEquals(emptyList<String>(), newer.arguments(AgentKind.CLAUDE))
-        assertTrue(newer.isEmpty(AgentKind.CLAUDE))
-        assertFalse(AgentStartOptions(effort = "max").isEmpty(AgentKind.CLAUDE))
-    }
-
-    /** The same bytes as `AgentHerdrTests.testModelIsAStartOptionForThatSessionOnly` on iOS. */
-    @Test
-    fun modelIsAStartOptionForThatSessionOnly() {
-        assertEquals(listOf("--model", "sonnet"), AgentStartOptions(model = "sonnet").arguments(AgentKind.CLAUDE))
-        assertEquals(
-            listOf("--dangerously-skip-permissions", "--model", "opus", "--effort", "max"),
-            AgentStartOptions(mode = "bypassPermissions", effort = "max", model = "opus").arguments(AgentKind.CLAUDE),
-        )
-        assertFalse(AgentStartOptions(model = "haiku").isEmpty(AgentKind.CLAUDE))
-        assertEquals(emptyList<String>(), AgentStartOptions(model = "gpt-9").arguments(AgentKind.CLAUDE))
-        // Codex's models come from its list: one it lacks is left out; without the list nothing can be checked.
-        val codex = CodexModelCatalog(listOf(CodexModel(slug = "gpt-6-luna", displayName = "GPT-6-Luna")))
-        assertEquals(emptyList<String>(), AgentStartOptions(model = "opus").arguments(AgentKind.CODEX, codex))
-        assertEquals(listOf("--model", "gpt-6-luna"), AgentStartOptions(model = "gpt-6-luna").arguments(AgentKind.CODEX, codex))
-        assertEquals(listOf("--model", "gpt-6-luna"), AgentStartOptions(model = "gpt-6-luna").arguments(AgentKind.CODEX))
-    }
 
     @Test
     fun modelIdsReadAsPeopleSayThem() {
@@ -112,31 +63,6 @@ class AgentHerdrTest {
 
     // Screen
 
-    /** `herdr agent read --source visible` while Claude Code asked to write a file. */
-    private val writeDialog = listOf(
-        " ▐▛███▛█   Claude Code v2.1.322",
-        "▝▜██████▀  Haiku 5.5 · Claude Ultra",
-        "",
-        "❯ Create a file named hello.txt containing the word hi. Use the Write tool.",
-        "",
-        "⏺ Write(hello.txt)",
-        "",
-        "─".repeat(71),
-        " Create file",
-        " hello.txt",
-        "╌".repeat(71),
-        "  1 hi",
-        "╌".repeat(71),
-        " Do you want to create hello.txt?",
-        " ❯ 1. Yes",
-        "   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)",
-        "   3. No",
-        "",
-        " Esc to cancel · Tab to amend",
-        "",
-        "",
-    ).joinToString("\n")
-
     @Test
     fun aPaneTitleThatIsOnlyTheCommandIsNotASessionTitle() {
         assertNull(HerdrAgent(paneId = "w1:p1", agent = "claude", title = "claude").sessionTitle)
@@ -151,23 +77,4 @@ class AgentHerdrTest {
     }
 
     // Kotlin only: text handling Swift gets from Foundation
-
-    private companion object {
-        const val LOGIN =
-            $$"""exec ${SHELL:-/bin/sh} -lc 'export PATH="$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH:$HOME/.local/bin:$HOME/.cargo/bin:$HOME/.nix-profile/bin:/home/linuxbrew/.linuxbrew/bin:/snap/bin"; """
-        const val NEEDS_HERDR = "command -v herdr >/dev/null 2>&1 || { echo xf-no-herdr; exit 0; }; "
-
-        /**
-         * The script after the PATH, before quoting: Herdr's sessions, then herdr-core's terminals
-         * (the Herdr app's), each where it is installed. The same literals pin the Swift test.
-         */
-        const val LIVE_HERDR =
-            $$"""if command -v herdr >/dev/null 2>&1; then { echo default; herdr session list --json 2>/dev/null | tr '{' '\n' | grep -E '"running": ?true' | sed -n 's/.*"name": \{0,1\}"\([A-Za-z0-9_-]*\)".*/\1/p'; } | awk '!seen[$0]++' | while IFS= read -r n; do echo "xf-session $n"; if [ "$n" = default ]; then herdr agent list </dev/null 2>&1; else herdr --session "$n" agent list </dev/null 2>&1; fi; echo; done; else echo xf-no-herdr; fi"""
-
-        const val LIVE_CORE =
-            $$"""hc=$(command -v herdr-core 2>/dev/null); hs=${HC_SOCKET:-}; if [ -z "$hs" ]; then hf="${XDG_CONFIG_HOME:-$HOME/.config}/herdr-core/config.toml"; if [ -r "$hf" ]; then hs=$(awk '/^[ \t]*\[/ { exit } /^[ \t]*socket[ \t]*=/ { sub(/^[^=]*=[ \t]*/, ""); q = substr($0, 1, 1); if (q == "\"" || q == "\047") { s = substr($0, 2); i = index(s, q); if (i > 1) print substr(s, 1, i - 1) } exit }' "$hf" 2>/dev/null); fi; fi; if [ -z "$hs" ]; then hn=${HC_SESSION:-default}; hr=${XDG_RUNTIME_DIR:-}; if [ -z "$hr" ] && [ -d "/run/user/$(id -u)" ]; then hr="/run/user/$(id -u)"; fi; if [ -n "$hr" ]; then hs="$hr/herdr-core/$hn.sock"; else hs="${XDG_STATE_HOME:-$HOME/.local/state}/herdr-core/$hn/$hn.sock"; fi; fi; if [ -z "$hc" ]; then echo xf-no-hc; elif [ -S "$hs" ]; then echo xf-core; l=$("$hc" ls --json </dev/null 2>&1); printf '%s\n' "$l"; printf '%s\n' "$l" | tr ',' '\n' | sed -n 's/.*"address":"\([A-Za-z0-9]*\)".*/\1/p' | while IFS= read -r a; do "$hc" get --json "$a" </dev/null 2>&1; done; echo; else echo xf-core-stopped; fi"""
-
-        /** Then Rex's terminals; [RexTest.LIST_LINES] pins those lines. */
-        val LIVE_BODY = "$LIVE_HERDR; $LIVE_CORE; " + RexTest.LIST_LINES.joinToString("; ") + "; echo xf-done"
-    }
 }

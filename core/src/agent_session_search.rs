@@ -233,7 +233,7 @@ impl AgentSessionSearch {
         for line in hit.lines.iter().rev().chain(hit.tool_lines.iter().rev()) {
             let mut scanner = SessionTranscriptScanner::new();
             let bytes = format!("{line}\n").into_bytes();
-            scanner.feed(&bytes, 0, bytes.len() as i32);
+            scanner.feed(&bytes);
             let Some(transcript) = scanner
                 .finish(None, false)
                 .or_else(|| Self::partial(&scanner))

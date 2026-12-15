@@ -4,7 +4,6 @@ import MuxviewFFI
 /// The screens of every kind of agent, for the parts XFiles reads the same
 /// way whichever agent draws them.
 public enum AgentScreens {
-
     /// What the agent shows around its box besides what was typed.
     public static func statusLines(kind: AgentKind, screen: String) -> [String]? {
         screensStatusLines(kind: kind.ffi, screen: screen)
@@ -21,9 +20,9 @@ public enum AgentScreens {
     }
 
     /// What a dialog's button sends: its key, except a numbered choice in a
-    /// Codex list that takes no digits (`CodexScreens.picksWithArrows`),
-    /// where the arrows move from the marked choice to it and Enter picks
-    /// it, as at the desk. A digit sent there did nothing.
+    /// Codex list that takes no digits, where the arrows move from the
+    /// marked choice to it and Enter picks it, as at the desk. A digit sent
+    /// there did nothing.
     public static func keysPressed(for key: String, kind: AgentKind, in dialog: String) -> [String] {
         screensKeysPressed(key: key, kind: kind.ffi, dialog: dialog)
     }

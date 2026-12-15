@@ -1,6 +1,5 @@
 package app.local1st.muxview.agent
 
-import app.local1st.muxview.agent.ClaudeScreens.Step
 import app.local1st.muxview.agent.transcript.SessionTranscript
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -13,88 +12,6 @@ import org.junit.Test
  * their result.
  */
 class ClaudeStepsTest {
-    // Claude Code 2.1.333's colours, as `herdr agent read --source visible
-    // --format ansi` printed them on 2026-12-01 (its dark theme).
-    private val grey = "\u001B[0m\u001B[38;2;153;153;153m"
-    private val white = "\u001B[0m\u001B[38;2;255;255;255m"
-    private val green = "\u001B[0m\u001B[38;2;78;186;101m"
-    private val orange = "\u001B[0m\u001B[38;2;215;119;87m"
-    private val reset = "\u001B[0m"
-    private val bold = "\u001B[1m"
-
-    /** A turn under way: what the screen shows over the working line, then the line, the box (60 columns) and the footer. */
-    private fun working(over: List<String>): String {
-        val rule = "─".repeat(60)
-        val lines = listOf("$white● ${reset}The shots are missing; fetching them.", "") + over + listOf(
-            "",
-            "$orange✽$reset ${orange}Processing… $reset$grey(2m 5s · ↓ 9.2k tokens)$reset",
-            "",
-            "$grey$rule$reset",
-            "❯ ",
-            "$grey$rule$reset",
-            "  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt",
-        )
-        return lines.joinToString("\r\n")
-    }
-
-    private fun download(mark: String): List<String> = listOf(
-        "$grey$mark${reset}Downloading four screenshots · 6s",
-        "$grey  ⎿  \$ curl -sO https://example.com/a.png (7s)$reset",
-        "$grey     (ctrl+b to run in background)$reset",
-    )
-
-    private val downloading = Step(
-        "Downloading four screenshots · 6s",
-        listOf("⎿ \$ curl -sO https://example.com/a.png (7s)", "(ctrl+b to run in background)"),
-    )
-
-    private val fetch = listOf(
-        "$grey● $reset${bold}Fetch$reset(https://example.com/guide/headings)",
-        "$grey  ⎿  Fetching…$reset",
-    )
-
-    private val fetching = Step("Fetch(https://example.com/guide/headings)", listOf("⎿ Fetching…"))
-
-    /** Calls made together run side by side: each Claude Code doesn't fold is a step of its own, read top first. */
-    @Test
-    fun stepsSideBySideComeOffTheScreenTopFirst() {
-        val both = fetch + "" + download("● ")
-        assertEquals(listOf(fetching, downloading), ClaudeScreens.steps(working(both)))
-        // A message waiting to be sent stands under them.
-        val queued = both + listOf("", "❯ and the lists too", "$grey  ⎿  Queued · ctrl+enter to send now$reset")
-        assertEquals(listOf(fetching, downloading), ClaudeScreens.steps(working(queued)))
-        // Over a call that has ended, only what runs under it is read; the
-        // log holds the calls made before that one.
-        val finished = listOf("$green● $reset${bold}Update$reset(notes.md)", "$grey  ⎿  Added 3 lines$reset")
-        val over = fetch + "" + finished + "" + download("● ")
-        assertEquals(listOf(downloading), ClaudeScreens.steps(working(over)))
-    }
-
-    /** The bridge caps a step's lines and the steps for its card; the apps show all the screen has. */
-    @Test
-    fun everyStepAndLineTheScreenShowsComesOff() {
-        val suite = listOf("$grey● ${reset}Running the suite", "$grey  ⎿  test 1 passed$reset") +
-            (2..14).map { "$grey     test $it passed$reset" }
-        assertEquals(14, ClaudeScreens.steps(working(suite)).first().under.size)
-        val agents = (1..10).flatMap { listOf("$grey● ${reset}Agent(Check part $it)", "$grey  ⎿  Reading$reset", "") }.dropLast(1)
-        assertEquals((1..10).map { "Agent(Check part $it)" }, ClaudeScreens.steps(working(agents)).map { it.title })
-    }
-
-    @Test
-    fun aMessageWaitingToBeSentStandsUnderTheStep() {
-        val over = download("● ") + listOf("", "❯ and the fifth one too", "$grey  ⎿  Queued · ctrl+enter to send now$reset")
-        assertEquals(listOf(downloading), ClaudeScreens.steps(working(over)))
-    }
-
-    @Test
-    fun aStepWithNothingUnderItIsItsLine() {
-        // A run of calls under way, and the advisor.
-        val run = "$grey●$reset Running $reset${bold}1$reset shell command, writing $reset${bold}1$reset memory…"
-        assertEquals(listOf(Step("Running 1 shell command, writing 1 memory…", emptyList())), ClaudeScreens.steps(working(listOf(run))))
-        val advisor = "$grey●$reset $reset${bold}Advising$reset$grey using Fable 5.2$reset"
-        assertEquals(listOf("Advising using Fable 5.2"), ClaudeScreens.steps(working(listOf(advisor))).map { it.title })
-    }
-
     // ---- Beside the log ----
 
     private fun log(vararg lines: String): SessionTranscript = SessionTranscript.parse(lines.joinToString("\n"))!!
@@ -114,5 +31,4 @@ class ClaudeStepsTest {
         // A call whose output was empty has come back too, though nothing shows of it.
         assertEquals(emptySet<String>(), log(asked, fetchCall, downloadCall, fetched, downloaded).openCalls)
     }
-
 }

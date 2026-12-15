@@ -4,6 +4,7 @@
 use muxview_core::{
     AgentAttachments, AgentCommand, AgentCommandSource, AgentCompletion, AgentCompletionEdit,
     AgentCompletionItem, AgentCompletionItemKind, AgentCompletionKind, AgentCompletionToken,
+    AgentFileSearch,
 };
 
 use crate::FfiAgentKind;
@@ -82,12 +83,6 @@ pub fn completion_built_in(kind: FfiAgentKind) -> Vec<AgentCommand> {
     AgentCompletion::built_in(kind.into())
 }
 
-/// The agent's commands with the server's own (`custom`) among them.
-#[uniffi::export]
-pub fn completion_merged(kind: FfiAgentKind, custom: Vec<AgentCommand>) -> Vec<AgentCommand> {
-    AgentCompletion::merged(kind.into(), &custom)
-}
-
 /// The commands that match `query`, best first.
 #[uniffi::export]
 pub fn completion_command_items(
@@ -110,11 +105,16 @@ pub fn completion_file_items(
     AgentCompletion::file_items(&paths, &query, kind.into(), limit)
 }
 
-/// How near `text` is to `query` when the letters are in order but apart;
-/// null when they aren't all there.
+/// The paths a word typed further (`query`) still matches in the listing made
+/// for the word before it, `listed_for`; `None` when the files have to be
+/// listed again.
 #[uniffi::export]
-pub fn completion_near_score(query: String, text: String) -> Option<f64> {
-    AgentCompletion::near_score(&query, &text)
+pub fn completion_files_narrowed(
+    listed_for: String,
+    paths: Vec<String>,
+    query: String,
+) -> Option<Vec<String>> {
+    AgentFileSearch::narrowed(&listed_for, &paths, &query)
 }
 
 /// The text with `item` in place of `token`, and where the cursor goes.
@@ -142,12 +142,6 @@ pub fn attachment_constants() -> FfiAttachmentConstants {
         file_mode: AgentAttachments::FILE_MODE,
         max_bytes: AgentAttachments::MAX_BYTES,
     }
-}
-
-/// A name for a file on the server, from the one the person's file has.
-#[uniffi::export]
-pub fn attachment_remote_name(preferred: String) -> String {
-    AgentAttachments::remote_name(&preferred)
 }
 
 /// A random token that keeps one upload's names apart from another's.

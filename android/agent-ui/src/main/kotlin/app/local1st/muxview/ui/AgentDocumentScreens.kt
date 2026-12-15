@@ -174,7 +174,7 @@ internal fun AgentDocumentListScreen(
                                 SectionHeader(
                                     when {
                                         kind == AgentDocumentKind.SKILL -> stringResource(R.string.agent_synced_section)
-                                        else -> projectNames[group] ?: AgentSessionScan.projectName(null, group)
+                                        else -> projectNames[group] ?: AgentSessionScan.projectName(group)
                                     },
                                 )
                             }

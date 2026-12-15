@@ -28,7 +28,7 @@ fn parse(text: &str) -> Option<SessionTranscript> {
 
 /// Feeds the scanner the whole chunk.
 fn feed(scanner: &mut SessionTranscriptScanner, bytes: &[u8]) {
-    scanner.feed(bytes, 0, bytes.len() as i32);
+    scanner.feed(bytes);
 }
 
 fn users(entries: &[SessionTranscriptEntry]) -> Vec<&str> {
@@ -116,7 +116,7 @@ fn claude_code_queue_and_mid_turn_messages() {
     // Read in two pieces, the queue is the same.
     let mut scanner = SessionTranscriptScanner::new();
     let bytes = start.join("\n").into_bytes();
-    scanner.feed(&bytes, 0, 300);
+    scanner.feed(&bytes[..300]);
     assert_eq!(
         Vec::<String>::new(),
         scanner
@@ -124,7 +124,7 @@ fn claude_code_queue_and_mid_turn_messages() {
             .map(|it| it.queued)
             .unwrap_or_default()
     );
-    scanner.feed(&bytes, 300, bytes.len() as i32 - 300);
+    scanner.feed(&bytes[300..]);
     assert_eq!(
         queued_now.queued,
         scanner.snapshot(None, false).unwrap().queued
@@ -186,8 +186,8 @@ fn claude_code_run_says_model_effort_mode_and_turn_start() {
     // Read in two pieces, the run is the same.
     let mut scanner = SessionTranscriptScanner::new();
     let bytes = log.as_bytes();
-    scanner.feed(bytes, 0, 700);
-    scanner.feed(bytes, 700, bytes.len() as i32 - 700);
+    scanner.feed(&bytes[..700]);
+    scanner.feed(&bytes[700..]);
     assert_eq!(run, scanner.finish(None, false).unwrap().run);
 }
 
@@ -723,33 +723,6 @@ fn chunk_boundaries_and_oversized_lines() {
 }
 
 #[test]
-fn scan_reads_a_stream_and_gives_up_on_large_data_files() {
-    let log = claude_log();
-    let small =
-        SessionTranscript::scan(log.as_bytes(), 1024 * 1024, 4 * 1024 * 1024, None).unwrap();
-    assert_eq!(
-        Some(6),
-        small.transcript.as_ref().map(|it| it.entries.len())
-    );
-    assert_eq!(log.as_bytes(), small.head.as_slice());
-    assert!(!small.truncated);
-
-    // Past the text limit the conversation is still read to the end.
-    let over = SessionTranscript::scan(log.as_bytes(), 64, 4 * 1024 * 1024, None).unwrap();
-    assert_eq!(Some(6), over.transcript.as_ref().map(|it| it.entries.len()));
-    assert!(over.truncated);
-
-    // A long file with no conversation is not an error: it gives its
-    // first whole lines, and the read stops early.
-    let row = format!("{}\n", r#"{"id":1,"type":"click"}"#);
-    let rows = row.repeat(400);
-    let data = SessionTranscript::scan(rows.as_bytes(), 64, 1024, None).unwrap();
-    assert_eq!(None, data.transcript);
-    assert!(data.truncated);
-    assert_eq!(row.repeat(2), String::from_utf8(data.head).unwrap());
-}
-
-#[test]
 fn subagent_log_is_its_own_conversation() {
     // Every line of a subagent's log is marked as a sidechain.
     let log = [
@@ -872,35 +845,18 @@ fn subagent_turns_give_way_to_the_first_main_entry_of_any_kind() {
 }
 
 #[test]
-fn text_head_cuts_a_long_file_where_a_line_or_character_ends() {
-    let short = TextHead::read("abc".as_bytes(), 3).unwrap();
-    assert_eq!(
-        TextHead {
-            data: b"abc".to_vec(),
-            truncated: false
-        },
-        short
-    );
-
+fn a_long_files_head_ends_where_a_line_or_character_does() {
     let lines = "0123456789\n".repeat(20);
-    let head = TextHead::read(lines.as_bytes(), 60).unwrap();
-    assert!(head.truncated);
     assert_eq!(
-        "0123456789\n".repeat(5),
-        String::from_utf8(head.data).unwrap()
+        "0123456789\n".repeat(5).as_bytes(),
+        text::cut_at_boundary(&lines.as_bytes()[..60])
     );
-
     // No line end near the cut: a split character goes, a whole one stays.
     let cjk = "文".repeat(10).into_bytes();
-    assert_eq!(
-        "文文",
-        String::from_utf8(TextHead::cut_at_boundary(&cjk[..8])).unwrap()
-    );
-    assert_eq!(
-        "文文文",
-        String::from_utf8(TextHead::cut_at_boundary(&cjk[..9])).unwrap()
-    );
-    assert_eq!(b"plain".to_vec(), TextHead::cut_at_boundary(b"plain"));
+    assert_eq!("文文".as_bytes(), text::cut_at_boundary(&cjk[..8]));
+    assert_eq!("文文文".as_bytes(), text::cut_at_boundary(&cjk[..9]));
+    assert_eq!(b"plain", text::cut_at_boundary(b"plain"));
+    assert_eq!(b"", text::cut_at_boundary(b""));
 }
 
 // endregion
@@ -955,8 +911,8 @@ fn a_chunk_may_end_inside_a_character() {
 
     let entries_when_cut_at = |cut: usize| -> Option<Vec<SessionTranscriptEntry>> {
         let mut scanner = SessionTranscriptScanner::new();
-        scanner.feed(data, 0, cut as i32);
-        scanner.feed(data, cut as i32, (data.len() - cut) as i32);
+        scanner.feed(&data[..cut]);
+        scanner.feed(&data[cut..]);
         scanner.finish(None, false).map(|it| it.entries)
     };
 
@@ -994,7 +950,7 @@ fn a_large_irrelevant_line_between_turns_is_skipped() {
     let mut index = 0;
     while index < data.len() {
         let length = 4096.min(data.len() - index);
-        scanner.feed(data, index as i32, length as i32);
+        scanner.feed(&data[index..index + length]);
         index += length;
     }
     assert_eq!(expected, scanner.finish(None, false).map(|it| it.entries));

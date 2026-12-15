@@ -60,39 +60,4 @@ data class AgentOutbox(
     fun state(id: Int): State? = messages.firstOrNull { it.id == id }?.state
 
     fun removing(id: Int): AgentOutbox = copy(messages = messages.filter { it.id != id })
-
-    companion object {
-
-        private val PASTE_TAG = Regex("""</?pasted_content(\s[^>]*)?>""")
-
-        /**
-         * Runs of spaces and line breaks as one space: the agent may keep what
-         * was typed with different spacing. Claude Code 2.1.3xx also logs a
-         * message handed to it as a paste inside `<pasted_content id="…">`
-         * tags; they are not part of what was typed.
-         */
-        internal fun normalized(raw: String): String {
-            val text = if (raw.contains("pasted_content")) PASTE_TAG.replace(raw, " ") else raw
-            val out = StringBuilder(text.length)
-            var space = false
-            for (ch in text) {
-                if (AgentText.isWhitespace(ch)) {
-                    space = out.isNotEmpty()
-                } else {
-                    if (space) out.append(' ')
-                    space = false
-                    out.append(ch)
-                }
-            }
-            return out.toString()
-        }
-
-        /** The log keeps the start of a long message, cut with an ellipsis. */
-        internal fun matches(logged: String, typed: String): Boolean {
-            if (logged == typed) return true
-            if (!logged.endsWith("…")) return false
-            val start = AgentText.trimSpaces(logged.dropLast(1))
-            return start.isNotEmpty() && typed.startsWith(start)
-        }
-    }
 }

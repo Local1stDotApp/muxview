@@ -5,11 +5,11 @@
 //! Pure functions: the apps fetch the screens and logs through the remote.
 
 use muxview_core::{
-    AgentDialogLayout, AgentDialogLayoutChoice, AgentKind, AgentLive, AgentLiveLook, AgentLiveStep,
-    AgentLiveSwitch, AgentProcessSession, AgentScreenText, AgentScreens, AgentSessionSearch,
-    AgentSessionSearchHit, ClaudeInputBox, ClaudeLiveSwitch, ClaudeScreens, ClaudeScreensActivity,
-    ClaudeScreensSideQuestion, ClaudeScreensSideQuestionKey, ClaudeScreensStep, CodexCommandOutput,
-    CodexNewSession, CodexScreensPicker, HerdrCLI, HerdrCore,
+    AgentDialogLayout, AgentDialogLayoutChoice, AgentKind, AgentLiveSwitch, AgentScreenText,
+    AgentScreens, AgentSessionSearch, AgentSessionSearchHit, AgentShell, ClaudeLiveSwitch,
+    ClaudeScreens, ClaudeScreensActivity, ClaudeScreensSideQuestion, ClaudeScreensSideQuestionKey,
+    ClaudeScreensStep, CodexCommandOutput, CodexNewSession, CodexScreensPicker, HerdrCLI,
+    HerdrCore, Rex,
 };
 
 use crate::FfiAgentKind;
@@ -103,34 +103,10 @@ pub fn codex_picker_index_of(picker: CodexScreensPicker, label: String) -> Optio
     picker.index_of(&label)
 }
 
-#[uniffi::export]
-pub fn claude_activity_from_ansi(ansi_screen: String) -> Option<ClaudeScreensActivity> {
-    ClaudeScreens::activity_from_ansi(&ansi_screen)
-}
-
 /// `/btw why?`: a message that opens the panel instead of a turn.
 #[uniffi::export]
 pub fn claude_is_side_question(text: String) -> bool {
     ClaudeScreens::is_side_question(&text)
-}
-
-/// The `/btw` panel on the screen; null when there is none.
-#[uniffi::export]
-pub fn claude_side_question(screen: String) -> Option<ClaudeScreensSideQuestion> {
-    ClaudeScreens::side_question(&screen)
-}
-
-/// The phone's copy key: Claude Code's `c` copies to the clipboard of the
-/// computer Herdr runs on.
-#[uniffi::export]
-pub fn side_question_copy_key() -> String {
-    ClaudeScreensSideQuestion::COPY_KEY.to_string()
-}
-
-/// The working line of `kind`'s screen.
-#[uniffi::export]
-pub fn screens_activity(kind: FfiAgentKind, screen: String) -> Option<ClaudeScreensActivity> {
-    AgentScreens::activity(kind.into(), &screen)
 }
 
 /// The lines under `kind`'s box (mode, model, context); null when the
@@ -138,12 +114,6 @@ pub fn screens_activity(kind: FfiAgentKind, screen: String) -> Option<ClaudeScre
 #[uniffi::export]
 pub fn screens_status_lines(kind: FfiAgentKind, screen: String) -> Option<Vec<String>> {
     AgentScreens::status_lines(kind.into(), &screen)
-}
-
-/// A dialog `kind` shows while it waits; null when there is none.
-#[uniffi::export]
-pub fn screens_idle_dialog(kind: FfiAgentKind, screen: String) -> Option<String> {
-    AgentScreens::idle_dialog(kind.into(), &screen)
 }
 
 /// One key a dialog offers: what the phone shows and what Herdr sends.
@@ -168,12 +138,6 @@ pub fn screens_keys_pressed(key: String, kind: FfiAgentKind, dialog: String) -> 
     AgentScreens::keys_pressed(&key, kind.into(), &dialog)
 }
 
-/// A screen's text without its colours.
-#[uniffi::export]
-pub fn input_box_plain_text(screen: String) -> String {
-    ClaudeInputBox::plain_text(&screen)
-}
-
 // endregion
 
 // region Codex's command output and new sessions
@@ -185,35 +149,10 @@ pub fn codex_output_is_command(text: String) -> bool {
     CodexCommandOutput::is_command(&text)
 }
 
-/// The background commands `/ps` lists; null when the output is not its.
-#[uniffi::export]
-pub fn codex_output_background_commands(output: String) -> Option<Vec<String>> {
-    CodexCommandOutput::background_commands(&output)
-}
-
-/// Whether `text` starts a new Codex session (`/new`, `/clear`).
-#[uniffi::export]
-pub fn codex_new_session_starts(text: String) -> bool {
-    CodexNewSession::starts(&text)
-}
-
 /// Whether pressing `key` in `dialog` starts Codex over.
 #[uniffi::export]
 pub fn codex_new_session_starts_fresh(dialog: String, key: String) -> bool {
     CodexNewSession::starts_fresh(&dialog, &key)
-}
-
-/// Whether an agent of `kind` moves to a new log of its own when its
-/// process carries on (Grok Build, the Antigravity CLI).
-#[uniffi::export]
-pub fn process_session_moves_on(kind: FfiAgentKind) -> bool {
-    AgentProcessSession::moves_on(kind.into())
-}
-
-/// Whether `text` starts a new session in such an agent.
-#[uniffi::export]
-pub fn process_session_starts_new(text: String, kind: FfiAgentKind) -> bool {
-    AgentProcessSession::starts_new(&text, kind.into())
 }
 
 // endregion
@@ -224,19 +163,6 @@ pub fn process_session_starts_new(text: String, kind: FfiAgentKind) -> bool {
 pub enum AgentLiveSwitch {
     Mode,
     Model,
-}
-
-/// What the screen says a Grok Build or an Antigravity CLI runs; null when
-/// its box is not on screen.
-#[uniffi::export]
-pub fn live_look_on(kind: FfiAgentKind, screen: String) -> Option<AgentLiveLook> {
-    AgentLive::look(kind.into(), &screen)
-}
-
-/// The picker step on the screen, if one of `/model` or `/effort` is up.
-#[uniffi::export]
-pub fn live_step_on(kind: FfiAgentKind, screen: String) -> Option<AgentLiveStep> {
-    AgentLive::step(kind.into(), &screen)
 }
 
 /// What a kind of agent does when a running session is switched.
@@ -310,6 +236,16 @@ pub struct FfiHerdrConstants {
     pub default_session_name: String,
     /// Herdr's own default session, the one every device shares.
     pub herdr_default_session: String,
+    /// The session herdr-core's agents carry, and the one Rex's do: names no
+    /// Herdr session can have.
+    pub core_session: String,
+    pub rex_session: String,
+    /// The PATH a login shell gets before a program is looked for, so a
+    /// terminal finds the same ones.
+    pub path_export: String,
+    /// `$rx`: where Superlogical's `rex` is, told from another program of
+    /// that name. It holds no single quote.
+    pub rex_resolve: String,
 }
 
 #[uniffi::export]
@@ -317,6 +253,10 @@ pub fn herdr_constants() -> FfiHerdrConstants {
     FfiHerdrConstants {
         default_session_name: HerdrCLI::DEFAULT_SESSION_NAME.to_string(),
         herdr_default_session: HerdrCLI::HERDR_DEFAULT_SESSION.to_string(),
+        core_session: HerdrCore::SESSION.to_string(),
+        rex_session: Rex::SESSION.to_string(),
+        path_export: AgentShell::PATH_EXPORT.to_string(),
+        rex_resolve: Rex::RESOLVE.to_string(),
     }
 }
 

@@ -4,9 +4,7 @@ import app.local1st.muxview.agent.transcript.SessionTranscript
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry.Kind
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -16,75 +14,6 @@ import org.junit.Test
  * `GrokAgyTests`; the screens are the same files.
  */
 class GrokAgyTest {
-    private fun fixture(name: String): String =
-        requireNotNull(javaClass.classLoader!!.getResourceAsStream(name)) { name }.use { it.readBytes().toString(Charsets.UTF_8) }
-
-    private val grok = AgentHome(kind = AgentKind.GROK, path = "/home/dev/.grok", binaryInstalled = true)
-    private val agy = AgentHome(kind = AgentKind.AGY, path = "/home/dev/.gemini/antigravity-cli", binaryInstalled = true)
-    private val agyId = "8abc0004-ef56-4a01-ab23-456789abcdef"
-
-    // region Folders
-
-    @Test
-    fun probeFindsBothFolders() {
-        val output = listOf(
-            "xf-agent grok /home/dev/.grok",
-            "xf-bin grok",
-            "xf-agent agy /home/dev/.gemini/antigravity-cli",
-            "xf-done",
-        ).joinToString("\n")
-        assertEquals(
-            listOf(
-                AgentHome(kind = AgentKind.GROK, path = "/home/dev/.grok", binaryInstalled = true),
-                AgentHome(kind = AgentKind.AGY, path = "/home/dev/.gemini/antigravity-cli", binaryInstalled = false),
-            ),
-            AgentProbe.parse(output),
-        )
-        assertTrue(AgentProbe.command().contains("agy:.gemini/antigravity-cli"))
-        assertEquals(AgentKind.GROK, AgentKind.kind(forFolderName = ".grok"))
-        assertEquals(AgentKind.AGY, AgentKind.kind(forFolderName = "antigravity-cli"))
-        assertNull(AgentKind.kind(forFolderName = ".gemini"))
-    }
-
-    @Test
-    fun instructionsAndSettingsFiles() {
-        assertEquals("/home/dev/.grok/AGENTS.md", AgentKind.GROK.instructionsPath(grok.path))
-        // The Antigravity CLI reads ~/.gemini/GEMINI.md, beside its folder.
-        assertEquals("/home/dev/.gemini/GEMINI.md", AgentKind.AGY.instructionsPath(agy.path))
-        assertEquals("config.toml", AgentKind.GROK.settingsFileName)
-        assertEquals("settings.json", AgentKind.AGY.settingsFileName)
-        assertTrue(AgentDocumentKind.SUBAGENT.available(AgentKind.GROK))
-        assertTrue(AgentDocumentKind.RULE.available(AgentKind.GROK))
-        assertFalse(AgentDocumentKind.MEMORY.available(AgentKind.GROK))
-        assertFalse(AgentDocumentKind.SUBAGENT.available(AgentKind.AGY))
-    }
-
-    // endregion
-
-    // region Sessions
-
-    @Test
-    fun grokSessionsAreFoldersNamedByTheirId() {
-        val output = listOf(
-            "xf-s 1796223927 5120 sessions/%2Fhome%2Fdev%2Fmy%20project/01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001/chat_history.jsonl",
-            "xf-s 1796224000 900 sessions/%2Fhome%2Fdev%2F.grok%2Fworktrees%2Fproject%2Fsubagent-3f2a/01a2aaab-bbbb-7ccc-8ddd-eeeeffff0002/chat_history.jsonl",
-            "xf-done",
-        ).joinToString("\n")
-        val sessions = AgentSessionScan.parseList(output, grok)!!
-        // A subagent's worktree session is the subagent's, not one to open.
-        assertEquals(listOf("01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001"), sessions.map { it.id })
-        assertEquals("/home/dev/my project", sessions[0].cwd)
-        assertEquals(
-            "/home/dev/.grok/sessions/%2Fhome%2Fdev%2Fmy%20project/01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001/chat_history.jsonl",
-            sessions[0].path,
-        )
-        assertTrue(AgentSessionScan.listScript(grok).joinToString("").contains("sessions/*/*/"))
-        assertEquals("/home/dev", AgentSessionScan.grokFolder("%2Fhome%2Fdev"))
-        assertNull(AgentSessionScan.grokFolder("relative"))
-    }
-
-    // endregion
-
     // region Logs
 
     @Test
@@ -109,170 +38,25 @@ class GrokAgyTest {
 
     // endregion
 
-    // region Grok's screens
+    // region Following /new and switching a running one
 
     @Test
-    fun grokStatusLinesAreTheBoxEdgeAndTheKeys() {
-        // Just started, Grok shows no keys under its box.
-        assertEquals(listOf("Grok 4.7 (high) · always-approve"), GrokScreens.statusLines(fixture("grok/grok-ready.ansi")))
-        assertEquals(
-            listOf("Grok 4.7 (high) · always-approve", "Shift+Tab:mode  │  Ctrl+c:cancel  │  Ctrl+x:shortcuts"),
-            GrokScreens.statusLines(fixture("grok/grok-working.txt")),
-        )
+    fun whichSwitchesTheAgentSaves() {
+        val grokFile = "~/.grok/config.toml"
+        assertEquals(grokFile, AgentKind.GROK.liveSwitchSaves(AgentLiveSwitch.MODEL))
+        assertEquals("~/.gemini/antigravity-cli/settings.json", AgentKind.AGY.liveSwitchSaves(AgentLiveSwitch.MODEL))
+        assertNull("its modes stay with the session", AgentKind.AGY.liveSwitchSaves(AgentLiveSwitch.MODE))
+        assertNull(AgentKind.CLAUDE.liveSwitchSaves(AgentLiveSwitch.MODEL))
+        // Grok Build saves every mode Shift+Tab stops at, but Plan.
+        assertNull(AgentKind.GROK.liveModeSaves("default", "plan"))
+        assertEquals("passes Normal", grokFile, AgentKind.GROK.liveModeSaves(AgentStartOptions.BYPASS_MODE, "plan"))
+        assertEquals(grokFile, AgentKind.GROK.liveModeSaves("plan", "auto"))
+        assertNull(AgentKind.GROK.liveModeSaves("plan", "plan"))
+        assertEquals("not known: named to be safe", grokFile, AgentKind.GROK.liveModeSaves(null, "plan"))
+        assertNull(AgentKind.AGY.liveModeSaves("auto", "plan"))
+        assertEquals(listOf(AgentStartOptions.BYPASS_MODE, "default", "plan", "auto"), AgentKind.GROK.liveModes)
+        assertEquals(listOf("auto", "plan", "default", "acceptEdits"), AgentKind.AGY.liveModes)
     }
-
-    // endregion
-
-    // region The Antigravity CLI's screens
-
-    // endregion
-
-    // region Idle tabs
-
-    // endregion
-
-    // region How Grok's turns ended
-
-    /**
-     * Grok Build 1.0.92's words for each kind of end, as its screen showed them for a made-up
-     * session resumed in a scratch terminal (2026-12-03). Mirrors iOS `testGrokTurnEndsInItsWords`.
-     */
-    @Test
-    fun grokTurnEndsInItsWords() {
-        fun words(stop: String?, ms: Double?, category: String? = null, trigger: String? = null, result: String? = null): String =
-            GrokTurnEnds.words(stop, ms, category, trigger, result).first
-        val finished = listOf(
-            7340.0 to "7.3s", 9940.0 to "9.9s", 9960.0 to "10.0s", 40.0 to "0.0s", 12600.0 to "12s", 59999.0 to "59s",
-            60000.0 to "1m0s", 65000.0 to "1m5s", 707_000.0 to "11m47s", 3_659_000.0 to "1h0m", 90_061_000.0 to "25h1m",
-        )
-        for ((ms, shown) in finished) assertEquals("$ms", "Worked for $shown", words("end_turn", ms))
-        assertEquals("Turn completed.", words("end_turn", null))
-        assertEquals("a stop Grok does not name reads as finished", "Worked for 1.5s", words("max_tokens", 1500.0))
-
-        assertEquals("Turn cancelled by user in 3.2s.", words("cancelled", 3200.0, "MidTurnAbort", "ctrl_c"))
-        assertEquals("Turn cancelled by user in 1.5s.", words("cancelled", 1500.0, null, "ctrl_c"))
-        assertEquals("Turn cancelled in 4.1s.", words("cancelled", 4100.0, "MidTurnAbort"))
-        assertEquals("Turn cancelled because a permission prompt was dismissed in 5.8s.", words("cancelled", 5757.0, "PermissionCancelled"))
-        assertEquals("Turn cancelled because a permission prompt was dismissed.", words("cancelled", null, "PermissionCancelled"))
-        assertEquals("Turn cancelled because a permission was denied in 6.2s.", words("cancelled", 6200.0, "PermissionRejected"))
-        assertEquals("the kind before the gesture", "Turn cancelled by a hook in 1.5s.", words("cancelled", 1500.0, "HookStopped", "session_close"))
-        assertEquals("Turn blocked by a hook in 8.1s.", words("cancelled", 8100.0, "HookDenied"))
-        assertEquals("Turn cancelled after reaching the turn limit in 9.1s.", words("cancelled", 9100.0, "max_turns_reached"))
-        assertEquals("Turn cancelled by user in 1.5s.", words("cancelled", 1500.0, "action_stationarity", "ctrl_c"))
-        assertEquals("Turn cancelled because the session closed in 1.5s.", words("cancelled", 1500.0, "MidTurnAbort", "session_delete"))
-        assertEquals("Turn cancelled because the session shut down in 1.5s.", words("cancelled", 1500.0, "MidTurnAbort", "shutdown"))
-        assertEquals("Turn cancelled in 1.5s.", words("cancelled", 1500.0, "MidTurnAbort", "daemon"))
-        assertEquals("Turn cancelled in 1.5s.", words("cancelled", 1500.0, null, "Esc"))
-
-        val failed = GrokTurnEnds.words("error", 90000.0, null, null, "reqwest error stream: error sending request")
-        assertEquals("Turn failed in 1m30s: reqwest error stream: error sending request. Try sending again.", failed.first)
-        assertTrue(failed.second)
-        assertEquals("Turn failed in 1.5s: Stream ended. Try sending again.", words("error", 1500.0, result = "Stream ended."))
-        assertEquals("Turn failed in 1.5s: Something went wrong. Try sending again.", words("error", 1500.0, result = "Request failed."))
-        assertEquals("Turn failed in 1.5s: Something went wrong. Try sending again.", words("error", 1500.0, result = "   "))
-        assertEquals("Turn failed: Stream ended. Try sending again.", words("error", null, result = "Stream ended"))
-        assertEquals("Turn failed in 1.5s: Grok stopped.", words("interrupted", 1500.0, result = "Grok stopped."))
-        assertEquals(
-            "Turn failed: Grok stopped before this turn finished (the agent process exited or was restarted). Committed tool results were kept.",
-            words("interrupted", null),
-        )
-        assertFalse(GrokTurnEnds.words("cancelled", 1.0, null, null, null).second)
-    }
-
-    private fun turnCompleted(stop: String, ms: Int?, at: Long, meta: String = ""): String {
-        val elapsed = ms?.let { ",\"elapsed_ms\":$it" }.orEmpty()
-        return "{\"timestamp\":${at / 1000},\"method\":\"_x.ai/session/update\",\"params\":{\"sessionId\":\"s\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"p\",\"stop_reason\":\"$stop\",\"usage\":{\"modelUsage\":{\"grok-4.7-build\":{\"inputTokens\":1}}}$elapsed},\"_meta\":{\"eventId\":\"e\",\"agentTimestampMs\":$at$meta}}}"
-    }
-
-    /** The updates file is read as it grows: what the command printed is carried on from where the last reading stopped. */
-    @Test
-    fun grokTurnEndsReadFromItsUpdates() {
-        val first = listOf(
-            "xf-ends 0 5000",
-            "u 0",
-            turnCompleted("end_turn", 7340, 1_796_278_723_085),
-            "u 1",
-            "u 1",
-            turnCompleted("cancelled", 3200, 1_796_278_800_000, ",\"cancelTrigger\":\"ctrl_c\",\"cancellationCategory\":\"MidTurnAbort\""),
-            "xf-upto 4800",
-        ).joinToString("\n")
-        val read = requireNotNull(GrokTurnEnds.read(first.toByteArray(), GrokTurnEnds.Reading()))
-        assertEquals("up to the last whole line", 4800L, read.offset)
-        assertEquals(1, read.prompt)
-        assertEquals(listOf(GrokTurnEnds.End("Worked for 7.3s", 1_796_278_723_085, false)), read.ends.byPrompt[0])
-        assertEquals(listOf("Turn cancelled by user in 3.2s."), read.ends.byPrompt[1]?.map { it.text })
-
-        // A reply to a finished background task is a turn of its own, under the same prompt.
-        val more = "xf-ends 4800 5200\n" + turnCompleted("end_turn", 2000, 1_796_278_900_000) + "\nxf-upto 400\n"
-        val later = requireNotNull(GrokTurnEnds.read(more.toByteArray(), read))
-        assertEquals(5200L, later.offset)
-        assertEquals(listOf("Turn cancelled by user in 3.2s.", "Worked for 2.0s"), later.ends.byPrompt[1]?.map { it.text })
-
-        assertNull("cut short on the way: asked again", GrokTurnEnds.read("xf-ends 4800 5200\nu 2\n".toByteArray(), read))
-        assertNull("not where the reading stood", GrokTurnEnds.read("xf-ends 100 5200\nxf-upto 0".toByteArray(), read))
-        val anew = requireNotNull(GrokTurnEnds.read("xf-ends 0 90\nxf-upto 90".toByteArray(), later))
-        assertEquals("a file written anew is read anew", GrokTurnEnds(), anew.ends)
-        assertEquals(GrokTurnEnds.Reading(), GrokTurnEnds.read("xf-no-ends\n".toByteArray(), later))
-        assertNull(GrokTurnEnds.read("grok: not found".toByteArray(), later))
-
-        val command = GrokTurnEnds.command("/home/dev/.grok/sessions/%2Fhome%2Fdev/0199/chat_history.jsonl", 4800).joinToString("\n")
-        assertTrue(command, command.contains("'/home/dev/.grok/sessions/%2Fhome%2Fdev/0199/updates.jsonl'"))
-        assertTrue(command, command.contains("o=4800"))
-    }
-
-    /**
-     * The command itself, run by this machine's shell on an updates file as Grok writes it: a
-     * last line still being written waits for the next reading, and a message that only quotes
-     * Grok's words is not a turn's end.
-     */
-    @Test
-    fun grokTurnEndsCommandReadsTheFileAsItGrows() {
-        val dir = kotlin.io.path.createTempDirectory("xf grok's ends").toFile()
-        try {
-            val updates = java.io.File(dir, "updates.jsonl")
-            fun user(index: Int, text: String) =
-                "{\"timestamp\":1,\"method\":\"_x.ai/session/update\",\"params\":{\"sessionId\":\"s\",\"update\":{\"sessionUpdate\":\"user_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"$text\"}},\"_meta\":{\"promptIndex\":$index}}}"
-            val quoting = "{\"timestamp\":1,\"method\":\"_x.ai/session/update\",\"params\":{\"sessionId\":\"s\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"It wrote \\\"sessionUpdate\\\":\\\"turn_completed\\\" and \\\"promptIndex\\\":7.\"}}}}"
-            fun run(offset: Long): ByteArray {
-                val script = GrokTurnEnds.command(java.io.File(dir, "chat_history.jsonl").path, offset).joinToString("\n")
-                val process = ProcessBuilder("/bin/sh", "-c", script).start()
-                val out = process.inputStream.readBytes()
-                process.waitFor()
-                return out
-            }
-            val first = user(0, "Hello") + "\n" + quoting + "\n" + turnCompleted("end_turn", 3600, 1_796_278_723_085) + "\n"
-            val half = user(1, "Build it")
-            updates.writeText(first + half.substring(0, 40))
-            val read = requireNotNull(GrokTurnEnds.read(run(0), GrokTurnEnds.Reading()))
-            assertEquals("whole lines only", first.toByteArray().size.toLong(), read.offset)
-            assertEquals(mapOf(0 to listOf(GrokTurnEnds.End("Worked for 3.6s", 1_796_278_723_085, false))), read.ends.byPrompt)
-
-            updates.appendText(half.substring(40) + "\n" + turnCompleted("cancelled", 1500, 1_796_278_800_000, ",\"cancelTrigger\":\"esc\"") + "\n")
-            val later = requireNotNull(GrokTurnEnds.read(run(read.offset), read))
-            assertEquals(updates.length(), later.offset)
-            assertEquals(1, later.prompt)
-            assertEquals(listOf("Turn cancelled by user in 1.5s."), later.ends.byPrompt[1]?.map { it.text })
-            assertEquals("nothing new", later, GrokTurnEnds.read(run(later.offset), later))
-
-            updates.writeText(user(0, "Again") + "\n")
-            val anew = requireNotNull(GrokTurnEnds.read(run(later.offset), later))
-            assertEquals("written anew: read from its start", GrokTurnEnds(), anew.ends)
-            assertEquals(updates.length(), anew.offset)
-
-            updates.delete()
-            assertEquals(GrokTurnEnds.Reading(), GrokTurnEnds.read(run(anew.offset), anew))
-        } finally {
-            dir.deleteRecursively()
-        }
-    }
-
-    // endregion
-
-    // region Starting them
-
-    // endregion
-
-    // region The session a process runs
 
     // endregion
 
@@ -302,26 +86,4 @@ class GrokAgyTest {
             """{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-02T15:05:32Z","model":"gemini-4-neon-high","content":"The directory is empty."}""",
         ).joinToString("\n")
     }
-
-    // region Following /new and switching a running one
-
-    @Test
-    fun whichSwitchesTheAgentSaves() {
-        val grokFile = "~/.grok/config.toml"
-        assertEquals(grokFile, AgentKind.GROK.liveSwitchSaves(AgentLiveSwitch.MODEL))
-        assertEquals("~/.gemini/antigravity-cli/settings.json", AgentKind.AGY.liveSwitchSaves(AgentLiveSwitch.MODEL))
-        assertNull("its modes stay with the session", AgentKind.AGY.liveSwitchSaves(AgentLiveSwitch.MODE))
-        assertNull(AgentKind.CLAUDE.liveSwitchSaves(AgentLiveSwitch.MODEL))
-        // Grok Build saves every mode Shift+Tab stops at, but Plan.
-        assertNull(AgentKind.GROK.liveModeSaves("default", "plan"))
-        assertEquals("passes Normal", grokFile, AgentKind.GROK.liveModeSaves(AgentStartOptions.BYPASS_MODE, "plan"))
-        assertEquals(grokFile, AgentKind.GROK.liveModeSaves("plan", "auto"))
-        assertNull(AgentKind.GROK.liveModeSaves("plan", "plan"))
-        assertEquals("not known: named to be safe", grokFile, AgentKind.GROK.liveModeSaves(null, "plan"))
-        assertNull(AgentKind.AGY.liveModeSaves("auto", "plan"))
-        assertEquals(listOf(AgentStartOptions.BYPASS_MODE, "default", "plan", "auto"), AgentKind.GROK.liveModes)
-        assertEquals(listOf("auto", "plan", "default", "acceptEdits"), AgentKind.AGY.liveModes)
-    }
-
-    // endregion
 }

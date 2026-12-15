@@ -125,11 +125,7 @@ public struct HerdrAgent: Equatable, Sendable, Identifiable {
 
     /// The pane's title when it says something about the session. Until the
     /// agent names its session the title is only the command ("claude").
-    public var sessionTitle: String? {
-        guard let title = title?.trimmingCharacters(in: .whitespaces), !title.isEmpty else { return nil }
-        let generic = AgentKind.allCases.flatMap { [$0.displayName, $0.binaryName, $0.speakerName] }
-        return generic.contains { $0.caseInsensitiveCompare(title) == .orderedSame } ? nil : title
-    }
+    public var sessionTitle: String? { agentSessionTitle(agent: ffi) }
 }
 
 /// An error Herdr answered with, e.g. `server_not_running`, `agent_blocked`.
@@ -144,15 +140,10 @@ public struct HerdrError: Error, Equatable, Sendable, LocalizedError {
 
     public var errorDescription: String? { message }
 
-    public static let serverNotRunning = "server_not_running"
     public static let agentBlocked = "agent_blocked"
     /// Claude Code's input box kept text XFiles could not clear, so the
     /// message was not typed after it.
     public static let inputNotEmpty = "input_not_empty"
-    /// Herdr is missing, or it printed nothing this client understands.
-    public static let noReply = "no_reply"
-    /// The agent's terminal ended, or runs no agent now.
-    public static let agentGone = "agent_not_found"
 }
 
 public enum HerdrIntegrationState: Equatable, Sendable {

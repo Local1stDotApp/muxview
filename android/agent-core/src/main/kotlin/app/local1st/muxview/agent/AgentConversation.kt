@@ -26,8 +26,6 @@ class AgentHostMemory private constructor(internal val native: FfiAgentHostMemor
     /** The app opened [sessionId] in [agent]'s pane: until Herdr names that session there, the pane is it. */
     fun opened(kind: AgentKind, sessionId: String, agent: HerdrAgent) = native.opened(kind.toFfi(), sessionId, agent.toFfi())
 
-    fun forgetOpened(kind: AgentKind, sessionId: String) = native.forgetOpened(kind.toFfi(), sessionId)
-
     /** These sessions' tabs closed after sitting idle: a message resumes each in a new tab. */
     fun noteClosedIdle(kind: AgentKind, sessions: List<String>) = native.noteClosedIdle(kind.toFfi(), sessions)
 

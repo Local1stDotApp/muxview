@@ -1,5 +1,6 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.agentSessionTitle
 import app.local1st.muxview.ffi.dialogQuestionLine
 import app.local1st.muxview.ffi.herdrAgentArguments
 import app.local1st.muxview.ffi.herdrConstants
@@ -20,10 +21,6 @@ enum class HerdrAgentStatus(val rawValue: String) {
 
     /** The agent is at its prompt and takes a message. */
     val acceptsPrompt: Boolean get() = this == IDLE || this == DONE
-
-    companion object {
-        fun fromRawValue(rawValue: String): HerdrAgentStatus? = entries.firstOrNull { it.rawValue == rawValue }
-    }
 }
 
 /** One agent in a Herdr pane, as `herdr agent list` reports it. */
@@ -106,12 +103,7 @@ data class HerdrAgent(
      * The pane's title when it says something about the session. Until the
      * agent names its session the title is only the command ("claude").
      */
-    val sessionTitle: String?
-        get() {
-            val title = title?.let(AgentText::trimSpaces)?.takeIf { it.isNotEmpty() } ?: return null
-            val generic = AgentKind.entries.flatMap { listOf(it.displayName, it.binaryName, it.speakerName) }
-            return if (generic.any { it.equals(title, ignoreCase = true) }) null else title
-        }
+    val sessionTitle: String? get() = agentSessionTitle(toFfi())
 }
 
 /** An error Herdr answered with, e.g. `server_not_running`, `agent_blocked`. */
@@ -124,17 +116,10 @@ class HerdrError(val code: String, override val message: String) : Exception(mes
     override fun toString(): String = "HerdrError(code=$code, message=$message)"
 
     companion object {
-        const val SERVER_NOT_RUNNING = "server_not_running"
         const val AGENT_BLOCKED = "agent_blocked"
 
         /** Claude Code's input box kept text XFiles could not clear, so the message was not typed after it. */
         const val INPUT_NOT_EMPTY = "input_not_empty"
-
-        /** Herdr is missing, or it printed nothing this client understands. */
-        const val NO_REPLY = "no_reply"
-
-        /** The agent's terminal ended, or runs no agent now. */
-        const val AGENT_GONE = "agent_not_found"
     }
 }
 
@@ -163,14 +148,14 @@ class HerdrCLI(session: String = HERDR_DEFAULT_SESSION) {
          * `SshTerminalRecovery.defaultSessionName` on iOS: the session tmux and
          * Zellij attach unless the location names another. Not Herdr's.
          */
-        val DEFAULT_SESSION_NAME: String get() = herdrConstants().defaultSessionName
+        val DEFAULT_SESSION_NAME: String get() = herdrCoreConstants.defaultSessionName
 
         /**
          * The session a plain `herdr` attaches (`HerdrCLI.defaultSession` on
          * iOS). XFiles uses it too, so the desk, the phone and the agent apps
          * all see the same workspaces and agents.
          */
-        val HERDR_DEFAULT_SESSION: String get() = herdrConstants().herdrDefaultSession
+        val HERDR_DEFAULT_SESSION: String get() = herdrCoreConstants.herdrDefaultSession
 
         /**
          * The agent's own arguments, before a first prompt: Codex resumes with a
@@ -206,3 +191,6 @@ object AgentScreenText {
      */
     fun questionLine(dialog: String): Int? = dialogQuestionLine(dialog)
 }
+
+/** The names and shell lines the terminal and the agents share, from the core. */
+internal val herdrCoreConstants by lazy { herdrConstants() }
