@@ -261,8 +261,6 @@ struct LookState {
     looks: i32,
     /// The terminal the last look read.
     pane: Option<String>,
-    /// What runs in the background was read off that terminal's screen.
-    background_looked: bool,
     /// The last look found the conversation's agent; one look without it
     /// holds what was shown, as Herdr leaves a pane out of a list now and
     /// then.
@@ -345,6 +343,12 @@ struct Flags {
     /// What the agent put back in its box after a Stop, for the client's
     /// box; given once.
     take_back_text: Option<String>,
+    /// The resting agent's screen is to be read for what it runs, and what
+    /// it left running: as it shows up, when a turn ends, after a switch
+    /// from a client. Due until a read finds its box.
+    screen_due: bool,
+    /// What its screen said it runs, where its log doesn't.
+    screen_runs: AgentScreenRuns,
     /// What Claude Code's screen last showed running in the background,
     /// under its footer; None until a read found its box.
     claude_background: Option<ClaudeScreensBackground>,
@@ -414,6 +418,8 @@ pub struct AgentConversationLook {
     /// What Herdr shows of the agent; None while it holds as last given (a
     /// blocked agent Herdr reads as unknown for a moment).
     pub live: Option<AgentConversationLive>,
+    /// What the session runs, by its log and its screen.
+    pub runs: AgentRuns,
     /// What the agent put back in its own box after a Stop from a client.
     pub take_back: Option<String>,
     /// The answer to earlier text asked for.
@@ -472,11 +478,6 @@ pub struct AgentConversationAgent {
     /// a call (its progress) is there only while the log ends in that call.
     pub working: Option<ClaudeScreensActivity>,
     pub background: Option<AgentConversationBackground>,
-    /// Codex's footer at rest: its model, effort and plan mode.
-    pub codex_footer: Option<CodexScreensFooter>,
-    /// What a Grok Build or an Antigravity CLI shows it runs: its mode,
-    /// model and effort.
-    pub live_look: Option<AgentLiveLook>,
 }
 
 /// What the agent waits at.
@@ -736,9 +737,68 @@ impl AgentConversation {
 
     /// A client is switching the agent's mode, model or effort through the
     /// agent's own pickers, or no longer: while it does, the screen at rest
-    /// is not read, nor its pickers taken for a dialog.
+    /// is not read, nor its pickers taken for a dialog. The next look after
+    /// it reads what the session runs now.
     pub fn set_switching(&self, on: bool) {
-        self.flags().switching = on;
+        let mut flags = self.flags();
+        flags.switching = on;
+        flags.screen_due |= !on;
+    }
+
+    /// A client picked a model in Claude Code's `/model`: the effort the
+    /// picker said it runs at, which Claude Code logs only with its next
+    /// answer.
+    pub fn picked(&self, effort: Option<&str>) {
+        let run = self.run();
+        if let Some(effort) = effort {
+            self.flags().screen_runs.picked(effort, &run);
+        }
+    }
+
+    /// Reads what the session runs off the agent's screen, where the desk may
+    /// have switched it since the last look: for a client's menu that shows
+    /// it. Codex's log says it already. Blocking.
+    pub fn read_screen(&self, agent: &HerdrAgent) -> Result<AgentRuns> {
+        if self.kind != AgentKind::Codex {
+            let shown = self.remote.screen(agent)?;
+            let (switching, working) = {
+                let flags = self.flags();
+                (flags.switching, flags.agent_working)
+            };
+            if !switching {
+                self.read_runs(&shown, working);
+            }
+        }
+        Ok(self.runs())
+    }
+
+    /// What the session runs, as of the last look.
+    pub fn runs(&self) -> AgentRuns {
+        let run = self.run();
+        self.flags().screen_runs.shown(self.kind, &run)
+    }
+
+    /// What a Claude Code that has to start again for Bypass permissions
+    /// starts with on this conversation. It comes back at the model of its
+    /// last answer by itself, so only one picked since is named, but not at
+    /// its effort.
+    pub fn bypass_options(&self) -> AgentStartOptions {
+        let picked = self.run().picked_model.is_some();
+        let runs = self.runs();
+        let known = |effort: &String| AgentStartOptions::EFFORTS.contains(&effort.as_str());
+        AgentStartOptions {
+            mode: Some(AgentStartOptions::BYPASS_MODE.to_string()),
+            effort: runs.effort.filter(known),
+            model: runs.alias.filter(|_| picked),
+        }
+    }
+
+    /// The log's word on what the session runs, as last read.
+    fn run(&self) -> SessionTranscriptRun {
+        let out = lock(&self.outgoing);
+        out.transcript
+            .as_deref()
+            .map_or_else(SessionTranscriptRun::default, |log| log.run.clone())
     }
 
     /// The client put what the agent took back after a Stop in its box: a
@@ -1233,6 +1293,7 @@ impl AgentConversation {
             Ok::<_, AgentError>((found, landed))
         })?;
         let (mut found, landed) = found;
+        found.runs = self.runs();
         found.take_back = self.flags().take_back_text.take();
         // A turn a client started is followed to its end once the log was
         // read to its end.
@@ -1463,9 +1524,13 @@ impl AgentConversation {
     }
 
     fn read(&self, next: Option<SessionTranscript>) {
-        let mut out = lock(&self.outgoing);
-        out.transcript = next.map(Arc::new);
-        out.rows += 1;
+        {
+            let mut out = lock(&self.outgoing);
+            out.transcript = next.map(Arc::new);
+            out.rows += 1;
+        }
+        let run = self.run();
+        self.flags().screen_runs.settle(&run);
     }
 
     /// The agent in `agents` that runs this conversation: the one that runs
@@ -1543,7 +1608,7 @@ impl AgentConversation {
             self.find_holder(agents, agent);
         }
         let status = agent.as_ref().map(|agent| agent.status);
-        let ended = {
+        let (was, working) = {
             let mut flags = self.flags();
             // Herdr reports a blocked agent as unknown for 3–4 s now and then
             // (seen ~20 s after a start): for up to 5 s the question stays.
@@ -1559,14 +1624,15 @@ impl AgentConversation {
                 flags.blocked_unknown_since = None;
             }
             flags.last_status = status;
-            // A turn that ended may have left work running in the background.
+            // A turn that ended may have left work running in the background,
+            // and the desk may have switched something while it ran.
             let ended = flags.agent_working && status.is_some_and(HerdrAgentStatus::accepts_prompt);
+            flags.screen_due |= ended;
             flags.agent_idle = status.is_none_or(HerdrAgentStatus::accepts_prompt);
             let working = status == Some(HerdrAgentStatus::Working);
             let was = std::mem::replace(&mut flags.agent_working, working);
-            (ended, was, working)
+            (was, working)
         };
-        let (ended, was, working) = ended;
         self.working_changed(was, working);
         Some(match (&state, agent) {
             (AgentLiveState::NotInstalled, _) => AgentConversationLive::NotInstalled,
@@ -1574,7 +1640,7 @@ impl AgentConversation {
                 resumes: self.resumes(),
             },
             (AgentLiveState::Running { .. }, Some(agent)) => {
-                AgentConversationLive::Agent(self.agent_live(look, agent, ended))
+                AgentConversationLive::Agent(self.agent_live(look, agent))
             }
             (AgentLiveState::Running { .. }, None) => AgentConversationLive::Running {
                 resumes: self.resumes(),
@@ -1690,21 +1756,18 @@ impl AgentConversation {
 
     /// The agent as its terminal shows it: the dialog it waits at, with the
     /// keys that answer it, or the working line its log never holds.
-    fn agent_live(
-        &self,
-        look: &mut LookState,
-        agent: HerdrAgent,
-        ended: bool,
-    ) -> AgentConversationAgent {
+    fn agent_live(&self, look: &mut LookState, agent: HerdrAgent) -> AgentConversationAgent {
         let kind = self.kind;
         let remote = &self.remote;
         // Another terminal than before (the session was continued in a new
-        // one): what the last one ran in the background ended with it.
+        // one): what the last one showed, and ran in the background, ended
+        // with it.
         let pane = agent.id();
         if look.pane.as_ref() != Some(&pane) {
             look.pane = Some(pane);
-            look.background_looked = false;
             let mut flags = self.flags();
+            flags.screen_due = true;
+            flags.screen_runs = AgentScreenRuns::default();
             flags.claude_background = None;
             flags.codex_background = 0;
             flags.codex_background_commands = Vec::new();
@@ -1714,9 +1777,10 @@ impl AgentConversation {
         let mut layout: Option<AgentDialogLayout> = None;
         let mut working: Option<ClaudeScreensActivity> = None;
         let mut side: Option<ClaudeScreensSideQuestion> = None;
-        let mut codex_footer: Option<CodexScreensFooter> = None;
-        let mut live_look: Option<AgentLiveLook> = None;
-        let switching = self.flags().switching;
+        let (switching, due) = {
+            let flags = self.flags();
+            (flags.switching, flags.screen_due && !flags.switching)
+        };
         if status == HerdrAgentStatus::Blocked {
             if let Ok(read) = remote.dialog_read(&agent) {
                 layout = read.layout;
@@ -1729,12 +1793,8 @@ impl AgentConversation {
             // Codex's pickers and questions, Grok's trust question: Herdr
             // reads them as idle.
             let shown = remote.screen(&agent).ok();
-            if let Some(shown) = shown.as_deref() {
-                if kind == AgentKind::Codex {
-                    codex_footer = CodexScreens::footer(shown);
-                } else {
-                    live_look = AgentLive::look(kind, shown);
-                }
+            if let Some(shown) = &shown {
+                self.read_runs(shown, false);
             }
             if let Some(asked) = shown
                 .as_deref()
@@ -1757,17 +1817,21 @@ impl AgentConversation {
                 flags.codex_background = count;
             }
         } else if status.accepts_prompt()
-            && kind == AgentKind::Claude
-            && (self.watches_side() || self.watches_background(look, ended))
+            && (due
+                || kind == AgentKind::Claude
+                    && (self.watches_side() || self.watches_background(look)))
         {
-            let shown = remote.screen(&agent).ok();
             // Nothing while a menu is up: the next look reads it again.
-            if let Some(background) = shown.as_deref().and_then(ClaudeScreens::background) {
-                look.background_looked = true;
-                self.flags().claude_background = Some(background);
-            }
-            if let Some(shown) = &shown {
-                side = self.note_side(ClaudeScreens::side_question(shown));
+            if let Ok(shown) = remote.screen(&agent) {
+                if kind == AgentKind::Claude {
+                    if let Some(background) = ClaudeScreens::background(&shown) {
+                        self.flags().claude_background = Some(background);
+                    }
+                    side = self.note_side(ClaudeScreens::side_question(&shown));
+                }
+                if !switching && self.read_runs(&shown, false) {
+                    self.flags().screen_due = false;
+                }
             }
         } else if status == HerdrAgentStatus::Working {
             // Claude Code's screen with its colours: they tell the steps
@@ -1789,8 +1853,8 @@ impl AgentConversation {
                     side = self.note_side(ClaudeScreens::side_question(shown));
                 }
             }
-            if let Some(shown) = shown.as_deref() {
-                live_look = AgentLive::look(kind, shown);
+            if let Some(shown) = shown.as_deref().filter(|_| !switching) {
+                self.read_runs(shown, true);
             }
             let read = coloured
                 .as_deref()
@@ -1866,9 +1930,14 @@ impl AgentConversation {
             dialog,
             working,
             background: self.background(),
-            codex_footer,
-            live_look,
         }
+    }
+
+    /// Notes what `screen` says the session runs; false when it doesn't say.
+    fn read_runs(&self, screen: &str, working: bool) -> bool {
+        let run = self.run();
+        let mut flags = self.flags();
+        flags.screen_runs.read(self.kind, screen, working, &run)
     }
 
     /// Whether Herdr's hook would tie this terminal to its log, as the apps
@@ -1932,12 +2001,9 @@ impl AgentConversation {
     }
 
     /// Whether a resting Claude Code's screen is read for what it runs in
-    /// the background, as the apps read it: at first, when a turn ends, and
-    /// every other look while the log or the screen says work went there.
-    fn watches_background(&self, look: &LookState, ended: bool) -> bool {
-        if !look.background_looked || ended {
-            return true;
-        }
+    /// the background: every other look while the log or the screen says
+    /// work went there.
+    fn watches_background(&self, look: &LookState) -> bool {
         let logged = lock(&self.outgoing)
             .transcript
             .as_ref()

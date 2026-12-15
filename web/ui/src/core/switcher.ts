@@ -9,22 +9,11 @@
 // This is the logic; the page draws the menu and the dialogs from its state.
 
 import { ApiError, api, path } from "./api";
-import type { Head, Live } from "./api";
+import type { Live, Runs } from "./api";
 import { ltr, t } from "./l10n";
 import { agentName, effortTitle, modeDetail, modeTitle, modelDetail, modelTitle, savedOptions, saveOptions } from "./options";
 import type { ModelChoice, StartChoices, StartOptions } from "./options";
 import { toast } from "./toast";
-
-/** What the agent's screen shows the session runs. */
-interface Settings {
-  mode?: string | null;
-  model?: string | null;
-  effort?: string | null;
-  plan?: boolean;
-  background?: number;
-  /** Grok Build and the Antigravity CLI: the file each switch makes the agent save in. */
-  saves?: { modes: Record<string, string | null>; picker: string | null };
-}
 
 export interface StepRow { label: string; detail: string | null; marks: string[] }
 export interface PickerStep { token: number; title?: string; choice?: "model" | "window" | "effort"; rows: StepRow[] }
@@ -33,7 +22,7 @@ interface Bypass { command?: string; options?: StartOptions; needsStart?: boolea
 interface Outcome {
   done?: boolean;
   closed?: boolean;
-  settings?: Settings | null;
+  /** What Claude Code's picker said the model runs at. */
   effort?: string | null;
   question?: Question;
   step?: PickerStep;
@@ -43,11 +32,14 @@ interface Outcome {
 export interface SwitchPage {
   /** The session's API path. */
   base: string;
+  /** The page's stream, which holds what it knows of the session. */
+  stream(): string | null;
   hostId: string;
   kind: string;
   hostName(): string;
   live(): Live | null;
-  head(): Head | null;
+  /** What the session runs, as the server last saw it. */
+  runs(): Runs | null;
   /**
    * While a switch runs or a picker is open the page holds its messages:
    * typed into the agent then, they would land in its menu.
@@ -93,11 +85,6 @@ export interface SwitchState {
   dialog: SwitchDialog | null;
 }
 
-// The log names the model and effort of its latest answer, and the mode of
-// its latest record: a read or a switch holds until the log names newer ones.
-const answerKey = (head: Head | null): string => JSON.stringify([head?.run?.model ?? null, head?.run?.effort ?? null]);
-const modeKey = (head: Head | null): string | null => head?.run?.mode ?? null;
-
 const idleStatus = (live: Live | null): boolean => live?.status === "idle" || live?.status === "done";
 const blockedStatus = (live: Live | null): boolean => live?.status === "blocked";
 const runningAgent = (live: Live | null): boolean => live?.herdr === "running" && Boolean(live.agent);
@@ -107,12 +94,10 @@ export interface Switcher {
   subscribe(listener: () => void): () => void;
   /** More was tapped: the menu opens (or closes). */
   toggleMenu(open?: boolean): void;
-  /** The line under the title: the model, effort and mode, as switches here set them. */
+  /** The line under the title: the model, effort and mode. */
   subtitle(): string | null;
-  /** A turn ended or the agent came up: what its screen shows now. */
-  liveChanged(previous: Live | null, next: Live): void;
-  /** The log moved on: what a switch set gives way to what the log names (and Find can show). */
-  headChanged(): void;
+  /** The agent, what the session runs, or whether Find can show, changed. */
+  pageChanged(): void;
   close(): void;
 }
 
@@ -126,26 +111,12 @@ export function createSwitcher(page: SwitchPage): Switcher {
   let showsButton = false;
   let shown: SwitchState = { showsButton: false, switching: false, menuOpen: false, menu: [], dialog: null };
 
-  // What the screen showed last, and what the log named then: once the log
-  // names a newer answer (or mode), that is the session's.
-  let settings: Settings | null = null;
-  let settingsAnswer: string | null = null;
-  let settingsMode: string | null = null;
-  // Claude Code: a model or effort switched here, until an answer names one.
-  let switchedModel: string | null = null;
-  let switchedEffort: string | null = null;
-  let switchedRun: string | null = null;
-  // Codex: the preset switched here, until the log names another mode.
-  let switchedPreset: string | null = null;
-  let switchedPresetMode: string | null = null;
   // Grok Build and the Antigravity CLI: the files the person agreed the agent saves in.
   const savesAgreed = new Set<string>();
   let choices: { modes?: string[]; models?: string[]; efforts?: string[] } = {};
   let startChoices: StartChoices | null = null;
   let switching = false;
   let picking = false;
-  let readAgent: string | null = null;
-  let reading = false;
   /** The page of the menu that shows: null for the first. */
   let submenu: (() => (MenuEntry | "divider")[]) | null = null;
 
@@ -161,82 +132,15 @@ export function createSwitcher(page: SwitchPage): Switcher {
     listeners.forEach((listener) => listener());
   }
 
-  /** The screen's model and effort, while no answer has come since it was read. */
-  function freshAnswer(): Settings | null {
-    return settings && settingsAnswer === answerKey(page.head()) ? settings : null;
-  }
-
-  /** The screen's mode, while the log names no newer one. */
-  function freshMode(): Settings | null {
-    return settings && settingsMode === modeKey(page.head()) ? settings : null;
-  }
-
-  // ---- What the session runs ----
-
-  function shownMode(): string | null {
-    const run = page.head()?.run;
-    if (kind === "grok" || kind === "agy") return settings?.mode ?? run?.mode ?? null;
-    if (kind === "codex") return switchedPreset && switchedPresetMode === modeKey(page.head()) ? switchedPreset : run?.mode ?? null;
-    return freshMode()?.mode ?? run?.mode ?? null;
-  }
-
-  function shownEffort(): string | null {
-    const run = page.head()?.run;
-    if (kind === "grok" || kind === "agy") return settings?.effort ?? run?.effort ?? null;
-    if (kind === "codex") {
-      // Codex says "default" for no effort: a fresh footer without one has none.
-      const read = freshAnswer();
-      return read ? read.effort ?? null : run?.effort ?? null;
-    }
-    return switchedEffort ?? freshAnswer()?.effort ?? run?.effort ?? null;
-  }
-
-  /** Claude Code's model by the alias its picker lists (`opus`). */
-  function shownModelAlias(): string | null {
-    if (switchedModel) return switchedModel;
-    const id = page.head()?.run?.model?.toLowerCase();
-    return id ? (choices.models ?? ["opus", "sonnet", "haiku", "fable"]).find((alias) => id.includes(alias)) ?? null : null;
-  }
-
-  function shownModelName(): string | null {
-    const run = page.head()?.run;
-    if (kind === "grok" || kind === "agy") return settings?.model ?? run?.modelName ?? null;
-    if (kind === "codex") return freshAnswer()?.model ?? run?.modelName ?? null;
-    return switchedModel ? modelTitle(switchedModel, kind) : run?.modelName ?? null;
-  }
-
   function subtitle(): string | null {
-    const effort = shownEffort();
-    const parts = [shownModelName(), effort ? t("agent_effort_value", effortTitle(effort)) : null];
+    const runs = page.runs();
+    if (!runs) return null;
+    const parts = [runs.model, runs.effort ? t("agent_effort_value", effortTitle(runs.effort)) : null];
     // Codex shows Plan mode before its permissions.
-    if (kind === "codex" && settings?.plan) parts.push(t("agent_mode_plan"));
-    const mode = shownMode();
-    if (mode) parts.push(modeTitle(mode));
+    if (runs.plan) parts.push(t("agent_mode_plan"));
+    if (runs.mode) parts.push(modeTitle(runs.mode));
     const line = parts.filter((part): part is string => Boolean(part)).join(" · ");
     return line || null;
-  }
-
-  function note(read: Settings | null | undefined): void {
-    if (!read) return;
-    settings = read;
-    settingsAnswer = answerKey(page.head());
-    settingsMode = modeKey(page.head());
-    page.changed();
-  }
-
-  /** Reads what the agent's screen shows; [tries] waits for a menu to close. */
-  async function read(tries = 1): Promise<void> {
-    if (reading && tries <= 1) return;
-    reading = true;
-    try {
-      const found = await api<{ settings: Settings | null; choices: typeof choices }>("GET", `${page.base}/settings?tries=${tries}`);
-      choices = found.choices ?? choices;
-      note(found.settings);
-    } catch {
-      // A read that did not reach the agent leaves the log's words.
-    } finally {
-      reading = false;
-    }
   }
 
   // ---- The words for a switch that did not go through ----
@@ -309,69 +213,20 @@ export function createSwitcher(page: SwitchPage): Switcher {
     }
   }
 
-  async function switchTo(what: string, value: string, title: string, applied: (outcome: Outcome) => void, extra: Record<string, unknown> = {}): Promise<void> {
-    await run(() => api<Outcome>("POST", `${page.base}/switch`, { what, value, ...extra }), title, (outcome) => follow(outcome, applied));
+  /** Switches `what` to `value`; `title` names it if the agent's menu doesn't have it. */
+  async function switchTo(what: "mode" | "model" | "effort" | "plan", value: string, title: string): Promise<void> {
+    await run(() => api<Outcome>("POST", `${page.base}/switch`, { what, value, stream: page.stream() }), title, follow);
   }
 
-  /** Goes on from a switch: Claude Code's question, a picker's next step, or what it set. */
-  function follow(outcome: Outcome, applied: (outcome: Outcome) => void): void {
-    if (outcome.question) {
-      askQuestion(outcome.question, () => applied(outcome));
-    } else if (outcome.step) {
-      showStep(outcome.step, applied);
-    } else if (outcome.bypass) {
-      offerRestart(outcome.bypass);
-    } else if (outcome.done) {
-      applied(outcome);
-      note(outcome.settings);
-      // Claude Code's footer after a pick: a new model comes with its own effort.
-      if (kind === "claude" && !outcome.settings) void read(12);
-      page.changed();
-    }
-  }
-
-  // Claude Code.
-
-  function switchClaudeMode(mode: string): void {
-    void switchTo("mode", mode, modeTitle(mode), () => {}, {
-      // Should Bypass need a restart, the effort and model the session runs at go along.
-      effort: shownEffort(),
-      model: switchedModel,
-    });
-  }
-
-  function switchClaudeModel(alias: string): void {
-    void switchTo("model", alias, modelTitle(alias, kind), (outcome) => {
-      switchedModel = alias;
-      // The picker sets the model's own default effort along with it.
-      switchedEffort = outcome.effort ?? null;
-      switchedRun = answerKey(page.head());
-      if (settings) settings = { ...settings, effort: null };
-    });
-  }
-
-  function switchClaudeEffort(level: string): void {
-    void switchTo("effort", level, effortTitle(level), (outcome) => {
-      switchedEffort = outcome.effort ?? level;
-      switchedRun = answerKey(page.head());
-    });
-  }
-
-  // Codex.
-
-  function switchCodexPreset(preset: string): void {
-    void switchTo("mode", preset, modeTitle(preset), () => {
-      switchedPreset = preset;
-      switchedPresetMode = modeKey(page.head());
-    });
-  }
-
-  function setCodexPlan(on: boolean): void {
-    void switchTo("plan", on ? "on" : "off", t("agent_mode_plan"), () => {});
+  /** Goes on from a switch: Claude Code's question, or a picker's next step. What it set comes with the session's next look. */
+  function follow(outcome: Outcome): void {
+    if (outcome.question) askQuestion(outcome.question, outcome.effort ?? null);
+    else if (outcome.step) showStep(outcome.step);
+    else if (outcome.bypass) offerRestart(outcome.bypass);
   }
 
   async function openPicker(choice: "model" | "effort"): Promise<void> {
-    await run(() => api<Outcome>("POST", `${page.base}/picker`, { choice }), null, (outcome) => follow(outcome, () => {}));
+    await run(() => api<Outcome>("POST", `${page.base}/picker`, { choice }), null, follow);
   }
 
   // Grok Build and the Antigravity CLI save some switches as their defaults, as at the desk: asked once a file.
@@ -392,23 +247,21 @@ export function createSwitcher(page: SwitchPage): Switcher {
   }
 
   function switchLiveMode(mode: string): void {
-    const file = settings?.saves?.modes?.[mode] ?? (kind === "grok" ? "~/.grok/config.toml" : null);
-    confirmSaves(file, "Shift+Tab", () => void switchTo("mode", mode, modeTitle(mode), () => {}));
+    confirmSaves(page.runs()?.saves?.modes[mode], "Shift+Tab", () => void switchTo("mode", mode, modeTitle(mode)));
   }
 
   function openLivePicker(choice: "model" | "effort"): void {
-    const file = settings?.saves ? settings.saves.picker : kind === "grok" ? "~/.grok/config.toml" : "~/.gemini/antigravity-cli/settings.json";
-    confirmSaves(file, choice === "effort" ? "/effort" : "/model", () => void openPicker(choice));
+    confirmSaves(page.runs()?.saves?.picker, choice === "effort" ? "/effort" : "/model", () => void openPicker(choice));
   }
 
   // ---- Dialogs ----
 
   /**
    * Claude Code's own question before a switch ("Switch model?"), with its own
-   * answers in its order; the first goes ahead. Claude Code waits on it, so it
-   * must be answered, and the page's messages wait too.
+   * answers in its order; the first goes ahead, at [effort]. Claude Code waits
+   * on it, so it must be answered, and the page's messages wait too.
    */
-  function askQuestion(question: Question, applied: () => void): void {
+  function askQuestion(question: Question, effort: string | null): void {
     setPicking(true);
     showDialog({
       kind: "question",
@@ -417,24 +270,19 @@ export function createSwitcher(page: SwitchPage): Switcher {
         const choice = question.choices[index];
         if (!choice) return;
         showDialog(null);
-        void answer(choice.key, index === 0 ? applied : null);
+        void answer(choice.key, index === 0 ? effort : null);
       },
     });
   }
 
-  async function answer(key: string, applied: (() => void) | null): Promise<void> {
-    const call = run(() => api<{ ok: boolean }>("POST", `${page.base}/answer`, { key }), null, () => {
-      if (!applied) return;
-      applied();
-      void read(12);
-      page.changed();
-    });
+  async function answer(key: string, effort: string | null): Promise<void> {
+    const call = run(() => api("POST", `${page.base}/answer`, { key, effort }), null);
     setPicking(false);
     await call;
   }
 
   /** One step of the agent's own picker, its rows in its words; Cancel closes the picker there too. */
-  function showStep(step: PickerStep, applied: (outcome: Outcome) => void): void {
+  function showStep(step: PickerStep): void {
     setPicking(true);
     const title = step.title ?? (step.choice === "window" ? t("agent_context_window") : step.choice === "effort" ? t("agent_effort") : t("agent_model"));
     let settled = false;
@@ -455,11 +303,7 @@ export function createSwitcher(page: SwitchPage): Switcher {
         if (settled || !row) return;
         settled = true;
         showDialog(null);
-        void run(() => api<Outcome>("POST", `${page.base}/picker/pick`, { token: step.token, row: index }), row.label, (outcome) => {
-          if (!outcome.closed) follow(outcome, applied);
-          // Grok Build redraws its box a moment after a pick: read again then.
-          if (outcome.done && (kind === "grok" || kind === "agy")) window.setTimeout(() => void read(), outcome.settings ? 1500 : 0);
-        });
+        void run(() => api<Outcome>("POST", `${page.base}/picker/pick`, { token: step.token, row: index }), row.label, follow);
         setPicking(false);
       },
     });
@@ -478,10 +322,7 @@ export function createSwitcher(page: SwitchPage): Switcher {
       cancel: () => showDialog(null),
       restart: () => {
         showDialog(null);
-        void run(() => api("POST", `${page.base}/restart`, options), null, () => {
-          note({ ...(settings ?? {}), mode: "bypassPermissions" });
-          void read(12);
-        });
+        void run(() => api("POST", `${page.base}/restart`, options), null);
       },
     });
   }
@@ -500,10 +341,18 @@ export function createSwitcher(page: SwitchPage): Switcher {
     menuOpen = true;
     submenu = null;
     publish();
-    const live = page.live();
-    // What the agent's screen shows now: the mode is there, not in the log.
-    if (runningAgent(live) && !blockedStatus(live)) void read().then(() => publish());
-    else if (!runningAgent(live) && !startChoices) void loadStartChoices();
+    if (runningAgent(page.live())) void loadChoices();
+    else if (!startChoices) void loadStartChoices();
+  }
+
+  /** What can be switched; asking also has the server look at the agent's screen, where the desk may have switched it. */
+  async function loadChoices(): Promise<void> {
+    try {
+      choices = (await api<{ choices: typeof choices }>("GET", `${page.base}/settings`)).choices;
+      publish();
+    } catch {
+      // The menu shows what the session runs, without its choices.
+    }
   }
 
   async function loadStartChoices(): Promise<void> {
@@ -540,28 +389,30 @@ export function createSwitcher(page: SwitchPage): Switcher {
     }
     // The settings: the running session's, or those Continue starts it with.
     const settingsStart = list.length;
+    const runs = page.runs();
     if (runningAgent(live)) {
       const idle = idleStatus(live);
       const blocked = blockedStatus(live);
+      const modeNow = runs?.mode ? modeTitle(runs.mode) : null;
+      const effortNow = runs?.effort ? effortTitle(runs.effort) : null;
+      const now = [runs?.model, effortNow].filter(Boolean).join(" · ");
       if (kind === "claude") {
         list.push(
-          { title: t("agent_permissions"), value: shownMode() ? modeTitle(shownMode()) : null, more: true, stays: true, act: () => go(() => liveChoices("mode")) },
-          { title: t("agent_model"), value: shownModelName(), more: true, stays: true, act: () => go(() => liveChoices("model")) },
-          { title: t("agent_effort"), value: shownEffort() ? effortTitle(shownEffort()) : null, more: true, stays: true, act: () => go(() => liveChoices("effort")) },
+          { title: t("agent_permissions"), value: modeNow, more: true, stays: true, act: () => go(() => liveChoices("mode")) },
+          { title: t("agent_model"), value: runs?.model, more: true, stays: true, act: () => go(() => liveChoices("model")) },
+          { title: t("agent_effort"), value: effortNow, more: true, stays: true, act: () => go(() => liveChoices("effort")) },
         );
       } else if (kind === "codex") {
-        const now = [shownModelName(), shownEffort() ? effortTitle(shownEffort()) : null].filter(Boolean).join(" · ");
+        const plan = Boolean(runs?.plan);
         list.push(
-          { title: t("agent_permissions"), value: shownMode() ? modeTitle(shownMode()) : null, more: true, stays: true, act: () => go(() => liveChoices("mode")) },
+          { title: t("agent_permissions"), value: modeNow, more: true, stays: true, act: () => go(() => liveChoices("mode")) },
           { title: t("agent_codex_model_effort"), detail: idle ? now || null : t("agent_codex_switch_idle_only"), disabled: !idle, act: () => void openPicker("model") },
-          { title: t("agent_mode_plan"), checked: Boolean(settings?.plan), disabled: blocked, act: () => setCodexPlan(!settings?.plan) },
+          { title: t("agent_mode_plan"), checked: plan, disabled: blocked, act: () => void switchTo("plan", plan ? "off" : "on", t("agent_mode_plan")) },
         );
       } else {
         const waiting = t("agent_live_switch_idle_only", name);
-        const effortNow = settings?.effort ? effortTitle(settings.effort) : null;
-        const now = [settings?.model ?? null, effortNow].filter(Boolean).join(" · ");
         list.push(
-          { title: t("agent_permissions"), value: settings?.mode ? modeTitle(settings.mode) : null, more: true, stays: true, act: () => go(() => liveChoices("mode")) },
+          { title: t("agent_permissions"), value: modeNow, more: true, stays: true, act: () => go(() => liveChoices("mode")) },
           { title: t("agent_codex_model_effort"), detail: idle ? now || null : waiting, disabled: !idle, act: () => openLivePicker("model") },
           { title: t("agent_effort"), detail: idle ? effortNow : waiting, disabled: !idle, act: () => openLivePicker("effort") },
         );
@@ -583,6 +434,7 @@ export function createSwitcher(page: SwitchPage): Switcher {
     const live = page.live();
     const idle = idleStatus(live);
     const blocked = blockedStatus(live);
+    const runs = page.runs();
     const list: MenuEntry[] = [back()];
     if (kind === "claude") {
       // The mode changes unless Claude Code waits at a question; the model and
@@ -590,14 +442,15 @@ export function createSwitcher(page: SwitchPage): Switcher {
       const enabled = what === "mode" ? !blocked : idle;
       const waiting = t("agent_switch_idle_only");
       const values = what === "mode" ? choices.modes ?? [] : what === "model" ? choices.models ?? [] : choices.efforts ?? [];
-      const current = what === "mode" ? shownMode() : what === "model" ? shownModelAlias() : shownEffort();
+      const current = what === "mode" ? runs?.mode : what === "model" ? runs?.alias : runs?.effort;
       for (const value of values) {
+        const title = what === "mode" ? modeTitle(value) : what === "model" ? modelTitle(value, kind) : effortTitle(value);
         list.push({
-          title: what === "mode" ? modeTitle(value) : what === "model" ? modelTitle(value, kind) : effortTitle(value),
+          title,
           detail: !enabled ? waiting : what === "mode" ? modeDetail(value, kind) : null,
           checked: value === current,
           disabled: !enabled,
-          act: () => (what === "mode" ? switchClaudeMode(value) : what === "model" ? switchClaudeModel(value) : switchClaudeEffort(value)),
+          act: () => void switchTo(what, value, title),
         });
       }
     } else if (kind === "codex") {
@@ -607,9 +460,9 @@ export function createSwitcher(page: SwitchPage): Switcher {
         list.push({
           title: modeTitle(preset),
           detail: idle ? modeDetail(preset, kind) : waiting,
-          checked: preset === shownMode(),
+          checked: preset === runs?.mode,
           disabled: !idle,
-          act: () => switchCodexPreset(preset),
+          act: () => void switchTo("mode", preset, modeTitle(preset)),
         });
       }
     } else {
@@ -621,7 +474,7 @@ export function createSwitcher(page: SwitchPage): Switcher {
         list.push({
           title: modeTitle(mode),
           detail: enabled ? modeDetail(mode, kind) : waiting,
-          checked: mode === settings?.mode,
+          checked: mode === runs?.mode,
           disabled: !enabled,
           act: () => switchLiveMode(mode),
         });
@@ -682,32 +535,8 @@ export function createSwitcher(page: SwitchPage): Switcher {
       else closeMenu();
     },
     subtitle,
-    liveChanged(previous, next) {
-      const running = runningAgent(next);
+    pageChanged() {
       updateButton();
-      if (!running) {
-        readAgent = null;
-        publish();
-        return;
-      }
-      // The agent came up (opened, continued, restarted), or a turn ended: its screen says what it runs.
-      const cameUp = readAgent !== next.agent;
-      const ended = previous?.status === "working" && next.status !== "working";
-      const readable = kind === "claude" ? !blockedStatus(next) : idleStatus(next);
-      if ((cameUp || ended) && readable && !switching && !picking) {
-        readAgent = next.agent ?? null;
-        void read(cameUp ? 6 : 1);
-      }
-      publish();
-    },
-    headChanged() {
-      updateButton();
-      // An answer since the switch: the log names what it ran at.
-      if (switchedRun !== null && switchedRun !== answerKey(page.head())) {
-        switchedRun = null;
-        switchedModel = null;
-        switchedEffort = null;
-      }
       publish();
     },
     close() {

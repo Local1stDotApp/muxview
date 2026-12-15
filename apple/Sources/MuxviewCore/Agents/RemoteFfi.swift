@@ -195,12 +195,6 @@ extension ClaudeSwitchOutcome {
     }
 }
 
-extension ClaudeLiveSettings {
-    init(_ settings: MuxviewFFI.ClaudeLiveSettings) {
-        self.init(mode: settings.mode, effort: settings.effort)
-    }
-}
-
 extension AgentRestingScreen {
     init(_ screen: MuxviewFFI.AgentRestingScreen) {
         self.init(background: Int(screen.background), asking: screen.asking)
@@ -253,12 +247,6 @@ extension AgentLiveChoice {
     }
 }
 
-extension AgentLiveLook {
-    init(_ look: MuxviewFFI.AgentLiveLook) {
-        self.init(mode: look.mode, model: look.model, effort: look.effort)
-    }
-}
-
 extension AgentLiveStep {
     init(_ step: MuxviewFFI.AgentLiveStep) {
         self.init(choice: AgentLiveChoice(step.choice), rows: step.rows, current: step.current.map(Int.init), mark: step.mark)
@@ -273,14 +261,8 @@ extension AgentLiveOutcome {
     init(_ outcome: MuxviewFFI.AgentLiveOutcome) {
         self = switch outcome {
         case .step(let step): .step(AgentLiveStep(step))
-        case .done(let look): .done(look.map(AgentLiveLook.init))
+        case .done: .done
         }
-    }
-}
-
-extension CodexScreens.Footer {
-    init(_ footer: CodexScreensFooter) {
-        self.init(model: footer.model, effort: footer.effort, plan: footer.plan)
     }
 }
 
@@ -320,7 +302,7 @@ extension CodexPickStep {
     init(_ step: MuxviewFFI.CodexPickStep) {
         self = switch step {
         case .picker(let picker): .picker(CodexScreens.Picker(picker))
-        case .done(let footer): .done(footer.map(CodexScreens.Footer.init))
+        case .done: .done
         }
     }
 }

@@ -23,6 +23,8 @@
       "bash-input": "! "
     },
     "outputTags": ["local-command-stdout", "local-command-stderr", "bash-stdout", "bash-stderr"],
+    "modelOutputs": ["Set model to ", "Kept model as "],
+    "effortOutputs": ["Set effort level to ", "Effort level set to "],
     "withoutOrigin": {
       "noteTags": {
         "task-notification": "summary"

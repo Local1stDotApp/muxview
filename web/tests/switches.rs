@@ -1,12 +1,10 @@
 //! The Kotlin server's `SwitchesTest`: what each agent offers to switch,
 //! and how a picker's steps and a Bypass restart reach the page.
 
-use std::collections::HashSet;
-
 use muxview_core::json::Json;
 use muxview_core::{
-    AgentKind, AgentLiveChoice, AgentLiveLook, AgentLiveStep, AgentStartOptions,
-    CodexScreensPicker, CodexScreensPickerRow, HerdrAgent,
+    AgentKind, AgentLiveChoice, AgentLiveStep, AgentStartOptions, CodexScreensPicker,
+    CodexScreensPickerRow, HerdrAgent,
 };
 use muxview_web::switching::{Shown, Step, Switches};
 
@@ -45,44 +43,6 @@ fn each_agent_offers_what_its_own_keys_switch() {
     assert_eq!(
         vec!["auto", "plan", "default", "acceptEdits"],
         texts(field(&Switches::choices(AgentKind::Agy), "modes"))
-    );
-}
-
-fn look(mode: &str, model: &str, effort: &str) -> AgentLiveLook {
-    AgentLiveLook {
-        mode: mode.to_string(),
-        model: model.to_string(),
-        effort: Some(effort.to_string()),
-    }
-}
-
-#[test]
-fn grok_says_which_switches_it_saves() {
-    let read = look("bypassPermissions", "Grok 4.7", "high");
-    let shown = Switches::look(AgentKind::Grok, Some(&read));
-    let saves = field(&shown, "saves");
-    let modes = field(saves, "modes");
-    // Where it is now saves nothing; on the way to Plan it stops at Manual, which it saves.
-    assert!(field(modes, "bypassPermissions").is_null());
-    assert_eq!(Some("~/.grok/config.toml"), field(modes, "plan").as_str());
-    assert_eq!(Some("~/.grok/config.toml"), field(saves, "picker").as_str());
-}
-
-#[test]
-fn the_antigravity_cli_saves_its_model_but_never_its_mode() {
-    let read = look("auto", "Gemini 4 Hydrogen", "high");
-    let shown = Switches::look(AgentKind::Agy, Some(&read));
-    let saves = field(&shown, "saves");
-    let modes: HashSet<bool> = field(saves, "modes")
-        .as_object()
-        .unwrap()
-        .values()
-        .map(Json::is_null)
-        .collect();
-    assert_eq!(HashSet::from([true]), modes);
-    assert_eq!(
-        Some("~/.gemini/antigravity-cli/settings.json"),
-        field(saves, "picker").as_str()
     );
 }
 
@@ -144,13 +104,22 @@ fn a_grok_step_marks_the_current_row_with_its_own_word() {
 
 #[test]
 fn bypass_restarts_the_session_with_the_effort_and_model_shown() {
-    let body = Json::parse(r#"{"effort":"low","model":"opus","mode":"default"}"#).unwrap();
-    let restart = Switches::bypass_restart("7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c01", Some(&body));
+    let options = AgentStartOptions {
+        mode: Some(AgentStartOptions::BYPASS_MODE.to_string()),
+        effort: Some("low".to_string()),
+        model: Some("opus".to_string()),
+    };
+    let restart = Switches::bypass_restart("7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c01", &options);
     assert_eq!(
         Some(
             "claude --dangerously-skip-permissions --model opus --effort low --resume 7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c01"
         ),
         field(&restart, "command").as_str()
+    );
+    // What the page sends back once the person agreed.
+    assert_eq!(
+        options,
+        Switches::restart_options(Some(field(&restart, "options")))
     );
 }
 

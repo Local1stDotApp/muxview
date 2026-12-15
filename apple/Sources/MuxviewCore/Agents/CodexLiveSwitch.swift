@@ -6,8 +6,8 @@ public enum CodexPickStep: Equatable, Sendable {
     /// Codex shows another step (a model's reasoning levels, "More
     /// reasoning…", the Full Access question, or the list again after Cancel).
     case picker(CodexScreens.Picker)
-    /// Codex is back at its box; its footer as it reads now.
-    case done(CodexScreens.Footer?)
+    /// Codex is back at its box.
+    case done
 }
 
 /// Changing a running Codex session from the phone through Codex's own
@@ -18,12 +18,6 @@ public enum CodexPickStep: Equatable, Sendable {
 /// `s` (this session only) is pressed, and a step that offers no `s` is
 /// left. Every call blocks; run it off the main actor.
 extension AgentRemote {
-    /// Codex's footer now; nil while its box is not on screen. `tries` reads
-    /// again while a picker is still closing.
-    public func codexFooter(_ agent: HerdrAgent, tries: Int = 1) throws -> CodexScreens.Footer? {
-        try core { try $0.codexFooter(agent: agent.ffi, tries: Int32(clamping: tries)) }.map(CodexScreens.Footer.init)
-    }
-
     /// Types `command` (`/model`, `/permissions`) into an idle Codex whose
     /// box is empty and returns the picker it opens.
     public func openCodexPicker(_ agent: HerdrAgent, command: String) throws -> CodexScreens.Picker {
@@ -43,8 +37,8 @@ extension AgentRemote {
     }
 
     /// Shift+Tab until the footer shows Plan mode `on` (or off). Codex cycles
-    /// Default and Plan. Returns the footer as it reads then.
-    public func setCodexPlan(_ agent: HerdrAgent, on: Bool) throws -> CodexScreens.Footer {
-        CodexScreens.Footer(try core { try $0.setCodexPlan(agent: agent.ffi, on: on) })
+    /// Default and Plan.
+    public func setCodexPlan(_ agent: HerdrAgent, on: Bool) throws {
+        try core { try $0.setCodexPlan(agent: agent.ffi, on: on) }
     }
 }

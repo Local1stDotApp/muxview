@@ -1,18 +1,6 @@
 import Foundation
 import MuxviewFFI
 
-/// What Claude Code's screen shows about the running session.
-public struct ClaudeLiveSettings: Equatable, Sendable {
-    public let mode: String
-    /// Nil when Claude Code shows no effort (automatic).
-    public let effort: String?
-
-    public init(mode: String, effort: String?) {
-        self.mode = mode
-        self.effort = effort
-    }
-}
-
 /// How a switch through one of Claude Code's pickers ended. `effort` is
 /// what the session runs at afterwards, as the picker showed it: a new
 /// model comes with its own default.
@@ -32,13 +20,6 @@ extension AgentRemote {
     public static let choiceMissing = "choice_missing"
     /// Claude Code did not exit, so it was not started again.
     public static let restartFailed = "restart_failed"
-
-    /// The mode and effort Claude Code shows now, from one read of its
-    /// screen; nil when its input box is not on screen.
-    /// `tries` reads again while a menu or a question is still closing.
-    public func liveSettings(_ agent: HerdrAgent, tries: Int = 1) throws -> ClaudeLiveSettings? {
-        try core { try $0.liveSettings(agent: agent.ffi, tries: Int32(clamping: tries)) }.map(ClaudeLiveSettings.init)
-    }
 
     /// Presses Shift+Tab until the footer shows `mode`. False when a whole
     /// round passes without it: Claude Code offers Bypass only when it was

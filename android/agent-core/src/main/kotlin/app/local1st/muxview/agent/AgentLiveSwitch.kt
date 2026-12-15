@@ -22,16 +22,10 @@ data class AgentLiveStep(
 ) {
 }
 
-/**
- * What a Grok Build's or an Antigravity CLI's screen says the session runs:
- * its mode (by `--permission-mode`'s names), model and effort.
- */
-data class AgentLiveLook(val mode: String, val model: String, val effort: String?)
-
 /** How a pick in such a step ended: another step, or the agent back at its box. */
 sealed interface AgentLiveOutcome {
     data class Step(val step: AgentLiveStep) : AgentLiveOutcome
-    data class Done(val look: AgentLiveLook?) : AgentLiveOutcome
+    data object Done : AgentLiveOutcome
 }
 
 /** What can be switched in a running session. */
@@ -68,13 +62,8 @@ fun AgentKind.liveSwitchSaves(what: AgentLiveSwitch): String? = ffiLiveSwitchSav
  */
 fun AgentKind.liveModeSaves(current: String?, target: String): String? = ffiLiveModeSaves(toFfi(), current, target)
 
-/** The mode, model and effort the screen shows; null while a picker or a dialog is up. */
-fun AgentRemote.liveLook(agent: HerdrAgent, tries: Int = 1): AgentLiveLook? =
-    core { it.liveLook(agent.toFfi(), tries) }?.toLook()
-
 /** Presses Shift+Tab until the screen shows [mode]; throws when a whole round passes without it. */
-fun AgentRemote.setLiveMode(agent: HerdrAgent, mode: String): AgentLiveLook =
-    core { it.setLiveMode(agent.toFfi(), mode) }.toLook()
+fun AgentRemote.setLiveMode(agent: HerdrAgent, mode: String) = core { it.setLiveMode(agent.toFfi(), mode) }
 
 /**
  * Types `/model` (or `/effort`, for [AgentLiveChoice.EFFORT]) into an idle agent

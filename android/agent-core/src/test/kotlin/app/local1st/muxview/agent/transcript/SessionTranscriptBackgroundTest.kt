@@ -49,9 +49,9 @@ class SessionTranscriptBackgroundTest {
             """{"type":"user","uuid":"u2","parentUuid":"r2","timestamp":"2026-11-14T12:00:05Z","message":{"role":"user","content":"Thanks"}}""",
         )
         // The notice starts a turn: the working line is timed from it.
-        assertEquals(java.time.Instant.parse("2026-11-14T12:00:00Z").toEpochMilli(), parse(lines.dropLast(1)).run.promptAtMillis)
+        assertEquals(java.time.Instant.parse("2026-11-14T12:00:00Z").toEpochMilli(), parse(lines.dropLast(1)).promptAtMillis)
         val read = parse(lines)
-        assertEquals(java.time.Instant.parse("2026-11-14T12:00:05Z").toEpochMilli(), read.run.promptAtMillis)
+        assertEquals(java.time.Instant.parse("2026-11-14T12:00:05Z").toEpochMilli(), read.promptAtMillis)
         // Without a summary nothing is shown (spec/transcripts/cases.json).
         assertFalse(read.entries.any { it.kind == Kind.Note && it.text == "completed" })
     }

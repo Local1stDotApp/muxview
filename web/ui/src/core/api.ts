@@ -99,9 +99,22 @@ export type Item =
 /** A message typed on the page that the agent's log does not show yet. */
 export interface OutboxEntry { id: number; nonce: string | null; text: string; state: "waiting" | "sending" | "sent" | "queued" }
 
+/** What the session runs, by its log and its screen. */
+export interface Runs {
+  mode: string | null;
+  /** As the agent names it: "Opus 5.5", "GPT-6-Luna". */
+  model: string | null;
+  /** The model as Claude Code's menu lists it (`opus`). */
+  alias: string | null;
+  effort: string | null;
+  /** Codex is in Plan mode. */
+  plan: boolean;
+  /** Grok Build and the Antigravity CLI: the file each switch makes the agent save in. */
+  saves?: { modes: Record<string, string | null>; picker: string | null };
+}
+
 export interface Head {
   title: string | null;
-  run: { model: string | null; modelName?: string | null; effort: string | null; mode: string | null; label: string | null } | null;
   /** Messages the agent holds in its queue that were not typed on this page. */
   queued: string[];
   earlier: boolean;

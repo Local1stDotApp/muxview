@@ -111,12 +111,23 @@ impl SessionTranscriptBackgroundTaskKind {
 /// What the log says about the run itself.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
 pub struct SessionTranscriptRun {
-    /// The model of the latest answer, as the API names it (`claude-opus-5-5`).
+    /// The model of the latest answer, as the API names it
+    /// (`claude-opus-5-5`); for Codex, the one set since.
     pub model: Option<String>,
-    /// The effort the latest answer ran at (`low` … `max`).
+    /// The model picked in Claude Code's `/model` since that answer, as
+    /// Claude Code names it ("Opus 5.5").
+    pub picked_model: Option<String>,
+    /// The effort the latest answer ran at, or the one set since (`low` …
+    /// `max`); None where the agent keeps to its default.
     pub effort: Option<String>,
-    /// Claude Code's permission mode (`default`, `bypassPermissions`…).
+    /// When Claude Code's log last said so, in ms since 1970: what its
+    /// screen showed before then no longer holds.
+    pub effort_at_millis: Option<i64>,
+    /// Claude Code's permission mode (`default`, `bypassPermissions`…), or
+    /// the preset of Codex's `/permissions`.
     pub permission_mode: Option<String>,
+    /// Codex is in Plan mode.
+    pub plan: bool,
     /// When the latest message was typed, in ms since 1970: the start of the
     /// turn in progress.
     pub prompt_at_millis: Option<i64>,
@@ -773,28 +784,8 @@ impl SessionTranscriptScanner {
             }
             "turn_context" => {
                 if let Some(payload) = line.get("payload").object() {
-                    // Codex writes the model and effort of each turn ahead of
-                    // it.
-                    if let Some(model) = non_empty(payload.get("model")) {
-                        self.run.model = Some(model.to_string());
-                    }
-                    if let Some(effort) = non_empty(payload.get("effort")) {
-                        self.run.effort = Some(effort.to_string());
-                    }
-                    // And the permissions it ran under, as one of
-                    // `/permissions`' presets.
-                    let preset = AgentStartOptions::codex_preset(
-                        payload.get("approval_policy").string(),
-                        payload.get("approvals_reviewer").string(),
-                        payload
-                            .get("sandbox_policy")
-                            .object()
-                            .and_then(|policy| policy.get("type"))
-                            .string(),
-                    );
-                    if let Some(preset) = preset {
-                        self.run.permission_mode = Some(preset);
-                    }
+                    // Codex writes what each turn runs at ahead of it.
+                    self.codex_runs(payload);
                 }
             }
             "response_item" => {
@@ -808,6 +799,12 @@ impl SessionTranscriptScanner {
                 };
                 match payload.get("type").string() {
                     Some("task_started") => self.codex_turn_prompted = false,
+                    Some("thread_settings_applied") => {
+                        // And again as soon as it changes, between turns too.
+                        if let Some(settings) = payload.get("thread_settings").object() {
+                            self.codex_runs(settings);
+                        }
+                    }
                     Some("turn_aborted") => {
                         // A turn stopped from the keyboard; Codex's own
                         // screen says so.
@@ -1051,8 +1048,13 @@ impl SessionTranscriptScanner {
             }
             "PLANNER_RESPONSE" => {
                 let model = step.get("model").string();
-                if let Some(model) = model.filter(|model| !model.is_empty()) {
-                    self.run.model = Some(model.to_string());
+                if let Some(id) = model.filter(|model| !model.is_empty()) {
+                    // It ends in the effort: `gemini-4-neon-high`.
+                    let split = id
+                        .rsplit_once('-')
+                        .filter(|(_, effort)| AgentStartOptions::AGY_EFFORTS.contains(effort));
+                    self.run.model = Some(split.map_or(id, |(model, _)| model).to_string());
+                    self.run.effort = split.map(|(_, effort)| effort.to_string());
                 }
                 if let Some(thinking) = trimmed_non_empty(step.get("thinking")) {
                     self.add(Kind::Thinking, clipped(thinking, Self::MESSAGE_LIMIT));
@@ -1369,9 +1371,9 @@ impl SessionTranscriptScanner {
                     model.filter(|model| !model.is_empty() && !model.starts_with('<'))
                 {
                     self.run.model = Some(model.to_string());
-                }
-                if let Some(effort) = non_empty(line.get("effort")) {
-                    self.run.effort = Some(effort.to_string());
+                    self.run.picked_model = None;
+                    self.run.effort = non_empty(line.get("effort")).map(str::to_string);
+                    self.run.effort_at_millis = self.line_at;
                 }
                 // One heading per answer, over the first of its lines that
                 // shows.
@@ -1640,6 +1642,55 @@ impl SessionTranscriptScanner {
         }
     }
 
+    /// The model or effort set with `/model` or `/effort`, at the desk or
+    /// from a client, as Claude Code printed it: "Set model to `Opus 5.5` for
+    /// this session only with `high` effort", "Set effort level to max (this
+    /// session only): …". It logs the line at once, while the session rests.
+    /// False when nothing was set.
+    fn note_pick(&mut self, printed: &str) -> bool {
+        type Rules = ClaudeTranscriptRules;
+        fn after<'a>(prefixes: &[&str], line: &'a str) -> Option<&'a str> {
+            prefixes.iter().find_map(|prefix| line.strip_prefix(prefix))
+        }
+        fn level(word: &str) -> Option<String> {
+            AgentStartOptions::EFFORTS
+                .contains(&word)
+                .then(|| word.to_string())
+        }
+        let mut set = false;
+        for line in printed.lines() {
+            if let Some(said) = after(Rules::MODEL_OUTPUTS, line) {
+                let Some((name, rest)) =
+                    said.strip_prefix('`').and_then(|said| said.split_once('`'))
+                else {
+                    continue;
+                };
+                let name = name.strip_suffix(" (default)").unwrap_or(name);
+                self.run.picked_model = Some(name.to_string());
+                set = true;
+                // Named only when it was changed along with the model.
+                let effort = rest
+                    .split_once(" with `")
+                    .and_then(|(_, effort)| effort.split_once("` effort"))
+                    .and_then(|(effort, _)| level(effort));
+                if effort.is_some() {
+                    self.run.effort = effort;
+                    self.run.effort_at_millis = self.line_at;
+                }
+            } else if let Some(said) = after(Rules::EFFORT_OUTPUTS, line) {
+                let word = said.split([' ', ':']).next().unwrap_or("");
+                // "auto" is the model's own default, which shows with its
+                // next answer.
+                if word == "auto" || level(word).is_some() {
+                    self.run.effort = level(word);
+                    self.run.effort_at_millis = self.line_at;
+                    set = true;
+                }
+            }
+        }
+        set
+    }
+
     /// The queue as Claude Code logs it: a message joins it as it arrives and
     /// leaves it when read (`dequeue` for the next turn, `remove` mid-turn)
     /// or when the person takes the queue back to edit (`popAll`).
@@ -1743,8 +1794,12 @@ impl SessionTranscriptScanner {
                     self.add_compaction();
                     return;
                 }
-                let note = Self::note_text(&output);
+                let mut note = Self::note_text(&output);
                 if !note.is_empty() {
+                    if text.contains("<local-command-stdout>") && self.note_pick(&note) {
+                        // Claude Code's screen draws the names plain.
+                        note = note.replace('`', "");
+                    }
                     self.add_marked(Kind::Note, note, "⎿");
                 }
                 return;
@@ -1804,6 +1859,52 @@ impl SessionTranscriptScanner {
     // endregion
 
     // region Codex
+
+    /// What Codex runs from here on, as a turn's context or its changed
+    /// settings name it. Neither names an effort while Codex keeps to the
+    /// model's default.
+    fn codex_runs(&mut self, settings: &JsonObject) {
+        if let Some(model) = non_empty(settings.get("model")) {
+            self.run.model = Some(model.to_string());
+        }
+        let collaboration = settings.get("collaboration_mode").object();
+        self.run.plan = collaboration
+            .and_then(|mode| mode.get("mode"))
+            .string()
+            .is_some_and(|mode| mode == "plan");
+        let effort = non_empty(settings.get("effort")).or_else(|| {
+            let within = collaboration.and_then(|mode| mode.get("settings")).object();
+            non_empty(within.and_then(|within| within.get("reasoning_effort")))
+        });
+        self.run.effort = effort.map(str::to_string);
+        // The sandbox as a turn names it, or by the permission profile.
+        let type_of = |key: &str| {
+            let named = settings.get(key).object();
+            named.and_then(|named| named.get("type")).string()
+        };
+        let profile = settings
+            .get("active_permission_profile")
+            .object()
+            .and_then(|profile| profile.get("id"))
+            .string();
+        let sandbox = match (type_of("sandbox_policy"), profile) {
+            (Some(sandbox), _) => Some(sandbox),
+            (None, Some(":workspace")) => Some("workspace-write"),
+            (None, Some(profile)) => Some(profile.trim_start_matches(':')),
+            (None, None) => {
+                (type_of("permission_profile") == Some("disabled")).then_some("danger-full-access")
+            }
+        };
+        // None of the presets, such as a profile of the person's own: none
+        // shows.
+        if sandbox.is_some() {
+            self.run.permission_mode = AgentStartOptions::codex_preset(
+                settings.get("approval_policy").string(),
+                settings.get("approvals_reviewer").string(),
+                sandbox,
+            );
+        }
+    }
 
     fn codex_item(&mut self, item: &JsonObject) {
         match item.get("type").string() {

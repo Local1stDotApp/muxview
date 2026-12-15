@@ -10,6 +10,20 @@ pub struct ClaudeLiveSettings {
     pub effort: Option<String>,
 }
 
+impl ClaudeLiveSettings {
+    /// What `screen` shows; `None` without an input box on it (a menu or a
+    /// dialog is up).
+    pub fn read(screen: &str) -> Option<ClaudeLiveSettings> {
+        ClaudeInputBox::parse(screen)?;
+        Some(ClaudeLiveSettings {
+            // A footer that names no mode is Manual, as versions before
+            // 2.1.3xx draw it.
+            mode: ClaudeScreens::permission_mode(screen).unwrap_or_else(|| "default".to_string()),
+            effort: ClaudeScreens::effort_indicator(screen),
+        })
+    }
+}
+
 /// How a switch through one of Claude Code's pickers ended. `effort` is what
 /// the session runs at afterwards, as the picker showed it: a new model comes
 /// with its own default.
@@ -45,6 +59,9 @@ impl ClaudeSwitchOutcome {
 pub struct ClaudeLiveSwitch;
 
 impl ClaudeLiveSwitch {
+    /// The models Claude Code's `/model` lists by name.
+    pub const MODELS: &[&str] = &["opus", "sonnet", "haiku", "fable"];
+
     /// Claude Code's menu, or its input box, did not show when expected;
     /// nothing was changed.
     pub const MENU_MISSING: &str = "menu_missing";
@@ -71,23 +88,6 @@ impl AgentRemote {
     /// not on screen (a menu or a dialog is up).
     pub fn permission_mode(&self, agent: &HerdrAgent) -> Result<Option<String>> {
         Ok(live_mode(&self.screen(agent)?))
-    }
-
-    /// The mode and effort Claude Code shows now, from one read of its
-    /// screen; `None` when its input box is not on screen. `tries` reads
-    /// again while a menu or a question is still closing (1 unless a client
-    /// asks for more).
-    pub fn live_settings(
-        &self,
-        agent: &HerdrAgent,
-        tries: i32,
-    ) -> Result<Option<ClaudeLiveSettings>> {
-        self.wait_for(agent, tries, |screen| {
-            live_mode(screen).map(|mode| ClaudeLiveSettings {
-                mode,
-                effort: ClaudeScreens::effort_indicator(screen),
-            })
-        })
     }
 
     /// Presses Shift+Tab until the footer shows `mode`. False when a whole
@@ -456,10 +456,7 @@ impl AgentRemote {
 }
 
 fn live_mode(screen: &str) -> Option<String> {
-    ClaudeInputBox::parse(screen)?;
-    // A footer that names no mode is Manual, as versions before 2.1.3xx draw
-    // it.
-    Some(ClaudeScreens::permission_mode(screen).unwrap_or_else(|| "default".to_string()))
+    ClaudeLiveSettings::read(screen).map(|read| read.mode)
 }
 
 fn menu_up() -> AgentError {

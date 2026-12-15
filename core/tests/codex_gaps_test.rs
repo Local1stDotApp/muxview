@@ -177,10 +177,6 @@ fn model_names_as_codex_shows_them() {
 
 #[test]
 fn ultra_on_codex_screens() {
-    assert_eq!(
-        CodexScreens::effort_value("Ultra").as_deref(),
-        Some("ultra")
-    );
     let footer = CodexScreens::footer(
         "• done\n\n› Ask Codex to do anything\n\n  GPT-5.6-Terra ultra · ~/code/probe\n  ← for agents · ? for shortcuts",
     );

@@ -1,13 +1,11 @@
 package app.local1st.muxview.agent.transcript
 
-import app.local1st.muxview.agent.AgentStartOptions
 import app.local1st.muxview.agent.transcript.SessionTranscript.Agent
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry.Kind
 import app.local1st.muxview.json.Json
 import app.local1st.muxview.json.JsonVal
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -85,9 +83,8 @@ class SessionTranscriptTest {
     }
 
     @Test
-    fun claudeCodeRunSaysModelEffortModeAndTurnStart() {
+    fun theTurnStartsWithTheLatestMessage() {
         val log = listOf(
-            """{"type":"permission-mode","permissionMode":"bypassPermissions","sessionId":"s"}""",
             """{"type":"user","timestamp":"2026-11-13T15:49:40.000Z","message":{"role":"user","content":"First question"}}""",
             """{"type":"assistant","timestamp":"2026-11-13T15:49:52.104Z","effort":"high","message":{"model":"claude-sonnet-5-5","role":"assistant","content":[{"type":"text","text":"Answer"}]}}""",
             """{"type":"user","timestamp":"2026-11-13T15:50:10.250Z","message":{"role":"user","content":[{"type":"text","text":"Second question"}]}}""",
@@ -98,11 +95,7 @@ class SessionTranscriptTest {
             """{"type":"assistant","timestamp":"2026-11-13T15:50:15Z","message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"No response requested."}]}}""",
             """{"type":"user","timestamp":"2026-11-13T15:50:16Z","message":{"role":"user","content":"<local-command-stdout>Set model</local-command-stdout>"}}""",
         ).joinToString("\n")
-        val run = SessionTranscript.parse(log)!!.run
-        assertEquals("claude-opus-5-5", run.model)
-        assertEquals("xhigh", run.effort)
-        assertEquals("bypassPermissions", run.permissionMode)
-        assertEquals(1_794_585_010_250L, run.promptAtMillis)
+        assertEquals(1_794_585_010_250L, SessionTranscript.parse(log)!!.promptAtMillis)
     }
 
     /** Port of `testAFoldedRunOfToolsReadsLikeClaudeCode`, plus the rows a tap opens. */
@@ -148,45 +141,6 @@ class SessionTranscriptTest {
             ),
             SessionTranscript.parse(log)!!.entries,
         )
-    }
-
-    @Test
-    fun codexRunComesFromTurnContext() {
-        val log = listOf(
-            """{"timestamp":"2026-11-13T08:00:00.000Z","type":"turn_context","payload":{"cwd":"/w","model":"gpt-5-codex","effort":"medium"}}""",
-            """{"timestamp":"2026-11-13T08:00:01.500Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Fix it"}]}}""",
-            """{"timestamp":"2026-11-13T08:00:09.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done"}]}}""",
-        ).joinToString("\n")
-        val run = SessionTranscript.parse(log)!!.run
-        assertEquals("gpt-5-codex", run.model)
-        assertEquals("medium", run.effort)
-        assertNull(run.permissionMode)
-        assertEquals(1_794_556_801_500L, run.promptAtMillis)
-    }
-
-    /** Codex CLI 0.169 writes the turn's permissions too: its `/permissions` preset. */
-    @Test
-    fun codexRunNamesItsPermissionPreset() {
-        fun preset(context: String): String? {
-            val log = listOf(
-                """{"timestamp":"2026-11-15T06:38:10.000Z","type":"turn_context","payload":{"cwd":"/w","model":"gpt-6-luna",$context}}""",
-                """{"timestamp":"2026-11-15T06:38:11.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Hi"}]}}""",
-            ).joinToString("\n")
-            return SessionTranscript.parse(log)!!.run.permissionMode
-        }
-        assertEquals(
-            AgentStartOptions.CODEX_ASK,
-            preset(""""approval_policy":"on-request","approvals_reviewer":"user","sandbox_policy":{"type":"workspace-write","network_access":false}"""),
-        )
-        assertEquals(
-            AgentStartOptions.CODEX_FULL_ACCESS,
-            preset(""""approval_policy":"never","approvals_reviewer":"user","sandbox_policy":{"type":"danger-full-access"}"""),
-        )
-        assertEquals(
-            AgentStartOptions.CODEX_READ_ONLY,
-            preset(""""approval_policy":"on-request","approvals_reviewer":"user","sandbox_policy":{"type":"read-only"}"""),
-        )
-        assertNull(preset(""""approval_policy":"untrusted","sandbox_policy":{"type":"workspace-write"}"""))
     }
 
     @Test
@@ -423,7 +377,7 @@ class SessionTranscriptTest {
                     Entry(Kind.Assistant, "Renamed it in `src/cli.rs`."),
                 ),
                 // The turn began with the typed message, not the environment block.
-                run = SessionTranscript.Run(promptAtMillis = 1_794_470_402_000L),
+                promptAtMillis = 1_794_470_402_000L,
             ),
             SessionTranscript.parse(log),
         )

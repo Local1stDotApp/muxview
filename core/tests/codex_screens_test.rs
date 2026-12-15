@@ -1,7 +1,6 @@
 //! Codex CLI 0.169's screens, as `herdr agent read --source visible` printed
 //! them on 2026-11-15 (a lab session, not anyone's own).
 
-use indexmap::IndexMap;
 use muxview_core::*;
 
 /// Trims the indent: the common indent of the lines that are not
@@ -319,7 +318,6 @@ fn model_list_then_reasoning_levels() {
     assert!(!models.enter_saves_default, "Enter goes on to the levels");
 
     let levels = CodexScreens::picker(&reasoning()).unwrap();
-    assert_eq!(Some("GPT-6-Luna".to_string()), levels.reasoning_model());
     assert_eq!(
         vec!["Low", "Medium", "High", "Extra high", "More reasoning…"],
         labels(&levels)
@@ -330,15 +328,6 @@ fn model_list_then_reasoning_levels() {
     assert_eq!(
         "Greater reasoning depth for complex problems",
         levels.rows[2].detail
-    );
-    assert_eq!(
-        IndexMap::from([
-            (0, "low".to_string()),
-            (1, "medium".to_string()),
-            (2, "high".to_string()),
-            (3, "xhigh".to_string()),
-        ]),
-        levels.levels()
     );
     assert_eq!(Some(4), levels.more_row());
     assert!(levels.offers_session_only);
@@ -354,11 +343,9 @@ fn model_list_then_reasoning_levels() {
 
     let more = CodexScreens::picker(&advanced()).unwrap();
     assert_eq!(vec!["Max"], labels(&more));
-    assert_eq!(IndexMap::from([(0, "max".to_string())]), more.levels());
     assert!(more.offers_session_only);
 
     let other = CodexScreens::picker(&other_model()).unwrap();
-    assert_eq!(Some("GPT-5.6-Terra".to_string()), other.reasoning_model());
     assert_eq!(None, other.current());
     assert_eq!(Some(1), other.cursor, "the cursor starts on the default");
 }
@@ -415,42 +402,6 @@ fn full_access_question_drawn_over_the_conversation() {
         CodexScreens::footer(&full_access_question()),
         "the box under it is not free"
     );
-}
-
-#[test]
-fn footer_shows_what_was_picked() {
-    let max = footer("GPT-6-Luna", Some("max"), false);
-    assert!(CodexLiveSwitch::footer_shows(
-        &max,
-        Some("max"),
-        Some("GPT-6-Luna"),
-        false
-    ));
-    assert!(
-        CodexLiveSwitch::footer_shows(&max, Some("max"), None, false),
-        "More reasoning names no model"
-    );
-    assert!(
-        !CodexLiveSwitch::footer_shows(&max, Some("high"), None, false),
-        "the footer has not caught up"
-    );
-    assert!(!CodexLiveSwitch::footer_shows(
-        &max,
-        Some("max"),
-        Some("GPT-5.6-Terra"),
-        false
-    ));
-    let plain = footer("GPT-6-Luna", None, false);
-    assert!(
-        CodexLiveSwitch::footer_shows(&plain, Some("medium"), None, true),
-        "the default reads as default"
-    );
-    assert!(!CodexLiveSwitch::footer_shows(
-        &plain,
-        Some("low"),
-        None,
-        false
-    ));
 }
 
 #[test]

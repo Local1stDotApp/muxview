@@ -78,7 +78,7 @@ pub struct AgentLiveLook {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AgentLiveOutcome {
     Step { step: AgentLiveStep },
-    Done { look: Option<AgentLiveLook> },
+    Done,
 }
 
 /// What can be switched in a running session.
@@ -212,48 +212,37 @@ impl AgentLive {
 
 // Methods on `AgentRemote` for live switching.
 impl AgentRemote {
-    /// The mode, model and effort the screen shows; `None` while a picker or
-    /// a dialog is up. The usual `tries` is 1.
-    pub fn live_look(&self, agent: &HerdrAgent, tries: i32) -> Result<Option<AgentLiveLook>> {
-        let Some(kind) = agent.kind() else {
-            return Ok(None);
-        };
-        self.live_wait(agent, tries, |screen| AgentLive::look(kind, screen))
-    }
-
     /// Presses Shift+Tab until the screen shows `mode`; fails when a whole
     /// round passes without it.
-    pub fn set_live_mode(&self, agent: &HerdrAgent, mode: &str) -> Result<AgentLiveLook> {
+    pub fn set_live_mode(&self, agent: &HerdrAgent, mode: &str) -> Result<()> {
         let Some(kind) = agent.kind() else {
             return Err(live_menu_up(agent));
         };
         if self.current(agent)?.status == HerdrAgentStatus::Blocked {
             return Err(live_busy(agent));
         }
-        let mut look = self
-            .live_look(agent, 1)?
-            .ok_or_else(|| live_menu_up(agent))?;
+        let shown = |screen: &str| AgentLive::look(kind, screen).map(|look| look.mode);
+        let mut now = shown(&self.screen(agent)?).ok_or_else(|| live_menu_up(agent))?;
         let mut seen: Vec<String> = Vec::new();
         for _ in 0..kind.live_modes().len().max(4) + 1 {
-            if look.mode == mode {
-                return Ok(look);
+            if now == mode {
+                return Ok(());
             }
-            if seen.contains(&look.mode) {
+            if seen.contains(&now) {
                 return Err(no_such_mode(kind, mode));
             }
-            seen.push(look.mode.clone());
+            seen.push(now.clone());
             self.send_keys(agent, &["shift+tab".to_string()])?;
-            let before = look.mode.clone();
-            look = self
-                .live_wait(agent, 10, |screen| {
-                    AgentLive::look(kind, screen).filter(|it| it.mode != before)
-                })?
+            let before = now;
+            now = self
+                .live_wait(agent, 10, |screen| shown(screen).filter(|it| *it != before))?
                 .ok_or_else(|| live_menu_up(agent))?;
         }
-        if look.mode != mode {
-            return Err(no_such_mode(kind, mode));
+        if now == mode {
+            Ok(())
+        } else {
+            Err(no_such_mode(kind, mode))
         }
-        Ok(look)
     }
 
     /// Types `/model` (or `/effort`, for `AgentLiveChoice::Effort`) into an
@@ -396,13 +385,7 @@ impl AgentRemote {
             if GrokScreens::input_box(screen).map(|it| it.is_empty()) != Some(true) {
                 return None;
             }
-            GrokScreens::look(screen).map(|it| AgentLiveOutcome::Done {
-                look: Some(AgentLiveLook {
-                    mode: it.mode,
-                    model: it.model,
-                    effort: it.effort,
-                }),
-            })
+            GrokScreens::look(screen).map(|_| AgentLiveOutcome::Done)
         })?;
         if let Some(next) = next {
             return Ok(next);
@@ -484,14 +467,9 @@ impl AgentRemote {
             return Err(live_menu_up(agent));
         }
         self.send_keys(agent, &["enter".to_string()])?;
-        let look = self.live_wait(agent, 20, AgyScreens::footer)?;
-        Ok(AgentLiveOutcome::Done {
-            look: look.map(|it| AgentLiveLook {
-                mode: it.mode,
-                model: it.model,
-                effort: it.effort,
-            }),
-        })
+        // Back at its box; a moment later at most.
+        let _ = self.live_wait(agent, 20, AgyScreens::footer)?;
+        Ok(AgentLiveOutcome::Done)
     }
 
     /// Reads the screen until `parse` finds what it looks for; `None` when it

@@ -11,9 +11,9 @@ use indexmap::{IndexMap, IndexSet};
 use muxview_core::{
     GrokTurnEnds, GrokTurnEndsEnd, MarkdownBlock, MarkdownBlockMarker, MarkdownDocument,
     MarkdownInline, SessionTranscript, SessionTranscriptAgent, SessionTranscriptEntry,
-    SessionTranscriptEntryKind, SessionTranscriptEntryReply, SessionTranscriptRun,
-    SessionTranscriptScanner, ToolOutput, ToolOutputSpan, TranscriptFold, TranscriptFoldRow,
-    TranscriptSearch, TranscriptSearchMatch, TranscriptSearchPlace, text,
+    SessionTranscriptEntryKind, SessionTranscriptEntryReply, SessionTranscriptScanner, ToolOutput,
+    ToolOutputSpan, TranscriptFold, TranscriptFoldRow, TranscriptSearch, TranscriptSearchMatch,
+    TranscriptSearchPlace, text,
 };
 
 // region The conversation
@@ -24,14 +24,6 @@ pub enum FfiTranscriptAgent {
     Codex,
     Grok,
     Antigravity,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
-pub struct FfiTranscriptRun {
-    pub model: Option<String>,
-    pub effort: Option<String>,
-    pub permission_mode: Option<String>,
-    pub prompt_at_millis: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
@@ -68,7 +60,8 @@ pub struct FfiTranscript {
     pub agent: FfiTranscriptAgent,
     pub title: Option<String>,
     pub entries: Vec<FfiEntry>,
-    pub run: FfiTranscriptRun,
+    /// When the latest message was typed.
+    pub prompt_at_millis: Option<i64>,
     pub open_calls: Vec<String>,
 }
 
@@ -90,28 +83,6 @@ impl From<FfiTranscriptAgent> for SessionTranscriptAgent {
             FfiTranscriptAgent::Codex => SessionTranscriptAgent::Codex,
             FfiTranscriptAgent::Grok => SessionTranscriptAgent::Grok,
             FfiTranscriptAgent::Antigravity => SessionTranscriptAgent::Antigravity,
-        }
-    }
-}
-
-impl From<&SessionTranscriptRun> for FfiTranscriptRun {
-    fn from(run: &SessionTranscriptRun) -> Self {
-        FfiTranscriptRun {
-            model: run.model.clone(),
-            effort: run.effort.clone(),
-            permission_mode: run.permission_mode.clone(),
-            prompt_at_millis: run.prompt_at_millis,
-        }
-    }
-}
-
-impl From<FfiTranscriptRun> for SessionTranscriptRun {
-    fn from(run: FfiTranscriptRun) -> Self {
-        SessionTranscriptRun {
-            model: run.model,
-            effort: run.effort,
-            permission_mode: run.permission_mode,
-            prompt_at_millis: run.prompt_at_millis,
         }
     }
 }
@@ -192,7 +163,7 @@ impl From<&SessionTranscript> for FfiTranscript {
             agent: transcript.agent.into(),
             title: transcript.title.clone(),
             entries: transcript.entries.iter().map(FfiEntry::from).collect(),
-            run: FfiTranscriptRun::from(&transcript.run),
+            prompt_at_millis: transcript.run.prompt_at_millis,
             open_calls: transcript.open_calls.iter().cloned().collect(),
         }
     }

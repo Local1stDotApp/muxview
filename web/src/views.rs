@@ -5,9 +5,9 @@ use indexmap::IndexMap;
 use muxview_core::json::{Json, JsonObject};
 use muxview_core::{
     AgentDialogLayout, AgentDialogLayoutCodeLine, AgentDialogLayoutPart, AgentHome, AgentKind,
-    AgentModelName, AgentPath, AgentProject, AgentRestingScreen, AgentSession, AgentSessionScan,
-    AgentStartOptions, CodexModelCatalog, HerdrAgent, HerdrAgentStatus, MarkdownBlock,
-    MarkdownBlockMarker, MarkdownDocument, MarkdownInline, SessionTranscript,
+    AgentLiveSwitch, AgentModelName, AgentPath, AgentProject, AgentRestingScreen, AgentRuns,
+    AgentSession, AgentSessionScan, AgentStartOptions, CodexModelCatalog, HerdrAgent,
+    HerdrAgentStatus, MarkdownBlock, MarkdownBlockMarker, MarkdownDocument, MarkdownInline,
     SessionTranscriptAgent, SessionTranscriptEntry, SessionTranscriptEntryKind, TranscriptFold,
 };
 
@@ -350,47 +350,32 @@ pub fn entry(entry: &SessionTranscriptEntry) -> Json {
     Json::Object(fields)
 }
 
-/// Claude Code's modes as its footer names them; Claude Code takes
-/// "default" for Manual.
-fn mode_words(mode: &str) -> Option<&'static str> {
-    Some(match mode {
-        "default" => "Manual",
-        "acceptEdits" => "Accept edits",
-        "plan" => "Plan",
-        "auto" => "Auto",
-        "bypassPermissions" => "Bypass permissions",
-        _ => return None,
-    })
-}
-
-/// What the log says about the run: the model and effort of the latest
-/// answer and the mode, with a line in the words XFiles' apps use
-/// ("Opus 5.5 · Effort: High · Manual").
-pub fn run(transcript: &SessionTranscript) -> Json {
-    let run = &transcript.run;
-    let model_name = run.model.as_deref().map(AgentModelName::display);
-    let effort = run.effort.as_deref().map(|effort| {
-        let mut chars = effort.chars();
-        let first = chars.next().map(|first| first.to_uppercase().to_string());
-        format!("Effort: {}{}", first.unwrap_or_default(), chars.as_str())
-    });
-    let mode = run
-        .permission_mode
-        .as_deref()
-        .map(|mode| mode_words(mode).unwrap_or(mode).to_string());
-    let words: Vec<String> = [model_name.clone(), effort, mode]
-        .into_iter()
-        .flatten()
-        .collect();
-    let label = words.join(" · ");
-    obj! {
-        "model" => run.model.clone(),
-        // As the apps name it: "Opus 5.5", "GPT-6-Luna".
-        "modelName" => model_name,
-        "effort" => run.effort.clone(),
-        "mode" => run.permission_mode.clone(),
-        "label" => (!label.is_empty()).then_some(label),
+/// What a session runs, for the line under its title and the menu that
+/// switches it. Grok Build and the Antigravity CLI save some switches as
+/// their own default: with the file each makes them save in from here, as the
+/// page asks before one does.
+pub fn session_runs(kind: AgentKind, runs: &AgentRuns) -> Json {
+    let mode = runs.mode.as_deref();
+    let shown = obj! {
+        "mode" => mode,
+        "model" => runs.model.as_deref(),
+        "alias" => runs.alias.as_deref(),
+        "effort" => runs.effort.as_deref(),
+        "plan" => runs.plan,
+    };
+    if !kind.switches_live() {
+        return shown;
     }
+    let mut modes = JsonObject::new();
+    for target in kind.live_modes() {
+        let saves = kind.live_mode_saves(mode, target);
+        modes.insert(target.to_string(), saves.into());
+    }
+    let saves = obj! {
+        "modes" => modes,
+        "picker" => kind.live_switch_saves(AgentLiveSwitch::Model),
+    };
+    plus(shown, obj! { "saves" => saves })
 }
 
 /// The blocks of an answer's Markdown.

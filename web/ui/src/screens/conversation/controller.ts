@@ -4,7 +4,7 @@
 // stream decides.
 
 import { api, ApiError, path } from "../../core/api";
-import type { Head, Item, Live, OutboxEntry, TranscriptEvent } from "../../core/api";
+import type { Head, Item, Live, OutboxEntry, Runs, TranscriptEvent } from "../../core/api";
 import type { Completer } from "../../core/completer";
 import { copyText } from "../../core/copy";
 import { draft, moveDraft, readDrafts, setDraft } from "../../core/drafts";
@@ -89,6 +89,7 @@ export class ConversationController {
   streamId: string | null = null;
   hostName: string;
   live: Live | null = null;
+  runs: Runs | null = null;
   /** The session has no log yet (a terminal started before its first message). */
   noLog = false;
   problem: string | null = null;
@@ -214,11 +215,12 @@ export class ConversationController {
 
     this.switcher = createSwitcher({
       base: this.base,
+      stream: () => this.streamId,
       hostId,
       kind,
       hostName: () => this.hostName,
       live: () => this.live,
-      head: () => this.head,
+      runs: () => this.runs,
       holding: (on) => {
         this.held = on;
         if (!on) void this.pump();
@@ -353,6 +355,11 @@ export class ConversationController {
       if (this.mineWaiting) this.mineRead(answer.found, answer.error ?? null);
     });
     source.addEventListener("live", (event) => this.applyLive(data<Live>(event)));
+    source.addEventListener("runs", (event) => {
+      this.runs = data<Runs>(event);
+      this.switcher.pageChanged();
+      this.changed();
+    });
     source.addEventListener("missing", () => {
       this.noLog = true;
       this.changed();
@@ -423,7 +430,7 @@ export class ConversationController {
     }
     this.head = event.head;
     this.problem = null;
-    this.switcher.headChanged();
+    this.switcher.pageChanged();
     document.title = `${this.head.title ?? t("agent_web_conversation")} · Muxview`;
     this.outbox = this.head.outbox ?? [];
     this.seenRev = Math.max(this.seenRev, this.head.rev ?? 0);
@@ -457,7 +464,6 @@ export class ConversationController {
   }
 
   private applyLive(next: Live): void {
-    const previous = this.live;
     this.live = next;
     if (this.answering && this.answered !== null && next.dialog?.text !== this.answered) this.answerSettled();
     this.workingAt = performance.now();
@@ -469,7 +475,7 @@ export class ConversationController {
       void this.pump();
     }
     this.completer?.live(running, next.status);
-    this.switcher.liveChanged(previous, next);
+    this.switcher.pageChanged();
     this.changed();
   }
 

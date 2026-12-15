@@ -28,11 +28,9 @@ import app.local1st.muxview.agent.AgentLiveChoice
 import app.local1st.muxview.agent.AgentLiveStep
 import app.local1st.muxview.agent.AgentStartOptions
 import app.local1st.muxview.agent.liveModes
+import app.local1st.muxview.agent.ClaudeLiveSwitch
 import app.local1st.muxview.agent.ClaudeScreens
 import app.local1st.muxview.agent.CodexScreens
-
-/** The models Claude Code's `/model` picker lists by name. */
-internal val LIVE_MODELS = listOf("opus", "sonnet", "haiku", "fable")
 
 /**
  * The choices of one of the running session's settings, the one Claude Code
@@ -50,7 +48,7 @@ internal fun AgentLiveChoiceItems(
 ) {
     val values = when (choice) {
         AgentStartChoice.PERMISSIONS -> AgentStartOptions.MODES
-        AgentStartChoice.MODEL -> LIVE_MODELS
+        AgentStartChoice.MODEL -> ClaudeLiveSwitch.MODELS
         AgentStartChoice.EFFORT -> AgentStartOptions.EFFORTS
     }
     val enabled = if (choice == AgentStartChoice.PERMISSIONS) !blocked else idle

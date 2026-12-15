@@ -12,17 +12,6 @@ class AgentHerdrTest {
     // Commands
 
     @Test
-    fun modelIdsReadAsPeopleSayThem() {
-        assertEquals("Opus 5.5", AgentModelName.display("claude-opus-5-5"))
-        assertEquals("Sonnet 4.5", AgentModelName.display("claude-sonnet-4-5-20250929"))
-        assertEquals("Sonnet 3.5", AgentModelName.display("claude-3-5-sonnet-20241022"))
-        assertEquals("Opus 4", AgentModelName.display("claude-opus-4"))
-        assertEquals("Fable 5.2 (1M)", AgentModelName.display("claude-fable-5-2[1m]"))
-        assertEquals("claude-mythos-preview", AgentModelName.display("claude-mythos-preview"))
-        assertEquals("gpt-5-codex", AgentModelName.display("gpt-5-codex"))
-    }
-
-    @Test
     fun sessionNameIsSanitized() {
         assertEquals(false, HerdrCLI(session = "x; rm -rf ~").session.contains(";"))
         assertEquals("default", HerdrCLI(session = "").session)

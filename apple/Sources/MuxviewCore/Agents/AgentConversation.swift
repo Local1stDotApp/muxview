@@ -84,8 +84,31 @@ public final class AgentConversation: @unchecked Sendable {
         /// The line over the box while the agent works.
         public let working: ClaudeScreens.Activity?
         public let background: Background?
-        public let codexFooter: CodexScreens.Footer?
-        public let liveLook: AgentLiveLook?
+    }
+
+    /// What the session runs, by its log and its screen, as the screen shows
+    /// it.
+    public struct Runs: Equatable, Sendable {
+        /// Its permission mode by `--permission-mode`'s names, or the preset
+        /// of Codex's `/permissions`.
+        public let mode: String?
+        /// Its model, as the agent names it: "Opus 5.5", "GPT-6-Luna".
+        public let model: String?
+        /// The model as Claude Code's `/model` lists it (`opus`).
+        public let alias: String?
+        /// `low` … `max`; nil when it isn't known, or the agent keeps to its
+        /// default.
+        public let effort: String?
+        /// Codex is in Plan mode.
+        public let plan: Bool
+
+        init(_ runs: AgentRuns) {
+            mode = runs.mode
+            model = runs.model
+            alias = runs.alias
+            effort = runs.effort
+            plan = runs.plan
+        }
     }
 
     public enum Dialog: Sendable {
@@ -152,6 +175,7 @@ public final class AgentConversation: @unchecked Sendable {
         public let hasSession: Bool
         /// What Herdr shows of the agent; nil while it holds as last given.
         public let live: Live?
+        public let runs: Runs
         /// What the agent put back in its own box after a Stop from here.
         public let takeBack: String?
         public let earlier: Earlier?
@@ -210,6 +234,7 @@ public final class AgentConversation: @unchecked Sendable {
             following: found.following,
             hasSession: found.hasSession,
             live: found.live.map(Self.live),
+            runs: Runs(found.runs),
             takeBack: found.takeBack,
             earlier: found.earlier.map { Earlier(found: $0.found, error: $0.error, entries: Int($0.entries)) },
             turnsFinished: Int(found.turnsFinished),
@@ -274,6 +299,20 @@ public final class AgentConversation: @unchecked Sendable {
 
     /// The screen drives the agent's own pickers, or no longer.
     public func setSwitching(_ on: Bool) { native.setSwitching(on: on) }
+
+    /// A model was picked in Claude Code's `/model` from here: the effort its
+    /// picker said the model runs at.
+    public func picked(effort: String?) { native.picked(effort: effort) }
+
+    /// What the session runs, read off the agent's screen, where the desk may
+    /// have switched it since the last look. Blocks.
+    public func readScreen(of agent: HerdrAgent) throws -> Runs {
+        Runs(try bridge.failure.calling { try native.readScreen(agent: agent.ffi) })
+    }
+
+    /// What a Claude Code that has to start again for Bypass permissions
+    /// starts with on this conversation.
+    public func bypassOptions() -> AgentStartOptions { AgentStartOptions(native.bypassOptions()) }
 
     /// The next look reads the stretch before what was read, or (with
     /// `matching`) back to the one that holds those words.
@@ -370,8 +409,6 @@ public final class AgentConversation: @unchecked Sendable {
                 dialog: dialog,
                 working: found.working.map(ClaudeScreens.Activity.init),
                 background: background,
-                codexFooter: found.codexFooter.map(CodexScreens.Footer.init),
-                liveLook: found.liveLook.map(AgentLiveLook.init)
             ))
         }
     }

@@ -11,18 +11,15 @@ import app.local1st.muxview.ffi.AgentDialogLayoutChoice as FfiAgentDialogLayoutC
 import app.local1st.muxview.ffi.AgentDialogLayoutCodeLine as FfiAgentDialogLayoutCodeLine
 import app.local1st.muxview.ffi.AgentDialogLayoutPart as FfiAgentDialogLayoutPart
 import app.local1st.muxview.ffi.AgentLiveChoice as FfiAgentLiveChoice
-import app.local1st.muxview.ffi.AgentLiveLook as FfiAgentLiveLook
 import app.local1st.muxview.ffi.AgentLiveOutcome as FfiAgentLiveOutcome
 import app.local1st.muxview.ffi.AgentLiveState as FfiAgentLiveState
 import app.local1st.muxview.ffi.AgentLiveStep as FfiAgentLiveStep
 import app.local1st.muxview.ffi.AgentRestingScreen as FfiAgentRestingScreen
-import app.local1st.muxview.ffi.ClaudeLiveSettings as FfiClaudeLiveSettings
 import app.local1st.muxview.ffi.ClaudeScreensActivity as FfiClaudeScreensActivity
 import app.local1st.muxview.ffi.ClaudeScreensQuestion as FfiClaudeScreensQuestion
 import app.local1st.muxview.ffi.ClaudeScreensSideQuestion as FfiClaudeScreensSideQuestion
 import app.local1st.muxview.ffi.ClaudeSwitchOutcome as FfiClaudeSwitchOutcome
 import app.local1st.muxview.ffi.CodexPickStep as FfiCodexPickStep
-import app.local1st.muxview.ffi.CodexScreensFooter as FfiCodexScreensFooter
 import app.local1st.muxview.ffi.CodexScreensPicker as FfiCodexScreensPicker
 import app.local1st.muxview.ffi.CodexScreensPickerRow as FfiCodexScreensPickerRow
 import app.local1st.muxview.ffi.HerdrAgent as FfiHerdrAgent
@@ -149,8 +146,6 @@ internal fun FfiClaudeSwitchOutcome.toOutcome(): ClaudeSwitchOutcome = when (thi
     is FfiClaudeSwitchOutcome.Question -> ClaudeSwitchOutcome.Question(question.toQuestion(), effort)
 }
 
-internal fun FfiClaudeLiveSettings.toSettings() = ClaudeLiveSettings(mode, effort)
-
 internal fun AgentDialogLayout.Choice.toFfi() = FfiAgentDialogLayoutChoice(
     key = key,
     label = label,
@@ -197,18 +192,14 @@ internal fun AgentLiveChoice.toFfi(): FfiAgentLiveChoice = FfiAgentLiveChoice.va
 
 internal fun FfiAgentLiveChoice.toChoice(): AgentLiveChoice = AgentLiveChoice.valueOf(name)
 
-internal fun FfiAgentLiveLook.toLook() = AgentLiveLook(mode, model, effort)
-
 internal fun AgentLiveStep.toFfi() = FfiAgentLiveStep(choice.toFfi(), rows, current, mark)
 
 internal fun FfiAgentLiveStep.toStep() = AgentLiveStep(choice.toChoice(), rows, current, mark)
 
 internal fun FfiAgentLiveOutcome.toOutcome(): AgentLiveOutcome = when (this) {
     is FfiAgentLiveOutcome.Step -> AgentLiveOutcome.Step(step.toStep())
-    is FfiAgentLiveOutcome.Done -> AgentLiveOutcome.Done(look?.toLook())
+    FfiAgentLiveOutcome.Done -> AgentLiveOutcome.Done
 }
-
-internal fun FfiCodexScreensFooter.toFooter() = CodexScreens.Footer(model, effort, plan)
 
 internal fun CodexScreens.Picker.toFfi() = FfiCodexScreensPicker(
     title,
@@ -228,5 +219,5 @@ internal fun FfiCodexScreensPicker.toPicker() = CodexScreens.Picker(
 
 internal fun FfiCodexPickStep.toStep(): CodexPickStep = when (this) {
     is FfiCodexPickStep.Picker -> CodexPickStep.Picker(picker.toPicker())
-    is FfiCodexPickStep.Done -> CodexPickStep.Done(footer?.toFooter())
+    FfiCodexPickStep.Done -> CodexPickStep.Done
 }

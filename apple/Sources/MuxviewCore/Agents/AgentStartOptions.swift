@@ -31,6 +31,8 @@ public struct AgentStartOptions: Codable, Equatable, Sendable {
     public static let bypassMode = constants.bypassMode
     /// `claude --effort` levels, lowest first.
     public static let efforts = constants.efforts
+    /// The models a running Claude Code's `/model` lists by name.
+    public static let liveModels = constants.liveModels
 
     /// Codex's permission presets, as its `/permissions` lists them: Ask for
     /// approval, Approve for me, Full Access, Read Only.
@@ -77,10 +79,4 @@ public struct AgentStartOptions: Codable, Equatable, Sendable {
     }
 
     public func isEmpty(for kind: AgentKind) -> Bool { startOptionsIsEmpty(options: ffi, kind: kind.ffi) }
-}
-
-/// A model id from a session log, as people say it: `claude-opus-5-5` is
-/// "Opus 5.5". Ids of other makers (Codex's `gpt-5-codex`) stay as written.
-public enum AgentModelName {
-    public static func display(_ id: String) -> String { agentModelDisplay(id: id) }
 }

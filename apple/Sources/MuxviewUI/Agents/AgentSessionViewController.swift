@@ -28,9 +28,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// number of entries it had when the command went), the command, and
     /// its output. Codex's own screen keeps them only until it restarts too.
     private var commandOutputs: [AgentConversation.CommandOutput] = []
-    /// The footer the look before read; one is noted when two looks agree,
-    /// as Codex redraws it in steps after a Plan mode change.
-    private var lookedCodexFooter: CodexScreens.Footer?
 
     /// The conversation as Muxview's core follows it: its log (from its end,
     /// and earlier stretches as the reader scrolls up), the agent's screen,
@@ -70,6 +67,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private var polling = false
     /// A look was asked while one was out: it comes right after.
     private var pollAgain = false
+    /// What waits for a look that starts from now on.
+    private var lookWaiters: [() -> Void] = []
     private var busy = false
     /// Keys tapped under a question, sent in order.
     private var pendingKeys: [String] = []
@@ -153,8 +152,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private var activityTimer: Timer?
     /// The last state read out to VoiceOver.
     private var announcedStatus: HerdrAgentStatus?
-    /// The model, effort and turn start, from the log.
-    private var run: SessionTranscript.Run?
+    /// What the session runs, as the last look found it.
+    private var runs: AgentConversation.Runs?
     /// The message the agent was started for.
     private let startedWith: String?
     /// When Start was tapped in New Session, for an agent started there.
@@ -212,47 +211,17 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// The session the unsent text is kept under: as opened, so it is found again.
     private lazy var draftKey: String? = sessionId ?? openedAgentId
 
-    /// A switch of the running session's mode, model or effort is under way.
-    private var switching = false {
-        // While a switch from here drives the agent's own pickers, the look
-        // leaves its screen at rest alone: a picker is not a question to show.
-        didSet { if switching != oldValue { conversation?.setSwitching(switching) } }
-    }
-    /// What a switch from here set, shown until the log has an answer at it:
-    /// the log names a model and effort only on answers.
-    private var switchedModel: String?
-    private var switchedEffort: String?
-    /// The log's entry count when they were set.
-    private var switchedAt: Int?
-    /// What Claude Code's screen showed when last read: the log names a
-    /// mode once a turn, and an effort only on answers.
-    private var footer: ClaudeLiveSettings?
-    /// A read of Claude Code's screen is under way.
-    private var readingFooter = false
-    /// The log's run when the screen was read. A newer mode in the log
-    /// replaces the footer's, a newer answer its effort; a command typed
-    /// since (`/model`) changes neither.
-    private var footerRun: SessionTranscript.Run?
-    /// Codex's footer when last read (its model, effort and Plan mode), and
-    /// the log's run then: a newer answer's model or effort replaces it.
-    private var codexFooter: CodexScreens.Footer?
-    private var codexFooterRun: SessionTranscript.Run?
-    private var readingCodexFooter = false
-    /// The footer was read once since the screen opened.
-    private var codexFooterAsked = false
-    /// What a running Grok Build's or Antigravity CLI's screen showed when
-    /// last read: its mode, model and effort. Their logs name none.
-    private var liveLook: AgentLiveLook?
-    private var readingLiveLook = false
-    private var liveLookAsked = false
+    /// A switch of the running session's mode, model or effort is under way:
+    /// the spinner shows in the button that started it.
+    private var switching = false
+    /// Counts the steps of the switches from here: one that ends leaves the
+    /// spinner of the next alone.
+    private var switchTurn = 0
+    /// One of the agent's pickers, or its question, waits for a pick here.
+    private var pickerOpen = false
     /// The files the person agreed on this screen that the agent may save a
     /// switch in (`AgentKind.liveSwitchSaves`): asked once a screen.
     private var liveSavesAgreed: Set<String> = []
-    /// A preset picked in Codex's `/permissions` from here, until a newer
-    /// turn in the log names its own; and the log's run then.
-    private var switchedPreset: String?
-    private var switchedPresetRun: SessionTranscript.Run?
-
     /// Find in the conversation, Safari style: a field floating where the
     /// message field is, the count, and the way to the matches before and after.
     private let findRow = UIStackView()
@@ -363,10 +332,9 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         }
         updateBottom()
         if context.kind == .codex || context.kind == .grok {
-            // Model names as the agent's list has them, and its models for Continue.
+            // The models Continue offers, as the agent's list has them.
             Task { [weak self] in
                 guard let self, await self.context.refreshCodexModels() else { return }
-                self.updateSubtitle()
                 self.updateMenu()
             }
         }
@@ -1030,37 +998,16 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         updateSubtitle()
     }
 
-    /// The model and effort the latest answer ran at, as the log says, or
-    /// as a switch from here set them since; and the permission mode.
+    /// What the session runs: its model as the agent names it, the effort,
+    /// Codex's Plan mode before its permissions (the line is cut at its end),
+    /// the mode.
     private func updateSubtitle() {
-        var parts: [String] = []
-        if context.kind == .codex {
-            let fresh = codexFresh
-            if let model = codexModelName { parts.append(model) }
-            if let effort = fresh.map({ $0.effort }) ?? run?.effort {
-                parts.append(MuxviewL10n.format("agent_effort_value", AgentSettingsCopy.effortTitle(effort)))
-            }
-            // Plan mode before the permissions: the line is cut at its end.
-            if codexFooter?.plan == true { parts.append(MuxviewL10n.string("agent_mode_plan")) }
-        } else if context.kind.switchesLive {
-            // As the screen names them: "Grok 4.7", "Gemini 4 Neon".
-            if let look = liveLook {
-                parts.append(look.model)
-                if let effort = look.effort {
-                    parts.append(MuxviewL10n.format("agent_effort_value", AgentSettingsCopy.effortTitle(effort)))
-                }
-            }
-        } else {
-            if let model = switchedModel.map(AgentSettingsCopy.modelTitle) ?? run?.model.map(AgentModelName.display) {
-                parts.append(model)
-            }
-            if let effort = switchedEffort ?? run?.effort {
-                parts.append(MuxviewL10n.format("agent_effort_value", AgentSettingsCopy.effortTitle(effort)))
-            }
-        }
-        if let mode = shownMode, AgentStartOptions.applies(to: context.kind) {
-            parts.append(AgentSettingsCopy.modeTitle(mode))
-        }
+        let parts = [
+            runs?.model,
+            runs?.effort.map { MuxviewL10n.format("agent_effort_value", AgentSettingsCopy.effortTitle($0)) },
+            runs?.plan == true ? MuxviewL10n.string("agent_mode_plan") : nil,
+            runs?.mode.map(AgentSettingsCopy.modeTitle),
+        ].compactMap { $0 }
         let subtitle = parts.isEmpty ? nil : parts.joined(separator: " · ")
         if agent != nil {
             // While it runs, a tap on the title shows what its terminal shows
@@ -1209,70 +1156,38 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             // Codex's and Grok Build's models come from the list each keeps; without one, its settings decide.
             let start = AgentStartOptions.models(for: kind, codex: context.codexModels).isEmpty ? [permissions, effort] : [permissions, model, effort]
             actions.append(UIMenu(options: .displayInline, children: start))
-        } else if let agent, context.kind == .claude {
+        } else if let agent {
             actions.append(liveControls(for: agent))
-        } else if let agent, context.kind == .codex {
-            actions.append(codexLiveControls(for: agent))
-        } else if let agent, context.kind.switchesLive {
-            actions.append(agentLiveControls(for: agent))
         }
         return actions
     }
 
     // MARK: - This session's mode, model and effort
 
-    /// The mode shown: Claude Code's footer as last read, until a newer turn
-    /// in the log names one.
-    private var shownMode: String? {
-        if context.kind.switchesLive { return liveLook?.mode }
-        if context.kind == .codex {
-            if let switchedPreset, switchedPresetRun?.permissionMode == run?.permissionMode { return switchedPreset }
-            return run?.permissionMode
-        }
-        if let footer, footerRun?.permissionMode == run?.permissionMode { return footer.mode }
-        return run?.permissionMode
-    }
-
-    /// Claude Code's effort as its screen last showed it, while no answer has come since.
-    private var footerEffort: String? {
-        guard let footer, footerRun?.effort == run?.effort, footerRun?.model == run?.model else { return nil }
-        return footer.effort
-    }
-
-    /// The model alias (`opus`) the session runs: a switch from here, or the
-    /// latest answer's model.
-    private var shownModelAlias: String? {
-        if let switchedModel { return switchedModel }
-        guard let id = run?.model?.lowercased() else { return nil }
-        return Self.liveModels.first { id.contains($0) }
-    }
-
-    private var shownEffort: String? {
-        return switchedEffort ?? footerEffort ?? run?.effort
-    }
-
-    /// The models Claude Code's `/model` picker lists by name.
-    private static let liveModels = ["opus", "sonnet", "haiku", "fable"]
-
-    /// Permissions, Model and Effort for the running session, read when the
-    /// menu opens: the footer's mode is on the screen, not in the log.
+    /// Permissions, Model and Effort of the running session, and Codex's Plan
+    /// mode. What it runs is read off its screen as the menu opens: the desk
+    /// may have switched it since the last look.
     private func liveControls(for agent: HerdrAgent) -> UIMenuElement {
         UIDeferredMenuElement.uncached { [weak self] completion in
-            guard let self, let remote = self.context.remote else { return completion([]) }
+            guard let self, let conversation = self.conversation else { return completion([]) }
             Task { [weak self] in
-                let live = try? await BlockingWork.run(priority: .userInitiated) { try remote.liveSettings(agent) }
+                let read = try? await BlockingWork.run(priority: .userInitiated) { try conversation.readScreen(of: agent) }
                 guard let self else { return completion([]) }
-                if let live = live ?? nil { self.noteFooter(live) }
-                completion([self.liveMenu(for: self.agent ?? agent)])
+                if let read { self.note(read) }
+                let now = self.agent ?? agent
+                switch self.context.kind {
+                case .claude: completion([self.liveMenu(for: now)])
+                case .codex: completion([self.codexLiveMenu(for: now)])
+                case .grok, .agy: completion([self.agentLiveMenu(for: now)])
+                }
             }
         }
     }
 
-    private func noteFooter(_ live: ClaudeLiveSettings) {
-        footer = live
-        footerRun = run
+    private func note(_ now: AgentConversation.Runs) {
+        guard now != runs else { return }
+        runs = now
         updateSubtitle()
-        updateActivity()
     }
 
     /// What the agent still runs in the background, as its screen last showed
@@ -1299,29 +1214,10 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         }
     }
 
-    /// Reads Claude Code's screen again after a switch: a new model comes
-    /// with its own default effort.
-    /// `tries` 1 is a look on a poll, skipped while another read is out;
-    /// more is a read after a switch, which waits for a menu to close.
-    private func refreshFooter(tries: Int = 12) {
-        guard let agent, let remote = context.remote, tries > 1 || !readingFooter else { return }
-        readingFooter = true
-        Task { [weak self] in
-            let live = try? await BlockingWork.run(priority: .userInitiated) { try remote.liveSettings(agent, tries: tries) }
-            self?.readingFooter = false
-            guard let self, let live = live ?? nil else { return }
-            self.noteFooter(live)
-        }
-    }
-
-    private func noteFooterMode(_ mode: String) {
-        noteFooter(ClaudeLiveSettings(mode: mode, effort: footerEffort))
-    }
-
     private func liveMenu(for agent: HerdrAgent) -> UIMenu {
         let idle = agent.status.acceptsPrompt
         let blocked = agent.status == .blocked
-        let mode = shownMode
+        let mode = runs?.mode
         let permissions = UIMenu(
             title: MuxviewL10n.string("agent_permissions"),
             image: UIImage(systemName: "hand.raised"),
@@ -1335,11 +1231,11 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             }
         )
         permissions.subtitle = mode.map(AgentSettingsCopy.modeTitle)
-        let modelNow = shownModelAlias
+        let modelNow = runs?.alias
         let model = UIMenu(
             title: MuxviewL10n.string("agent_model"),
             image: UIImage(systemName: "cpu"),
-            children: Self.liveModels.map { option in
+            children: AgentStartOptions.liveModels.map { option in
                 UIAction(
                     title: AgentSettingsCopy.modelTitle(option),
                     subtitle: idle ? nil : MuxviewL10n.string("agent_switch_idle_only"),
@@ -1348,8 +1244,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
                 ) { [weak self] _ in self?.switchModel(to: option) }
             }
         )
-        model.subtitle = switchedModel.map(AgentSettingsCopy.modelTitle) ?? run?.model.map(AgentModelName.display)
-        let effortNow = shownEffort
+        model.subtitle = runs?.model
+        let effortNow = runs?.effort
         let effort = UIMenu(
             title: MuxviewL10n.string("agent_effort"),
             image: UIImage(systemName: "gauge.with.dots.needle.67percent"),
@@ -1368,60 +1264,11 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
 
     // MARK: - A running Codex: its own pickers
 
-    /// The model as Codex's footer names it ("GPT-6-Luna"), also once the
-    /// log's id (`gpt-6-luna`) is the same model; else the log's id.
-    private var codexModelName: String? {
-        if let fresh = codexFresh { return fresh.model }
-        guard let id = run?.model else { return codexFooter?.model }
-        if let footer = codexFooter, footer.model.caseInsensitiveCompare(id) == .orderedSame { return footer.model }
-        // Before (or without) a look at the footer: the name Codex's list gives it.
-        return CodexModelCatalog.displayName(id, in: context.codexModels)
-    }
-
-    /// Reads Codex's footer for the subtitle, once it runs and waits.
-    private func refreshCodexFooter() {
-        guard let agent, let remote = context.remote, !readingCodexFooter else { return }
-        readingCodexFooter = true
-        codexFooterAsked = true
-        Task { [weak self] in
-            let footer = try? await BlockingWork.run(priority: .utility) { try remote.codexFooter(agent) }
-            self?.readingCodexFooter = false
-            guard let self, let footer = footer ?? nil else { return }
-            self.noteCodexFooter(footer)
-        }
-    }
-
-    /// Codex's footer as last read, while no answer in the log has come since.
-    private var codexFresh: CodexScreens.Footer? {
-        guard let codexFooter, codexFooterRun?.model == run?.model, codexFooterRun?.effort == run?.effort else { return nil }
-        return codexFooter
-    }
-
-    /// Permissions, Model and Effort, and Plan mode for a running Codex. Its
-    /// footer (model, effort, Plan mode) is read when the menu opens.
-    private func codexLiveControls(for agent: HerdrAgent) -> UIMenuElement {
-        UIDeferredMenuElement.uncached { [weak self] completion in
-            guard let self, let remote = self.context.remote else { return completion([]) }
-            Task { [weak self] in
-                let footer = try? await BlockingWork.run(priority: .userInitiated) { try remote.codexFooter(agent) }
-                guard let self else { return completion([]) }
-                if let footer = footer ?? nil { self.noteCodexFooter(footer) }
-                completion([self.codexLiveMenu(for: self.agent ?? agent)])
-            }
-        }
-    }
-
-    private func noteCodexFooter(_ footer: CodexScreens.Footer) {
-        codexFooter = footer
-        codexFooterRun = run
-        updateSubtitle()
-    }
-
     private func codexLiveMenu(for agent: HerdrAgent) -> UIMenu {
         let idle = agent.status.acceptsPrompt
         let blocked = agent.status == .blocked
         let waiting = MuxviewL10n.string("agent_codex_switch_idle_only")
-        let preset = shownMode
+        let preset = runs?.mode
         let permissions = UIMenu(
             title: MuxviewL10n.string("agent_permissions"),
             image: UIImage(systemName: "hand.raised"),
@@ -1435,16 +1282,14 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             }
         )
         permissions.subtitle = preset.map(AgentSettingsCopy.modeTitle)
-        let fresh = codexFresh
-        let now = [codexModelName, (fresh.map { $0.effort } ?? run?.effort).map(AgentSettingsCopy.effortTitle)]
-            .compactMap { $0 }.joined(separator: " · ")
+        let now = [runs?.model, runs?.effort.map(AgentSettingsCopy.effortTitle)].compactMap { $0 }.joined(separator: " · ")
         let modelEffort = UIAction(
             title: MuxviewL10n.string("agent_codex_model_effort"),
             subtitle: idle ? (now.isEmpty ? nil : now) : waiting,
             image: UIImage(systemName: "cpu"),
             attributes: idle ? [] : .disabled
         ) { [weak self] _ in self?.openCodexModelPicker() }
-        let planOn = codexFooter?.plan ?? false
+        let planOn = runs?.plan ?? false
         let plan = UIAction(
             title: MuxviewL10n.string("agent_mode_plan"),
             image: UIImage(systemName: "list.bullet.clipboard"),
@@ -1457,96 +1302,52 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// Picks `preset` in Codex's `/permissions`, as at the desk. Full Access
     /// asks first; that question shows in Codex's words.
     private func switchCodexPermissions(to preset: String) {
-        guard let agent, let remote = context.remote, !busy, let label = AgentStartOptions.codexPresetLabel(preset) else { return }
-        beginSwitch()
-        Task { [weak self] in
-            var result: (title: String, step: CodexPickStep)?
-            var failure: Error?
-            do {
-                result = try await BlockingWork.run(priority: .userInitiated) {
-                    let picker = try remote.openCodexPicker(agent, command: "/permissions")
-                    guard let row = picker.index(of: label) else {
-                        try? remote.closeCodexPicker(agent)
-                        throw HerdrError(code: AgentRemote.choiceMissing, message: MuxviewL10n.format("agent_codex_switch_no_choice", label))
-                    }
-                    if picker.rows[row].isCurrent {
-                        try remote.closeCodexPicker(agent)
-                        return (picker.title, CodexPickStep.done(nil))
-                    }
-                    return (picker.title, try remote.pickCodexRow(agent, in: picker, row: row))
-                }
-            } catch {
-                failure = error
+        guard let label = AgentStartOptions.codexPresetLabel(preset) else { return }
+        drive(choice: label, { remote, agent -> (title: String, step: CodexPickStep) in
+            let picker = try remote.openCodexPicker(agent, command: "/permissions")
+            guard let row = picker.index(of: label) else {
+                try? remote.closeCodexPicker(agent)
+                throw HerdrError(code: AgentRemote.choiceMissing, message: MuxviewL10n.format("agent_codex_switch_no_choice", label))
             }
-            guard let self else { return }
-            self.endSwitch()
-            if let failure {
-                self.report(self.switchFailure(failure, choice: label))
-                self.poll()
-                return
+            if picker.rows[row].isCurrent {
+                try remote.closeCodexPicker(agent)
+                return (picker.title, .done)
             }
-            guard let result else { return }
-            self.followCodex(result.step, shown: [result.title]) { [weak self] in
-                guard let self else { return }
-                self.switchedPreset = preset
-                self.switchedPresetRun = self.run
-            }
+            return (picker.title, try remote.pickCodexRow(agent, in: picker, row: row))
+        }) { [weak self] picked in
+            self?.followCodex(picked.step, shown: [picked.title])
         }
     }
 
     /// Codex's `/model`: its steps (the models, a model's reasoning levels,
     /// "More reasoning…") show one after another in Codex's words.
     private func openCodexModelPicker() {
-        guard let agent, let remote = context.remote, !busy else { return }
-        beginSwitch()
-        Task { [weak self] in
-            var picker: CodexScreens.Picker?
-            var failure: Error?
-            do {
-                picker = try await BlockingWork.run(priority: .userInitiated) { try remote.openCodexPicker(agent, command: "/model") }
-            } catch {
-                failure = error
-            }
-            guard let self else { return }
-            self.endSwitch()
-            if let failure {
-                self.report(self.switchFailure(failure))
-                return
-            }
-            guard let picker else { return }
-            // Back at the box, the footer says what the session runs.
-            self.presentCodexStep(picker, shown: [picker.title]) {}
+        drive({ remote, agent in try remote.openCodexPicker(agent, command: "/model") }) { [weak self] picker in
+            self?.presentCodexStep(picker, shown: [picker.title])
         }
     }
 
-    /// Goes on from a pick: another step of Codex's shows as a sheet; back
-    /// at the box, `applied` notes what was set. A step that comes back to
-    /// one shown before (Cancel in the Full Access question) is closed, and
-    /// nothing changes, as at the desk.
-    private func followCodex(_ step: CodexPickStep, shown: [String], applied: @escaping () -> Void) {
-        switch step {
-        case .done(let footer):
-            applied()
-            if let footer { noteCodexFooter(footer) } else { updateSubtitle() }
-            poll()
-        case .picker(let picker):
-            if shown.contains(picker.title) {
-                closeCodexPicker()
-            } else {
-                presentCodexStep(picker, shown: shown + [picker.title], applied: applied)
-            }
+    /// Goes on from a pick: another step of Codex's shows as a sheet. One
+    /// that comes back to one shown before (Cancel in the Full Access
+    /// question) is closed, and nothing changes, as at the desk.
+    private func followCodex(_ step: CodexPickStep, shown: [String]) {
+        guard case .picker(let picker) = step else { return }
+        if shown.contains(picker.title) {
+            closeCodexPicker()
+        } else {
+            presentCodexStep(picker, shown: shown + [picker.title])
         }
     }
 
     /// One step of a Codex picker as a sheet: its title and rows in Codex's
     /// words, marks and all. Cancel closes the picker in Codex too.
-    private func presentCodexStep(_ picker: CodexScreens.Picker, shown: [String], applied: @escaping () -> Void) {
+    private func presentCodexStep(_ picker: CodexScreens.Picker, shown: [String]) {
         let sheet = UIAlertController(title: nil, message: picker.title, preferredStyle: .actionSheet)
         for (index, row) in picker.rows.enumerated() {
             let marks = [row.isCurrent ? "(current)" : nil, row.isDefault ? "(default)" : nil].compactMap { $0 }
             let title = ([row.label] + marks).joined(separator: " ")
             sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
-                self?.pickCodex(row: index, in: picker, shown: shown, applied: applied)
+                self?.pickCodex(row: index, in: picker, shown: shown)
             })
         }
         // Tapping outside a pad's popover takes this one too.
@@ -1563,79 +1364,28 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             closeCodexPicker()
             return
         }
+        pickerOpen = true
         present(sheet, animated: true)
     }
 
-    private func pickCodex(row: Int, in picker: CodexScreens.Picker, shown: [String], applied: @escaping () -> Void) {
-        guard let agent, let remote = context.remote else { return }
-        beginSwitch()
-        Task { [weak self] in
-            var step: CodexPickStep?
-            var failure: Error?
-            do {
-                step = try await BlockingWork.run(priority: .userInitiated) { try remote.pickCodexRow(agent, in: picker, row: row) }
-            } catch {
-                failure = error
-            }
-            guard let self else { return }
-            self.endSwitch()
-            if let failure {
-                self.report(self.switchFailure(failure, choice: picker.rows.indices.contains(row) ? picker.rows[row].label : nil))
-                self.poll()
-                return
-            }
-            guard let step else { return }
-            self.followCodex(step, shown: shown, applied: applied)
+    private func pickCodex(row: Int, in picker: CodexScreens.Picker, shown: [String]) {
+        let label = picker.rows.indices.contains(row) ? picker.rows[row].label : nil
+        drive(choice: label, goesOn: true, { remote, agent in try remote.pickCodexRow(agent, in: picker, row: row) }) { [weak self] step in
+            self?.followCodex(step, shown: shown)
         }
     }
 
     /// Esc in Codex until its box is back.
     private func closeCodexPicker() {
-        guard let agent, let remote = context.remote else { return }
-        beginSwitch()
-        Task { [weak self] in
-            try? await BlockingWork.run(priority: .userInitiated) { try remote.closeCodexPicker(agent) }
-            guard let self else { return }
-            self.endSwitch()
-            self.poll()
-        }
+        drive(goesOn: true, { remote, agent in try? remote.closeCodexPicker(agent) })
     }
 
     /// Shift+Tab, as at the desk: Codex cycles Default and Plan.
     private func setCodexPlan(_ on: Bool) {
-        guard let agent, let remote = context.remote, !busy else { return }
-        beginSwitch()
-        Task { [weak self] in
-            var footer: CodexScreens.Footer?
-            var failure: Error?
-            do {
-                footer = try await BlockingWork.run(priority: .userInitiated) { try remote.setCodexPlan(agent, on: on) }
-            } catch {
-                failure = error
-            }
-            guard let self else { return }
-            self.endSwitch()
-            if let failure { self.report(self.switchFailure(failure)) }
-            if let footer { self.noteCodexFooter(footer) }
-            self.poll()
-        }
+        drive({ remote, agent in try remote.setCodexPlan(agent, on: on) })
     }
 
     // MARK: - A running Grok Build or Antigravity CLI: its own keys and pickers
-
-    /// Permissions, Model and Effort for a running Grok Build or Antigravity
-    /// CLI. What it runs is read off its screen when the menu opens.
-    private func agentLiveControls(for agent: HerdrAgent) -> UIMenuElement {
-        UIDeferredMenuElement.uncached { [weak self] completion in
-            guard let self, let remote = self.context.remote else { return completion([]) }
-            Task { [weak self] in
-                let look = try? await BlockingWork.run(priority: .userInitiated) { try remote.liveLook(agent) }
-                guard let self else { return completion([]) }
-                if let look = look ?? nil { self.noteLiveLook(look) }
-                completion([self.agentLiveMenu(for: self.agent ?? agent)])
-            }
-        }
-    }
 
     private func agentLiveMenu(for agent: HerdrAgent) -> UIMenu {
         let kind = context.kind
@@ -1644,7 +1394,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         // Antigravity CLI's footer then shows its progress instead.
         let modeOpen = kind == .grok ? agent.status != .blocked : idle
         let waiting = MuxviewL10n.format("agent_live_switch_idle_only", kind.displayName)
-        let mode = liveLook?.mode
+        let mode = runs?.mode
         let permissions = UIMenu(
             title: MuxviewL10n.string("agent_permissions"),
             image: UIImage(systemName: "hand.raised"),
@@ -1658,8 +1408,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             }
         )
         permissions.subtitle = mode.map(AgentSettingsCopy.modeTitle)
-        let effortNow = liveLook?.effort.map(AgentSettingsCopy.effortTitle)
-        let now = [liveLook?.model, effortNow].compactMap { $0 }.joined(separator: " · ")
+        let effortNow = runs?.effort.map(AgentSettingsCopy.effortTitle)
+        let now = [runs?.model, effortNow].compactMap { $0 }.joined(separator: " · ")
         let model = UIAction(
             title: MuxviewL10n.string("agent_codex_model_effort"),
             subtitle: idle ? (now.isEmpty ? nil : now) : waiting,
@@ -1673,26 +1423,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             attributes: idle ? [] : .disabled
         ) { [weak self] _ in self?.openLivePicker(.effort) }
         return UIMenu(options: .displayInline, children: [permissions, model, effort])
-    }
-
-    /// Reads what the screen says the agent runs; `tries` past 1 waits for
-    /// a picker to close.
-    private func refreshLiveLook(tries: Int = 1) {
-        guard let agent, let remote = context.remote, tries > 1 || !readingLiveLook else { return }
-        readingLiveLook = true
-        liveLookAsked = true
-        Task { [weak self] in
-            let look = try? await BlockingWork.run(priority: .utility) { try remote.liveLook(agent, tries: tries) }
-            self?.readingLiveLook = false
-            guard let self, let look = look ?? nil else { return }
-            self.noteLiveLook(look)
-        }
-    }
-
-    private func noteLiveLook(_ look: AgentLiveLook) {
-        guard look != liveLook else { return }
-        liveLook = look
-        updateSubtitle()
     }
 
     /// Runs `go` once the person agreed that the agent saves the switch in
@@ -1718,54 +1448,19 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
 
     /// Shift+Tab until the screen shows `mode`, as at the desk.
     private func switchLiveMode(to mode: String) {
-        guard agent != nil, context.remote != nil, !busy else { return }
-        let file = context.kind.liveModeSaves(from: liveLook?.mode, to: mode)
-        confirmSaves(in: file, with: "Shift+Tab") { [weak self] in
-            guard let self, let agent = self.agent, let remote = self.context.remote, !self.busy else { return }
-            self.beginSwitch()
-            Task { [weak self] in
-                var look: AgentLiveLook?
-                var failure: Error?
-                do {
-                    look = try await BlockingWork.run(priority: .userInitiated) { try remote.setLiveMode(agent, to: mode) }
-                } catch {
-                    failure = error
-                }
-                guard let self else { return }
-                self.endSwitch()
-                if let failure {
-                    self.report(self.switchFailure(failure, choice: AgentSettingsCopy.modeTitle(mode)))
-                }
-                if let look { self.noteLiveLook(look) } else { self.refreshLiveLook(tries: 6) }
-                self.poll()
-            }
+        guard agent != nil, !busy else { return }
+        confirmSaves(in: context.kind.liveModeSaves(from: runs?.mode, to: mode), with: "Shift+Tab") { [weak self] in
+            self?.drive(choice: AgentSettingsCopy.modeTitle(mode), { remote, agent in try remote.setLiveMode(agent, to: mode) })
         }
     }
 
     /// The agent's `/model` or `/effort`: its steps show one after another
     /// in its words, picked as at the desk.
     private func openLivePicker(_ choice: AgentLiveChoice) {
-        guard agent != nil, context.remote != nil, !busy else { return }
+        guard agent != nil, !busy else { return }
         confirmSaves(in: context.kind.liveSwitchSaves(.model), with: choice == .effort ? "/effort" : "/model") { [weak self] in
-            guard let self, let agent = self.agent, let remote = self.context.remote, !self.busy else { return }
-            self.beginSwitch()
-            Task { [weak self] in
-                var step: AgentLiveStep?
-                var failure: Error?
-                do {
-                    step = try await BlockingWork.run(priority: .userInitiated) { try remote.openLivePicker(agent, for: choice) }
-                } catch {
-                    failure = error
-                }
-                guard let self else { return }
-                self.endSwitch()
-                if let failure {
-                    self.report(self.switchFailure(failure))
-                    self.poll()
-                    return
-                }
-                guard let step else { return }
-                self.presentLiveStep(step)
+            self?.drive({ remote, agent in try remote.openLivePicker(agent, for: choice) }) { [weak self] step in
+                self?.presentLiveStep(step)
             }
         }
     }
@@ -1800,194 +1495,125 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             closeLivePicker()
             return
         }
+        pickerOpen = true
         present(sheet, animated: true)
     }
 
     private func pickLive(row: Int, in step: AgentLiveStep) {
-        guard let agent, let remote = context.remote else { return }
-        beginSwitch()
-        Task { [weak self] in
-            var outcome: AgentLiveOutcome?
-            var failure: Error?
-            do {
-                outcome = try await BlockingWork.run(priority: .userInitiated) { try remote.pickLiveRow(agent, in: step, row: row) }
-            } catch {
-                failure = error
-            }
-            guard let self else { return }
-            self.endSwitch()
-            if let failure {
-                self.report(self.switchFailure(failure))
-                self.poll()
-                return
-            }
-            switch outcome {
-            case .step(let next):
-                self.presentLiveStep(next)
-            case .done(let look):
-                if let look { self.noteLiveLook(look) } else { self.refreshLiveLook(tries: 6) }
-                self.poll()
-            case nil:
-                break
-            }
+        let label = step.rows.indices.contains(row) ? step.rows[row] : nil
+        drive(choice: label, goesOn: true, { remote, agent in try remote.pickLiveRow(agent, in: step, row: row) }) { [weak self] outcome in
+            if case .step(let next) = outcome { self?.presentLiveStep(next) }
         }
     }
 
     /// Esc until the agent's box is back, with Grok Build's command taken
     /// out of it.
     private func closeLivePicker() {
-        guard let agent, let remote = context.remote else { return }
-        beginSwitch()
+        drive(goesOn: true, { remote, agent in try? remote.closeLivePicker(agent) })
+    }
+
+    // MARK: - Switching
+
+    /// Runs a step of a switch on the agent, with its own keys and pickers,
+    /// as at the desk; `choice` names the pick in the words for a failure.
+    /// The spinner goes once a look has read what the session runs now. While
+    /// one of the agent's pickers, left open by `next`, waits for a pick here,
+    /// looks leave its screen alone: a picker is not a question to show.
+    /// Nothing starts while the screen is busy; a step that `goesOn` from
+    /// one, such as closing that picker, goes ahead.
+    private func drive<T: Sendable>(
+        choice: String? = nil, goesOn: Bool = false,
+        _ step: @escaping @Sendable (AgentRemote, HerdrAgent) throws -> T,
+        next: @escaping (T) -> Void = { _ in }
+    ) {
+        guard let agent, let remote = context.remote, goesOn || !busy else { return }
+        switchTurn += 1
+        let turn = switchTurn
+        pickerOpen = false
+        switching = true
+        busy = true
+        conversation?.setSwitching(true)
+        updateMenu()
+        updateBottom()
         Task { [weak self] in
-            try? await BlockingWork.run(priority: .userInitiated) { try remote.closeLivePicker(agent) }
+            let result: Result<T, Error>
+            do {
+                result = .success(try await BlockingWork.run(priority: .userInitiated) { try step(remote, agent) })
+            } catch {
+                result = .failure(error)
+            }
             guard let self else { return }
-            self.endSwitch()
-            self.poll()
+            self.busy = false
+            self.updateBottom()
+            switch result {
+            case .success(let given): next(given)
+            case .failure(let error): self.report(self.switchFailure(error, choice: choice))
+            }
+            // `next` went on with another step.
+            guard turn == self.switchTurn else { return }
+            let settle = { [weak self] in
+                guard let self, turn == self.switchTurn else { return }
+                self.switching = false
+                self.updateMenu()
+            }
+            if self.pickerOpen { return settle() }
+            self.conversation?.setSwitching(false)
+            self.poll(then: settle)
         }
     }
 
-    private func beginSwitch() {
-        switching = true
-        busy = true
-        updateMenu()
-        updateBottom()
-    }
-
-    private func endSwitch() {
-        switching = false
-        busy = false
-        updateMenu()
-        updateBottom()
-    }
-
     /// Shift+Tab until Claude Code's footer shows `mode`, as at the desk.
+    /// Asked even when the menu ticks it: its footer is what counts.
     private func switchMode(to mode: String) {
-        // Asked even when the menu shows it: Claude Code's footer is what counts.
-        guard let agent, let remote = context.remote, !busy else { return }
-        beginSwitch()
-        Task { [weak self] in
-            var reached = false
-            var failure: Error?
-            do {
-                reached = try await BlockingWork.run(priority: .userInitiated) { try remote.switchPermissionMode(agent, to: mode) }
-            } catch {
-                failure = error
-            }
-            guard let self else { return }
-            self.endSwitch()
-            if let failure {
-                self.report(self.switchFailure(failure))
-            } else if reached {
-                self.noteFooterMode(mode)
-            } else if mode == AgentStartOptions.bypassMode {
-                self.offerBypassRestart()
-            }
-            self.poll()
+        drive({ remote, agent in try remote.switchPermissionMode(agent, to: mode) }) { [weak self] reached in
+            if !reached, mode == AgentStartOptions.bypassMode { self?.offerBypassRestart() }
         }
     }
 
     private func switchModel(to alias: String) {
-        // Asked even when the menu ticks it: the log knows only the last
-        // answer's model, and the picker's tick is what counts.
-        guard let agent, let remote = context.remote, !busy else { return }
-        runPicker(choice: alias, { try remote.switchModel(agent, to: alias) }) { [weak self] effort in
-            guard let self else { return }
-            self.switchedModel = alias
-            // The picker sets the model's own default effort along with it.
-            self.switchedEffort = effort
-            self.footer = self.footer.map { ClaudeLiveSettings(mode: $0.mode, effort: nil) }
-        }
+        drive(choice: alias, { remote, agent in try remote.switchModel(agent, to: alias) }) { [weak self] in self?.followClaude($0) }
     }
 
     private func switchEffort(to level: String) {
-        guard let agent, let remote = context.remote, !busy else { return }
-        runPicker(choice: level, { try remote.switchEffort(agent, to: level) }) { [weak self] effort in
-            self?.switchedEffort = effort ?? level
+        drive(choice: level, { remote, agent in try remote.switchEffort(agent, to: level) }) { [weak self] in self?.followClaude($0) }
+    }
+
+    /// After a pick in Claude Code's `/model` or `/effort`; it may ask first.
+    private func followClaude(_ outcome: ClaudeSwitchOutcome) {
+        switch outcome {
+        case .done(let effort): conversation?.picked(effort: effort)
+        case .question(let question, let effort): ask(question, effort: effort)
         }
     }
 
-    /// Runs a switch through one of Claude Code's pickers; `applied` notes
-    /// what it set once it is done, after Claude Code's question if it asks one.
-    private func runPicker(choice: String, _ work: @escaping @Sendable () throws -> ClaudeSwitchOutcome, applied: @escaping (String?) -> Void) {
-        beginSwitch()
-        Task { [weak self] in
-            var outcome: ClaudeSwitchOutcome?
-            var failure: Error?
-            do {
-                outcome = try await BlockingWork.run(priority: .userInitiated, work)
-            } catch {
-                failure = error
-            }
-            guard let self else { return }
-            self.endSwitch()
-            switch outcome {
-            case .done(let effort)?:
-                self.noteSwitch { applied(effort) }
-            case .question(let question, let effort)?:
-                self.ask(question) { applied(effort) }
-            case nil:
-                if let failure { self.report(self.switchFailure(failure, choice: choice)) }
-            }
-            self.poll()
-        }
-    }
-
-    private func noteSwitch(_ applied: () -> Void) {
-        applied()
-        switchedAt = logTranscript?.entries.count ?? 0
-        updateSubtitle()
-        refreshFooter()
-    }
-
-    /// Claude Code's own question before a switch, with its own answers.
-    private func ask(_ question: ClaudeScreens.Question, applied: @escaping () -> Void) {
-        guard let agent, let remote = context.remote else { return }
+    /// Claude Code's own question before a switch, with its own answers; the
+    /// first goes ahead, at `effort`.
+    private func ask(_ question: ClaudeScreens.Question, effort: String?) {
         let alert = UIAlertController(title: question.title, message: question.message, preferredStyle: .alert)
         for (index, choice) in question.choices.enumerated() {
             // The last answer is Claude Code's "No, go back".
             let last = index == question.choices.count - 1
             alert.addAction(UIAlertAction(title: choice.label, style: last ? .cancel : .default) { [weak self] _ in
-                self?.beginSwitch()
-                Task { [weak self] in
-                    var failure: Error?
-                    do {
-                        try await BlockingWork.run(priority: .userInitiated) { try remote.answer(agent, key: choice.key) }
-                    } catch {
-                        failure = error
-                    }
-                    guard let self else { return }
-                    self.endSwitch()
-                    if let failure {
-                        self.report(failure)
-                    } else if index == 0 {
-                        self.noteSwitch(applied)
-                    }
-                    self.poll()
+                self?.drive(goesOn: true, { remote, agent in try remote.answer(agent, key: choice.key) }) { [weak self] _ in
+                    if index == 0 { self?.conversation?.picked(effort: effort) }
                 }
             })
         }
         alert.view.accessibilityIdentifier = "agent-switch-question"
+        pickerOpen = true
         present(alert, animated: true)
     }
 
     /// Claude Code takes Bypass permissions only at start: it can be ended
     /// and started again on the same conversation, as at the desk.
     private func offerBypassRestart() {
-        guard let agent else { return }
         guard let sessionId else {
             let alert = UIAlertController(title: nil, message: MuxviewL10n.string("agent_bypass_needs_start"), preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: MuxviewL10n.string("agent_ok"), style: .default))
             present(alert, animated: true)
             return
         }
-        // A resumed session keeps its last answer's model but not its effort:
-        // the model goes on the command line only when it was switched from
-        // here since; the effort is the one the menu shows.
-        let options = AgentStartOptions(
-            mode: AgentStartOptions.bypassMode,
-            effort: shownEffort.flatMap { AgentStartOptions.efforts.contains($0) ? $0 : nil },
-            model: switchedModel
-        )
+        guard let options = conversation?.bypassOptions() else { return }
         let command = (["claude"] + HerdrCLI.agentArguments(kind: .claude, resume: sessionId, options: options))
             .joined(separator: " ")
         let alert = UIAlertController(
@@ -1997,34 +1623,16 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         )
         alert.addAction(UIAlertAction(title: MuxviewL10n.string("agent_cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: MuxviewL10n.string("agent_restart"), style: .destructive) { [weak self] _ in
-            self?.restart(agent, sessionId: sessionId, options: options)
+            self?.restart(sessionId: sessionId, options: options)
         })
         alert.view.accessibilityIdentifier = "agent-bypass-restart"
         present(alert, animated: true)
     }
 
-    private func restart(_ agent: HerdrAgent, sessionId: String, options: AgentStartOptions) {
-        guard let remote = context.remote, !busy else { return }
+    private func restart(sessionId: String, options: AgentStartOptions) {
         let label = String((session?.displayTitle ?? context.kind.displayName).prefix(24))
-        beginSwitch()
-        Task { [weak self] in
-            var started: HerdrAgent?
-            var failure: Error?
-            do {
-                started = try await BlockingWork.run(priority: .userInitiated) {
-                    try remote.restart(agent, sessionId: sessionId, options: options, label: label)
-                }
-            } catch {
-                failure = error
-            }
-            guard let self else { return }
-            if let started {
-                self.agent = started
-                self.noteFooterMode(AgentStartOptions.bypassMode)
-            }
-            self.endSwitch()
-            if let failure { self.report(self.switchFailure(failure)) }
-            self.poll()
+        drive({ remote, agent in try remote.restart(agent, sessionId: sessionId, options: options, label: label) }) { [weak self] started in
+            self?.agent = started
         }
     }
 
@@ -2214,7 +1822,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         let label = MuxviewL10n.string("agent_working")
         // A message sent from here a moment ago may not be in the log yet:
         // the turn it starts is timed from it, not from the one before.
-        let logged = run?.promptAt ?? (startedWith != nil ? openedAt : nil)
+        let logged = shownLog?.promptAt ?? (startedWith != nil ? openedAt : nil)
         let start = [logged, lastSentAt].compactMap { $0 }.max()
         guard let start else { return .init(label: label, detail: nil, spinner: spinner) }
         let elapsed = Date().timeIntervalSince(start)
@@ -2354,7 +1962,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             ], at: at)
         }
         return SessionTranscript(
-            agent: read.agent, title: read.title, entries: entries, run: read.run, openCalls: read.openCalls
+            agent: read.agent, title: read.title, entries: entries, promptAt: read.promptAt, openCalls: read.openCalls
         )
     }
 
@@ -2383,7 +1991,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         }
         return SessionTranscript(
             agent: read.agent, title: read.title, entries: Array(read.entries.dropLast()),
-            run: read.run, openCalls: read.openCalls
+            promptAt: read.promptAt, openCalls: read.openCalls
         )
     }
 
@@ -2393,17 +2001,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         mirror.isHidden = true
         screenHeader.isHidden = true
         screenActivity.isHidden = true
-        if let mark = switchedAt, transcript.entries.dropFirst(mark).contains(where: { $0.kind == .assistant }) {
-            // An answer since the switch: the log names what it ran at.
-            switchedAt = nil
-            switchedModel = nil
-            switchedEffort = nil
-            updateSubtitle()
-        }
-        if transcript.run != run {
-            run = transcript.run
-            updateSubtitle()
-        }
         if let transcriptView {
             transcriptView.update(transcript: transcript, outgoing: outgoing, prepended: prepended)
         } else {
@@ -2499,15 +2096,17 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     // MARK: - Follow
 
     /// One look at the conversation (`AgentConversation.look()`), and the
-    /// screen brought up to it. A look asked while one is out comes right
-    /// after it.
-    private func poll() {
-        guard let conversation else { return }
-        guard !polling else {
-            pollAgain = true
+    /// screen brought up to it; `done` comes after. A look asked while one is
+    /// out comes right after it.
+    private func poll(then done: (() -> Void)? = nil) {
+        if let done { lookWaiters.append(done) }
+        guard let conversation, !polling else {
+            pollAgain = polling
             return
         }
         polling = true
+        let waiters = lookWaiters
+        lookWaiters = []
         let lookedAt = Date()
         Task { [weak self] in
             let result: Result<AgentConversation.Look, Error>
@@ -2522,6 +2121,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             case .success(let look): self.show(look, lookedAt: lookedAt)
             case .failure(let error): self.showLookFailure(error)
             }
+            for waiter in waiters { waiter() }
             if self.pollAgain {
                 self.pollAgain = false
                 self.poll()
@@ -2567,13 +2167,13 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         take(look.outgoing)
         deskQueue = look.queued
         if look.logChanged { logTranscript = look.transcript }
+        note(look.runs)
         // Earlier text came in: what points into the conversation moves down
         // with it. The core moved the messages on their way, the line taken
         // back and what commands printed.
         var prepended = 0
         if let earlier = look.earlier, earlier.found, earlier.entries > 0 {
             prepended = earlier.entries
-            if let mark = switchedAt { switchedAt = mark + earlier.entries }
         }
         switch look.live {
         // Held as last shown: Herdr reads a blocked agent as unknown for a
@@ -2629,14 +2229,9 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
 
     /// The agent as one look found it.
     private func showAgent(_ live: AgentConversation.Agent, lookedAt: Date) {
-        let kind = context.kind
         let found = live.agent.with(status: live.status)
         context.herdrMissing = false
         let changed = found != agent
-        // A Claude Code that came up (opened, continued, restarted) may run in
-        // another mode than the log's last record: a resumed one logs its mode
-        // only with its next turn. Its footer says.
-        let newPane = found.id != agent?.id
         agent = found
         switch live.dialog {
         case .asked(let text, _, let layout)?:
@@ -2665,29 +2260,9 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         screenText = live.screen ?? ""
         background = live.background
         offersHook = live.offerHook
-        if let footer = live.codexFooter {
-            // Noted once two looks agree: Codex redraws it in steps after a Plan mode change.
-            if footer == lookedCodexFooter, footer != codexFresh { noteCodexFooter(footer) }
-            lookedCodexFooter = footer
-        }
         if changed {
             updateTitle()
             updateMenu()
-        }
-        if newPane, kind == .claude, found.status != .blocked {
-            refreshFooter()
-        } else if kind == .codex, !codexFooterAsked, found.status.acceptsPrompt {
-            // Opened on a running Codex: its footer names the model as Codex does.
-            refreshCodexFooter()
-        } else if changed, found.status.acceptsPrompt, kind == .claude {
-            // A turn ended: the mode may have been changed at the desk meanwhile.
-            refreshFooter(tries: 1)
-        }
-        if let seen = live.liveLook, !switching {
-            noteLiveLook(seen)
-        } else if kind.switchesLive, found.status.acceptsPrompt, changed || !liveLookAsked {
-            // Opened on it, or a turn ended: what its screen says it runs now.
-            refreshLiveLook()
         }
     }
 
@@ -3150,8 +2725,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
                 self.updateTitle()
                 self.updateMenu()
                 self.updateBottom()
-                // As for a pane a poll finds: its footer says the mode it runs in.
-                if running.status != .blocked { self.refreshFooter() }
                 self.poll()
                 return
             }

@@ -1,15 +1,15 @@
-//! List rows, the conversation's rows, the run's line,
-//! which rows go again, and where Codex's command outputs show.
+//! List rows, the conversation's rows, what a session runs, which rows go
+//! again, and where Codex's command outputs show.
 
 use muxview_core::json::Json;
 use muxview_core::{
     AgentCommandOutput, AgentConversation, AgentDialogLayout, AgentDialogLayoutChoice,
-    AgentDialogLayoutCodeLine, AgentDialogLayoutPart, AgentRestingScreen, HerdrAgent,
-    HerdrAgentStatus, SessionTranscript, SessionTranscriptAgent, SessionTranscriptEntry,
-    SessionTranscriptEntryKind as Kind, SessionTranscriptEntryReply, SessionTranscriptRun,
+    AgentDialogLayoutCodeLine, AgentDialogLayoutPart, AgentKind, AgentRestingScreen, AgentRuns,
+    HerdrAgent, HerdrAgentStatus, SessionTranscriptAgent, SessionTranscriptEntry,
+    SessionTranscriptEntryKind as Kind, SessionTranscriptEntryReply,
 };
 use muxview_web::streams::first_change;
-use muxview_web::views::{dialog_layout, items, live_row, other_agent, run, runs};
+use muxview_web::views::{dialog_layout, items, live_row, other_agent, runs, session_runs};
 
 fn json(value: &Json) -> String {
     value.to_string()
@@ -210,27 +210,49 @@ fn the_turn_line_keeps_when_the_turn_ended() {
 }
 
 #[test]
-fn the_run_is_named_the_way_xfiles_apps_name_it() {
-    let label = |model: Option<&str>, effort: Option<&str>, mode: Option<&str>| {
-        let mut transcript =
-            SessionTranscript::new(SessionTranscriptAgent::ClaudeCode, None, Vec::new());
-        transcript.run = SessionTranscriptRun {
-            model: model.map(str::to_string),
-            effort: effort.map(str::to_string),
-            permission_mode: mode.map(str::to_string),
-            ..SessionTranscriptRun::default()
-        };
-        field(&run(&transcript), "label")
+fn what_a_session_runs_reaches_the_page_ready_to_show() {
+    let claude = AgentRuns {
+        mode: Some("plan".into()),
+        model: Some("Opus 5.5".into()),
+        alias: Some("opus".into()),
+        effort: None,
+        plan: false,
     };
     assert_eq!(
-        "Opus 5.5 · Effort: High · Manual",
-        label(Some("claude-opus-5-5"), Some("high"), Some("default")).text()
+        r#"{"mode":"plan","model":"Opus 5.5","alias":"opus","effort":null,"plan":false}"#,
+        session_runs(AgentKind::Claude, &claude).to_string()
     );
+}
+
+#[test]
+fn grok_and_the_antigravity_cli_say_which_switches_they_save() {
+    let saves = |kind: AgentKind, mode: Option<&str>| {
+        let runs = AgentRuns {
+            mode: mode.map(str::to_string),
+            ..AgentRuns::default()
+        };
+        session_runs(kind, &runs).get("saves").cloned().unwrap()
+    };
+    let grok = Some("~/.grok/config.toml");
+    let at_bypass = saves(AgentKind::Grok, Some("bypassPermissions"));
+    let modes = field(&at_bypass, "modes");
+    // Where it is now saves nothing; on the way to Plan it stops at Manual,
+    // which it saves.
+    assert!(field(&modes, "bypassPermissions").is_null());
+    assert_eq!(grok, field(&modes, "plan").as_str());
+    assert_eq!(grok, field(&at_bypass, "picker").as_str());
+    // Before its screen was read, any switch may save.
+    let unknown = saves(AgentKind::Grok, None);
+    assert_eq!(grok, field(&field(&unknown, "modes"), "plan").as_str());
+
+    // The Antigravity CLI saves its model, never its mode.
+    let agy = saves(AgentKind::Agy, Some("auto"));
+    let modes = field(&agy, "modes");
+    assert!(modes.as_object().unwrap().values().all(Json::is_null));
     assert_eq!(
-        "gpt-5-codex · Plan",
-        label(Some("gpt-5-codex"), None, Some("plan")).text()
+        Some("~/.gemini/antigravity-cli/settings.json"),
+        field(&agy, "picker").as_str()
     );
-    assert!(label(None, None, None).is_null());
 }
 
 #[test]

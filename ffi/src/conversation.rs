@@ -11,9 +11,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use muxview_core::{
     AgentCommandOutput, AgentConversation, AgentConversationBackground, AgentConversationDialog,
     AgentConversationLive, AgentConversationTarget, AgentDialogLayout, AgentHostMemory,
-    AgentLiveLook, AgentLiveState, AgentOutboxMessage, AgentOutboxState, AgentRemote,
-    ClaudeScreensActivity, ClaudeScreensBackgroundAgent, ClaudeScreensSideQuestion,
-    CodexScreensFooter, HerdrAgent, HerdrAgentStatus, SessionTranscript,
+    AgentLiveState, AgentOutboxMessage, AgentOutboxState, AgentRemote, AgentRuns,
+    AgentStartOptions, ClaudeScreensActivity, ClaudeScreensBackgroundAgent,
+    ClaudeScreensSideQuestion, HerdrAgent, HerdrAgentStatus, SessionTranscript,
 };
 
 use crate::FfiAgentKind;
@@ -128,8 +128,6 @@ pub struct FfiConversationAgent {
     pub dialog: Option<FfiConversationDialog>,
     pub working: Option<ClaudeScreensActivity>,
     pub background: Option<FfiConversationBackground>,
-    pub codex_footer: Option<CodexScreensFooter>,
-    pub live_look: Option<AgentLiveLook>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -216,6 +214,16 @@ pub struct FfiOutboxNow {
     pub command_outputs: Vec<AgentCommandOutput>,
 }
 
+/// What the session runs, as the app shows it.
+#[uniffi::remote(Record)]
+pub struct AgentRuns {
+    pub mode: Option<String>,
+    pub model: Option<String>,
+    pub alias: Option<String>,
+    pub effort: Option<String>,
+    pub plan: bool,
+}
+
 /// One look, and the conversation as it stands after it.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct FfiConversationLook {
@@ -228,6 +236,7 @@ pub struct FfiConversationLook {
     pub has_session: bool,
     /// What Herdr shows of the agent; null while it holds as last given.
     pub live: Option<FfiConversationLive>,
+    pub runs: AgentRuns,
     /// What the agent put back in its own box after a Stop from the app.
     pub take_back: Option<String>,
     pub earlier: Option<FfiConversationEarlier>,
@@ -291,8 +300,6 @@ fn live(live: AgentConversationLive) -> FfiConversationLive {
                         FfiConversationBackground::Codex { shells, commands }
                     }
                 }),
-                codex_footer: agent.codex_footer,
-                live_look: agent.live_look,
             },
         },
     }
@@ -416,6 +423,7 @@ impl FfiAgentConversation {
             following: found.following,
             has_session: found.has_session,
             live: found.live.map(live),
+            runs: found.runs,
             take_back: found.take_back,
             earlier: found.earlier.map(|earlier| FfiConversationEarlier {
                 found: earlier.found,
@@ -531,6 +539,24 @@ impl FfiAgentConversation {
     /// The app drives the agent's own pickers, or no longer.
     pub fn set_switching(&self, on: bool) {
         self.conversation.set_switching(on);
+    }
+
+    /// The app picked a model in Claude Code's `/model`: the effort its
+    /// picker said that model runs at.
+    pub fn picked(&self, effort: Option<String>) {
+        self.conversation.picked(effort.as_deref());
+    }
+
+    /// Reads what the session runs off the agent's screen, where the desk may
+    /// have switched it since the last look: for a menu that shows it.
+    pub fn read_screen(&self, agent: HerdrAgent) -> FfiResult<AgentRuns> {
+        Ok(self.conversation.read_screen(&agent)?)
+    }
+
+    /// What a Claude Code that has to start again for Bypass permissions
+    /// starts with on this conversation.
+    pub fn bypass_options(&self) -> AgentStartOptions {
+        self.conversation.bypass_options()
     }
 
     /// The next look reads the stretch before what was read, or (with

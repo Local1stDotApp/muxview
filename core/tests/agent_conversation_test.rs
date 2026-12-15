@@ -149,6 +149,22 @@ impl Garden {
         }
     }
 
+    /// The garden's session on `host`, where Herdr keeps it running.
+    fn on(&self, host: Arc<ScreenShell>) -> AgentConversation {
+        let remote = AgentRemote::new(host);
+        AgentConversation::new(
+            Arc::new(AgentHostMemory::new(remote.clone())),
+            remote,
+            true,
+            AgentHome {
+                kind: AgentKind::Claude,
+                path: format!("{}/.claude", self.dir.text()),
+                binary_installed: true,
+            },
+            AgentConversationTarget::Session(SESSION.into()),
+        )
+    }
+
     fn look_live(&self, agents: Vec<HerdrAgent>) -> AgentConversationLook {
         self.conversation
             .look(Some(move || Ok(AgentLiveState::Running { agents })))
@@ -641,9 +657,25 @@ fn a_log_found_before_its_first_message_gets_its_folder_once_it_has_one() {
 struct ScreenShell {
     shell: LocalShell,
     screens: Mutex<HashMap<String, String>>,
+    /// How often a screen was read: each one is a round trip to the server.
+    reads: Mutex<i32>,
 }
 
 impl ScreenShell {
+    fn new(home: &str) -> Arc<ScreenShell> {
+        Arc::new(ScreenShell {
+            shell: LocalShell {
+                home: home.to_string(),
+            },
+            screens: Mutex::new(HashMap::new()),
+            reads: Mutex::new(0),
+        })
+    }
+
+    fn reads(&self) -> i32 {
+        *self.reads.lock().expect("the reads")
+    }
+
     fn show(&self, pane: &str, screen: &[&str]) {
         self.screens
             .lock()
@@ -678,7 +710,10 @@ impl AgentHost for ScreenShell {
             .find(|(pane, _)| command.contains("read") && command.contains(pane.as_str()))
             .map(|(_, screen)| screen.clone().into_bytes());
         match shown {
-            Some(screen) => Ok(screen),
+            Some(screen) => {
+                *self.reads.lock().expect("the reads") += 1;
+                Ok(screen)
+            }
             None => self.shell.exec(command, timeout_millis),
         }
     }
@@ -691,24 +726,8 @@ impl AgentHost for ScreenShell {
 #[test]
 fn a_new_terminal_starts_with_nothing_in_the_background() {
     let garden = Garden::new(&[&user("Plant the beans"), &assistant("Planted.")]);
-    let host = Arc::new(ScreenShell {
-        shell: LocalShell {
-            home: garden.dir.text().to_string(),
-        },
-        screens: Mutex::new(HashMap::new()),
-    });
-    let remote = AgentRemote::new(host.clone());
-    let conversation = AgentConversation::new(
-        Arc::new(AgentHostMemory::new(remote.clone())),
-        remote,
-        true,
-        AgentHome {
-            kind: AgentKind::Claude,
-            path: format!("{}/.claude", garden.dir.text()),
-            binary_installed: true,
-        },
-        AgentConversationTarget::Session(SESSION.into()),
-    );
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
     let shells = |pane: &str| {
         let mut agent = gardener(HerdrAgentStatus::Idle);
         agent.pane_id = pane.into();
@@ -738,6 +757,158 @@ fn a_new_terminal_starts_with_nothing_in_the_background() {
     // The menu is gone: the next look reads what the new one runs.
     host.show("w1:p2", &[&rule, "❯ ", &rule, &footer(" · 1 shell")]);
     assert_eq!(1, shells("w1:p2"));
+}
+
+/// What the session runs, by a look that finds its agent in `status`.
+fn runs(conversation: &AgentConversation, status: HerdrAgentStatus) -> AgentRuns {
+    let agents = vec![gardener(status)];
+    let look = conversation.look(Some(move || Ok(AgentLiveState::Running { agents })));
+    look.expect("a look").runs
+}
+
+const IDLE: HerdrAgentStatus = HerdrAgentStatus::Idle;
+const WORKING: HerdrAgentStatus = HerdrAgentStatus::Working;
+const ANSWER: &str = r#"{"type":"assistant","timestamp":"2026-12-15T10:15:00.000Z","effort":"high","cwd":"/home/sam/garden","message":{"model":"claude-opus-5-5","role":"assistant","content":[{"type":"text","text":"Planted."}]}}"#;
+
+/// A resting screen is read when something may have changed on it, and not
+/// on every look: each read is another round trip to the server.
+#[test]
+fn a_resting_screen_is_read_for_a_reason() {
+    let garden = Garden::new(&[&user("Plant the beans"), ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let rule = "─".repeat(40);
+    let footer = |mode: &str| host.show("w1:p1", &[&rule, "❯ ", &rule, &format!("  {mode}")]);
+    let mode = |status| runs(&conversation, status).mode.unwrap_or_default();
+
+    // As the agent shows up.
+    footer("⏵⏵ accept edits on (shift+tab to cycle)");
+    assert_eq!("acceptEdits", mode(IDLE));
+    assert_eq!(1, host.reads());
+    // Shift+Tab at the desk, while it rests.
+    footer("⏸ plan mode on (shift+tab to cycle)");
+    assert_eq!("acceptEdits", mode(IDLE));
+    assert_eq!("acceptEdits", mode(IDLE));
+    assert_eq!(1, host.reads());
+    // A client opened the menu that shows the mode.
+    let read = conversation.read_screen(&gardener(IDLE)).expect("a screen");
+    assert_eq!(Some("plan"), read.mode.as_deref());
+    assert_eq!("plan", mode(IDLE));
+    assert_eq!(2, host.reads());
+
+    // A switch from a client drives the agent's own screen meanwhile.
+    conversation.set_switching(true);
+    footer("⏸ manual mode on");
+    assert_eq!("plan", mode(IDLE));
+    assert_eq!(2, host.reads());
+    conversation.set_switching(false);
+    assert_eq!("default", mode(IDLE));
+    assert_eq!(3, host.reads());
+
+    // At work its screen is read for the working line on every look.
+    footer("⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt");
+    assert_eq!("auto", mode(WORKING));
+    // The turn's end, under a menu: read until the box is back.
+    host.show("w1:p1", &["  Select model", "  ❯ 1. Opus", "    2. Sonnet"]);
+    assert_eq!("auto", mode(IDLE));
+    footer("⏸ plan mode on (shift+tab to cycle)");
+    assert_eq!("plan", mode(IDLE));
+    let reads = host.reads();
+    assert_eq!("plan", mode(IDLE));
+    assert_eq!(reads, host.reads());
+}
+
+#[test]
+fn a_model_picked_from_a_client_or_at_the_desk_shows_on_the_next_look() {
+    let garden = Garden::new(&[&user("Plant the beans"), ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let rule = "─".repeat(40);
+    host.show("w1:p1", &[&rule, "❯ ", &rule, "  ⏸ manual mode on"]);
+    let line = || {
+        let runs = runs(&conversation, IDLE);
+        (
+            runs.model.unwrap_or_default(),
+            runs.alias.unwrap_or_default(),
+            runs.effort.unwrap_or_default(),
+        )
+    };
+    let line_is = |model: &str, alias: &str, effort: &str| {
+        assert_eq!((model.into(), alias.into(), effort.into()), line());
+    };
+    let picked = |model: &str, at: &str| {
+        garden.write(&[&format!(
+            r#"{{"type":"user","timestamp":"2026-12-15T10:{at}:00.000Z","message":{{"role":"user","content":"<local-command-stdout>Set model to `{model}` for this session only</local-command-stdout>"}}}}"#
+        )]);
+    };
+    line_is("Opus 5.5", "opus", "high");
+    // It comes back at its last answer's model by itself.
+    let options = conversation.bypass_options();
+    assert_eq!(Some("bypassPermissions"), options.mode.as_deref());
+    assert_eq!(Some("high"), options.effort.as_deref());
+    assert_eq!(None, options.model);
+
+    // From a client: the picker said the model runs at medium.
+    conversation.set_switching(true);
+    picked("Haiku 5.5", "16");
+    conversation.picked(Some("medium"));
+    conversation.set_switching(false);
+    line_is("Haiku 5.5", "haiku", "medium");
+    let options = conversation.bypass_options();
+    assert_eq!(Some("haiku"), options.model.as_deref());
+    assert_eq!(Some("medium"), options.effort.as_deref());
+
+    // At the desk.
+    picked("Fable 5.2", "17");
+    line_is("Fable 5.2", "fable", "medium");
+
+    // Another terminal: what the one before showed ended with it.
+    host.show("w1:p2", &[&rule, "❯ ", &rule, "  ⏸ plan mode on"]);
+    let mut agent = gardener(IDLE);
+    agent.pane_id = "w1:p2".into();
+    let agents = vec![agent];
+    let look = conversation.look(Some(move || Ok(AgentLiveState::Running { agents })));
+    let runs = look.expect("a look").runs;
+    assert_eq!(Some("plan"), runs.mode.as_deref());
+    assert_eq!(Some("high"), runs.effort.as_deref());
+}
+
+/// The Antigravity CLI says what it runs on its screen alone, which is read
+/// at rest too, as it shows up.
+#[test]
+fn an_antigravity_cli_runs_what_its_screen_says() {
+    let dir = TempDir::new("muxview-conversation");
+    let host = ScreenShell::new(dir.text());
+    let rule = "─".repeat(60);
+    host.show(
+        "w1:p1",
+        &[
+            &rule,
+            "> ",
+            &rule,
+            "? for shortcuts                    plan · Gemini 4 Neon · high",
+        ],
+    );
+    let remote = AgentRemote::new(host.clone());
+    let conversation = AgentConversation::new(
+        Arc::new(AgentHostMemory::new(remote.clone())),
+        remote,
+        true,
+        AgentHome {
+            kind: AgentKind::Agy,
+            path: format!("{}/.gemini/antigravity-cli", dir.text()),
+            binary_installed: true,
+        },
+        AgentConversationTarget::Session(SESSION.into()),
+    );
+    let mut agent = gardener(IDLE);
+    agent.agent = Some("agy".into());
+    let agents = vec![agent];
+    let look = conversation.look(Some(move || Ok(AgentLiveState::Running { agents })));
+    let runs = look.expect("a look").runs;
+    assert_eq!(Some("plan"), runs.mode.as_deref());
+    assert_eq!(Some("Gemini 4 Neon"), runs.model.as_deref());
+    assert_eq!(Some("high"), runs.effort.as_deref());
 }
 
 /// This computer as a server, keeping every command it was given.

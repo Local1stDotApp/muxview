@@ -28,21 +28,7 @@ public struct AgentLiveStep: Equatable, Sendable {
 /// box running what was picked.
 public enum AgentLiveOutcome: Equatable, Sendable {
     case step(AgentLiveStep)
-    case done(AgentLiveLook?)
-}
-
-/// What a Grok Build's or an Antigravity CLI's screen says the session
-/// runs: its mode (by `--permission-mode`'s names), model and effort.
-public struct AgentLiveLook: Equatable, Sendable {
-    public let mode: String
-    public let model: String
-    public let effort: String?
-
-    public init(mode: String, model: String, effort: String?) {
-        self.mode = mode
-        self.model = model
-        self.effort = effort
-    }
+    case done
 }
 
 /// What can be switched in a running session.
@@ -86,17 +72,10 @@ extension AgentKind {
 /// the desk (`AgentKind.liveSwitchSaves`); the app asks before. Every call
 /// blocks; run it off the main actor.
 extension AgentRemote {
-    /// The mode, model and effort the screen shows; nil when the box is not
-    /// on screen (a picker or a dialog is up). `tries` reads again while a
-    /// picker is still closing.
-    public func liveLook(_ agent: HerdrAgent, tries: Int = 1) throws -> AgentLiveLook? {
-        try core { try $0.liveLook(agent: agent.ffi, tries: Int32(clamping: tries)) }.map(AgentLiveLook.init)
-    }
-
-    /// Presses Shift+Tab until the screen shows `mode`. Returns what it
-    /// shows then; throws when a whole round passes without it.
-    public func setLiveMode(_ agent: HerdrAgent, to mode: String) throws -> AgentLiveLook {
-        AgentLiveLook(try core { try $0.setLiveMode(agent: agent.ffi, mode: mode) })
+    /// Presses Shift+Tab until the screen shows `mode`; throws when a whole
+    /// round passes without it.
+    public func setLiveMode(_ agent: HerdrAgent, to mode: String) throws {
+        try core { try $0.setLiveMode(agent: agent.ffi, mode: mode) }
     }
 
     /// Types `/model` (or `/effort`, for `.effort`) into an idle agent whose

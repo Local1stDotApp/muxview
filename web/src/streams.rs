@@ -102,6 +102,7 @@ struct Sent {
     sent_items: Arc<Vec<String>>,
     sent_head: Option<String>,
     sent_live: Option<String>,
+    sent_runs: Option<String>,
     sent_missing: bool,
     sent_moved: bool,
 }
@@ -186,6 +187,7 @@ impl SessionStream {
         sent.sent_items = Arc::default();
         sent.sent_head = None;
         sent.sent_live = None;
+        sent.sent_runs = None;
         sent.sent_missing = false;
         sent.sent_moved = false;
         let mut connection = lock(&self.connection);
@@ -387,6 +389,11 @@ impl SessionStream {
         {
             events.push(event);
         }
+        let runs = views::session_runs(self.home.kind, &found.runs).to_string();
+        if sent.sent_runs.as_ref() != Some(&runs) {
+            events.push(SseEvent::new("runs", runs.as_str()));
+            sent.sent_runs = Some(runs);
+        }
         if let Some(text) = &found.take_back {
             events.push(SseEvent::new(
                 "takeBack",
@@ -430,7 +437,6 @@ impl SessionStream {
             .or_else(|| shown.session.as_ref().and_then(AgentSession::display_title));
         let head = (obj! {
             "title" => title,
-            "run" => shown.transcript.as_deref().map(views::run),
             "queued" => shown.queued,
             "earlier" => shown.has_earlier,
             // When the log was last written, in seconds: Continue asks first
@@ -663,12 +669,24 @@ impl SessionStreams {
             .collect()
     }
 
+    /// The streams of the pages that show the session.
+    pub fn showing(
+        &self,
+        host_id: &str,
+        kind: AgentKind,
+        session_id: &str,
+    ) -> Vec<Arc<SessionStream>> {
+        lock(&self.open)
+            .values()
+            .filter(|stream| stream.shows(host_id, kind, session_id))
+            .cloned()
+            .collect()
+    }
+
     /// Looks again at once on every page that shows the session.
     pub fn wake(&self, host_id: &str, kind: AgentKind, session_id: &str) {
-        for stream in lock(&self.open).values() {
-            if stream.shows(host_id, kind, session_id) {
-                stream.wake.notify_one();
-            }
+        for stream in self.showing(host_id, kind, session_id) {
+            stream.wake.notify_one();
         }
     }
 }

@@ -3,30 +3,17 @@ package app.local1st.muxview.agent
 import app.local1st.muxview.ffi.codexPickerIndexOf
 
 /**
- * Codex CLI's own screens (0.169), as `herdr agent read --source visible`
- * prints them: the footer under its input box, and the pickers `/model` and
- * `/permissions` open. XFiles reads them to change a running session with the
- * keys a person uses at the desk.
+ * The pickers Codex CLI's `/model` and `/permissions` open (0.169), as `herdr
+ * agent read --source visible` prints them. XFiles reads them to change a
+ * running session with the keys a person uses at the desk.
  *
- * The footer reads `GPT-6-Luna high · ~ · thread name`, with "Plan mode
- * (⇧tab to cycle)" at the end of the line under it while Plan mode is on. A
- * picker is a numbered list over a line of keys (`enter select · esc back`);
+ * A picker is a numbered list over a line of keys (`enter select · esc back`);
  * `›` marks the row the cursor is on, `(current)` the session's value and
  * `(default)` the one its settings name. Codex draws some (the Full Access
  * question) over the conversation, from a column to the right, so rows are
  * read from the column of that keys line.
  */
 object CodexScreens {
-    data class Footer(
-        /** The model as Codex names it ("GPT-6-Luna"). */
-        val model: String,
-        /** `model_reasoning_effort`; null where Codex shows "default". */
-        val effort: String?,
-        val plan: Boolean,
-    )
-
-    // ---- Pickers ----
-
     data class Picker(
         /** The lines above the rows: "Select Reasoning Level for GPT-6-Luna". */
         val title: String,

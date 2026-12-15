@@ -9,13 +9,12 @@ use std::sync::Arc;
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::{
     AgentCommand, AgentDialogLayout, AgentDialogLayoutChoice, AgentDialogLayoutCodeLine,
-    AgentDialogLayoutPart, AgentError, AgentHost, AgentHostFiles, AgentLiveChoice, AgentLiveLook,
-    AgentLiveMatch, AgentLiveMatchRow, AgentLiveOutcome, AgentLiveState, AgentLiveStep,
-    AgentLiveSummary, AgentRemote, AgentRestingScreen, AgentServer, AgentSession, AgentSessionScan,
-    AgentStartOptions, ClaudeInputBox, ClaudeLiveSettings, ClaudeScreensBackgroundAgent,
-    ClaudeScreensQuestion, ClaudeScreensQuestionChoice, ClaudeSwitchOutcome, CodexModelCatalog,
-    CodexPickStep, CodexScreensFooter, CodexScreensPicker, CodexScreensPickerRow, HerdrAgent,
-    HerdrAgentStatus,
+    AgentDialogLayoutPart, AgentError, AgentHost, AgentHostFiles, AgentLiveChoice, AgentLiveMatch,
+    AgentLiveMatchRow, AgentLiveOutcome, AgentLiveState, AgentLiveStep, AgentLiveSummary,
+    AgentRemote, AgentRestingScreen, AgentServer, AgentSession, AgentSessionScan,
+    AgentStartOptions, ClaudeInputBox, ClaudeScreensBackgroundAgent, ClaudeScreensQuestion,
+    ClaudeScreensQuestionChoice, ClaudeSwitchOutcome, CodexModelCatalog, CodexPickStep,
+    CodexScreensPicker, CodexScreensPickerRow, HerdrAgent, HerdrAgentStatus,
 };
 
 use crate::FfiAgentKind;
@@ -207,22 +206,9 @@ pub struct ClaudeScreensBackgroundAgent {
 }
 
 #[uniffi::remote(Record)]
-pub struct ClaudeLiveSettings {
-    pub mode: String,
-    pub effort: Option<String>,
-}
-
-#[uniffi::remote(Record)]
 pub struct AgentRestingScreen {
     pub background: i32,
     pub asking: bool,
-}
-
-#[uniffi::remote(Record)]
-pub struct AgentLiveLook {
-    pub mode: String,
-    pub model: String,
-    pub effort: Option<String>,
 }
 
 #[uniffi::remote(Enum)]
@@ -243,14 +229,7 @@ pub struct AgentLiveStep {
 #[uniffi::remote(Enum)]
 pub enum AgentLiveOutcome {
     Step { step: AgentLiveStep },
-    Done { look: Option<AgentLiveLook> },
-}
-
-#[uniffi::remote(Record)]
-pub struct CodexScreensFooter {
-    pub model: String,
-    pub effort: Option<String>,
-    pub plan: bool,
+    Done,
 }
 
 #[uniffi::remote(Record)]
@@ -274,7 +253,7 @@ pub struct CodexScreensPickerRow {
 #[uniffi::remote(Enum)]
 pub enum CodexPickStep {
     Picker { picker: CodexScreensPicker },
-    Done { footer: Option<CodexScreensFooter> },
+    Done,
 }
 
 /// One session log as the lists show it.
@@ -672,14 +651,6 @@ impl FfiAgentRemote {
         Ok(self.remote.switch_effort(&agent, &level)?)
     }
 
-    pub fn live_settings(
-        &self,
-        agent: HerdrAgent,
-        tries: i32,
-    ) -> FfiResult<Option<ClaudeLiveSettings>> {
-        Ok(self.remote.live_settings(&agent, tries)?)
-    }
-
     /// The resting screens of `agents`, by pane id.
     pub fn resting_screens(
         &self,
@@ -702,11 +673,7 @@ impl FfiAgentRemote {
         Ok(self.remote.restart(&agent, &session_id, &options, &label)?)
     }
 
-    pub fn live_look(&self, agent: HerdrAgent, tries: i32) -> FfiResult<Option<AgentLiveLook>> {
-        Ok(self.remote.live_look(&agent, tries)?)
-    }
-
-    pub fn set_live_mode(&self, agent: HerdrAgent, mode: String) -> FfiResult<AgentLiveLook> {
+    pub fn set_live_mode(&self, agent: HerdrAgent, mode: String) -> FfiResult<()> {
         Ok(self.remote.set_live_mode(&agent, &mode)?)
     }
 
@@ -731,14 +698,6 @@ impl FfiAgentRemote {
         Ok(self.remote.close_live_picker(&agent)?)
     }
 
-    pub fn codex_footer(
-        &self,
-        agent: HerdrAgent,
-        tries: i32,
-    ) -> FfiResult<Option<CodexScreensFooter>> {
-        Ok(self.remote.codex_footer(&agent, tries)?)
-    }
-
     pub fn open_codex_picker(
         &self,
         agent: HerdrAgent,
@@ -760,7 +719,7 @@ impl FfiAgentRemote {
         Ok(self.remote.close_codex_picker(&agent)?)
     }
 
-    pub fn set_codex_plan(&self, agent: HerdrAgent, on: bool) -> FfiResult<CodexScreensFooter> {
+    pub fn set_codex_plan(&self, agent: HerdrAgent, on: bool) -> FfiResult<()> {
         Ok(self.remote.set_codex_plan(&agent, on)?)
     }
 }

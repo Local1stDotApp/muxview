@@ -1,6 +1,5 @@
 package app.local1st.muxview.agent
 
-import app.local1st.muxview.ffi.agentModelDisplay
 import app.local1st.muxview.ffi.startConstants
 import app.local1st.muxview.ffi.startOptionsCodexPresetLabel
 import app.local1st.muxview.ffi.startOptionsEffortsFor
@@ -74,9 +73,4 @@ data class AgentStartOptions(
         fun efforts(kind: AgentKind, model: String?, codex: CodexModelCatalog?): List<String> =
             startOptionsEffortsFor(kind.toFfi(), model, codex?.toFfi())
     }
-}
-
-/** A model id as people read it (`claude-opus-5-5` as "Opus 5.5"). */
-object AgentModelName {
-    fun display(id: String): String = agentModelDisplay(id)
 }

@@ -31,6 +31,12 @@ impl CodexScreens {
         let at = footer_index(&lines)?;
         let first = lines[at].split(" · ").next().unwrap_or("").trim();
         let mut words: Vec<&str> = first.split(' ').filter(|word| !word.is_empty()).collect();
+        // "GPT-6-Luna high fast": its fast mode comes after the effort.
+        if let [_, .., level, "fast"] = words.as_slice()
+            && is_effort_word(&level.to_lowercase())
+        {
+            words.pop();
+        }
         let mut effort = None;
         if let Some(last) = words.last().map(|last| last.to_lowercase())
             && is_effort_word(&last)
@@ -380,22 +386,6 @@ impl CodexScreens {
         })
     }
 
-    /// `model_reasoning_effort` for a level's name in `/model`.
-    pub fn effort_value(label: &str) -> Option<String> {
-        let value = match label.to_lowercase().as_str() {
-            "none" => "none",
-            "minimal" => "minimal",
-            "low" => "low",
-            "medium" => "medium",
-            "high" => "high",
-            "extra high" => "xhigh",
-            "max" => "max",
-            "ultra" => "ultra",
-            _ => return None,
-        };
-        Some(value.to_string())
-    }
-
     /// The keys that move a picker's cursor from row `from` to row `to`.
     pub fn moves(from: i32, to: i32) -> Vec<String> {
         let count = (i64::from(to) - i64::from(from)).unsigned_abs() as usize;
@@ -464,31 +454,12 @@ impl CodexScreensPicker {
             .map(|index| index as i32)
     }
 
-    /// The model whose levels a reasoning step lists ("… for GPT-6-Luna").
-    pub fn reasoning_model(&self) -> Option<String> {
-        // ASCII lowercasing keeps the byte offsets.
-        let at = self.title.to_ascii_lowercase().find(" for ")?;
-        let model = self.title[at + " for ".len()..].trim();
-        (!model.is_empty()).then(|| model.to_string())
-    }
-
     /// The row that opens the higher levels ("More reasoning…").
     pub fn more_row(&self) -> Option<i32> {
         self.rows
             .iter()
             .position(|row| row.label.starts_with("More reasoning"))
             .map(|index| index as i32)
-    }
-
-    /// Each level row's `model_reasoning_effort` value, by row index.
-    pub fn levels(&self) -> IndexMap<i32, String> {
-        self.rows
-            .iter()
-            .enumerate()
-            .filter_map(|(index, row)| {
-                CodexScreens::effort_value(&row.label).map(|value| (index as i32, value))
-            })
-            .collect()
     }
 }
 

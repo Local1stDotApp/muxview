@@ -218,6 +218,87 @@ fn claude_code_run_says_model_effort_mode_and_turn_start() {
     assert_eq!(run, scanner.finish(None, false).unwrap().run);
 }
 
+/// Claude Code 2.1.347 logs a pick in its `/model` or `/effort` at once, from
+/// the desk or from a client; the next answer then runs at it.
+#[test]
+fn claude_code_run_follows_what_is_picked_between_answers() {
+    let answer = |model: &str, effort: &str, at: &str| {
+        format!(
+            r#"{{"type":"assistant","timestamp":"2026-12-15T10:{at}:00.000Z","effort":"{effort}","message":{{"model":"{model}","role":"assistant","content":[{{"type":"text","text":"Understood."}}]}}}}"#
+        )
+    };
+    let first = answer("claude-opus-5-5", "high", "15");
+    let after = |line: &str| parse(&format!("{first}\n{line}")).unwrap().run;
+    let printed = |text: &str| {
+        after(&format!(
+            r#"{{"type":"user","timestamp":"2026-12-15T10:16:00.000Z","message":{{"role":"user","content":"<local-command-stdout>{text}</local-command-stdout>"}}}}"#
+        ))
+    };
+    for (text, model, effort) in [
+        (
+            "Set model to `Sonnet 5.5` for this session only",
+            Some("Sonnet 5.5"),
+            Some("high"),
+        ),
+        (
+            "Set model to `Sonnet 5.5` for this session only with `xhigh` effort",
+            Some("Sonnet 5.5"),
+            Some("xhigh"),
+        ),
+        (
+            "Set model to `Opus 5.5 (default)` and saved as your default for new sessions",
+            Some("Opus 5.5"),
+            Some("high"),
+        ),
+        (
+            "Set effort level to max (this session only): Maximum capability with deepest reasoning.",
+            None,
+            Some("max"),
+        ),
+        (
+            "Set effort level to low (saved as your default for new sessions): Quick, straightforward implementation",
+            None,
+            Some("low"),
+        ),
+        // The model's own default, which shows with its next answer.
+        ("Effort level set to auto", None, None),
+        ("Cancelled", None, Some("high")),
+        // Only as Claude Code words it.
+        ("Set model to opus", None, Some("high")),
+        ("Set effort level to eleven", None, Some("high")),
+    ] {
+        let run = printed(text);
+        assert_eq!(Some("claude-opus-5-5"), run.model.as_deref(), "{text}");
+        assert_eq!(model, run.picked_model.as_deref(), "{text}");
+        assert_eq!(effort, run.effort.as_deref(), "{text}");
+    }
+
+    // Esc in the picker says what the session runs too, as a line of its own
+    // kind.
+    let kept = after(
+        r#"{"type":"system","subtype":"local_command","timestamp":"2026-12-15T10:16:00.000Z","content":"<local-command-stdout>Kept model as `Fable 5.2`</local-command-stdout>"}"#,
+    );
+    assert_eq!(Some("Fable 5.2"), kept.picked_model.as_deref());
+
+    // What a shell command prints is not Claude Code's word.
+    let shell = after(
+        r#"{"type":"user","timestamp":"2026-12-15T10:16:00.000Z","message":{"role":"user","content":"<bash-stdout>Set model to `Sonnet 5.5`</bash-stdout><bash-stderr></bash-stderr>"}}"#,
+    );
+    assert_eq!(None, shell.picked_model);
+
+    // The next answer names what it ran at.
+    let log = [
+        first.clone(),
+        r#"{"type":"user","timestamp":"2026-12-15T10:16:00.000Z","message":{"role":"user","content":"<local-command-stdout>Set model to `Sonnet 5.5` for this session only</local-command-stdout>"}}"#.to_string(),
+        answer("claude-sonnet-5-5", "medium", "17"),
+    ]
+    .join("\n");
+    let run = parse(&log).unwrap().run;
+    assert_eq!(Some("claude-sonnet-5-5"), run.model.as_deref());
+    assert_eq!(None, run.picked_model);
+    assert_eq!(Some("medium"), run.effort.as_deref());
+}
+
 /// A folded run of tools reads like Claude Code, plus the rows a tap opens.
 #[test]
 fn a_folded_run_of_tools_reads_like_claude_code() {
@@ -342,6 +423,69 @@ fn codex_run_names_its_permission_preset() {
         None,
         preset(r#""approval_policy":"untrusted","sandbox_policy":{"type":"workspace-write"}"#)
     );
+}
+
+/// Codex 0.172 writes its settings as they change too, so a pick in its
+/// `/model` or `/permissions`, or its Plan mode, is known before the next
+/// turn.
+#[test]
+fn codex_run_follows_settings_changed_between_turns() {
+    let turn = r#"{"timestamp":"2026-12-15T10:19:00.000Z","type":"turn_context","payload":{"cwd":"/w","model":"gpt-6-luna","effort":"high","approval_policy":"on-request","approvals_reviewer":"user","sandbox_policy":{"type":"workspace-write"},"active_permission_profile":{"id":":workspace"},"collaboration_mode":{"mode":"default","settings":{"model":"gpt-6-luna","reasoning_effort":"high"}}}}"#;
+    let said = r#"{"timestamp":"2026-12-15T10:19:01.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Hi"}]}}"#;
+    let run = |settings: &str| {
+        let changed = format!(
+            r#"{{"timestamp":"2026-12-15T10:20:00.000Z","type":"event_msg","payload":{{"type":"thread_settings_applied","thread_id":"t","thread_settings":{{{settings}}}}}}}"#
+        );
+        parse(&format!("{turn}\n{said}\n{changed}")).unwrap().run
+    };
+    let luna = r#""model":"gpt-6-luna","collaboration_mode":{"mode":"default","settings":{"model":"gpt-6-luna","reasoning_effort":"high"}}"#;
+    let preset = |permissions: &str| run(&format!("{luna},{permissions}")).permission_mode;
+    for (permissions, expected) in [
+        (
+            r#""approval_policy":"on-request","approvals_reviewer":"user","permission_profile":{"type":"managed"},"active_permission_profile":{"id":":workspace"}"#,
+            Some(AgentStartOptions::CODEX_ASK),
+        ),
+        (
+            r#""approval_policy":"on-request","approvals_reviewer":"auto_review","permission_profile":{"type":"managed"},"active_permission_profile":{"id":":workspace"}"#,
+            Some(AgentStartOptions::CODEX_APPROVE_FOR_ME),
+        ),
+        (
+            r#""approval_policy":"on-request","approvals_reviewer":"user","permission_profile":{"type":"managed"},"active_permission_profile":{"id":":read-only"}"#,
+            Some(AgentStartOptions::CODEX_READ_ONLY),
+        ),
+        (
+            r#""approval_policy":"never","approvals_reviewer":"user","permission_profile":{"type":"disabled"},"active_permission_profile":{"id":":danger-full-access"}"#,
+            Some(AgentStartOptions::CODEX_FULL_ACCESS),
+        ),
+        // As Codex 0.153 wrote it.
+        (
+            r#""approval_policy":"never","approvals_reviewer":"user","permission_profile":{"type":"disabled"}"#,
+            Some(AgentStartOptions::CODEX_FULL_ACCESS),
+        ),
+        // A profile of the person's own is none of the presets.
+        (
+            r#""approval_policy":"on-request","approvals_reviewer":"user","permission_profile":{"type":"managed"},"active_permission_profile":{"id":"garden"}"#,
+            None,
+        ),
+        // Without a word on permissions they stay.
+        ("\"cwd\":\"/w\"", Some(AgentStartOptions::CODEX_ASK)),
+    ] {
+        assert_eq!(expected, preset(permissions).as_deref(), "{permissions}");
+    }
+
+    let planned = run(
+        r#""model":"gpt-6.2-astra","collaboration_mode":{"mode":"plan","settings":{"model":"gpt-6.2-astra","reasoning_effort":"medium"}}"#,
+    );
+    assert_eq!(Some("gpt-6.2-astra"), planned.model.as_deref());
+    assert_eq!(Some("medium"), planned.effort.as_deref());
+    assert!(planned.plan);
+
+    // Back at Codex's default level, which it names in no line.
+    let default = run(
+        r#""model":"gpt-6-luna","collaboration_mode":{"mode":"default","settings":{"model":"gpt-6-luna","reasoning_effort":null}}"#,
+    );
+    assert_eq!(None, default.effort);
+    assert!(!default.plan);
 }
 
 #[test]

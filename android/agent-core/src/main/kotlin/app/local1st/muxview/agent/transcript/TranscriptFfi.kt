@@ -8,7 +8,6 @@ import app.local1st.muxview.ffi.FfiEntryReply
 import app.local1st.muxview.ffi.FfiException
 import app.local1st.muxview.ffi.FfiTranscript
 import app.local1st.muxview.ffi.FfiTranscriptAgent
-import app.local1st.muxview.ffi.FfiTranscriptRun
 import java.io.IOException
 
 // The transcript family's records as they cross to the Rust core and back.
@@ -26,9 +25,6 @@ internal fun FfiTranscriptAgent.toAgent(): SessionTranscript.Agent = when (this)
     FfiTranscriptAgent.GROK -> SessionTranscript.Agent.GROK
     FfiTranscriptAgent.ANTIGRAVITY -> SessionTranscript.Agent.ANTIGRAVITY
 }
-
-internal fun FfiTranscriptRun.toRun(): SessionTranscript.Run =
-    SessionTranscript.Run(model, effort, permissionMode, promptAtMillis)
 
 internal fun SessionTranscript.Entry.toFfi(): FfiEntry = FfiEntry(
     kind = when (val kind = kind) {
@@ -72,7 +68,7 @@ internal fun FfiTranscript.toTranscript(entries: List<SessionTranscript.Entry> =
         agent = agent.toAgent(),
         title = title,
         entries = entries,
-        run = run.toRun(),
+        promptAtMillis = promptAtMillis,
         openCalls = openCalls.toCollection(LinkedHashSet()),
     )
 

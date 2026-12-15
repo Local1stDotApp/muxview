@@ -1,13 +1,7 @@
 package app.local1st.muxview.agent
 
 import app.local1st.muxview.ffi.claudeSwitchCodes
-
-/** What Claude Code's screen shows about the running session. */
-data class ClaudeLiveSettings(
-    val mode: String,
-    /** Null when Claude Code shows no effort (automatic). */
-    val effort: String?,
-)
+import app.local1st.muxview.ffi.startConstants
 
 /**
  * How a switch through one of Claude Code's pickers ended. `effort` is what
@@ -36,6 +30,9 @@ sealed interface ClaudeSwitchOutcome {
  * them in words.
  */
 object ClaudeLiveSwitch {
+    /** The models Claude Code's `/model` lists by name. */
+    val MODELS: List<String> get() = startConstants().liveModels
+
     /** Claude Code's menu, or its input box, did not show when expected; nothing was changed. */
     val MENU_MISSING: String get() = claudeSwitchCodes().menuMissing
 
@@ -45,14 +42,6 @@ object ClaudeLiveSwitch {
     /** Claude Code did not exit for a restart; nothing was started. */
     val RESTART_FAILED: String get() = claudeSwitchCodes().restartFailed
 }
-
-/**
- * The mode and effort Claude Code shows now, from one read of its screen;
- * null when its input box is not on screen. [tries] reads again while a menu
- * or a question is still closing.
- */
-fun AgentRemote.liveSettings(agent: HerdrAgent, tries: Int = 1): ClaudeLiveSettings? =
-    core { it.liveSettings(agent.toFfi(), tries) }?.toSettings()
 
 /**
  * Presses Shift+Tab until the footer shows [mode]. False when a whole round

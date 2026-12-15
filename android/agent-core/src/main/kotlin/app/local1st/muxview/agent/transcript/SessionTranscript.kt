@@ -15,8 +15,8 @@ data class SessionTranscript(
     val agent: Agent,
     val title: String?,
     val entries: List<Entry>,
-    /** What the log says about the run itself, as of its last line. */
-    val run: Run = Run(),
+    /** When the latest message was typed, in ms since 1970: the start of the turn in progress. */
+    val promptAtMillis: Long? = null,
     /**
      * The calls the log holds without their result, by id: under way, or cut
      * off with the process that made them. Claude Code writes most calls when
@@ -48,17 +48,6 @@ data class SessionTranscript(
             }
         }
     }
-
-    data class Run(
-        /** The model of the latest answer, as the API names it (`claude-opus-5-5`). */
-        val model: String? = null,
-        /** The effort the latest answer ran at (`low` … `max`). */
-        val effort: String? = null,
-        /** Claude Code's permission mode (`default`, `bypassPermissions`…). */
-        val permissionMode: String? = null,
-        /** When the latest message was typed, in ms since 1970: the start of the turn in progress. */
-        val promptAtMillis: Long? = null,
-    )
 
     data class Entry(
         val kind: Kind,

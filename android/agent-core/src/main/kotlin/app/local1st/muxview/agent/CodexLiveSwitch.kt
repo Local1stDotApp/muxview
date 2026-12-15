@@ -8,16 +8,9 @@ sealed interface CodexPickStep {
      */
     data class Picker(val picker: CodexScreens.Picker) : CodexPickStep
 
-    /** Codex is back at its box; its footer as it reads now. */
-    data class Done(val footer: CodexScreens.Footer?) : CodexPickStep
+    /** Codex is back at its box. */
+    data object Done : CodexPickStep
 }
-
-/**
- * Codex's footer now; null while its box is not on screen. [tries] reads
- * again while a picker is still closing.
- */
-fun AgentRemote.codexFooter(agent: HerdrAgent, tries: Int = 1): CodexScreens.Footer? =
-    core { it.codexFooter(agent.toFfi(), tries) }?.toFooter()
 
 /**
  * Types [command] (`/model`, `/permissions`) into an idle Codex whose box is
@@ -38,9 +31,5 @@ fun AgentRemote.closeCodexPicker(agent: HerdrAgent) {
     core { it.closeCodexPicker(agent.toFfi()) }
 }
 
-/**
- * Shift+Tab until the footer shows Plan mode [on] (or off). Codex cycles
- * Default and Plan. Returns the footer as it reads then.
- */
-fun AgentRemote.setCodexPlan(agent: HerdrAgent, on: Boolean): CodexScreens.Footer =
-    core { it.setCodexPlan(agent.toFfi(), on) }.toFooter()
+/** Shift+Tab until the footer shows Plan mode [on] (or off). Codex cycles Default and Plan. */
+fun AgentRemote.setCodexPlan(agent: HerdrAgent, on: Boolean) = core { it.setCodexPlan(agent.toFfi(), on) }

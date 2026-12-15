@@ -8,8 +8,9 @@ pub enum CodexPickStep {
     /// Codex shows another step (a model's reasoning levels, "More
     /// reasoning…", the Full Access question, or the list again after Cancel).
     Picker { picker: CodexScreensPicker },
-    /// Codex is back at its box; its footer as it reads now.
-    Done { footer: Option<CodexScreensFooter> },
+    /// Codex is back at its box. What it runs now is in its log already; its
+    /// footer names that up to two seconds later.
+    Done,
 }
 
 /// Changing a running Codex session from the phone through Codex's own
@@ -27,25 +28,6 @@ pub enum CodexPickStep {
 pub struct CodexLiveSwitch;
 
 impl CodexLiveSwitch {
-    /// Whether the footer names the level and model just picked. Codex's
-    /// default level may read as "default".
-    pub fn footer_shows(
-        footer: &CodexScreensFooter,
-        effort: Option<&str>,
-        model: Option<&str>,
-        is_default: bool,
-    ) -> bool {
-        if let Some(model) = model
-            && !footer.model.eq_ignore_ascii_case(model)
-        {
-            return false;
-        }
-        let Some(effort) = effort else {
-            return true;
-        };
-        footer.effort.as_deref() == Some(effort) || (footer.effort.is_none() && is_default)
-    }
-
     /// The same step: what the app showed is what Codex still shows.
     pub fn same_step(a: &CodexScreensPicker, b: &CodexScreensPicker) -> bool {
         a.title == b.title
@@ -58,17 +40,6 @@ impl CodexLiveSwitch {
 
 // The methods on `AgentRemote` in this file.
 impl AgentRemote {
-    /// Codex's footer now; `None` while its box is not on screen. `tries`
-    /// reads again while a picker is still closing (1 unless a client asks
-    /// for another).
-    pub fn codex_footer(
-        &self,
-        agent: &HerdrAgent,
-        tries: i32,
-    ) -> Result<Option<CodexScreensFooter>> {
-        self.codex_wait(agent, tries, CodexScreens::footer)
-    }
-
     /// Types `command` (`/model`, `/permissions`) into an idle Codex whose
     /// box is empty and returns the picker it opens.
     pub fn open_codex_picker(
@@ -159,57 +130,18 @@ impl AgentRemote {
             "enter"
         };
         self.send_keys(agent, &[key.to_string()])?;
-        // A level picked with `s`: Codex is back at its box a moment before
-        // its footer names the new level (and model), so the footer is read
-        // until it does.
-        let picked = if key == "s" {
-            ready.levels().get(&row).cloned()
-        } else {
-            None
-        };
-        let picked_model = if key == "s" {
-            ready.reasoning_model()
-        } else {
-            None
-        };
-        let picked_default = ready.rows.get(row as usize).is_some_and(|it| it.is_default);
-        let mut last_footer: Option<CodexScreensFooter> = None;
-        // Up to about 5 s: Codex 0.173 shows a new effort big in the footer's
-        // place (`M A X`) for about 2.5 s first.
-        let next = self.codex_wait(agent, 25, |screen| {
-            if let Some(step) = CodexScreens::picker(screen) {
-                return if CodexLiveSwitch::same_step(&step, &ready) {
-                    None
-                } else {
-                    Some(CodexPickStep::Picker { picker: step })
-                };
-            }
-            let footer = CodexScreens::footer(screen)?;
-            last_footer = Some(footer.clone());
-            if CodexLiveSwitch::footer_shows(
-                &footer,
-                picked.as_deref(),
-                picked_model.as_deref(),
-                picked_default,
-            ) {
-                Some(CodexPickStep::Done {
-                    footer: Some(footer),
-                })
-            } else {
-                None
-            }
+        let next = self.codex_wait(agent, 25, |screen| match CodexScreens::picker(screen) {
+            Some(step) => (!CodexLiveSwitch::same_step(&step, &ready))
+                .then_some(CodexPickStep::Picker { picker: step }),
+            None => CodexScreens::footer(screen).map(|_| CodexPickStep::Done),
         })?;
-        if let Some(next) = next {
-            return Ok(next);
+        match next {
+            Some(next) => Ok(next),
+            None => {
+                let _ = self.close_codex_picker(agent);
+                Err(codex_menu_up())
+            }
         }
-        // The box is back but its footer still reads otherwise: what it says.
-        if let Some(footer) = last_footer {
-            return Ok(CodexPickStep::Done {
-                footer: Some(footer),
-            });
-        }
-        let _ = self.close_codex_picker(agent);
-        Err(codex_menu_up())
     }
 
     /// Esc until Codex is back at its box, as at the desk; each Esc goes back
@@ -227,8 +159,8 @@ impl AgentRemote {
     }
 
     /// Shift+Tab until the footer shows Plan mode `on` (or off). Codex cycles
-    /// Default and Plan. Returns the footer as it reads then.
-    pub fn set_codex_plan(&self, agent: &HerdrAgent, on: bool) -> Result<CodexScreensFooter> {
+    /// Default and Plan.
+    pub fn set_codex_plan(&self, agent: &HerdrAgent, on: bool) -> Result<()> {
         let now = self.current(agent)?;
         if now.status == HerdrAgentStatus::Blocked {
             return Err(AgentError::herdr(
@@ -236,59 +168,26 @@ impl AgentRemote {
                 "Codex is waiting at a question",
             ));
         }
-        let mut footer = self.codex_footer(agent, 1)?.ok_or_else(codex_menu_up)?;
+        let plan = |screen: &str| CodexScreens::footer(screen).map(|footer| footer.plan);
+        let mut now = plan(&self.screen(agent)?).ok_or_else(codex_menu_up)?;
         for _ in 0..3 {
-            if footer.plan == on {
-                return Ok(footer);
+            if now == on {
+                return Ok(());
             }
             self.send_keys(agent, &["shift+tab".to_string()])?;
-            let before = footer.plan;
-            let flipped = self
-                .codex_wait(agent, 25, |screen| {
-                    CodexScreens::footer(screen).filter(|it| it.plan != before)
-                })?
+            let before = now;
+            now = self
+                .codex_wait(agent, 25, |screen| plan(screen).filter(|it| *it != before))?
                 .ok_or_else(codex_menu_up)?;
-            footer = self.codex_settled(agent, flipped)?;
         }
-        if footer.plan != on {
-            return Err(codex_menu_up());
+        if now == on {
+            Ok(())
+        } else {
+            Err(codex_menu_up())
         }
-        Ok(footer)
     }
 
     // ---- Steps ----
-
-    /// The footer once Codex has redrawn it. Codex 0.169 keeps a model and
-    /// effort for each of Default and Plan mode: as Plan mode ends, the footer
-    /// first loses its "Plan mode" with Plan's effort still in it, slides
-    /// away, and comes back with Default's ("Model changed to gpt-6-luna max
-    /// for Default mode."). Read until three reads in a row agree, `first`
-    /// being the first of them. Codex 0.173 shows the new effort big in the
-    /// footer's place for about 2.5 s on the way.
-    fn codex_settled(
-        &self,
-        agent: &HerdrAgent,
-        first: CodexScreensFooter,
-    ) -> Result<CodexScreensFooter> {
-        let mut last = Some(first.clone());
-        let mut same = 1;
-        for _ in 0..25 {
-            sleep(Duration::from_millis(200));
-            let now = CodexScreens::footer(&self.screen(agent)?);
-            same = if now.is_some() && now == last {
-                same + 1
-            } else {
-                1
-            };
-            last = now;
-            if same >= 3
-                && let Some(now) = &last
-            {
-                return Ok(now.clone());
-            }
-        }
-        Ok(last.unwrap_or(first))
-    }
 
     /// Reads the screen until `parse` finds what it looks for; `None` when it
     /// never does. Codex redraws a moment after a key lands. The usual `tries`

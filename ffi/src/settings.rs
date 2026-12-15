@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use indexmap::IndexMap;
 use muxview_core::{
     AgentClaudeSettings, AgentDocumentKind, AgentDocumentSummary, AgentDocuments,
-    AgentDocumentsLocation, AgentFrontmatterDocument, AgentHome, AgentModelName, AgentPermissions,
-    AgentPlugins, AgentSetupSummary, AgentStartOptions, CodexConfigToml, CodexModel,
+    AgentDocumentsLocation, AgentFrontmatterDocument, AgentHome, AgentPermissions, AgentPlugins,
+    AgentSetupSummary, AgentStartOptions, ClaudeLiveSwitch, CodexConfigToml, CodexModel,
     CodexModelCatalog, CodexPlugin, Json,
 };
 
@@ -326,6 +326,8 @@ pub struct FfiStartConstants {
     pub modes: Vec<String>,
     pub efforts: Vec<String>,
     pub models: Vec<String>,
+    /// The ones a running Claude Code switches between.
+    pub live_models: Vec<String>,
     pub codex_ask: String,
     pub codex_approve_for_me: String,
     pub codex_full_access: String,
@@ -345,6 +347,7 @@ pub fn start_constants() -> FfiStartConstants {
         modes: strings(AgentStartOptions::MODES),
         efforts: strings(AgentStartOptions::EFFORTS),
         models: strings(AgentStartOptions::MODELS),
+        live_models: strings(ClaudeLiveSwitch::MODELS),
         codex_ask: AgentStartOptions::CODEX_ASK.to_string(),
         codex_approve_for_me: AgentStartOptions::CODEX_APPROVE_FOR_ME.to_string(),
         codex_full_access: AgentStartOptions::CODEX_FULL_ACCESS.to_string(),
@@ -396,12 +399,6 @@ pub fn start_options_efforts_for(
     codex: Option<CodexModelCatalog>,
 ) -> Vec<String> {
     AgentStartOptions::efforts_for(kind.into(), model.as_deref(), codex.as_ref())
-}
-
-/// A model id as people read it ("claude-opus-5-5" as "Opus 5.5").
-#[uniffi::export]
-pub fn agent_model_display(id: String) -> String {
-    AgentModelName::display(&id)
 }
 
 // endregion

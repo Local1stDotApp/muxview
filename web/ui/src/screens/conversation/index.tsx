@@ -155,14 +155,14 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
     wasRead.current = read;
   }, [read]);
 
-  // The model, effort and mode: as the log says, or as a switch from here set them since; before them, the agent's state.
+  // The model, effort and mode the session runs; before them, the agent's state.
   let chip: { word: string; tone: string } | null = null;
   if (live) {
     chip = running
       ? { word: statusWord(live.status), tone: live.status ?? "idle" }
       : { word: t(({ running: "agent_web_not_running", stopped: "agent_web_not_running", missing: "agent_web_history_only", off: "agent_web_history_only" } as Record<string, string>)[live.herdr] ?? "agent_web_herdr_unreachable"), tone: "off" };
   }
-  const settings = head || c.noLog ? c.switcher.subtitle() ?? head?.run?.label ?? "" : "";
+  const settings = head || c.noLog ? c.switcher.subtitle() ?? "" : "";
   const subtitle: ReactNode =
     c.connection === "reconnecting" ? (
       <span className="subtitle-text">{t("agent_web_reconnecting")}</span>

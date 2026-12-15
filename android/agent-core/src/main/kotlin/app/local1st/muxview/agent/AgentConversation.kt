@@ -4,6 +4,7 @@ import app.local1st.muxview.agent.transcript.HostFailure
 import app.local1st.muxview.agent.transcript.SessionTranscript
 import app.local1st.muxview.agent.transcript.toEntry
 import app.local1st.muxview.agent.transcript.toTranscript
+import app.local1st.muxview.ffi.AgentRuns
 import app.local1st.muxview.ffi.FfiAgentConversation
 import app.local1st.muxview.ffi.FfiAgentHostMemory
 import app.local1st.muxview.ffi.FfiConversationBackground
@@ -87,10 +88,22 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
             /** The line over the box while the agent works. */
             val working: ClaudeScreens.Activity?,
             val background: Background?,
-            val codexFooter: CodexScreens.Footer?,
-            val liveLook: AgentLiveLook?,
         ) : Live
     }
+
+    /** What the session runs, by its log and its screen, as the screen shows it. */
+    data class Runs(
+        /** Its permission mode by `--permission-mode`'s names, or the preset of Codex's `/permissions`. */
+        val mode: String? = null,
+        /** Its model, as the agent names it: "Opus 5.5", "GPT-6-Luna". */
+        val model: String? = null,
+        /** The model as Claude Code's `/model` lists it (`opus`). */
+        val alias: String? = null,
+        /** `low` … `max`; null when it isn't known, or the agent keeps to its default. */
+        val effort: String? = null,
+        /** Codex is in Plan mode. */
+        val plan: Boolean = false,
+    )
 
     sealed interface Dialog {
         /** Claude Code's side-question panel, in its box's place. */
@@ -137,6 +150,7 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
         val hasSession: Boolean,
         /** What Herdr shows of the agent; null while it holds as last given. */
         val live: Live?,
+        val runs: Runs,
         /** What the agent put back in its own box after a Stop from here. */
         val takeBack: String?,
         val earlier: Earlier?,
@@ -184,6 +198,7 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
             following = found.following,
             hasSession = found.hasSession,
             live = found.live?.let(::live),
+            runs = runs(found.runs),
             takeBack = found.takeBack,
             earlier = found.earlier?.let { Earlier(it.found, it.error, it.entries) },
             turnsFinished = found.turnsFinished,
@@ -252,6 +267,15 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
     /** The screen drives the agent's own pickers, or no longer. */
     fun setSwitching(on: Boolean) = native.setSwitching(on)
 
+    /** A model was picked in Claude Code's `/model` from here: the effort its picker said the model runs at. */
+    fun picked(effort: String?) = native.picked(effort)
+
+    /** What the session runs, read off [agent]'s screen, where the desk may have switched it since the last look. */
+    fun readScreen(agent: HerdrAgent): Runs = runs(failure.calling { native.readScreen(agent.toFfi()) })
+
+    /** What a Claude Code that has to start again for Bypass permissions starts with on this conversation. */
+    fun bypassOptions(): AgentStartOptions = native.bypassOptions().toOptions()
+
     /** The next look reads the stretch before what was read, or (with [matching]) back to the one that holds those words. */
     fun wantEarlier(matching: String? = null) = native.wantEarlier(matching)
 
@@ -284,6 +308,8 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
         held = entries
         return change.transcript.toTranscript(entries)
     }
+
+    private fun runs(runs: AgentRuns) = Runs(runs.mode, runs.model, runs.alias, runs.effort, runs.plan)
 
     private fun outbox(messages: List<FfiOutboxMessage>) = AgentOutbox(
         messages.map { AgentOutbox.Message(it.id, it.text, AgentOutbox.State.valueOf(it.state.name)) },
@@ -325,8 +351,6 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
                     )
                     is FfiConversationBackground.Codex -> Background.Codex(background.shells, background.commands)
                 },
-                codexFooter = found.codexFooter?.toFooter(),
-                liveLook = found.liveLook?.toLook(),
             )
         }
     }

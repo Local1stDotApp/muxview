@@ -71,9 +71,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameMillis
@@ -152,26 +152,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.local1st.muxview.agent.AgentDialogLayout
 import app.local1st.muxview.agent.AgentKind
-import app.local1st.muxview.agent.AgentModelName
 import app.local1st.muxview.agent.AgentOutbox
 import app.local1st.muxview.agent.AgentScreenText
 import app.local1st.muxview.agent.AgentScreens
 import app.local1st.muxview.agent.AgentSession
 import app.local1st.muxview.agent.AgentStartOptions
 import app.local1st.muxview.agent.AgentLiveChoice
-import app.local1st.muxview.agent.AgentLiveLook
 import app.local1st.muxview.agent.AgentLiveOutcome
 import app.local1st.muxview.agent.AgentLiveState
 import app.local1st.muxview.agent.AgentLiveStep
 import app.local1st.muxview.agent.AgentLiveSwitch
-import app.local1st.muxview.agent.ClaudeLiveSettings
 import app.local1st.muxview.agent.ClaudeLiveSwitch
 import app.local1st.muxview.agent.ClaudeScreens
 import app.local1st.muxview.agent.ClaudeSwitchOutcome
 import app.local1st.muxview.agent.CodexPickStep
 import app.local1st.muxview.agent.CodexScreens
 import app.local1st.muxview.agent.CodexCommandOutput
-import app.local1st.muxview.agent.CodexModelCatalog
 import app.local1st.muxview.agent.HerdrAgent
 import app.local1st.muxview.agent.HerdrCLI
 import app.local1st.muxview.agent.HerdrAgentStatus
@@ -182,19 +178,16 @@ import app.local1st.muxview.agent.transcript.ToolOutput
 import app.local1st.muxview.agent.answer
 import app.local1st.muxview.agent.closeCodexPicker
 import app.local1st.muxview.agent.closeLivePicker
-import app.local1st.muxview.agent.liveLook
 import app.local1st.muxview.agent.liveModeSaves
 import app.local1st.muxview.agent.liveSwitchSaves
 import app.local1st.muxview.agent.openLivePicker
 import app.local1st.muxview.agent.pickLiveRow
 import app.local1st.muxview.agent.setLiveMode
 import app.local1st.muxview.agent.switchesLive
-import app.local1st.muxview.agent.codexFooter
 import app.local1st.muxview.agent.CodexNewSession
 import app.local1st.muxview.agent.openCodexPicker
 import app.local1st.muxview.agent.pickCodexRow
 import app.local1st.muxview.agent.setCodexPlan
-import app.local1st.muxview.agent.liveSettings
 import app.local1st.muxview.agent.restart
 import app.local1st.muxview.agent.switchEffort
 import app.local1st.muxview.agent.switchModel
@@ -227,15 +220,8 @@ private data class FindAfterEarlier(val stepping: Boolean, val before: Int, val 
  */
 private data class TakenBack(val index: Int, val text: String, val replacedBy: Int? = null)
 
-/** Claude Code's question before a switch, and what the switch set, noted once it is answered yes. */
-private class PendingQuestion(val question: ClaudeScreens.Question, val applied: () -> Unit)
-
-/**
- * A step of one of Codex's pickers shown here; the titles of the steps shown
- * so far in the same flow, this one's included; and what to note once Codex
- * is back at its box.
- */
-private class CodexStep(val picker: CodexScreens.Picker, val shown: List<String>, val applied: () -> Unit)
+/** A step of one of Codex's pickers shown here, and the titles of the steps shown so far in the same flow, this one's included. */
+private class CodexStep(val picker: CodexScreens.Picker, val shown: List<String>)
 
 /**
  * Asked before a switch the agent saves as its default: the file, the keys or
@@ -324,9 +310,6 @@ internal fun AgentSessionScreen(
     // number of entries it had when the command went), the command, and its
     // output. Codex's own screen keeps them only until it restarts too.
     var commandOutputs by remember { mutableStateOf(emptyList<CommandOutput>()) }
-    // The footer the look before read; one is noted when two looks agree, as
-    // Codex redraws it in steps after a Plan mode change.
-    var lookedCodexFooter by remember { mutableStateOf<CodexScreens.Footer?>(null) }
     // Messages sent from here that the log does not show yet; the conversation
     // shows them after the log's own, marked as on their way. A session XFiles
     // just started opens as the conversation it will be: the message it was
@@ -423,46 +406,13 @@ internal fun AgentSessionScreen(
     var menuLive by remember { mutableStateOf<AgentStartChoice?>(null) }
     // A switch of the running session's mode, model or effort is under way.
     var switching by remember { mutableStateOf(false) }
-    // What a switch from here set, shown until the log has an answer at it:
-    // the log names a model and effort only on answers.
-    var switchedModel by remember { mutableStateOf<String?>(null) }
-    var switchedEffort by remember { mutableStateOf<String?>(null) }
-    // The log's entry count when they were set.
-    var switchedAt by remember { mutableStateOf<Int?>(null) }
-    // What Claude Code's screen showed when last read: the log names a mode
-    // once a turn, and an effort only on answers.
-    var footer by remember { mutableStateOf<ClaudeLiveSettings?>(null) }
-    // The log's run when the screen was read. A newer mode in the log replaces
-    // the footer's, a newer answer its effort; a command typed since (`/model`)
-    // changes neither.
-    var footerRun by remember { mutableStateOf<SessionTranscript.Run?>(null) }
-    // Reads of Claude Code's screen under way.
-    var footerReads by remember { mutableIntStateOf(0) }
-    // Polls so far, and whether the latest one saw a turn end: Claude Code's
-    // screen is read then, and every other poll while work runs in the background.
-    var polls by remember { mutableIntStateOf(0) }
-    var turnEnded by remember { mutableStateOf(false) }
+    // What the session runs, as the last look found it.
+    var runs by remember { mutableStateOf(AgentConversation.Runs()) }
     // Claude Code's own question before a switch, asked here.
-    var switchQuestion by remember { mutableStateOf<PendingQuestion?>(null) }
-    // Codex's footer when last read (its model, effort and Plan mode), and the
-    // log's run then: a newer answer's model or effort replaces it.
-    var codexFooter by remember { mutableStateOf<CodexScreens.Footer?>(null) }
-    var codexFooterRun by remember { mutableStateOf<SessionTranscript.Run?>(null) }
-    var readingCodexFooter by remember { mutableStateOf(false) }
-    // The footer was read once since the screen opened.
-    var codexFooterAsked by remember { mutableStateOf(false) }
-    // A preset picked in Codex's `/permissions` from here, until a newer turn
-    // in the log names its own; and the log's run then.
-    var switchedPreset by remember { mutableStateOf<String?>(null) }
-    var switchedPresetRun by remember { mutableStateOf<SessionTranscript.Run?>(null) }
+    var switchQuestion by remember { mutableStateOf<ClaudeSwitchOutcome.Question?>(null) }
     // The step of Codex's picker shown here, in Codex's words.
     var codexStep by remember { mutableStateOf<CodexStep?>(null) }
-    // What a running Grok Build's or Antigravity CLI's screen showed when last
-    // read: its mode, model and effort. Their logs name none.
-    var liveLook by remember { mutableStateOf<AgentLiveLook?>(null) }
-    var readingLiveLook by remember { mutableStateOf(false) }
-    var liveLookAsked by remember { mutableStateOf(false) }
-    // The step of its picker shown here, in its words.
+    // The step of Grok Build's or the Antigravity CLI's picker shown here, in its words.
     var liveStep by remember { mutableStateOf<AgentLiveStep?>(null) }
     // The files the person agreed on this screen that the agent may save a
     // switch in ([liveSwitchSaves]): asked once a screen.
@@ -579,12 +529,8 @@ internal fun AgentSessionScreen(
 
     // The agent as one look found it.
     fun showAgent(live: AgentConversation.Live.Agent, lookedAt: Long) {
-        val before = agent
-        val now = live.agent.withStatus(live.status)
-        // A turn ended: Claude Code says what it left running ("2 shells still running").
-        if (before != null && now.id == before.id && now.status != before.status && now.status.acceptsPrompt) turnEnded = true
         context.herdrMissing = false
-        agent = now
+        agent = live.agent.withStatus(live.status)
         val asked = live.dialog as? AgentConversation.Dialog.Asked
         dialogText = asked?.text.orEmpty()
         dialogLayout = asked?.layout
@@ -602,17 +548,6 @@ internal fun AgentSessionScreen(
         }
         background = live.background
         offersHook = live.offerHook
-        live.codexFooter?.let { read ->
-            // Noted once two looks agree: Codex redraws it in steps after a Plan mode change.
-            val run = transcript?.run
-            val fresh = codexFooter.takeIf { codexFooterRun?.model == run?.model && codexFooterRun?.effort == run?.effort }
-            if (read == lookedCodexFooter && read != fresh) {
-                codexFooter = read
-                codexFooterRun = run
-            }
-            lookedCodexFooter = read
-        }
-        live.liveLook?.let { if (!switching) liveLook = it }
     }
 
     // No agent runs the conversation now.
@@ -669,14 +604,7 @@ internal fun AgentSessionScreen(
         deskQueue = found.queued
         takenBack = found.takenBack?.let { TakenBack(it.index, it.text) }
         commandOutputs = found.commandOutputs.map { CommandOutput(it.after, it.command, it.text) }
-        switchedAt?.let { mark ->
-            // An answer since the switch: the log names what it ran at.
-            if (transcript?.entries.orEmpty().drop(mark).any { it.kind == SessionTranscript.Entry.Kind.Assistant }) {
-                switchedAt = null
-                switchedModel = null
-                switchedEffort = null
-            }
-        }
+        runs = found.runs
         when (val live = found.live) {
             // Held as last shown: Herdr reads a blocked agent as unknown for a moment, or left its pane out once.
             null -> Unit
@@ -702,7 +630,6 @@ internal fun AgentSessionScreen(
                 answer(earlier)
             }
         }
-        polls++
     }
 
     LaunchedEffect(pollNow) {
@@ -711,10 +638,6 @@ internal fun AgentSessionScreen(
             delay(2_000)
         }
     }
-
-    // While a switch from here drives the agent's own pickers, the look leaves
-    // its screen at rest alone: a picker is not a question to show.
-    LaunchedEffect(switching, codexStep) { conversation.setSwitching(switching || codexStep != null) }
 
     // Looks that keep failing don't hold the question dimmed for good.
     LaunchedEffect(answerLanded) {
@@ -1052,141 +975,6 @@ internal fun AgentSessionScreen(
 
     // ---- This session's mode, model and effort ----
 
-    // The mode shown: Claude Code's footer as last read, until a newer turn in the log names one.
-    fun shownMode(): String? {
-        if (context.kind.switchesLive) return liveLook?.mode
-        val now = transcript?.run
-        if (context.kind == AgentKind.CODEX) {
-            val preset = switchedPreset
-            return if (preset != null && switchedPresetRun?.permissionMode == now?.permissionMode) preset else now?.permissionMode
-        }
-        val read = footer
-        return if (read != null && footerRun?.permissionMode == now?.permissionMode) read.mode else now?.permissionMode
-    }
-
-    // Claude Code's effort as its screen last showed it, while no answer has come since.
-    fun footerEffort(): String? {
-        val now = transcript?.run
-        val read = footer ?: return null
-        return if (footerRun?.effort == now?.effort && footerRun?.model == now?.model) read.effort else null
-    }
-
-    // The model alias (`opus`) the session runs: a switch from here, or the latest answer's model.
-    fun shownModelAlias(): String? {
-        switchedModel?.let { return it }
-        val id = transcript?.run?.model?.lowercase() ?: return null
-        return LIVE_MODELS.firstOrNull { id.contains(it) }
-    }
-
-    fun shownEffort(): String? = switchedEffort ?: footerEffort() ?: transcript?.run?.effort
-
-    fun noteFooter(live: ClaudeLiveSettings) {
-        footer = live
-        footerRun = transcript?.run
-    }
-
-    fun noteFooterMode(mode: String) = noteFooter(ClaudeLiveSettings(mode, footerEffort()))
-
-    // Reads Claude Code's screen: the footer's mode is on the screen, not in the log.
-    // After a switch it reads again until a menu is gone; a new model comes with its own default effort.
-    // A periodic read is skipped while another is under way; a read after a switch never is.
-    fun readFooter(tries: Int = 1, periodic: Boolean = false) {
-        val live = agent ?: return
-        if (periodic && footerReads > 0) return
-        footerReads++
-        scope.launch {
-            val read = try {
-                withContext(Dispatchers.IO) { runCatching { context.remote.liveSettings(live, tries) }.getOrNull() }
-            } finally {
-                footerReads--
-            }
-            read?.let(::noteFooter)
-        }
-    }
-
-    // ---- A running Codex: its footer ----
-
-    // Codex's footer as last read, while no answer in the log has come since.
-    fun codexFresh(): CodexScreens.Footer? {
-        val read = codexFooter ?: return null
-        val now = transcript?.run
-        return if (codexFooterRun?.model == now?.model && codexFooterRun?.effort == now?.effort) read else null
-    }
-
-    // The model as Codex's footer names it ("GPT-6-Luna"), also once the log's
-    // id (`gpt-6-luna`) is the same model; else the log's id.
-    fun codexModelName(): String? {
-        codexFresh()?.let { return it.model }
-        val id = transcript?.run?.model ?: return codexFooter?.model
-        val read = codexFooter
-        // Before (or without) a look at the footer: the name Codex's list gives it.
-        return if (read != null && read.model.equals(id, ignoreCase = true)) read.model else CodexModelCatalog.displayName(id, context.codexModels)
-    }
-
-    // The effort shown: the fresh footer's (nil where Codex says "default"), else the log's.
-    fun codexEffort(): String? {
-        val fresh = codexFresh()
-        return if (fresh != null) fresh.effort else transcript?.run?.effort
-    }
-
-    fun noteCodexFooter(read: CodexScreens.Footer) {
-        codexFooter = read
-        codexFooterRun = transcript?.run
-    }
-
-    // Reads Codex's footer for the subtitle, once it runs and waits.
-    fun refreshCodexFooter() {
-        val live = agent ?: return
-        if (readingCodexFooter) return
-        readingCodexFooter = true
-        codexFooterAsked = true
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { context.remote.codexFooter(live) } }
-            readingCodexFooter = false
-            // A read that did not reach the server is tried again on the next poll.
-            if (result.isFailure) codexFooterAsked = false
-            result.getOrNull()?.let(::noteCodexFooter)
-        }
-    }
-
-    // What a running Grok Build's or Antigravity CLI's screen says it runs.
-    fun refreshLiveLook(tries: Int = 1) {
-        val live = agent ?: return
-        if (readingLiveLook && tries <= 1) return
-        readingLiveLook = true
-        liveLookAsked = true
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { context.remote.liveLook(live, tries) } }
-            readingLiveLook = false
-            result.getOrNull()?.let { liveLook = it }
-        }
-    }
-
-    LaunchedEffect(polls) {
-        val live = agent
-        val ended = turnEnded
-        turnEnded = false
-        if (live != null && context.kind.switchesLive && polls > 0 && live.status.acceptsPrompt && (ended || !liveLookAsked)) {
-            // Opened on it, or a turn ended: what its screen says it runs now.
-            refreshLiveLook()
-        }
-        // After a poll has read the log: the footer is fresh against the log's run then.
-        if (live != null && context.kind == AgentKind.CODEX && polls > 0 && !codexFooterAsked && live.status.acceptsPrompt) {
-            // Opened on a running Codex: its footer names the model as Codex does.
-            refreshCodexFooter()
-        }
-        // The mode may have been changed at the desk while the turn ran.
-        if (ended && live != null && context.kind == AgentKind.CLAUDE) readFooter(periodic = true)
-    }
-
-    // A Claude Code that came up (opened, continued, restarted) may run in another mode
-    // than the log's last record: a resumed one logs its mode only with its next turn.
-    // Its footer says.
-    LaunchedEffect(agent?.id) {
-        val live = agent ?: return@LaunchedEffect
-        if (context.kind == AgentKind.CLAUDE && live.status != HerdrAgentStatus.BLOCKED) readFooter(tries = 12)
-    }
-
     // The words for a switch that did not go through.
     fun switchFailure(failure: Throwable, choice: String?): String? = if (context.kind.switchesLive) {
         val name = context.kind.displayName
@@ -1214,129 +1002,73 @@ internal fun AgentSessionScreen(
         else -> failure.message
     }
 
-    fun beginSwitch() {
+    // Counts the steps of the switches from here: one that ends leaves the spinner of the next alone.
+    val switchTurn = remember { intArrayOf(0) }
+
+    // Runs a step of a switch on the agent, with its own keys and pickers, as
+    // at the desk; `choice` names the pick in the words for a failure. The
+    // spinner in More goes once a look has read what the session runs now.
+    // While one of its pickers waits for a pick here, looks leave its screen
+    // alone. Nothing starts while the screen is busy; a step that `goesOn`
+    // from one, such as closing that picker, goes ahead.
+    fun <T> drive(choice: String?, step: (HerdrAgent) -> T, goesOn: Boolean = false, next: (T) -> Unit = {}) {
+        val live = agent ?: return
+        if (busy && !goesOn) return
+        val turn = ++switchTurn[0]
         switching = true
         busy = true
         error = null
         menu = false
         menuLive = null
-    }
-
-    fun endSwitch() {
-        switching = false
-        busy = false
-    }
-
-    fun noteSwitch(applied: () -> Unit) {
-        applied()
-        switchedAt = transcript?.entries?.size ?: 0
-        readFooter(tries = 12)
+        conversation.setSwitching(true)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching { step(live) } }
+            busy = false
+            result.onSuccess(next).onFailure { error = switchFailure(it, choice) }
+            // `next` went on with another step.
+            if (turn != switchTurn[0]) return@launch
+            if (codexStep == null && liveStep == null && switchQuestion == null) {
+                conversation.setSwitching(false)
+                runCatching { poll() }
+            }
+            if (turn == switchTurn[0]) switching = false
+        }
     }
 
     // Claude Code takes Bypass permissions only at start: it can be ended and
     // started again on the same conversation, as at the desk.
     fun offerBypassRestart() {
         val id = session?.id ?: agent?.sessionId?.lowercase()
-        if (id == null) {
-            bypassNeedsStart = true
-            return
-        }
-        // A resumed session keeps its last answer's model but not its effort:
-        // the model goes on the command line only when it was switched from
-        // here since; the effort the menu shows always does. Claude Code's
-        // indicator over its box goes at the next answer, and then the log's
-        // effort is the session's.
-        val options = AgentStartOptions(
-            mode = AgentStartOptions.BYPASS_MODE,
-            effort = shownEffort()?.takeIf { it in AgentStartOptions.EFFORTS },
-            model = switchedModel,
-        )
-        bypassOffer = id to options
+        if (id == null) bypassNeedsStart = true else bypassOffer = id to conversation.bypassOptions()
     }
 
-    // Shift+Tab until Claude Code's footer shows `mode`, as at the desk.
-    fun switchMode(mode: String) {
-        // Asked even when the menu shows it: Claude Code's footer is what counts.
-        val live = agent ?: return
-        if (busy) return
-        beginSwitch()
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { context.remote.switchPermissionMode(live, mode) } }
-            endSwitch()
-            result.onSuccess { reached ->
-                if (reached) noteFooterMode(mode) else if (mode == AgentStartOptions.BYPASS_MODE) offerBypassRestart()
-            }.onFailure { error = switchFailure(it, mode) }
-            pollNow++
-        }
+    // Shift+Tab until Claude Code's footer shows `mode`, as at the desk. Asked
+    // even when the menu ticks it: its footer is what counts.
+    fun switchMode(mode: String) = drive(mode, { context.remote.switchPermissionMode(it, mode) }) { reached ->
+        if (!reached && mode == AgentStartOptions.BYPASS_MODE) offerBypassRestart()
     }
 
-    // Runs a switch through one of Claude Code's pickers; `applied` notes what
-    // it set once it is done, after Claude Code's question if it asks one.
-    fun runPicker(choice: String, work: () -> ClaudeSwitchOutcome, applied: (String?) -> Unit) {
-        beginSwitch()
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { work() } }
-            endSwitch()
-            result.onSuccess { outcome ->
-                when (outcome) {
-                    is ClaudeSwitchOutcome.Done -> noteSwitch { applied(outcome.effort) }
-                    is ClaudeSwitchOutcome.Question -> switchQuestion = PendingQuestion(outcome.question) { applied(outcome.effort) }
-                }
-            }.onFailure { error = switchFailure(it, choice) }
-            pollNow++
-        }
+    // After a pick in Claude Code's `/model` or `/effort`; it may ask first.
+    fun followClaude(outcome: ClaudeSwitchOutcome) = when (outcome) {
+        is ClaudeSwitchOutcome.Done -> conversation.picked(outcome.effort)
+        is ClaudeSwitchOutcome.Question -> switchQuestion = outcome
     }
 
-    fun switchModel(alias: String) {
-        // Asked even when the menu ticks it: the log knows only the last
-        // answer's model, and the picker's tick is what counts.
-        val live = agent ?: return
-        if (busy) return
-        runPicker(alias, { context.remote.switchModel(live, alias) }) { effort ->
-            switchedModel = alias
-            // The picker sets the model's own default effort along with it.
-            switchedEffort = effort
-            footer = footer?.copy(effort = null)
-        }
-    }
+    fun switchModel(alias: String) = drive(alias, { context.remote.switchModel(it, alias) }, next = ::followClaude)
 
-    fun switchEffort(level: String) {
-        val live = agent ?: return
-        if (busy) return
-        runPicker(level, { context.remote.switchEffort(live, level) }) { effort -> switchedEffort = effort ?: level }
-    }
+    fun switchEffort(level: String) = drive(level, { context.remote.switchEffort(it, level) }, next = ::followClaude)
 
     // Answers Claude Code's question by the choice's own key; the first goes ahead with the switch.
-    fun answerSwitch(pending: PendingQuestion, index: Int) {
+    fun answerSwitch(asked: ClaudeSwitchOutcome.Question, index: Int) {
         switchQuestion = null
-        val live = agent ?: return
-        val choice = pending.question.choices.getOrNull(index) ?: return
-        beginSwitch()
-        scope.launch {
-            val failure = withContext(Dispatchers.IO) { runCatching { context.remote.answer(live, choice.key) }.exceptionOrNull() }
-            endSwitch()
-            if (failure != null) error = switchFailure(failure, null) else if (index == 0) noteSwitch(pending.applied)
-            pollNow++
-        }
+        val choice = asked.question.choices.getOrNull(index) ?: return
+        drive(null, { context.remote.answer(it, choice.key) }, goesOn = true) { if (index == 0) conversation.picked(asked.effort) }
     }
 
     fun restartInBypass(sessionId: String, options: AgentStartOptions) {
         bypassOffer = null
-        val live = agent ?: return
-        if (busy) return
         val label = (session?.displayTitle ?: context.kind.displayName).take(24)
-        beginSwitch()
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching { context.remote.restart(live, sessionId, options, label) }
-            }
-            result.onSuccess {
-                agent = it
-                noteFooterMode(AgentStartOptions.BYPASS_MODE)
-            }.onFailure { error = switchFailure(it, null) }
-            endSwitch()
-            pollNow++
-        }
+        drive(null, { context.remote.restart(it, sessionId, options, label) }) { agent = it }
     }
 
     // ---- A running Codex: its own pickers ----
@@ -1344,111 +1076,51 @@ internal fun AgentSessionScreen(
     // Esc in Codex until its box is back.
     fun closeCodexPickerHere() {
         codexStep = null
-        val live = agent ?: return
-        beginSwitch()
-        scope.launch {
-            withContext(Dispatchers.IO) { runCatching { context.remote.closeCodexPicker(live) } }
-            endSwitch()
-            pollNow++
-        }
+        drive(null, { runCatching { context.remote.closeCodexPicker(it) } }, goesOn = true)
     }
 
-    // Goes on from a pick: another step of Codex's shows here; back at the box,
-    // `applied` notes what was set. A step that comes back to one shown before
-    // (Cancel in the Full Access question) is closed, and nothing changes, as at the desk.
-    fun followCodex(step: CodexPickStep, shown: List<String>, applied: () -> Unit) {
-        when (step) {
-            is CodexPickStep.Done -> {
-                applied()
-                step.footer?.let(::noteCodexFooter)
-                pollNow++
-            }
-            is CodexPickStep.Picker -> if (step.picker.title in shown) {
-                closeCodexPickerHere()
-            } else {
-                codexStep = CodexStep(step.picker, shown + step.picker.title, applied)
-            }
-        }
+    // Goes on from a pick: another step of Codex's shows here. One that comes
+    // back to one shown before (Cancel in the Full Access question) is closed,
+    // and nothing changes, as at the desk.
+    fun followCodex(step: CodexPickStep, shown: List<String>) {
+        if (step !is CodexPickStep.Picker) return
+        if (step.picker.title in shown) closeCodexPickerHere() else codexStep = CodexStep(step.picker, shown + step.picker.title)
     }
 
     // A row of the step shown: `s` where Codex offers it, else Enter.
     fun pickCodex(step: CodexStep, row: Int) {
         codexStep = null
-        val live = agent ?: return
-        beginSwitch()
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { context.remote.pickCodexRow(live, step.picker, row) } }
-            endSwitch()
-            result.onSuccess { followCodex(it, step.shown, step.applied) }.onFailure {
-                error = switchFailure(it, step.picker.rows.getOrNull(row)?.label)
-                pollNow++
-            }
-        }
+        val label = step.picker.rows.getOrNull(row)?.label
+        drive(label, { context.remote.pickCodexRow(it, step.picker, row) }, goesOn = true) { followCodex(it, step.shown) }
     }
 
     // Picks `preset` in Codex's `/permissions`, as at the desk. Full Access
     // asks first; that question shows in Codex's words.
     fun switchCodexPermissions(preset: String) {
-        val live = agent ?: return
         val label = AgentStartOptions.codexPresetLabel(preset) ?: return
-        if (busy) return
-        beginSwitch()
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val picker = context.remote.openCodexPicker(live, "/permissions")
-                    val row = picker.indexOf(label) ?: run {
-                        runCatching { context.remote.closeCodexPicker(live) }
-                        throw HerdrError(ClaudeLiveSwitch.CHOICE_MISSING, "Codex's menu has no \"$label\"")
-                    }
-                    if (picker.rows[row].isCurrent) {
-                        context.remote.closeCodexPicker(live)
-                        picker.title to CodexPickStep.Done(null)
-                    } else {
-                        picker.title to context.remote.pickCodexRow(live, picker, row)
-                    }
-                }
+        drive(label, { live ->
+            val picker = context.remote.openCodexPicker(live, "/permissions")
+            val row = picker.indexOf(label) ?: run {
+                runCatching { context.remote.closeCodexPicker(live) }
+                throw HerdrError(ClaudeLiveSwitch.CHOICE_MISSING, "Codex's menu has no \"$label\"")
             }
-            endSwitch()
-            result.onSuccess { (title, step) ->
-                followCodex(step, listOf(title)) {
-                    switchedPreset = preset
-                    switchedPresetRun = transcript?.run
-                }
-            }.onFailure {
-                error = switchFailure(it, label)
-                pollNow++
+            if (picker.rows[row].isCurrent) {
+                context.remote.closeCodexPicker(live)
+                picker.title to CodexPickStep.Done
+            } else {
+                picker.title to context.remote.pickCodexRow(live, picker, row)
             }
-        }
+        }) { (title, step) -> followCodex(step, listOf(title)) }
     }
 
     // Codex's `/model`: its steps (the models, a model's reasoning levels,
-    // "More reasoning…") show one after another in Codex's words. Back at the
-    // box, the footer says what the session runs.
-    fun openCodexModelPicker() {
-        val live = agent ?: return
-        if (busy) return
-        beginSwitch()
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { context.remote.openCodexPicker(live, "/model") } }
-            endSwitch()
-            result.onSuccess { picker -> codexStep = CodexStep(picker, listOf(picker.title)) {} }
-                .onFailure { error = switchFailure(it, null) }
-        }
+    // "More reasoning…") show one after another in Codex's words.
+    fun openCodexModelPicker() = drive(null, { context.remote.openCodexPicker(it, "/model") }) { picker ->
+        codexStep = CodexStep(picker, listOf(picker.title))
     }
 
     // Shift+Tab, as at the desk: Codex cycles Default and Plan.
-    fun setCodexPlanHere(on: Boolean) {
-        val live = agent ?: return
-        if (busy) return
-        beginSwitch()
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { context.remote.setCodexPlan(live, on) } }
-            endSwitch()
-            result.onSuccess(::noteCodexFooter).onFailure { error = switchFailure(it, null) }
-            pollNow++
-        }
-    }
+    fun setCodexPlanHere(on: Boolean) = drive(null, { context.remote.setCodexPlan(it, on) })
 
     // ---- A running Grok Build or Antigravity CLI: its own keys and pickers ----
 
@@ -1463,31 +1135,14 @@ internal fun AgentSessionScreen(
     // Shift+Tab until the screen shows `mode`, as at the desk; `title` names it.
     fun switchLiveMode(mode: String, title: String) {
         if (agent == null || busy) return
-        confirmSaves(context.kind.liveModeSaves(liveLook?.mode, mode), "Shift+Tab") {
-            val live = agent ?: return@confirmSaves
-            if (busy) return@confirmSaves
-            beginSwitch()
-            scope.launch {
-                val result = withContext(Dispatchers.IO) { runCatching { context.remote.setLiveMode(live, mode) } }
-                endSwitch()
-                result.onSuccess { liveLook = it }.onFailure {
-                    error = switchFailure(it, title)
-                    refreshLiveLook(tries = 6)
-                }
-                pollNow++
-            }
+        confirmSaves(context.kind.liveModeSaves(runs.mode, mode), "Shift+Tab") {
+            drive(title, { context.remote.setLiveMode(it, mode) })
         }
     }
 
     fun closeLivePickerHere() {
         liveStep = null
-        val live = agent ?: return
-        beginSwitch()
-        scope.launch {
-            withContext(Dispatchers.IO) { runCatching { context.remote.closeLivePicker(live) } }
-            endSwitch()
-            pollNow++
-        }
+        drive(null, { runCatching { context.remote.closeLivePicker(it) } }, goesOn = true)
     }
 
     // The agent's `/model` or `/effort`: its steps show one after another in
@@ -1496,40 +1151,14 @@ internal fun AgentSessionScreen(
         if (agent == null || busy) return
         val keys = if (choice == AgentLiveChoice.EFFORT) "/effort" else "/model"
         confirmSaves(context.kind.liveSwitchSaves(AgentLiveSwitch.MODEL), keys) {
-            val live = agent ?: return@confirmSaves
-            if (busy) return@confirmSaves
-            beginSwitch()
-            scope.launch {
-                val result = withContext(Dispatchers.IO) { runCatching { context.remote.openLivePicker(live, choice) } }
-                endSwitch()
-                result.onSuccess { liveStep = it }.onFailure {
-                    error = switchFailure(it, null)
-                    pollNow++
-                }
-            }
+            drive(null, { context.remote.openLivePicker(it, choice) }) { liveStep = it }
         }
     }
 
     fun pickLive(step: AgentLiveStep, row: Int) {
         liveStep = null
-        val live = agent ?: return
-        beginSwitch()
-        scope.launch {
-            val result = withContext(Dispatchers.IO) { runCatching { context.remote.pickLiveRow(live, step, row) } }
-            endSwitch()
-            result.onSuccess { outcome ->
-                when (outcome) {
-                    is AgentLiveOutcome.Step -> liveStep = outcome.step
-                    is AgentLiveOutcome.Done -> {
-                        val look = outcome.look
-                        if (look != null) liveLook = look else refreshLiveLook(tries = 6)
-                        pollNow++
-                    }
-                }
-            }.onFailure {
-                error = switchFailure(it, step.rows.getOrNull(row))
-                pollNow++
-            }
+        drive(step.rows.getOrNull(row), { context.remote.pickLiveRow(it, step, row) }, goesOn = true) { outcome ->
+            if (outcome is AgentLiveOutcome.Step) liveStep = outcome.step
         }
     }
 
@@ -1654,7 +1283,6 @@ internal fun AgentSessionScreen(
                 // moved the messages on their way, the line taken back and what
                 // commands printed.
                 lastEarlierEntries.set(moved)
-                switchedAt = switchedAt?.let { it + moved }
                 expandedRuns = expandedRuns.map { it + moved }.toSet()
                 openOutputs = openOutputs.map { it + moved }.toSet()
                 openInputs = openInputs.map { it + moved }.toSet()
@@ -1974,30 +1602,13 @@ internal fun AgentSessionScreen(
     }
 
     val title = session?.displayTitle ?: agent?.sessionTitle ?: context.kind.displayName
-    val run = transcript?.run
-    // The model and effort the latest answer ran at, as the log says, or as a
-    // switch from here set them since; and the permission mode.
-    // For Codex, the model as its footer names it, and Plan mode before the
-    // permissions: the line is cut at its end.
-    val subtitle = (
-        if (context.kind == AgentKind.CODEX) {
-            listOfNotNull(
-                codexModelName(),
-                codexEffort()?.let { stringResource(R.string.agent_effort_value, effortTitle(it)) },
-                if (codexFooter?.plan == true) stringResource(R.string.agent_mode_plan) else null,
-            )
-        } else if (context.kind.switchesLive) {
-            // As the screen names them: "Grok 4.7", "Gemini 4 Neon".
-            listOfNotNull(
-                liveLook?.model,
-                liveLook?.effort?.let { stringResource(R.string.agent_effort_value, effortTitle(it)) },
-            )
-        } else {
-            listOfNotNull(
-                switchedModel?.let { AgentSettingsCopy.modelTitle(it) } ?: run?.model?.let(AgentModelName::display),
-                (switchedEffort ?: run?.effort)?.let { stringResource(R.string.agent_effort_value, effortTitle(it)) },
-            )
-        } + listOfNotNull(shownMode()?.takeIf { AgentStartOptions.appliesTo(context.kind) }?.let { modeTitle(it) })
+    // What the session runs: its model as the agent names it, the effort, Codex's
+    // Plan mode before its permissions (the line is cut at its end), the mode.
+    val subtitle = listOfNotNull(
+        runs.model,
+        runs.effort?.let { stringResource(R.string.agent_effort_value, effortTitle(it)) },
+        if (runs.plan) stringResource(R.string.agent_mode_plan) else null,
+        runs.mode?.let { modeTitle(it) },
     ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
     val status = agent?.status
     // While the agent works, the transcript ends in a line saying so and for
@@ -2012,7 +1623,7 @@ internal fun AgentSessionScreen(
     }
     // A message sent from here a moment ago may not be in the log yet: the
     // turn it starts is timed from it, not from the one before.
-    val activityStart = listOfNotNull(run?.promptAtMillis ?: openedAt.takeIf { startedWith != null }, lastSentAt).maxOrNull()
+    val activityStart = listOfNotNull(transcript?.promptAtMillis ?: openedAt.takeIf { startedWith != null }, lastSentAt).maxOrNull()
     val elapsed = activityStart?.let { now - it }?.takeIf { it > -60_000 && it < 24 * 3600_000L }?.coerceAtLeast(0)
     // Claude Code's own line, as the terminal shows it, ticking on from when
     // it was read; read again every poll while it works.
@@ -2257,12 +1868,10 @@ internal fun AgentSessionScreen(
                         modifier = Modifier.testTag("xfiles_agent_session_more"),
                     ) {
                         menu = true
-                        // The footer's mode is on Claude Code's screen, not in the log: read it as the menu opens.
-                        if (liveControls) readFooter()
-                        // Codex's footer names its model, effort and Plan mode.
-                        if (codexControls) refreshCodexFooter()
-                        // Grok's box edge and the Antigravity CLI's footer name what they run.
-                        if (agentLiveControls) refreshLiveLook()
+                        // It shows what the session runs, which the desk may have switched since the last look.
+                        agent?.let { live ->
+                            scope.launch { withContext(Dispatchers.IO) { runCatching { conversation.readScreen(live) } }.onSuccess { runs = it } }
+                        }
                     }
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false; menuChoice = null; menuLive = null }) {
@@ -2277,13 +1886,13 @@ internal fun AgentSessionScreen(
                         } else {
                             liveAgent.status.acceptsPrompt
                         }
-                        AgentLiveModeItems(context.kind, liveLook?.mode, open) { mode, title ->
+                        AgentLiveModeItems(context.kind, runs.mode, open) { mode, title ->
                             menu = false
                             menuLive = null
                             switchLiveMode(mode, title)
                         }
                     } else if (live != null && liveAgent != null && context.kind == AgentKind.CODEX) {
-                        AgentCodexPresetItems(current = shownMode(), idle = liveAgent.status.acceptsPrompt) { preset ->
+                        AgentCodexPresetItems(current = runs.mode, idle = liveAgent.status.acceptsPrompt) { preset ->
                             menu = false
                             menuLive = null
                             switchCodexPermissions(preset)
@@ -2292,9 +1901,9 @@ internal fun AgentSessionScreen(
                         AgentLiveChoiceItems(
                             choice = live,
                             current = when (live) {
-                                AgentStartChoice.PERMISSIONS -> shownMode()
-                                AgentStartChoice.MODEL -> shownModelAlias()
-                                AgentStartChoice.EFFORT -> shownEffort()
+                                AgentStartChoice.PERMISSIONS -> runs.mode
+                                AgentStartChoice.MODEL -> runs.alias
+                                AgentStartChoice.EFFORT -> runs.effort
                             },
                             idle = liveAgent.status.acceptsPrompt,
                             blocked = liveAgent.status == HerdrAgentStatus.BLOCKED,
@@ -2369,10 +1978,10 @@ internal fun AgentSessionScreen(
                             HorizontalDivider()
                             StartOptionMenuItem(
                                 stringResource(R.string.agent_permissions),
-                                shownMode()?.let { modeTitle(it) },
+                                runs.mode?.let { modeTitle(it) },
                                 "xfiles_agent_live_permissions",
                             ) { menuLive = AgentStartChoice.PERMISSIONS }
-                            val now = listOfNotNull(codexModelName(), codexEffort()?.let { effortTitle(it) }).joinToString(" · ")
+                            val now = listOfNotNull(runs.model, runs.effort?.let { effortTitle(it) }).joinToString(" · ")
                             DropdownMenuItem(
                                 text = {
                                     Column(Modifier.padding(vertical = 6.dp)) {
@@ -2394,28 +2003,27 @@ internal fun AgentSessionScreen(
                                 },
                                 modifier = Modifier.testTag("xfiles_agent_codex_model_effort"),
                             )
-                            val planOn = codexFooter?.plan ?: false
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.agent_mode_plan)) },
-                                trailingIcon = { if (planOn) Icon(Icons.Outlined.Check, contentDescription = null) },
+                                trailingIcon = { if (runs.plan) Icon(Icons.Outlined.Check, contentDescription = null) },
                                 enabled = liveAgent?.status != HerdrAgentStatus.BLOCKED,
                                 onClick = {
                                     menu = false
-                                    setCodexPlanHere(!planOn)
+                                    setCodexPlanHere(!runs.plan)
                                 },
                                 modifier = Modifier.testTag("xfiles_agent_codex_plan"),
                             )
                         } else if (agentLiveControls) {
                             val idle = agent?.status?.acceptsPrompt == true
                             val waiting = stringResource(R.string.agent_live_switch_idle_only, context.kind.displayName)
-                            val effortNow = liveLook?.effort?.let { effortTitle(it) }
+                            val effortNow = runs.effort?.let { effortTitle(it) }
                             HorizontalDivider()
                             StartOptionMenuItem(
                                 stringResource(R.string.agent_permissions),
-                                liveLook?.mode?.let { modeTitle(it) },
+                                runs.mode?.let { modeTitle(it) },
                                 "xfiles_agent_live_permissions",
                             ) { menuLive = AgentStartChoice.PERMISSIONS }
-                            val now = listOfNotNull(liveLook?.model, effortNow).joinToString(" · ")
+                            val now = listOfNotNull(runs.model, effortNow).joinToString(" · ")
                             LiveActionItem(
                                 stringResource(R.string.agent_codex_model_effort),
                                 if (idle) now.ifEmpty { null } else waiting,
@@ -2438,17 +2046,17 @@ internal fun AgentSessionScreen(
                             HorizontalDivider()
                             StartOptionMenuItem(
                                 stringResource(R.string.agent_permissions),
-                                shownMode()?.let { modeTitle(it) },
+                                runs.mode?.let { modeTitle(it) },
                                 "xfiles_agent_live_permissions",
                             ) { menuLive = AgentStartChoice.PERMISSIONS }
                             StartOptionMenuItem(
                                 stringResource(R.string.agent_model),
-                                switchedModel?.let { AgentSettingsCopy.modelTitle(it) } ?: run?.model?.let(AgentModelName::display),
+                                runs.model,
                                 "xfiles_agent_live_model",
                             ) { menuLive = AgentStartChoice.MODEL }
                             StartOptionMenuItem(
                                 stringResource(R.string.agent_effort),
-                                shownEffort()?.let { effortTitle(it) },
+                                runs.effort?.let { effortTitle(it) },
                                 "xfiles_agent_live_effort",
                             ) { menuLive = AgentStartChoice.EFFORT }
                         }

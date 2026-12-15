@@ -32,12 +32,6 @@ extension SessionTranscript.Agent {
     }
 }
 
-extension SessionTranscript.Run {
-    init(_ run: FfiTranscriptRun) {
-        self.init(model: run.model, effort: run.effort, permissionMode: run.permissionMode, promptAt: coreDate(run.promptAtMillis))
-    }
-}
-
 extension SessionTranscript.Entry {
     init(_ entry: FfiEntry) {
         let kind: Kind = switch entry.kind {
@@ -92,7 +86,7 @@ extension SessionTranscript {
             agent: Agent(transcript.agent),
             title: transcript.title,
             entries: entries ?? transcript.entries.map(Entry.init),
-            run: Run(transcript.run),
+            promptAt: coreDate(transcript.promptAtMillis),
             openCalls: Set(transcript.openCalls)
         )
     }

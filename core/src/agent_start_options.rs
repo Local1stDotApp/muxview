@@ -298,6 +298,31 @@ impl AgentStartOptions {
 pub struct AgentModelName;
 
 impl AgentModelName {
+    /// The model `id` names in a log of `kind`, as that agent's screen shows
+    /// it: "Opus 5.5", "GPT-6-Luna", "Grok 4.7", "Gemini 4 Neon".
+    pub fn on_screen(kind: AgentKind, id: &str) -> String {
+        match kind {
+            AgentKind::Claude => Self::display(id),
+            AgentKind::Codex => CodexModelCatalog::display_name(id, None),
+            AgentKind::Grok | AgentKind::Agy => {
+                if !id.starts_with("grok-") && !id.starts_with("gemini-") {
+                    return id.to_string();
+                }
+                // Grok Build's own: `grok-4.7-build`.
+                let words = id.strip_suffix("-build").unwrap_or(id).split('-');
+                let words: Vec<String> = words
+                    .map(|word| {
+                        let mut letters = word.chars();
+                        letters.next().map_or_else(String::new, |first| {
+                            first.to_uppercase().chain(letters).collect()
+                        })
+                    })
+                    .collect();
+                words.join(" ")
+            }
+        }
+    }
+
     pub fn display(id: &str) -> String {
         let mut rest = id.trim();
         let mut suffix = "";

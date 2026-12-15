@@ -97,29 +97,11 @@ public struct SessionTranscript: Equatable, Sendable {
         }
     }
 
-    /// What the log says about the run itself, as of its last line.
-    public struct Run: Equatable, Sendable {
-        /// The model of the latest answer, as the API names it (`claude-opus-5-5`).
-        public var model: String?
-        /// The effort the latest answer ran at (`low` … `max`).
-        public var effort: String?
-        /// Claude Code's permission mode (`default`, `bypassPermissions`…).
-        public var permissionMode: String?
-        /// When the latest message was typed: the start of the turn in progress.
-        public var promptAt: Date?
-
-        public init(model: String? = nil, effort: String? = nil, permissionMode: String? = nil, promptAt: Date? = nil) {
-            self.model = model
-            self.effort = effort
-            self.permissionMode = permissionMode
-            self.promptAt = promptAt
-        }
-    }
-
     public let agent: Agent
     public let title: String?
     public let entries: [Entry]
-    public let run: Run
+    /// When the latest message was typed: the start of the turn in progress.
+    public let promptAt: Date?
     /// The calls the log holds without their result, by id: under way, or
     /// cut off with the process that made them. Claude Code writes most
     /// calls when they end, with their result (2.1.333), and some as they
@@ -127,11 +109,11 @@ public struct SessionTranscript: Equatable, Sendable {
     /// is done (`toolsUnderWay`).
     public let openCalls: Set<String>
 
-    public init(agent: Agent, title: String?, entries: [Entry], run: Run = Run(), openCalls: Set<String> = []) {
+    public init(agent: Agent, title: String?, entries: [Entry], promptAt: Date? = nil, openCalls: Set<String> = []) {
         self.agent = agent
         self.title = title
         self.entries = entries
-        self.run = run
+        self.promptAt = promptAt
         self.openCalls = openCalls
     }
 

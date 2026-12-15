@@ -127,33 +127,29 @@ final class SessionTranscriptTests: XCTestCase {
         ])
     }
 
-    func testClaudeCodeRunSaysModelEffortModeAndTurnStart() throws {
+    func testTheTurnStartsWithTheLatestMessage() throws {
         let log = [
-            #"{"type":"permission-mode","permissionMode":"bypassPermissions","sessionId":"s"}"#,
             #"{"type":"user","timestamp":"2026-11-13T15:49:40.000Z","message":{"role":"user","content":"First question"}}"#,
             #"{"type":"assistant","timestamp":"2026-11-13T15:49:52.104Z","effort":"high","message":{"model":"claude-sonnet-5-5","role":"assistant","content":[{"type":"text","text":"Answer"}]}}"#,
             #"{"type":"user","timestamp":"2026-11-13T15:50:10.250Z","message":{"role":"user","content":[{"type":"text","text":"Second question"}]}}"#,
             #"{"type":"assistant","timestamp":"2026-11-13T15:50:11Z","effort":"xhigh","message":{"model":"claude-opus-5-5","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}"#,
-            // A tool's result, a note for the model, a subagent and a message
-            // Claude Code wrote itself say nothing about the run.
+            // A tool's result, a note for the model, a subagent and what
+            // Claude Code wrote itself start no turn.
             #"{"type":"user","timestamp":"2026-11-13T15:50:12Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"a"}]}}"#,
             #"{"type":"user","isMeta":true,"timestamp":"2026-11-13T15:50:13Z","message":{"role":"user","content":"note"}}"#,
             #"{"type":"assistant","isSidechain":true,"effort":"low","timestamp":"2026-11-13T15:50:14Z","message":{"model":"claude-haiku-5-5","role":"assistant","content":[{"type":"text","text":"sub"}]}}"#,
             #"{"type":"assistant","timestamp":"2026-11-13T15:50:15Z","message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"No response requested."}]}}"#,
             #"{"type":"user","timestamp":"2026-11-13T15:50:16Z","message":{"role":"user","content":"<local-command-stdout>Set model</local-command-stdout>"}}"#,
         ].joined(separator: "\n")
-        let run = try XCTUnwrap(SessionTranscript.parse(log)).run
-        XCTAssertEqual(run.model, "claude-opus-5-5")
-        XCTAssertEqual(run.effort, "xhigh")
-        XCTAssertEqual(run.permissionMode, "bypassPermissions")
-        XCTAssertEqual(try XCTUnwrap(run.promptAt).timeIntervalSince1970, 1_794_585_010.25, accuracy: 0.001)
+        let promptAt = try XCTUnwrap(SessionTranscript.parse(log)?.promptAt)
+        XCTAssertEqual(promptAt.timeIntervalSince1970, 1_794_585_010.25, accuracy: 0.001)
 
-        // Read in two pieces, the run is the same.
+        // Read in two pieces, it is the same.
         var scanner = SessionTranscriptScanner()
         let data = Data(log.utf8)
         scanner.feed(data.prefix(700))
         scanner.feed(data.dropFirst(700))
-        XCTAssertEqual(scanner.finish()?.run, run)
+        XCTAssertEqual(scanner.finish()?.promptAt, promptAt)
     }
 
     func testAFoldedRunOfToolsReadsLikeClaudeCode() {
@@ -192,43 +188,6 @@ final class SessionTranscriptTests: XCTestCase {
             Entry(kind: .tool(name: "exec"), text: #"sleep 40 && echo "finished"; ls"#),
             Entry(kind: .note, text: "Conversation interrupted - use /feedback if something went wrong"),
         ])
-    }
-
-    func testCodexRunComesFromTurnContext() throws {
-        let log = [
-            #"{"timestamp":"2026-11-13T08:00:00.000Z","type":"turn_context","payload":{"cwd":"/w","model":"gpt-5-codex","effort":"medium"}}"#,
-            #"{"timestamp":"2026-11-13T08:00:01.500Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Fix it"}]}}"#,
-            #"{"timestamp":"2026-11-13T08:00:09.000Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done"}]}}"#,
-        ].joined(separator: "\n")
-        let run = try XCTUnwrap(SessionTranscript.parse(log)).run
-        XCTAssertEqual(run.model, "gpt-5-codex")
-        XCTAssertEqual(run.effort, "medium")
-        XCTAssertNil(run.permissionMode)
-        XCTAssertEqual(try XCTUnwrap(run.promptAt).timeIntervalSince1970, 1_794_556_801.5, accuracy: 0.001)
-    }
-
-    /// Codex CLI 0.169 writes the turn's permissions too: its `/permissions` preset.
-    func testCodexRunNamesItsPermissionPreset() throws {
-        func preset(_ context: String) throws -> String? {
-            let log = [
-                #"{"timestamp":"2026-11-15T06:38:10.000Z","type":"turn_context","payload":{"cwd":"/w","model":"gpt-6-luna",\#(context)}}"#,
-                #"{"timestamp":"2026-11-15T06:38:11.000Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Hi"}]}}"#,
-            ].joined(separator: "\n")
-            return try XCTUnwrap(SessionTranscript.parse(log)).run.permissionMode
-        }
-        XCTAssertEqual(
-            try preset(#""approval_policy":"on-request","approvals_reviewer":"user","sandbox_policy":{"type":"workspace-write","network_access":false}"#),
-            AgentStartOptions.codexAsk
-        )
-        XCTAssertEqual(
-            try preset(#""approval_policy":"never","approvals_reviewer":"user","sandbox_policy":{"type":"danger-full-access"}"#),
-            AgentStartOptions.codexFullAccess
-        )
-        XCTAssertEqual(
-            try preset(#""approval_policy":"on-request","approvals_reviewer":"user","sandbox_policy":{"type":"read-only"}"#),
-            AgentStartOptions.codexReadOnly
-        )
-        XCTAssertNil(try preset(#""approval_policy":"untrusted","sandbox_policy":{"type":"workspace-write"}"#))
     }
 
     func testPastedTextShowsWithoutItsWrapper() throws {
