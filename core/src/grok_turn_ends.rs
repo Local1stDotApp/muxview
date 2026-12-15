@@ -76,7 +76,7 @@ impl GrokTurnEnds {
     /// that is not the command's, or one cut short on the way: the next
     /// reading asks again from where this one stood.
     pub fn read(output: &[u8], reading: &GrokTurnEndsReading) -> Option<GrokTurnEndsReading> {
-        let text = String::from_utf8_lossy(output).into_owned();
+        let text = String::from_utf8_lossy(output);
         let lines = split_lines(&text);
         let header = *lines.first()?;
         if header == "xf-no-ends" {

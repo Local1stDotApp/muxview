@@ -122,7 +122,7 @@ impl AgentLogRange {
     /// The offset `find_script` printed; None for none. Fails on another
     /// reply.
     pub fn parse_find(output: &[u8]) -> Result<Option<i64>> {
-        let decoded = String::from_utf8_lossy(output).into_owned();
+        let decoded = String::from_utf8_lossy(output);
         let text = decoded.trim();
         if text == "xf-none" {
             return Ok(None);
@@ -135,10 +135,10 @@ impl AgentLogRange {
 
     pub fn parse(output: &[u8]) -> Option<AgentLogRangeReply> {
         let Some(newline) = output.iter().position(|&byte| byte == b'\n') else {
-            let text = String::from_utf8_lossy(output).into_owned();
+            let text = String::from_utf8_lossy(output);
             return (text.trim() == "xf-missing").then_some(AgentLogRangeReply::Missing);
         };
-        let header = String::from_utf8_lossy(&output[..newline]).into_owned();
+        let header = String::from_utf8_lossy(&output[..newline]);
         if header == "xf-missing" {
             return Some(AgentLogRangeReply::Missing);
         }
@@ -226,7 +226,7 @@ impl AgentPacked {
         let Some(newline) = output.iter().position(|&byte| byte == b'\n') else {
             return Err(AgentError::io(NO_HEADER));
         };
-        let header = String::from_utf8_lossy(&output[..newline]).into_owned();
+        let header = String::from_utf8_lossy(&output[..newline]);
         let rest = &output[newline + 1..];
         match header.trim_matches(['\r', ' ']) {
             "xf-gz" if rest.is_empty() => Ok(Vec::new()),
