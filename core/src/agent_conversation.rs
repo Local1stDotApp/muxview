@@ -2011,8 +2011,9 @@ impl AgentConversation {
     }
 
     /// The messages queued at the desk, as the log holds them, without the
-    /// ones sent from a client that wait in the agent's queue: a long one
-    /// the log cut with an ellipsis counts by its start.
+    /// ones sent from a client: the log may have one while it is still being
+    /// handed over, and a long one the log cut with an ellipsis counts by its
+    /// start.
     pub fn desk_queued(
         transcript: Option<&SessionTranscript>,
         outbox: &[AgentOutboxMessage],
@@ -2021,7 +2022,7 @@ impl AgentConversation {
             .map(|transcript| transcript.queued.clone())
             .unwrap_or_default();
         for message in outbox {
-            if message.state != AgentOutboxState::Queued {
+            if message.state == AgentOutboxState::Waiting {
                 continue;
             }
             let typed = squashed(&message.text);

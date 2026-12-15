@@ -245,13 +245,8 @@ fn claude_code_queue_and_mid_turn_messages() {
         r#"{"type":"queue-operation","operation":"enqueue","timestamp":"2026-10-22T04:28:53.400Z","sessionId":"s","content":"<task-notification>\nBackground job done\n</task-notification>"}"#,
     ];
     let queued_now = read(&start).expect("a conversation");
-    assert_eq!(
-        queued_now.queued,
-        [
-            "Also run the tests",
-            "<task-notification>\nBackground job done\n</task-notification>"
-        ]
-    );
+    // The CLI's own notice waits in the queue too, but nobody typed it.
+    assert_eq!(queued_now.queued, ["Also run the tests"]);
     assert_eq!(users(&queued_now), ["Fix the build"]);
 
     let mut lines = start.to_vec();
@@ -281,15 +276,18 @@ fn claude_code_queue_and_mid_turn_messages() {
 
     // A line still being written waits for its line end.
     let mut scanner = Scanner::default();
-    scanner.feed(start.join("\n").as_bytes());
-    assert_eq!(
-        scanner.snapshot().expect("a conversation").queued,
-        ["Also run the tests"]
+    scanner.feed(start[..3].join("\n").as_bytes());
+    assert!(
+        scanner
+            .snapshot()
+            .expect("a conversation")
+            .queued
+            .is_empty()
     );
     scanner.feed(b"\n");
     assert_eq!(
         scanner.snapshot().expect("a conversation").queued,
-        queued_now.queued
+        ["Also run the tests"]
     );
 }
 

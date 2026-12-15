@@ -165,6 +165,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// Messages sent from here that the log does not show yet; the
     /// conversation shows them after the log's own, marked as on their way.
     private var outbox = AgentOutbox()
+    /// Messages typed at the desk that the agent holds for its next step.
+    private var deskQueue: [String] = []
     /// The first message's place in the outbox.
     private var firstMessageId: Int?
     /// The screen is going for good (popped, replaced, or the agent app
@@ -2356,8 +2358,13 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         )
     }
 
+    /// What the agent has not taken yet: typed at the desk, then sent from
+    /// here.
     private var outgoing: [TranscriptView.Outgoing] {
-        outbox.messages.map { message in
+        let queued = deskQueue.map {
+            TranscriptView.Outgoing(text: $0, status: MuxviewL10n.string("agent_message_queued"))
+        }
+        return queued + outbox.messages.map { message in
             let status: String
             switch message.state {
             case .waiting, .sending: status = MuxviewL10n.string("agent_message_sending")
@@ -2556,8 +2563,9 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
                 earlierState = .available
             }
         }
-        let shownBefore = (outbox, takenBack, commandOutputs)
+        let shownBefore = (outbox, takenBack, commandOutputs, deskQueue)
         take(look.outgoing)
+        deskQueue = look.queued
         if look.logChanged { logTranscript = look.transcript }
         // Earlier text came in: what points into the conversation moves down
         // with it. The core moved the messages on their way, the line taken
@@ -2586,7 +2594,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         if look.turnsFinished > turnsFinished { context.host.turnFinished() }
         turnsFinished = look.turnsFinished
         if look.logChanged || prepended > 0 || shownBefore.0 != outbox || shownBefore.1 != takenBack
-            || shownBefore.2 != commandOutputs {
+            || shownBefore.2 != commandOutputs || shownBefore.3 != deskQueue {
             render(prepended: prepended)
         }
         if transcriptView == nil {

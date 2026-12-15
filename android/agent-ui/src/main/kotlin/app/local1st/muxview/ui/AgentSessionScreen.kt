@@ -339,6 +339,8 @@ internal fun AgentSessionScreen(
         }
     }
     var outbox by remember { mutableStateOf(conversation.outgoing().outbox) }
+    // Messages typed at the desk that the agent holds for its next step.
+    var deskQueue by remember { mutableStateOf(emptyList<String>()) }
     // The first message's place in the outbox.
     var firstMessageId by remember { mutableStateOf(initialFirstId) }
     // Turns sent from here, and how many ended with the agent's answer: leaving after one
@@ -664,6 +666,7 @@ internal fun AgentSessionScreen(
             }
         }
         outbox = found.outbox
+        deskQueue = found.queued
         takenBack = found.takenBack?.let { TakenBack(it.index, it.text) }
         commandOutputs = found.commandOutputs.map { CommandOutput(it.after, it.command, it.text) }
         switchedAt?.let { mark ->
@@ -730,7 +733,9 @@ internal fun AgentSessionScreen(
     }.let { withCommandOutputs(it, commandOutputs) }
     // Each run of tool calls folds to one line, as Claude Code folds them.
     val foldedRows = remember(entries, expandedRuns, openOutputs) { TranscriptFold.rows(entries, expandedRuns, openOutputs) }
-    val outgoing = outbox.messages
+    // What the agent has not taken yet: typed at the desk, then sent from here.
+    val outgoing = deskQueue.mapIndexed { index, text -> OutgoingMessage("q$index", text, AgentOutbox.State.QUEUED) } +
+        outbox.messages.map { OutgoingMessage("o${it.id}", it.text, it.state) }
     val workingNow = agent?.status == HerdrAgentStatus.WORKING
     // The run the agent is still in reads as Claude Code words it meanwhile
     // ("Running 1 shell command…"). Only the end of the log is looked at.
@@ -1784,7 +1789,7 @@ internal fun AgentSessionScreen(
         val (key, offset) = restoreAnchor ?: return@LaunchedEffect
         restoreAnchor = null
         val at = foldedRows.indexOfFirst { rowKey(it) == key }.takeIf { it >= 0 }?.let { it + headRows }
-            ?: outgoing.indexOfFirst { "o${it.id}" == key }.takeIf { it >= 0 }?.let { headRows + foldedRows.size + it }
+            ?: outgoing.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { headRows + foldedRows.size + it }
             ?: return@LaunchedEffect
         if (offset >= 0) {
             listState.scrollToItem(at)
@@ -2788,7 +2793,7 @@ internal fun AgentSessionScreen(
                         }
                     }
                     outgoing.forEachIndexed { index, sent ->
-                        item(key = "o${sent.id}") { Box(Modifier.animateItem(fadeOutSpec = null)) { OutgoingEntry(sent, index, rowFind(TranscriptSearch.Place.Outgoing(index))) } }
+                        item(key = sent.key) { Box(Modifier.animateItem(fadeOutSpec = null)) { OutgoingEntry(sent, index, rowFind(TranscriptSearch.Place.Outgoing(index))) } }
                     }
                     activity?.let { line -> item(key = "activity") { Box(Modifier.animateItem(fadeOutSpec = null)) { ActivityLine(line) } } }
                     backgroundLines?.let { lines -> item(key = "background") { Box(Modifier.animateItem(fadeOutSpec = null)) { BackgroundWork(lines) } } }
@@ -3769,13 +3774,16 @@ internal fun codexTime(
     return DateTimeFormatter.ofPattern(day, locale).format(at) + " at " + time
 }
 
+/** A message the agent has not taken yet, and its row's [key] in the list. */
+private data class OutgoingMessage(val key: String, val text: String, val state: AgentOutbox.State)
+
 /**
- * A message sent from here that the log does not have yet: the person's own
- * row, lighter, with where it is beside the speaker. The log's row takes its
- * place once the agent has it.
+ * A message the agent has not taken yet, sent from here or typed at the desk:
+ * the person's own row, lighter, with where it is beside the speaker. The log's
+ * row takes its place once the agent has it.
  */
 @Composable
-private fun OutgoingEntry(sent: AgentOutbox.Message, index: Int, find: RowFind?) {
+private fun OutgoingEntry(sent: OutgoingMessage, index: Int, find: RowFind?) {
     val meta = MaterialTheme.colorScheme.onSurfaceVariant
     val status = stringResource(
         when (sent.state) {

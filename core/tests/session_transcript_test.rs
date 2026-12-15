@@ -71,6 +71,38 @@ fn claude_log() -> String {
 
 // region Transcript cases
 
+/// The queue as a client shows it: what a person typed, without the wrapper
+/// of a paste; not the CLI's notices, nor another session's messages.
+#[test]
+fn the_queue_holds_what_was_typed() {
+    let queued = |content: &str| {
+        let content = Json::from(content);
+        format!(
+            r#"{{"type":"queue-operation","operation":"enqueue","sessionId":"s","content":{content}}}"#
+        )
+    };
+    let log = [
+        r#"{"type":"user","message":{"role":"user","content":"Plant the beans"}}"#.to_string(),
+        queued(
+            "<task-notification>\n<task-id>b1</task-id>\n<summary>Watering ended</summary>\n</task-notification>",
+        ),
+        queued("Water them\ntwice"),
+        queued(
+            "<cross-session-message from=\"uds:/tmp/shed.sock\">\nThe shed is open.\n</cross-session-message>",
+        ),
+        queued("<pasted_content id=\"7\">\nbed one\nbed two\n</pasted_content id=\"7\">"),
+    ];
+    let transcript = parse(&log.join("\n")).unwrap();
+    assert_eq!(
+        vec!["Water them\ntwice", "bed one\nbed two"],
+        transcript.queued
+    );
+    // A notice read in the middle of a turn leaves the queue, not a message.
+    let read = r#"{"type":"queue-operation","operation":"remove","sessionId":"s","content":"<task-notification>\n<task-id>b1</task-id>\n<summary>Watering ended</summary>\n</task-notification>"}"#;
+    let after = parse(&format!("{}\n{read}", log.join("\n"))).unwrap();
+    assert_eq!(transcript.queued, after.queued);
+}
+
 /// A message sent while Claude Code works joins its queue at once, and
 /// reaches the conversation when read: a user line for the next turn, or a
 /// queued_command attachment when read in the middle of one. Shapes from
@@ -84,13 +116,8 @@ fn claude_code_queue_and_mid_turn_messages() {
         r#"{"type":"queue-operation","operation":"enqueue","timestamp":"2026-10-22T04:28:53.400Z","sessionId":"s","content":"<task-notification>\nBackground job done\n</task-notification>"}"#,
     ];
     let queued_now = parse(&start.join("\n")).unwrap();
-    assert_eq!(
-        vec![
-            "Also run the tests",
-            "<task-notification>\nBackground job done\n</task-notification>"
-        ],
-        queued_now.queued
-    );
+    // The CLI's own notice waits in the queue too, but nobody typed it.
+    assert_eq!(vec!["Also run the tests"], queued_now.queued);
     assert_eq!(vec!["Fix the build"], users(&queued_now.entries));
 
     let mut read = start.clone();

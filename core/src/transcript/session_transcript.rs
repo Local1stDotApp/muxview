@@ -640,7 +640,7 @@ impl SessionTranscriptScanner {
             title: self.title.clone(),
             entries: shown,
             run: self.run.clone(),
-            queued: self.queue.clone(),
+            queued: self.queue.iter().filter_map(|raw| typed(raw)).collect(),
             taken_back_messages: self.taken_back_messages,
             background: self.background.clone(),
             open_calls: self.open_calls.clone(),
@@ -4269,6 +4269,33 @@ fn clipped(text: &str, limit: i32) -> String {
 }
 
 /// What a command printed, which Claude Code logs as a user line.
+/// What a person typed in a line that doesn't say who wrote it; None for the
+/// shapes the CLI writes itself (a task that ended, another session's
+/// message), which its queue holds too.
+fn typed(raw: &str) -> Option<String> {
+    type Rules = ClaudeTranscriptRules;
+    let mut text = raw.to_string();
+    for tag in Rules::REMOVED_TAGS {
+        text = removing_spans(tag, &text);
+    }
+    let trimmed = trim_space_or_newline(&text);
+    let written_by_cli = Rules::NOTE_TEXTS_WITHOUT_ORIGIN.contains(&trimmed)
+        || Rules::NOTE_TAGS_WITHOUT_ORIGIN
+            .iter()
+            .any(|(tag, _)| trimmed.starts_with(&format!("<{tag}>")))
+        || Rules::HIDDEN_PREFIXES_WITHOUT_ORIGIN
+            .iter()
+            .any(|prefix| trimmed.starts_with(prefix));
+    if written_by_cli {
+        return None;
+    }
+    for tag in Rules::UNWRAPPED_TAGS {
+        text = SessionTranscriptScanner::unwrapping(tag, &text);
+    }
+    let text = trim_space_or_newline(&text);
+    (!text.is_empty()).then(|| text.to_string())
+}
+
 fn is_output(text: &str) -> bool {
     ClaudeTranscriptRules::OUTPUT_TAGS
         .iter()

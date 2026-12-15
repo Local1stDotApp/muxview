@@ -339,11 +339,17 @@ fn the_queue_shows_only_what_was_not_sent_from_a_client() {
         AgentConversation::desk_queued(Some(&transcript), &outbox),
         ["typed  at\nthe desk"]
     );
-    // A message on its way but not read off the queue yet keeps the queue as
-    // it is.
+    // Claude Code has it in its queue before the client hears that it
+    // arrived: it shows once, as sending.
     let sending = [queued(1, "Run the tests", AgentOutboxState::Sending)];
     assert_eq!(
         AgentConversation::desk_queued(Some(&transcript), &sending),
+        ["typed  at\nthe desk"]
+    );
+    // One that has not been sent is not the one in the queue.
+    let waiting = [queued(1, "Run the tests", AgentOutboxState::Waiting)];
+    assert_eq!(
+        AgentConversation::desk_queued(Some(&transcript), &waiting),
         transcript.queued
     );
     // The log keeps the start of a long message, cut with an ellipsis.
