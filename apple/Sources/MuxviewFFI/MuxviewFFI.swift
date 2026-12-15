@@ -711,7 +711,10 @@ public protocol FfiAgentConversationProtocol: AnyObject, Sendable {
     
     /**
      * The messages on their way as they stand now, without a look: what a
-     * send shows at once.
+     * send shows at once, next to the log the app holds. A look under way
+     * may have read further: a message it found there stays here until that
+     * look hands the log over, or on a slow link it would show nowhere
+     * meanwhile. What points into the log waits the same way.
      */
     func outbox()  -> FfiOutboxNow
     
@@ -939,7 +942,10 @@ open func noteSent(text: String)  {try! rustCall() {
     
     /**
      * The messages on their way as they stand now, without a look: what a
-     * send shows at once.
+     * send shows at once, next to the log the app holds. A look under way
+     * may have read further: a message it found there stays here until that
+     * look hands the log over, or on a slow link it would show nowhere
+     * meanwhile. What points into the log waits the same way.
      */
 open func outbox() -> FfiOutboxNow  {
     return try!  FfiConverterTypeFfiOutboxNow_lift(try! rustCall() {
@@ -13268,7 +13274,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_note_sent() != 43910) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_outbox() != 48021) {
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_outbox() != 17653) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_command_output() != 9360) {

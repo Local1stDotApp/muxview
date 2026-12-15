@@ -2036,7 +2036,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_note_sent() and 0xFFFF) != 43910) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_outbox() and 0xFFFF) != 48021) {
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_outbox() and 0xFFFF) != 17653) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_command_output() and 0xFFFF) != 9360) {
@@ -2785,7 +2785,10 @@ public interface FfiAgentConversationInterface {
     
     /**
      * The messages on their way as they stand now, without a look: what a
-     * send shows at once.
+     * send shows at once, next to the log the app holds. A look under way
+     * may have read further: a message it found there stays here until that
+     * look hands the log over, or on a slow link it would show nowhere
+     * meanwhile. What points into the log waits the same way.
      */
     fun `outbox`(): FfiOutboxNow
     
@@ -3107,7 +3110,10 @@ open class FfiAgentConversation: Disposable, AutoCloseable, FfiAgentConversation
     
     /**
      * The messages on their way as they stand now, without a look: what a
-     * send shows at once.
+     * send shows at once, next to the log the app holds. A look under way
+     * may have read further: a message it found there stays here until that
+     * look hands the log over, or on a slow link it would show nowhere
+     * meanwhile. What points into the log waits the same way.
      */override fun `outbox`(): FfiOutboxNow {
             return FfiConverterTypeFfiOutboxNow.lift(
     callWithHandle {

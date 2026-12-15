@@ -13,7 +13,7 @@ use muxview_core::{
     AgentConversationLive, AgentConversationTarget, AgentDialogLayout, AgentHostMemory,
     AgentLiveLook, AgentLiveState, AgentOutboxMessage, AgentOutboxState, AgentRemote,
     ClaudeScreensActivity, ClaudeScreensBackgroundAgent, ClaudeScreensSideQuestion,
-    CodexScreensFooter, HerdrAgent, HerdrAgentStatus,
+    CodexScreensFooter, HerdrAgent, HerdrAgentStatus, SessionTranscript,
 };
 
 use crate::FfiAgentKind;
@@ -302,11 +302,26 @@ fn live(live: AgentConversationLive) -> FfiConversationLive {
 
 // region The conversation
 
-/// Whether the log the app holds is still the one sent: the conversation's
-/// row count at the last look.
+/// What the app holds: the log as the last look gave it, and what shows next
+/// to it.
 #[derive(Default)]
 struct Shown {
+    /// The conversation's row count at that look.
     rows: Option<u64>,
+    log: Option<Arc<SessionTranscript>>,
+    messages: Vec<FfiOutboxMessage>,
+    taken_back: Option<FfiTakenBack>,
+    command_outputs: Vec<AgentCommandOutput>,
+}
+
+impl Shown {
+    /// A look under way has read more of the log than the app holds.
+    fn is_behind(&self, log: Option<&Arc<SessionTranscript>>) -> bool {
+        match (&self.log, log) {
+            (Some(held), Some(log)) => !Arc::ptr_eq(held, log),
+            (held, log) => held.is_some() != log.is_some(),
+        }
+    }
 }
 
 #[derive(uniffi::Object)]
@@ -323,6 +338,12 @@ impl FfiAgentConversation {
         self.shown
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn taken_back(&self) -> Option<FfiTakenBack> {
+        self.conversation
+            .taken_back()
+            .map(|(index, text)| FfiTakenBack { index, text })
     }
 }
 
@@ -366,13 +387,22 @@ impl FfiAgentConversation {
         let rows = self.conversation.rows_revision();
         let shown = self.conversation.shown();
         let version = rows as i64;
+        let messages = outbox(shown.outbox);
+        let taken_back = self.taken_back();
+        let command_outputs = self.conversation.command_outputs();
         // The log goes over only when it changed since what the app holds.
         let (log_changed, change) = {
-            let mut sent = self.shown();
+            let mut held = self.shown();
             let same = have.is_some()
-                && have == sent.rows.map(|rows| rows as i64)
-                && sent.rows == Some(rows);
-            sent.rows = Some(rows);
+                && have == held.rows.map(|rows| rows as i64)
+                && held.rows == Some(rows);
+            *held = Shown {
+                rows: Some(rows),
+                log: shown.transcript.clone(),
+                messages: messages.clone(),
+                taken_back: taken_back.clone(),
+                command_outputs: command_outputs.clone(),
+            };
             if same {
                 (false, None)
             } else {
@@ -397,14 +427,11 @@ impl FfiAgentConversation {
             change,
             version,
             session: shown.session.map(Into::into),
-            outbox: outbox(shown.outbox),
+            outbox: messages,
             queued: shown.queued,
             has_earlier: shown.has_earlier,
-            command_outputs: self.conversation.command_outputs(),
-            taken_back: self
-                .conversation
-                .taken_back()
-                .map(|(index, text)| FfiTakenBack { index, text }),
+            command_outputs,
+            taken_back,
         })
     }
 
@@ -436,16 +463,37 @@ impl FfiAgentConversation {
     }
 
     /// The messages on their way as they stand now, without a look: what a
-    /// send shows at once.
+    /// send shows at once, next to the log the app holds. A look under way
+    /// may have read further: a message it found there stays here until that
+    /// look hands the log over, or on a slow link it would show nowhere
+    /// meanwhile. What points into the log waits the same way.
     pub fn outbox(&self) -> FfiOutboxNow {
         let shown = self.conversation.shown();
+        let mut now = outbox(shown.outbox);
+        let mut held = self.shown();
+        if held.is_behind(shown.transcript.as_ref()) {
+            let before = std::mem::take(&mut held.messages);
+            let mut messages = Vec::with_capacity(before.len() + now.len());
+            for message in before {
+                match now.iter().position(|it| it.id == message.id) {
+                    Some(index) => messages.push(now.remove(index)),
+                    None => messages.push(FfiOutboxMessage {
+                        state: AgentOutboxState::Sent,
+                        ..message
+                    }),
+                }
+            }
+            messages.append(&mut now);
+            now = messages;
+        } else {
+            held.taken_back = self.taken_back();
+            held.command_outputs = self.conversation.command_outputs();
+        }
+        held.messages = now.clone();
         FfiOutboxNow {
-            messages: outbox(shown.outbox),
-            taken_back: self
-                .conversation
-                .taken_back()
-                .map(|(index, text)| FfiTakenBack { index, text }),
-            command_outputs: self.conversation.command_outputs(),
+            messages: now,
+            taken_back: held.taken_back.clone(),
+            command_outputs: held.command_outputs.clone(),
         }
     }
 
@@ -462,6 +510,7 @@ impl FfiAgentConversation {
     /// Message `id` did not reach the agent; the app puts it back in its box.
     pub fn unsent(&self, id: i32) {
         self.conversation.unsent(id);
+        self.shown().messages.retain(|message| message.id != id);
     }
 
     /// Stop went from the app, its box empty.
@@ -527,3 +576,222 @@ impl FfiAgentConversation {
 }
 
 // endregion
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::path::PathBuf;
+    use std::process::{Command, Stdio};
+    use std::sync::{Arc, Condvar, Mutex};
+    use std::time::{Duration, Instant};
+
+    use super::*;
+    use crate::FfiAgentKind;
+
+    const SESSION: &str = "5d0c9a11-7e2b-4c3d-9f10-a1b2c3d4e5f6";
+
+    /// This computer as a server whose Herdr answers only when let.
+    struct SlowHerdr {
+        home: PathBuf,
+        answers: Mutex<bool>,
+        changed: Condvar,
+    }
+
+    impl SlowHerdr {
+        fn let_answer(&self, yes: bool) {
+            *self.answers.lock().expect("the gate") = yes;
+            self.changed.notify_all();
+        }
+    }
+
+    impl FfiAgentHost for SlowHerdr {
+        fn id(&self) -> String {
+            self.home.display().to_string()
+        }
+
+        fn name(&self) -> String {
+            "garden".into()
+        }
+
+        fn uses_herdr(&self) -> bool {
+            true
+        }
+
+        fn uses_rex(&self) -> bool {
+            false
+        }
+
+        fn exec(&self, command: String, _timeout_millis: i64) -> FfiResult<Vec<u8>> {
+            if command.contains("herdr ") {
+                let answers = self.answers.lock().expect("the gate");
+                drop(
+                    self.changed
+                        .wait_while(answers, |answers| !*answers)
+                        .expect("the gate"),
+                );
+                return Err(FfiError::Io {
+                    reason: "no Herdr here".into(),
+                });
+            }
+            let output = Command::new("/bin/sh")
+                .arg("-c")
+                .arg(command)
+                .env("HOME", &self.home)
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .expect("a shell");
+            Ok(output.stdout)
+        }
+    }
+
+    struct Garden {
+        host: Arc<SlowHerdr>,
+        log: PathBuf,
+        conversation: Arc<FfiAgentConversation>,
+    }
+
+    impl Garden {
+        fn new(name: &str) -> Garden {
+            let home =
+                std::env::temp_dir().join(format!("muxview-ffi-{name}-{}", std::process::id()));
+            let folder = home.join(".claude/projects/-home-sam-garden");
+            std::fs::create_dir_all(&folder).expect("the log's folder");
+            let log = folder.join(format!("{SESSION}.jsonl"));
+            std::fs::write(&log, "").expect("the log");
+            let host = Arc::new(SlowHerdr {
+                home: home.clone(),
+                answers: Mutex::new(true),
+                changed: Condvar::new(),
+            });
+            let conversation = FfiAgentConversation::new(
+                FfiAgentHostMemory::new(host.clone()),
+                host.clone(),
+                FfiAgentHome {
+                    kind: FfiAgentKind::Claude,
+                    path: home.join(".claude").display().to_string(),
+                    binary_installed: true,
+                },
+                FfiConversationTarget::Session { id: SESSION.into() },
+            );
+            let garden = Garden {
+                host,
+                log,
+                conversation,
+            };
+            garden.say("Plant the beans");
+            garden
+        }
+
+        /// The person's message reaches the agent's log.
+        fn say(&self, text: &str) {
+            let mut log = std::fs::OpenOptions::new()
+                .append(true)
+                .open(&self.log)
+                .expect("the log");
+            writeln!(
+                log,
+                r#"{{"type":"user","message":{{"role":"user","content":"{text}"}},"cwd":"/home/sam/garden"}}"#
+            )
+            .expect("a line");
+        }
+
+        fn on_their_way(&self) -> Vec<(String, AgentOutboxState)> {
+            let now = self.conversation.outbox();
+            now.messages
+                .into_iter()
+                .map(|message| (message.text, message.state))
+                .collect()
+        }
+
+        /// The look under way has read the log up to `text`.
+        fn wait_for_the_log(&self, text: &str) {
+            let end = Instant::now() + Duration::from_secs(20);
+            loop {
+                let read = self.conversation.conversation.shown().transcript;
+                if read.is_some_and(|log| log.entries.iter().any(|entry| entry.text == text)) {
+                    return;
+                }
+                assert!(Instant::now() < end, "the log was never read");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+
+    impl Drop for Garden {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.host.home);
+        }
+    }
+
+    #[test]
+    fn a_message_found_in_the_log_shows_until_the_app_has_that_log() {
+        let garden = Garden::new("landed");
+        let first = garden.conversation.look(None).expect("a look");
+        let id = garden.conversation.add("Water the beds".into());
+        assert_eq!(
+            garden.on_their_way(),
+            [("Water the beds".to_string(), AgentOutboxState::Sending)]
+        );
+        // The agent has it, and the next look finds it in the log, but that
+        // look still waits for Herdr when the send comes back.
+        garden.say("Water the beds");
+        garden.host.let_answer(false);
+        std::thread::scope(|scope| {
+            let look = scope.spawn(|| garden.conversation.look(Some(first.version)));
+            garden.wait_for_the_log("Water the beds");
+            garden.conversation.sent(id);
+            let shown = garden.on_their_way();
+            // Another one sent meanwhile comes after it.
+            garden.conversation.add("Close the shed".into());
+            let both = garden.on_their_way();
+            garden.host.let_answer(true);
+            let look = look.join().expect("the look").expect("a look");
+            assert_eq!(
+                shown,
+                [("Water the beds".to_string(), AgentOutboxState::Sent)]
+            );
+            assert_eq!(
+                both,
+                [
+                    ("Water the beds".to_string(), AgentOutboxState::Sent),
+                    ("Close the shed".to_string(), AgentOutboxState::Sending)
+                ]
+            );
+            // The log comes with the look, and the message leaves with it.
+            let change = look.change.expect("the log");
+            assert!(
+                change
+                    .transcript
+                    .entries
+                    .iter()
+                    .any(|entry| entry.text == "Water the beds")
+            );
+            assert_eq!(1, look.outbox.len());
+        });
+        assert_eq!(
+            garden.on_their_way(),
+            [("Close the shed".to_string(), AgentOutboxState::Sending)]
+        );
+    }
+
+    #[test]
+    fn a_message_that_did_not_arrive_leaves_at_once() {
+        let garden = Garden::new("unsent");
+        let first = garden.conversation.look(None).expect("a look");
+        let id = garden.conversation.add("Water the beds".into());
+        assert_eq!(1, garden.on_their_way().len());
+        // Something else lands in the log while a look is under way.
+        garden.say("Sweep the path");
+        garden.host.let_answer(false);
+        std::thread::scope(|scope| {
+            let look = scope.spawn(|| garden.conversation.look(Some(first.version)));
+            garden.wait_for_the_log("Sweep the path");
+            garden.conversation.unsent(id);
+            let shown = garden.on_their_way();
+            garden.host.let_answer(true);
+            look.join().expect("the look").expect("a look");
+            assert!(shown.is_empty(), "{shown:?}");
+        });
+    }
+}
