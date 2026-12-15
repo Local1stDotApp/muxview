@@ -494,7 +494,7 @@ fn a_tool_call_keeps_its_whole_input_and_folds_to_one_line() {
 }
 
 /// What a tool call's row says it did: the first argument worth showing, or
-/// the whole input as the apps write it (`JSONSerialization`, sorted keys).
+/// the whole input as JSON.
 #[test]
 fn a_tool_call_without_a_known_argument_shows_its_input_as_json() {
     let summary = |input: Value| SessionTranscriptScanner::input_summary(Some(&val(&input)));
@@ -515,7 +515,7 @@ fn a_tool_call_without_a_known_argument_shows_its_input_as_json() {
             "todos": [{"status": "pending", "content": "Read a/b", "activeForm": "Reading"}],
             "B": 1, "b": 2.0, "half": 0.5, "x": null, "y": true, "z": "tab\there \u{1}",
         })),
-        r#"{"b":2,"B":1,"half":0.5,"todos":[{"activeForm":"Reading","content":"Read a\/b","status":"pending"}],"x":null,"y":true,"z":"tab\there \u0001"}"#
+        r#"{"B":1,"b":2,"half":0.5,"todos":[{"activeForm":"Reading","content":"Read a/b","status":"pending"}],"x":null,"y":true,"z":"tab\there \u0001"}"#
     );
     // A list that is not all strings is not a command.
     assert_eq!(

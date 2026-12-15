@@ -630,9 +630,24 @@ fn a_tool_call_keeps_its_whole_input_and_folds_to_one_line() {
         TranscriptFold::summary(&[call], SessionTranscriptAgent::ClaudeCode, false)
     );
 
+    // A tool without a known field shows what it was given, as the CLI
+    // prints it: the log's order, plain slashes, its numbers.
+    let given = Json::parse(r#"{"zone":"north","bed":"/srv/garden","rate":0.00001}"#).unwrap();
+    assert_eq!(
+        r#"{"zone":"north","bed":"/srv/garden","rate":0.00001}"#,
+        SessionTranscriptScanner::input_summary(Some(&given))
+    );
+
     // Only an odd log is cut.
     let huge = "x".repeat(SessionTranscriptScanner::TOOL_INPUT_LIMIT as usize + 10);
     let summary = SessionTranscriptScanner::input_summary(Some(&obj(vec![("command", s(&huge))])));
+    assert_eq!(
+        SessionTranscriptScanner::TOOL_INPUT_LIMIT as usize + 1,
+        text::utf16_len(&summary)
+    );
+    // The same for a field it doesn't know, in any script.
+    let huge = "字".repeat(SessionTranscriptScanner::TOOL_INPUT_LIMIT as usize + 10);
+    let summary = SessionTranscriptScanner::input_summary(Some(&obj(vec![("zone", s(&huge))])));
     assert_eq!(
         SessionTranscriptScanner::TOOL_INPUT_LIMIT as usize + 1,
         text::utf16_len(&summary)

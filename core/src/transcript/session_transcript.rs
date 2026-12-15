@@ -1,6 +1,6 @@
 use crate::prelude::*;
 use SessionTranscriptEntryKind as Kind;
-use std::cmp::Ordering;
+use std::fmt::{self, Write};
 
 /// A coding agent's session log (Claude Code, Codex, Grok Build, the
 /// Antigravity CLI) read as a conversation. These are JSON Lines files, often
@@ -3509,11 +3509,7 @@ impl SessionTranscriptScanner {
         let tool_name = item.get("tool").string().unwrap_or("tool");
         let arguments = match item.get("arguments") {
             None | Some(Json::Null) => String::new(),
-            Some(args) => {
-                let mut out = SortedJson::default();
-                out.value(args);
-                out.text
-            }
+            Some(args) => json_start(args),
         };
         let result_obj = item.get("result").object();
         let failed = item.get("status").string() == Some("failed")
@@ -3636,9 +3632,7 @@ impl SessionTranscriptScanner {
         if fields.is_empty() {
             return String::new();
         }
-        let mut out = SortedJson::default();
-        out.value(value);
-        clipped(&out.text, Self::TOOL_INPUT_LIMIT)
+        clipped(&json_start(value), Self::TOOL_INPUT_LIMIT)
     }
 
     /// A command's output without its terminal colours.
@@ -4333,86 +4327,24 @@ fn trim_space_or_newline(text: &str) -> &str {
     text.trim_matches(is_space_or_newline)
 }
 
-/// Compact JSON with sorted keys and escaped slashes, as `JSONSerialization`
-/// writes it with `.sortedKeys`. Stops early once there is more than a
-/// summary shows, counting UTF-16 units.
-#[derive(Default)]
-struct SortedJson {
-    text: String,
-    units: usize,
-}
-
-impl SortedJson {
-    fn push(&mut self, c: char) {
-        self.text.push(c);
-        self.units += c.len_utf16();
-    }
-
-    fn push_str(&mut self, text: &str) {
-        self.text.push_str(text);
-        self.units += text.encode_utf16().count();
-    }
-
-    fn value(&mut self, value: &Json) {
-        if self.units > SessionTranscriptScanner::TOOL_INPUT_LIMIT as usize * 2 {
-            return;
-        }
-        match value {
-            Json::Object(map) => {
-                self.push('{');
-                let mut keys: Vec<&String> = map.keys().collect();
-                keys.sort_by(|a, b| key_order(a, b));
-                for (k, key) in keys.into_iter().enumerate() {
-                    if k > 0 {
-                        self.push(',');
-                    }
-                    self.string(key);
-                    self.push(':');
-                    self.value(&map[key]);
-                }
-                self.push('}');
-            }
-            Json::Array(items) => {
-                self.push('[');
-                for (k, item) in items.iter().enumerate() {
-                    if k > 0 {
-                        self.push(',');
-                    }
-                    self.value(item);
-                }
-                self.push(']');
-            }
-            Json::String(text) => self.string(text),
-            Json::Number(_) | Json::Bool(_) | Json::Null => self.push_str(&value.to_string()),
+/// `value` as compact JSON, members in the log's order, as a CLI prints what
+/// it gave a tool; the start of it when it is long, since a tool can be handed
+/// megabytes.
+fn json_start(value: &Json) -> String {
+    struct Start(String);
+    impl Write for Start {
+        fn write_str(&mut self, text: &str) -> fmt::Result {
+            self.0.push_str(text);
+            // A UTF-16 unit is at most three bytes: past this there is more
+            // than a summary shows.
+            let enough = SessionTranscriptScanner::TOOL_INPUT_LIMIT as usize * 4;
+            (self.0.len() < enough).then_some(()).ok_or(fmt::Error)
         }
     }
-
-    fn string(&mut self, text: &str) {
-        self.push('"');
-        for c in text.chars() {
-            match c {
-                '"' => self.push_str("\\\""),
-                '\\' => self.push_str("\\\\"),
-                '/' => self.push_str("\\/"),
-                '\n' => self.push_str("\\n"),
-                '\r' => self.push_str("\\r"),
-                '\t' => self.push_str("\\t"),
-                '\u{8}' => self.push_str("\\b"),
-                '\u{C}' => self.push_str("\\f"),
-                c if (c as u32) < 0x20 => self.push_str(&format!("\\u{:04x}", c as u32)),
-                c => self.push(c),
-            }
-        }
-        self.push('"');
-    }
-}
-
-/// Letters without regard to case, lower case first: close to Foundation's
-/// key order.
-fn key_order(a: &str, b: &str) -> Ordering {
-    a.to_lowercase()
-        .cmp(&b.to_lowercase())
-        .then_with(|| b.cmp(a))
+    let mut start = Start(String::new());
+    // An error is only "enough".
+    let _ = write!(start, "{value}");
+    start.0
 }
 
 /// The person's words in a `user` line of Grok's log. Grok wraps them in
