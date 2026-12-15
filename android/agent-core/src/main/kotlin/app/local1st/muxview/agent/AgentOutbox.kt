@@ -62,11 +62,6 @@ data class AgentOutbox(
     fun removing(id: Int): AgentOutbox = copy(messages = messages.filter { it.id != id })
 
     companion object {
-        /**
-         * A sent message the agent sat idle over this many reads in a row went
-         * somewhere the log does not show (a command such as /clear), and leaves.
-         */
-        const val MISS_LIMIT = 3
 
         private val PASTE_TAG = Regex("""</?pasted_content(\s[^>]*)?>""")
 

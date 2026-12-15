@@ -278,9 +278,6 @@ class SessionTranscriptScanner private constructor(private val native: FfiTransc
     companion object {
         private val constants by lazy { transcriptConstants() }
 
-        /** The attachments Claude Code shows in the conversation. */
-        val SHOWN_ATTACHMENT_TYPES: List<String> get() = constants.shownAttachmentTypes
-
         val WEB_FETCH_NAME: String get() = constants.webFetchName
 
         /** A turn's length as Claude Code writes it ("1m 2s"). */

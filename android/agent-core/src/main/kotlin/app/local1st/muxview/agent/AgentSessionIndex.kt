@@ -285,9 +285,6 @@ object AgentSessionScan {
         return if (stem.startsWith("rollout-")) tail.lowercase(Locale.ROOT) else null
     }
 
-    /** The id, the tag, two length bytes and a URI up to 1 KB. */
-    internal const val WORKSPACE_BYTES = 36 + 1 + 2 + 1024
-
     data class Detail(
         val title: String? = null,
         val lastPrompt: String? = null,
@@ -328,8 +325,6 @@ object AgentSessionScan {
         val names: Map<String, String> = emptyMap(),
     )
 
-    internal const val NAMES_MARKER = "xf-names"
-
     /**
      * The session a Codex started a moment ago in [cwd] writes: the newest
      * such log (its name starts with its start time) that is not a
@@ -365,29 +360,6 @@ object AgentSessionScan {
                 title = index.names[session.id] ?: session.title,
             )
         }
-    }
-
-    /**
-     * Decodes `"key":"value"`. `cut` may have ended the value mid-string, so
-     * a broken tail is dropped until what is left decodes.
-     */
-    internal fun jsonValue(line: String, key: String): String? {
-        val prefix = "\"$key\":"
-        if (!line.startsWith(prefix)) return null
-        // Claude Code writes compact JSON; another writer may put a space after the colon.
-        var literal = AgentText.trimSpaces(line.substring(prefix.length))
-        if (!literal.startsWith("\"")) return null
-        decode(literal)?.let { return it }
-        // `cut` counts bytes in a C locale and can split a character.
-        while (literal.endsWith('�')) literal = literal.dropLast(1)
-        // Cut short: close the string, backing off over a split escape.
-        for (attempt in 0 until 8) {
-            val shorter = AgentText.dropLast(literal)
-            if (shorter.isEmpty()) continue
-            decode(literal + "\"")?.let { return "$it…" }
-            literal = shorter
-        }
-        return null
     }
 
     private fun decode(literal: String): String? {

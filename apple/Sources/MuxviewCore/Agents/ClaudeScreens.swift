@@ -384,42 +384,6 @@ public enum ClaudeScreens {
         return false
     }
 
-    /// Whether a step shows the call that was `given` (both squeezed): its
-    /// first or last 24 characters are there, and from them the screen goes on
-    /// as the call does until the call's input ends, the screen cuts it short
-    /// (`…`), the step ends, or the screen closes what it shows of it (`)`,
-    /// ` · `). Calls often start alike, as with a `cd` into the same folder,
-    /// and Claude Code writes a call to the log only once it has ended: a step
-    /// that only starts like the log's last call is a later one still running.
-    private static func showsGiven(seen: [Character], given: [Character]) -> Bool {
-        let head = Array(given.prefix(24))
-        let footStart = given.count - min(given.count, 24)
-        let foot = Array(given[footStart...])
-        func starts(of needle: [Character]) -> [Int] {
-            guard needle.count <= seen.count else { return [] }
-            return (0...(seen.count - needle.count)).filter { Array(seen[$0..<($0 + needle.count)]) == needle }
-        }
-        for start in starts(of: head) {
-            var agree = 0
-            while start + agree < seen.count, agree < given.count, seen[start + agree] == given[agree] { agree += 1 }
-            if agree == given.count || start + agree == seen.count || "…)·".contains(seen[start + agree]) { return true }
-        }
-        for start in starts(of: foot) {
-            var agree = 0
-            while agree < start, agree < footStart, seen[start - agree - 1] == given[footStart - agree - 1] { agree += 1 }
-            if agree == footStart || agree == start || "…($".contains(seen[start - agree - 1]) { return true }
-        }
-        return false
-    }
-
-    /// What a call's line shows of its input: an agent's or a fetch's first
-    /// line (its description, its address), any other call's whole input.
-    private static func titleInput(name: String, text: String) -> String {
-        ["WebFetch", "Agent", "Task", SessionTranscriptScanner.webFetchName].contains(name)
-            ? String(text.prefix { !$0.isNewline })
-            : text
-    }
-
     private static func squeezed(_ text: String) -> String {
         text.filter { !$0.isWhitespace }
     }
@@ -494,50 +458,7 @@ public enum ClaudeScreens {
 
     // MARK: - Model picker
 
-    /// The `/model` picker: "Select model", numbered rows, a `❯` on the row
-    /// the cursor is on, a `✔` on the session's model.
-    public struct ModelPicker: Equatable, Sendable {
-        public struct Row: Equatable, Sendable {
-            public let number: Int
-            /// The name column ("Opus 5.5", "Default (recommended)").
-            public let label: String
-            public let isCurrent: Bool
-        }
-
-        public let rows: [Row]
-        /// Index into `rows`; nil when the cursor is elsewhere ("More models").
-        public let cursor: Int?
-        /// The footer offers "s to use this session only".
-        public let offersSessionOnly: Bool
-        /// The effort the row under the cursor would run at
-        /// (`◐ Medium effort (default) ←/→ to adjust`); nil for automatic.
-        public let effort: String?
-
-        /// The row for a `--model` alias (`opus`, `sonnet`…): the one whose
-        /// name starts with the family, not "Default", which names its model
-        /// only in the description.
-        public func index(ofModel alias: String) -> Int? {
-            let family = alias.lowercased()
-            return rows.firstIndex { $0.label.lowercased().hasPrefix(family) }
-        }
-    }
-
     // MARK: - Effort slider
-
-    /// The `/effort` slider: the levels in a row, with `▲` above the chosen one.
-    public struct EffortSlider: Equatable, Sendable {
-        public let levels: [String]
-        /// Index into `levels`; nil while the effort is automatic (no `▲`).
-        public let selected: Int?
-        public let offersSessionOnly: Bool
-    }
-
-    /// `low     medium     high     xhigh      max      Tab to toggle`: the
-    /// levels first, then the Ultracode hint.
-    private static func isEffortLabels(_ line: String) -> Bool {
-        let levels = line.split(separator: " ").map(String.init).prefix { AgentStartOptions.efforts.contains($0) }
-        return levels.count >= 3 && levels.first == "low" && levels.contains("high")
-    }
 
     // MARK: - Confirmation
 

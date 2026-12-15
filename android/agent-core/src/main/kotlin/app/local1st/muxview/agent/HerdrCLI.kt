@@ -75,13 +75,6 @@ data class HerdrAgent(
      */
     val canOpenTerminal: Boolean get() = !isRex
 
-    internal val runtime: TerminalRuntime?
-        get() = when {
-            isCore -> TerminalRuntime.CORE
-            isRex -> TerminalRuntime.REX
-            else -> null
-        }
-
     /**
      * What the SSH terminal attaches to show this agent: its Herdr session,
      * or its core terminal ([HerdrCore.attachSession]); nothing for a Rex

@@ -66,13 +66,6 @@ class ClaudeScreensTest {
         "   Enter to set as default · s to use this session only · Esc to cancel",
     ).joinToString("\n")
 
-    @Test
-    fun noPickerOnAnIdleScreen() {
-        assertNull(ClaudeScreens.modelPicker(idle("⏵⏵ auto mode on")))
-        assertNull(ClaudeScreens.effortSlider(idle("⏵⏵ auto mode on")))
-        assertNull(ClaudeScreens.question(idle("⏵⏵ auto mode on")))
-    }
-
     private fun slider(markAt: Int?): String {
         val track = markAt?.let { " ".repeat(29) + "─".repeat(it - 29) + "▲" + "─".repeat(70 - it) }
             ?: (" ".repeat(29) + "─".repeat(42))
@@ -89,43 +82,6 @@ class ClaudeScreensTest {
             "",
             "   ←/→ to adjust · Enter to confirm · s for this session only · Esc to cancel",
         ).joinToString("\n")
-    }
-
-    @Test
-    fun theEffortSliderReadsTheMark() {
-        val low = ClaudeScreens.effortSlider(slider(30))!!
-        assertEquals(listOf("low", "medium", "high", "xhigh", "max"), low.levels)
-        assertEquals(0, low.selected)
-        assertTrue(low.offersSessionOnly)
-        assertEquals(2, ClaudeScreens.effortSlider(slider(49))?.selected)
-        assertEquals(4, ClaudeScreens.effortSlider(slider(69))?.selected)
-        val automatic = ClaudeScreens.effortSlider(slider(null))
-        assertNotNull(automatic)
-        assertNull("automatic effort has no mark", automatic?.selected)
-    }
-
-    @Test
-    fun theSwitchQuestion() {
-        val screen = listOf(
-            "✻ Cogitated for 1s · done 6:16 PM",
-            "",
-            edge,
-            "   Switch model?",
-            "   Your next response will be slower and use more tokens",
-            "",
-            "   This conversation is cached for the current model. Switching to Opus 5.5 means the full history gets re-read.",
-            "",
-            "   ❯ 1. Yes, switch to Opus 5.5",
-            "     2. No, go back",
-        ).joinToString("\n")
-        val question = ClaudeScreens.question(screen)!!
-        assertEquals("Switch model?", question.title)
-        assertTrue(question.message.startsWith("Your next response will be slower"))
-        assertTrue(question.message.endsWith("gets re-read."))
-        assertTrue("one blank line between the paragraphs", question.message.contains("tokens\n\nThis conversation"))
-        assertEquals(listOf("1", "2"), question.choices.map { it.key })
-        assertEquals(listOf("Yes, switch to Opus 5.5", "No, go back"), question.choices.map { it.label })
-        assertNull("the picker asks nothing", ClaudeScreens.question(modelPicker))
     }
 
     /** The working line is on the screen only (2.1.327, read off a live pane). */

@@ -318,8 +318,6 @@ public enum AgentSessionScan {
         public init() {}
     }
 
-    static let namesMarker = "xf-names"
-
     /// The session a Codex started a moment ago in `cwd` writes: the newest
     /// such log (its name starts with its start time) that is not a
     /// subagent's and not one another agent is known to run.
@@ -354,25 +352,6 @@ public enum AgentSessionScan {
             if let name = index.names[session.id] { updated.title = name }
             return updated
         }
-    }
-
-    /// Decodes `"key":"value"`. `cut` may have ended the value mid-string, so
-    /// a broken tail is dropped until what is left decodes.
-    static func jsonValue(_ line: String, key: String) -> String? {
-        let prefix = "\"\(key)\":"
-        guard line.hasPrefix(prefix) else { return nil }
-        // Claude Code writes compact JSON; another writer may put a space after the colon.
-        var literal = String(line.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
-        guard literal.hasPrefix("\"") else { return nil }
-        if let value = decode(literal) { return value }
-        // `cut` counts bytes in a C locale and can split a character.
-        while literal.hasSuffix("\u{FFFD}") { literal.removeLast() }
-        // Cut short: close the string, backing off over a split escape.
-        for _ in 0..<8 where literal.count > 1 {
-            if let value = decode(literal + "\"") { return value + "…" }
-            literal.removeLast()
-        }
-        return nil
     }
 
     private static func decode(_ literal: String) -> String? {

@@ -387,45 +387,6 @@ object ClaudeScreens {
         return false
     }
 
-    /**
-     * Whether a step shows the call that was [given] (both squeezed): its first or last 24
-     * characters are there, and from them the screen goes on as the call does until the call's
-     * input ends, the screen cuts it short (`…`), the step ends, or the screen closes what it
-     * shows of it (`)`, ` · `). Calls often start alike, as with a `cd` into the same folder, and
-     * Claude Code writes a call to the log only once it has ended: a step that only starts like
-     * the log's last call is a later one still running.
-     */
-    private fun showsGiven(seen: String, given: String): Boolean {
-        val head = given.take(24)
-        val footStart = given.length - minOf(given.length, 24)
-        val foot = given.substring(footStart)
-        var start = seen.indexOf(head)
-        while (start >= 0) {
-            var agree = 0
-            while (start + agree < seen.length && agree < given.length && seen[start + agree] == given[agree]) agree++
-            val next = seen.getOrNull(start + agree)
-            if (agree == given.length || next == null || next in "…)·") return true
-            start = seen.indexOf(head, start + 1)
-        }
-        start = seen.indexOf(foot)
-        while (start >= 0) {
-            var agree = 0
-            while (agree < start && agree < footStart && seen[start - agree - 1] == given[footStart - agree - 1]) agree++
-            val before = seen.getOrNull(start - agree - 1)
-            if (agree == footStart || before == null || before in "…($") return true
-            start = seen.indexOf(foot, start + 1)
-        }
-        return false
-    }
-
-    /** What a call's line shows of its input: an agent's or a fetch's first line, any other call's whole input. */
-    private fun titleInput(name: String, text: String): String =
-        if (name in setOf("WebFetch", "Agent", "Task", SessionTranscriptScanner.WEB_FETCH_NAME)) {
-            text.takeWhile { it != '\n' && it != '\r' }
-        } else {
-            text
-        }
-
     private fun squeezed(text: String): String = text.filter { !it.isWhitespace() }
 
     /** The screen's lines as read, styling and all. */
@@ -533,34 +494,6 @@ object ClaudeScreens {
 
     }
 
-    fun modelPicker(screen: String): ModelPicker? {
-        val lines = plainLines(screen)
-        val title = lines.indexOfLast { it.trim() == "Select model" }
-        if (title < 0) return null
-        val rows = ArrayList<ModelPicker.Row>()
-        var cursor: Int? = null
-        var sessionOnly = false
-        var effort: String? = null
-        for (line in lines.subList(title + 1, lines.size)) {
-            if (line.contains("this session only")) sessionOnly = true
-            val marker = line.indexOf(" effort")
-            if (marker >= 0 && line.contains("←/→")) {
-                val word = words(line.substring(0, marker)).lastOrNull()?.lowercase(Locale.ROOT).orEmpty()
-                if (word in AgentStartOptions.EFFORTS) effort = word
-            }
-            val choice = numberedChoice(line) ?: continue
-            var label = choice.text
-            val gap = label.indexOf("  ")
-            if (gap >= 0) label = label.substring(0, gap)
-            val isCurrent = label.contains("✔")
-            label = label.replace("✔", "").trim()
-            if (choice.hasCursor) cursor = rows.size
-            rows += ModelPicker.Row(choice.number, label, isCurrent)
-        }
-        if (rows.isEmpty()) return null
-        return ModelPicker(rows, cursor, sessionOnly, effort)
-    }
-
     // ---- Effort slider ----
 
     /** The `/effort` slider: the levels in a row, with `▲` above the chosen one. */
@@ -570,38 +503,6 @@ object ClaudeScreens {
         val selected: Int?,
         val offersSessionOnly: Boolean,
     )
-
-    fun effortSlider(screen: String): EffortSlider? {
-        val lines = plainLines(screen)
-        val labelsIndex = lines.indexOfLast(::isEffortLabels)
-        if (labelsIndex < 0) return null
-        val labels = lines[labelsIndex]
-        // Each level and the column it starts at.
-        val levels = ArrayList<Pair<String, Int>>()
-        var column = 0
-        while (column < labels.length) {
-            if (labels[column] == ' ') {
-                column++
-                continue
-            }
-            val start = column
-            while (column < labels.length && labels[column] != ' ') column++
-            val word = labels.substring(start, column)
-            if (word !in AgentStartOptions.EFFORTS) break
-            levels += word to start
-        }
-        var selected: Int? = null
-        val mark = if (labelsIndex > 0) lines[labelsIndex - 1].indexOf('▲') else -1
-        if (mark >= 0) {
-            // The level whose middle is nearest the mark.
-            selected = levels.indices.minByOrNull { index ->
-                val (name, start) = levels[index]
-                kotlin.math.abs(start + (name.length - 1) / 2.0 - mark)
-            }
-        }
-        val sessionOnly = lines.subList(labelsIndex, lines.size).any { it.contains("this session only") }
-        return EffortSlider(levels.map { it.first }, selected, sessionOnly)
-    }
 
     /** `low     medium     high     xhigh      max      Tab to toggle`: the levels first, then the Ultracode hint. */
     private fun isEffortLabels(line: String): Boolean {
