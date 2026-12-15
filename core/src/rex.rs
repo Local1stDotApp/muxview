@@ -497,10 +497,10 @@ impl Rex {
             return HerdrAgentStatus::Unknown;
         };
         let app = string(record.get("effective_app").or_else(|| record.get("app")));
-        if let Some(app) = app {
-            if HerdrCore::kind(Some(app), None) != Some(kind) {
-                return HerdrAgentStatus::Unknown;
-            }
+        if let Some(app) = app
+            && HerdrCore::kind(Some(app), None) != Some(kind)
+        {
+            return HerdrAgentStatus::Unknown;
         }
         HerdrCore::status(string(record.get("state")))
     }

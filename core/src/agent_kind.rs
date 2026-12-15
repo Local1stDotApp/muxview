@@ -255,10 +255,10 @@ impl AgentProbe {
                 if path.starts_with('/') {
                     paths.insert(kind, path.to_string());
                 }
-            } else if let Some(rest) = line.strip_prefix("xf-bin ") {
-                if let Some(kind) = AgentKind::from_raw(rest) {
-                    binaries.insert(kind);
-                }
+            } else if let Some(rest) = line.strip_prefix("xf-bin ")
+                && let Some(kind) = AgentKind::from_raw(rest)
+            {
+                binaries.insert(kind);
             }
         }
         if !complete {

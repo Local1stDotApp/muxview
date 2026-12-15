@@ -183,10 +183,10 @@ impl CodexModelCatalog {
                     .get("supported_reasoning_levels")
                     .map_or(&[][..], JsonVal::arr)
                 {
-                    if let Some(effort) = level.get("effort").and_then(JsonVal::as_str) {
-                        if !efforts.iter().any(|known| known == effort) {
-                            efforts.push(effort.to_string());
-                        }
+                    if let Some(effort) = level.get("effort").and_then(JsonVal::as_str)
+                        && !efforts.iter().any(|known| known == effort)
+                    {
+                        efforts.push(effort.to_string());
                     }
                 }
                 Some(Ranked {

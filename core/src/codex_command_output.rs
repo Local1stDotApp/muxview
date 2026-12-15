@@ -119,10 +119,10 @@ impl CodexCommandOutput {
         }
         let mut lines = trim_blanks(raw);
         let typed = kt::trim(command);
-        if let Some(first) = lines.first().map(|line| kt::trim(line)) {
-            if first == typed || first == format!("› {typed}") {
-                lines = trim_blanks(&lines[1..]);
-            }
+        if let Some(first) = lines.first().map(|line| kt::trim(line))
+            && (first == typed || first == format!("› {typed}"))
+        {
+            lines = trim_blanks(&lines[1..]);
         }
         if lines.is_empty() {
             return None;

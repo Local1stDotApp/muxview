@@ -848,10 +848,10 @@ impl SessionTranscriptScanner {
                 }
             }
             "summary" => {
-                if self.title.is_none() {
-                    if let Some(summary) = non_empty(line.get("summary")) {
-                        self.title = Some(summary.to_string());
-                    }
+                if self.title.is_none()
+                    && let Some(summary) = non_empty(line.get("summary"))
+                {
+                    self.title = Some(summary.to_string());
                 }
             }
             "permission-mode" => {
@@ -999,10 +999,10 @@ impl SessionTranscriptScanner {
                     .filter_map(|block| block.get("text").string())
                     .collect::<Vec<_>>()
                     .join("\n");
-                if blocks.is_empty() {
-                    if let Some(plain) = line.get("content").string() {
-                        text = plain.to_string();
-                    }
+                if blocks.is_empty()
+                    && let Some(plain) = line.get("content").string()
+                {
+                    text = plain.to_string();
                 }
                 let reason = line.get("synthetic_reason").string();
                 let prompt = line.get("prompt_index").number().map(|n| n as i32);
@@ -1367,23 +1367,24 @@ impl SessionTranscriptScanner {
             return;
         };
         let key = parent.as_str().unwrap_or("").to_string();
-        if let Some((first, start)) = self.prompt_starts.get(&key).cloned() {
-            if first != uuid && (0..=self.main_entries.len() as i64).contains(&i64::from(start)) {
-                let dropped: Vec<SessionTranscriptEntry> =
-                    self.main_entries.drain(start as usize..).collect();
-                let users = dropped
-                    .iter()
-                    .filter(|entry| entry.kind == Kind::User)
-                    .count() as i32;
-                self.taken_back_messages = self.taken_back_messages.wrapping_add(users);
-                // A compaction break written in front of the message stays.
-                self.main_entries.extend(
-                    dropped
-                        .into_iter()
-                        .filter(|entry| matches!(entry.kind, Kind::Compacted { .. })),
-                );
-                self.prompt_starts.retain(|_, (_, at)| *at < start);
-            }
+        if let Some((first, start)) = self.prompt_starts.get(&key).cloned()
+            && first != uuid
+            && (0..=self.main_entries.len() as i64).contains(&i64::from(start))
+        {
+            let dropped: Vec<SessionTranscriptEntry> =
+                self.main_entries.drain(start as usize..).collect();
+            let users = dropped
+                .iter()
+                .filter(|entry| entry.kind == Kind::User)
+                .count() as i32;
+            self.taken_back_messages = self.taken_back_messages.wrapping_add(users);
+            // A compaction break written in front of the message stays.
+            self.main_entries.extend(
+                dropped
+                    .into_iter()
+                    .filter(|entry| matches!(entry.kind, Kind::Compacted { .. })),
+            );
+            self.prompt_starts.retain(|_, (_, at)| *at < start);
         }
         self.prompt_starts
             .insert(key, (uuid.to_string(), self.main_entries.len() as i32));
@@ -1990,13 +1991,13 @@ impl SessionTranscriptScanner {
             }
             Some("function_call_output" | "custom_tool_call_output") => {
                 self.claim(Agent::Codex);
-                if let Some(script) = self.codex_script.clone() {
-                    if item.get("call_id").string() == Some(script.call_id.as_str()) {
-                        self.codex_script = None;
-                        // What the script told the model; Codex's screen showed each step instead.
-                        if script.reported && !script.keeps_row {
-                            return;
-                        }
+                if let Some(script) = self.codex_script.clone()
+                    && item.get("call_id").string() == Some(script.call_id.as_str())
+                {
+                    self.codex_script = None;
+                    // What the script told the model; Codex's screen showed each step instead.
+                    if script.reported && !script.keeps_row {
+                        return;
                     }
                 }
                 let raw = item.get("output");
@@ -2221,6 +2222,12 @@ impl SessionTranscriptScanner {
     }
 
     // endregion
+}
+
+impl Default for SessionTranscriptScanner {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// The thresholds Codex warns at, in percent of a limit used.
@@ -2624,10 +2631,10 @@ impl SessionTranscriptScanner {
         for key in ["toolAction", "WaitMsBeforeAsync"] {
             rest.shift_remove(key);
         }
-        if let Some(summary) = text("toolSummary") {
-            if rest.len() <= 2 {
-                return summary;
-            }
+        if let Some(summary) = text("toolSummary")
+            && rest.len() <= 2
+        {
+            return summary;
         }
         rest.shift_remove("toolSummary");
         Self::input_summary(Some(&JsonVal::Obj(rest)))
@@ -2960,14 +2967,13 @@ impl SessionTranscriptScanner {
                 .filter(|command| !command.is_empty())
                 .map(str::to_string),
         );
-        if prevented {
-            if let Some(reason) = line
+        if prevented
+            && let Some(reason) = line
                 .get("stopReason")
                 .string()
                 .filter(|reason| !reason.is_empty())
-            {
-                out.push(reason.to_string());
-            }
+        {
+            out.push(reason.to_string());
         }
         if !errors.is_empty() {
             out.push("Stop hook reported a problem".to_string());
@@ -3104,36 +3110,36 @@ impl SessionTranscriptScanner {
         text: &str,
     ) -> Option<String> {
         let obj = result.object();
-        if let Some(obj) = obj.filter(|_| text.is_empty()) {
-            if let Some(file) = obj.get("file").object() {
-                let size = || Self::size(file.get("originalSize").number().map_or(0, |n| n as i32));
-                match obj.get("type").string() {
-                    Some("image") => return Some(format!("Read image ({})", size())),
-                    Some("pdf") => return Some(format!("Read PDF ({})", size())),
-                    _ => {}
-                }
+        if let Some(obj) = obj.filter(|_| text.is_empty())
+            && let Some(file) = obj.get("file").object()
+        {
+            let size = || Self::size(file.get("originalSize").number().map_or(0, |n| n as i32));
+            match obj.get("type").string() {
+                Some("image") => return Some(format!("Read image ({})", size())),
+                Some("pdf") => return Some(format!("Read PDF ({})", size())),
+                _ => {}
             }
         }
         let uses = obj
             .and_then(|obj| obj.get("totalToolUseCount").number())
             .map(|n| n as i32);
-        if let (Some(obj), Some(uses)) = (obj, uses) {
-            if obj.get("status").string() == Some("completed") {
-                // A subagent's end: "Done (5 tool uses · 45.8k tokens · 27s)", then what it said.
-                let mut parts = vec![counted(uses, "tool use")];
-                if let Some(tokens) = obj.get("totalTokens").number() {
-                    parts.push(compact(tokens as i32) + " tokens");
-                }
-                if let Some(ms) = obj.get("totalDurationMs").number() {
-                    parts.push(Self::duration(ms));
-                }
-                let said = if text.is_empty() {
-                    String::new()
-                } else {
-                    format!("\n\n{text}")
-                };
-                return Some(format!("Done ({}){said}", parts.join(" · ")));
+        if let (Some(obj), Some(uses)) = (obj, uses)
+            && obj.get("status").string() == Some("completed")
+        {
+            // A subagent's end: "Done (5 tool uses · 45.8k tokens · 27s)", then what it said.
+            let mut parts = vec![counted(uses, "tool use")];
+            if let Some(tokens) = obj.get("totalTokens").number() {
+                parts.push(compact(tokens as i32) + " tokens");
             }
+            if let Some(ms) = obj.get("totalDurationMs").number() {
+                parts.push(Self::duration(ms));
+            }
+            let said = if text.is_empty() {
+                String::new()
+            } else {
+                format!("\n\n{text}")
+            };
+            return Some(format!("Done ({}){said}", parts.join(" · ")));
         }
         // Without the call (a line read alone, as search reads it), the result
         // says what it was: a patch, or a file created.
@@ -3736,10 +3742,10 @@ impl SessionTranscriptScanner {
     /// model before and after it.
     pub fn compact_summary(content: Option<&JsonVal>) -> String {
         let mut text = removing_spans("system-reminder", &content_text(content));
-        if text.starts_with("This session is being continued from a previous conversation") {
-            if let Some(end) = text.find("\n\n") {
-                text = text[end + 2..].to_string();
-            }
+        if text.starts_with("This session is being continued from a previous conversation")
+            && let Some(end) = text.find("\n\n")
+        {
+            text = text[end + 2..].to_string();
         }
         if let Some(tail) = text.find("\nIf you need specific details from before compaction") {
             text.truncate(tail);
@@ -3902,7 +3908,7 @@ static STDIN_CHARS: LazyLock<Regex> = LazyLock::new(|| stdin_field("chars"));
 static STDIN_SESSION: LazyLock<Regex> = LazyLock::new(|| stdin_field("session_id"));
 
 /// Kotlin's private `JsonVal?` extensions, on a member that may be missing.
-trait Field<'a> {
+trait Field<'a>: Copy {
     /// `.string`: a string's value; `None` for anything else.
     fn string(self) -> Option<&'a str>;
     /// `.isTrue`.
@@ -4135,11 +4141,10 @@ fn agent_input(name: &str, input: Option<&JsonVal>) -> String {
                 .get("prompt")
                 .string()
                 .filter(|prompt| !prompt.is_empty())
+                && !text.is_empty()
             {
-                if !text.is_empty() {
-                    text.push('\n');
-                    text.push_str(&whole(prompt));
-                }
+                text.push('\n');
+                text.push_str(&whole(prompt));
             }
         }
         // Its ctrl+o view shows the whole prompt under the description.
@@ -4661,10 +4666,10 @@ impl CodexUserText {
                 .map(|(at, _)| at)
                 .filter(|&at| at == 0 || text[..at].chars().next_back().is_some_and(is_newline))
                 .last();
-            if let Some(found) = found {
-                if best.is_none_or(|(start, _)| found > start) {
-                    best = Some((found, found + heading.len()));
-                }
+            if let Some(found) = found
+                && best.is_none_or(|(start, _)| found > start)
+            {
+                best = Some((found, found + heading.len()));
             }
         }
         let body = best.map_or(text, |(_, end)| &text[end..]);
@@ -4773,10 +4778,10 @@ impl CodexUserText {
                     if let Some(closing) = value.find(']') {
                         out.push_str(&value[..=closing]);
                     }
-                } else if let Some(quoted) = value.strip_prefix('"') {
-                    if let Some(closing) = quoted.find('"') {
-                        out.push_str(&quoted[..closing]);
-                    }
+                } else if let Some(quoted) = value.strip_prefix('"')
+                    && let Some(closing) = quoted.find('"')
+                {
+                    out.push_str(&quoted[..closing]);
                 }
             }
             rest = &rest[end..];

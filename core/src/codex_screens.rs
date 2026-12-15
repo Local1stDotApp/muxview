@@ -35,11 +35,11 @@ impl CodexScreens {
         let first = kt::trim(lines[at].split(" · ").next().unwrap_or(""));
         let mut words: Vec<&str> = first.split(' ').filter(|word| !word.is_empty()).collect();
         let mut effort = None;
-        if let Some(last) = words.last().map(|last| last.to_lowercase()) {
-            if is_effort_word(&last) {
-                words.pop();
-                effort = (last != "default").then_some(last);
-            }
+        if let Some(last) = words.last().map(|last| last.to_lowercase())
+            && is_effort_word(&last)
+        {
+            words.pop();
+            effort = (last != "default").then_some(last);
         }
         if words.is_empty() {
             return None;

@@ -436,15 +436,15 @@ impl ClaudeScreens {
             if line.contains("this session only") {
                 session_only = true;
             }
-            if let Some(marker) = line.find(" effort") {
-                if line.contains("←/→") {
-                    let word = words(&line[..marker])
-                        .last()
-                        .map(|word| word.to_lowercase())
-                        .unwrap_or_default();
-                    if AgentStartOptions::EFFORTS.contains(&word.as_str()) {
-                        effort = Some(word);
-                    }
+            if let Some(marker) = line.find(" effort")
+                && line.contains("←/→")
+            {
+                let word = words(&line[..marker])
+                    .last()
+                    .map(|word| word.to_lowercase())
+                    .unwrap_or_default();
+                if AgentStartOptions::EFFORTS.contains(&word.as_str()) {
+                    effort = Some(word);
                 }
             }
             let Some(choice) = numbered_choice(line) else {

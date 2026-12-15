@@ -914,10 +914,10 @@ impl HerdrReply {
         if herdr_missing && core_missing && rex_missing {
             return Ok(AgentLiveState::NotInstalled);
         }
-        if let Some(failure) = failure {
-            if failure.herdr_code() != Some(HerdrError::NO_REPLY) {
-                return Err(failure);
-            }
+        if let Some(failure) = failure
+            && failure.herdr_code() != Some(HerdrError::NO_REPLY)
+        {
+            return Err(failure);
         }
         Ok(AgentLiveState::NotRunning)
     }
@@ -931,13 +931,12 @@ impl HerdrReply {
         let close = |current: &Option<String>,
                      text: &mut Vec<&str>,
                      screens: &mut IndexMap<String, String>| {
-            if let Some(id) = current {
-                if !text
+            if let Some(id) = current
+                && !text
                     .iter()
                     .any(|line| line.starts_with("{\"") && line.contains("\"error\""))
-                {
-                    screens.insert(id.clone(), text.join("\n"));
-                }
+            {
+                screens.insert(id.clone(), text.join("\n"));
             }
             text.clear();
         };
@@ -1046,13 +1045,13 @@ impl HerdrReply {
         let mut session_id = None;
         let mut session_path = None;
         let session = raw.get("agent_session").and_then(JsonVal::as_obj);
-        if let Some(session) = session {
-            if let Some(value) = string(session.get("value")) {
-                if string(session.get("kind")) == Some("path") {
-                    session_path = Some(value.to_string());
-                } else {
-                    session_id = Some(value.to_string());
-                }
+        if let Some(session) = session
+            && let Some(value) = string(session.get("value"))
+        {
+            if string(session.get("kind")) == Some("path") {
+                session_path = Some(value.to_string());
+            } else {
+                session_id = Some(value.to_string());
             }
         }
         Some(HerdrAgent {

@@ -280,15 +280,15 @@ fn head_parts(head: &[&str], width: Option<i32>, top_shown: bool) -> Vec<AgentDi
     // Below it: words, and the question right above the choices.
     let mut rest: Vec<Vec<String>> = blocks(&after).iter().map(|block| ungutter(block)).collect();
     let question = rest.pop();
-    if dashed.is_empty() && before.is_empty() {
-        if let Some([heading]) = rest.first().map(Vec::as_slice) {
-            if is_heading(heading) {
-                // "Review your answers", "Accessing workspace:": a heading over
-                // the rest.
-                parts.push(title(heading));
-                rest.remove(0);
-            }
-        }
+    if dashed.is_empty()
+        && before.is_empty()
+        && let Some([heading]) = rest.first().map(Vec::as_slice)
+        && is_heading(heading)
+    {
+        // "Review your answers", "Accessing workspace:": a heading over
+        // the rest.
+        parts.push(title(heading));
+        rest.remove(0);
     }
     for block in &rest {
         parts.push(AgentDialogLayoutPart::Text {

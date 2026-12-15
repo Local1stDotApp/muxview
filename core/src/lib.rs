@@ -7,30 +7,6 @@
 //! One module per Kotlin file, all re-exported here, so the crate reads like
 //! the Kotlin package: [`prelude`] brings every type into scope.
 
-// Names and shapes follow the Kotlin original (`HerdrCLI`, nested types
-// flattened into long names, data classes with many fields), and the ports
-// keep its control flow so the two can be read side by side.
-#![allow(
-    clippy::upper_case_acronyms,
-    clippy::enum_variant_names,
-    clippy::too_many_arguments,
-    clippy::type_complexity,
-    clippy::large_enum_variant,
-    clippy::wrong_self_convention,
-    clippy::should_implement_trait,
-    clippy::len_without_is_empty,
-    clippy::inherent_to_string,
-    clippy::new_without_default,
-    clippy::needless_range_loop,
-    clippy::collapsible_if,
-    clippy::collapsible_else_if,
-    clippy::comparison_chain,
-    clippy::nonminimal_bool,
-    clippy::if_same_then_else,
-    clippy::doc_lazy_continuation,
-    clippy::doc_overindented_list_items
-)]
-
 pub mod error;
 pub mod kt;
 pub mod prelude;

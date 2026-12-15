@@ -382,11 +382,11 @@ impl MarkdownInline {
         // Neighbours with the same style read as one run.
         let mut merged: Vec<MarkdownInlineRun> = Vec::with_capacity(out.len());
         for run in out {
-            if let Some(last) = merged.last_mut() {
-                if Self::same_style(last, &run) {
-                    last.text.push_str(&run.text);
-                    continue;
-                }
+            if let Some(last) = merged.last_mut()
+                && Self::same_style(last, &run)
+            {
+                last.text.push_str(&run.text);
+                continue;
             }
             if !run.text.is_empty() {
                 merged.push(run);
@@ -453,20 +453,21 @@ impl MarkdownInline {
                 }
                 continue;
             }
-            if c == '<' && style.link.is_none() {
-                if let Some(end) = text[i + 1..].iter().position(|&c| c == '>') {
-                    let end = i + 1 + end;
-                    let target: String = text[i + 1..end].iter().collect();
-                    if !target.contains(' ') && Self::is_openable(&target) {
-                        emit_plain(&mut plain, style, out);
-                        let link = MarkdownInlineStyle {
-                            link: Some(target.clone()),
-                            ..style.clone()
-                        };
-                        out.push(link.run(target, false));
-                        i = end + 1;
-                        continue;
-                    }
+            if c == '<'
+                && style.link.is_none()
+                && let Some(end) = text[i + 1..].iter().position(|&c| c == '>')
+            {
+                let end = i + 1 + end;
+                let target: String = text[i + 1..end].iter().collect();
+                if !target.contains(' ') && Self::is_openable(&target) {
+                    emit_plain(&mut plain, style, out);
+                    let link = MarkdownInlineStyle {
+                        link: Some(target.clone()),
+                        ..style.clone()
+                    };
+                    out.push(link.run(target, false));
+                    i = end + 1;
+                    continue;
                 }
             }
             if (c == '[' || (c == '!' && text.get(i + 1) == Some(&'['))) && style.link.is_none() {
@@ -575,10 +576,10 @@ impl MarkdownInline {
         let written: String = text[close + 2..end].iter().collect();
         let mut target = kt::trim(&written);
         // An optional title after the target: `(url "title")`.
-        if let Some(space) = target.find(' ') {
-            if space > 0 {
-                target = &target[..space];
-            }
+        if let Some(space) = target.find(' ')
+            && space > 0
+        {
+            target = &target[..space];
         }
         if target.len() >= 2 && target.starts_with('<') && target.ends_with('>') {
             target = &target[1..target.len() - 1];

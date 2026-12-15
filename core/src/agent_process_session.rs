@@ -184,10 +184,10 @@ impl AgentProcessSession {
             return None;
         }
         // A Claude Code another one runs for a task keeps a record too.
-        if let Some(kind) = whole.get("kind").and_then(JsonVal::as_str) {
-            if kind != "interactive" {
-                return None;
-            }
+        if let Some(kind) = whole.get("kind").and_then(JsonVal::as_str)
+            && kind != "interactive"
+        {
+            return None;
         }
         Some(session)
     }
@@ -282,13 +282,19 @@ impl ProcessSessionClock {
     pub fn claim(&self, connection: &str, agent: &str, now_millis: i64) -> bool {
         let mut asked = locked(&self.asked);
         let key = format!("{connection}|{agent}");
-        if let Some(last) = asked.get(&key) {
-            if now_millis - last < ProcessSessionClock::RETRY_AFTER_MILLIS {
-                return false;
-            }
+        if let Some(last) = asked.get(&key)
+            && now_millis - last < ProcessSessionClock::RETRY_AFTER_MILLIS
+        {
+            return false;
         }
         asked.insert(key, now_millis);
         true
+    }
+}
+
+impl Default for ProcessSessionClock {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -337,10 +343,10 @@ impl CoreSessionMemory {
                 },
             );
         }
-        if let (Some(pid), Some(process_id)) = (entry.pid, agent.process_id) {
-            if pid != process_id {
-                return None;
-            }
+        if let (Some(pid), Some(process_id)) = (entry.pid, agent.process_id)
+            && pid != process_id
+        {
+            return None;
         }
         Some(entry.session)
     }
@@ -369,6 +375,12 @@ impl CoreSessionMemory {
             .collect();
         let prefix = format!("{connection}|");
         locked(&self.known).retain(|key, _| !key.starts_with(&prefix) || keep.contains(key));
+    }
+}
+
+impl Default for CoreSessionMemory {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -516,5 +528,11 @@ impl PaneSessionMemory {
             .collect();
         let prefix = format!("{connection}|");
         locked(&self.known).retain(|key, _| !key.starts_with(&prefix) || keep.contains(key));
+    }
+}
+
+impl Default for PaneSessionMemory {
+    fn default() -> Self {
+        Self::new()
     }
 }

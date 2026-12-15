@@ -445,10 +445,10 @@ impl AgentSessionScan {
     /// `sessionId(fileName)`.
     pub fn session_id_of_file(file_name: &str) -> Option<String> {
         let mut stem = AgentPath::deleting_extension(file_name);
-        if stem.starts_with("rollout-") {
-            if let Some(mark) = stem.rfind('_') {
-                stem.truncate(mark);
-            }
+        if stem.starts_with("rollout-")
+            && let Some(mark) = stem.rfind('_')
+        {
+            stem.truncate(mark);
         }
         // A uuid is ASCII, so its 36 characters are the stem's last 36 bytes.
         let tail = stem.get(stem.len().checked_sub(36)?..)?;
@@ -619,16 +619,16 @@ impl AgentSessionScan {
                 continue;
             }
             if let Some(hex) = line.strip_prefix("xf-ws ") {
-                if detail.cwd.is_none() {
-                    if let Some(cwd) = AgyRecords::workspace(hex, path) {
-                        details.insert(
-                            path.to_string(),
-                            AgentSessionScanDetail {
-                                cwd: Some(cwd),
-                                ..detail
-                            },
-                        );
-                    }
+                if detail.cwd.is_none()
+                    && let Some(cwd) = AgyRecords::workspace(hex, path)
+                {
+                    details.insert(
+                        path.to_string(),
+                        AgentSessionScanDetail {
+                            cwd: Some(cwd),
+                            ..detail
+                        },
+                    );
                 }
                 continue;
             }
@@ -660,10 +660,8 @@ impl AgentSessionScan {
             };
             details.insert(path.to_string(), updated);
         }
-        if !complete {
-            if let Some(path) = current {
-                details.shift_remove(&path);
-            }
+        if !complete && let Some(path) = current {
+            details.shift_remove(&path);
         }
         details
     }
@@ -810,10 +808,10 @@ impl AgentSessionScan {
             // the first message. A thread whose id carries no time is not
             // ruled out.
             let born = CodexNewSession::start_time(&id);
-            if let (Some(after), Some(born)) = (born_after, born) {
-                if born < after {
-                    continue;
-                }
+            if let (Some(after), Some(born)) = (born_after, born)
+                && born < after
+            {
+                continue;
             }
             // Kotlin's `maxByOrNull` keeps the first of equals.
             if newest

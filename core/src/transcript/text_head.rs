@@ -60,10 +60,10 @@ impl TextHead {
     /// cut.
     pub fn cut_at_boundary(data: &[u8]) -> Vec<u8> {
         let window = (data.len() / 2).max(1);
-        if let Some(newline) = data.iter().rposition(|&byte| byte == 0x0A) {
-            if data.len() - newline <= window {
-                return data[..newline + 1].to_vec();
-            }
+        if let Some(newline) = data.iter().rposition(|&byte| byte == 0x0A)
+            && data.len() - newline <= window
+        {
+            return data[..newline + 1].to_vec();
         }
         let mut end = data.len();
         let mut back = 0;

@@ -39,10 +39,10 @@ impl CodexLiveSwitch {
         model: Option<&str>,
         is_default: bool,
     ) -> bool {
-        if let Some(model) = model {
-            if !kt::equals_ignore_case(&footer.model, model) {
-                return false;
-            }
+        if let Some(model) = model
+            && !kt::equals_ignore_case(&footer.model, model)
+        {
+            return false;
         }
         let Some(effort) = effort else {
             return true;
@@ -290,10 +290,10 @@ impl AgentRemote {
                 1
             };
             last = now;
-            if same >= 3 {
-                if let Some(now) = &last {
-                    return Ok(now.clone());
-                }
+            if same >= 3
+                && let Some(now) = &last
+            {
+                return Ok(now.clone());
             }
         }
         Ok(last.unwrap_or(first))

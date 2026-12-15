@@ -350,16 +350,16 @@ impl AgentScreens {
     pub fn dialog(kind: AgentKind, screen: &str) -> String {
         if kind == AgentKind::Codex {
             // Codex's question tool ("Question 1/1") opens at its question.
-            if let Some(question) = CodexScreens::dialog(screen) {
-                if kt::trim_start(&question).starts_with("Question ") {
-                    return question;
-                }
+            if let Some(question) = CodexScreens::dialog(screen)
+                && kt::trim_start(&question).starts_with("Question ")
+            {
+                return question;
             }
         }
-        if kind == AgentKind::Grok {
-            if let Some(dialog) = GrokScreens::dialog(screen) {
-                return dialog;
-            }
+        if kind == AgentKind::Grok
+            && let Some(dialog) = GrokScreens::dialog(screen)
+        {
+            return dialog;
         }
         AgentScreenText::dialog(screen, 40)
     }

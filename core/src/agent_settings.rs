@@ -74,10 +74,10 @@ impl AgentClaudeSettings {
                     .map(|model| Some(model.to_string())),
             )
             .collect();
-        if let Some(selected) = self.selected_model() {
-            if !Self::KNOWN_MODELS.contains(&selected) {
-                known.push(Some(selected.to_string()));
-            }
+        if let Some(selected) = self.selected_model()
+            && !Self::KNOWN_MODELS.contains(&selected)
+        {
+            known.push(Some(selected.to_string()));
         }
         known
     }

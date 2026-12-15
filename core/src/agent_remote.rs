@@ -287,18 +287,18 @@ impl AgentRemote {
             })
             .collect();
         let mut found: HashMap<String, String> = HashMap::new();
-        if !panes.is_empty() {
-            if let Ok(output) = self.run(&AgentProcessSession::herdr_command(&panes), 15) {
-                for (id, session) in AgentProcessSession::parse(&output) {
-                    found.entry(id).or_insert(session);
-                }
+        if !panes.is_empty()
+            && let Ok(output) = self.run(&AgentProcessSession::herdr_command(&panes), 15)
+        {
+            for (id, session) in AgentProcessSession::parse(&output) {
+                found.entry(id).or_insert(session);
             }
         }
-        if !processes.is_empty() {
-            if let Ok(output) = self.run(&AgentProcessSession::pid_command(&processes), 15) {
-                for (id, session) in AgentProcessSession::parse(&output) {
-                    found.entry(id).or_insert(session);
-                }
+        if !processes.is_empty()
+            && let Ok(output) = self.run(&AgentProcessSession::pid_command(&processes), 15)
+        {
+            for (id, session) in AgentProcessSession::parse(&output) {
+                found.entry(id).or_insert(session);
             }
         }
         if found.is_empty() {
@@ -853,10 +853,10 @@ impl AgentRemote {
             Some(Ok(AgentLiveState::Running { agents })) => agents,
             _ => Vec::new(),
         };
-        if let Some(resume) = resume {
-            if let Some(agent) = everywhere.iter().find(|agent| runs(agent, resume)) {
-                return Ok(agent.clone());
-            }
+        if let Some(resume) = resume
+            && let Some(agent) = everywhere.iter().find(|agent| runs(agent, resume))
+        {
+            return Ok(agent.clone());
         }
         let new_id = (resume.is_none() && kind.takes_session_id()).then(kt::random_uuid);
         let mut arguments = HerdrCLI::agent_arguments(kind, resume, options, new_id.as_deref());
@@ -899,10 +899,10 @@ impl AgentRemote {
             .iter()
             .map(|agent| agent.in_session(&herdr.session))
             .collect();
-        if let Some(resume) = resume {
-            if let Some(agent) = running.into_iter().find(|agent| runs(agent, resume)) {
-                return Ok(agent);
-            }
+        if let Some(resume) = resume
+            && let Some(agent) = running.into_iter().find(|agent| runs(agent, resume))
+        {
+            return Ok(agent);
         }
         let workspaces = HerdrReply::workspace_ids(&self.run(&herdr.workspace_list(), 12)?)?;
         let pane_id = HerdrReply::root_pane_id(&self.run(
@@ -926,15 +926,15 @@ impl AgentRemote {
     ) -> Result<HerdrAgent> {
         let command = herdr.start_agent(name, kind, pane_id, arguments, 45_000);
         let started = |agent: HerdrAgent| -> Result<HerdrAgent> {
-            if let (Some(known), Some(id)) = (known, agent.session_id.as_deref()) {
-                if !kt::equals_ignore_case(id, known) {
-                    // Following it would show another conversation, or none.
-                    self.close_idle_pane(herdr, pane_id);
-                    return Err(AgentError::herdr(
-                        HerdrError::OTHER_SESSION,
-                        format!("Herdr returned the agent of session {id}, not {known}."),
-                    ));
-                }
+            if let (Some(known), Some(id)) = (known, agent.session_id.as_deref())
+                && !kt::equals_ignore_case(id, known)
+            {
+                // Following it would show another conversation, or none.
+                self.close_idle_pane(herdr, pane_id);
+                return Err(AgentError::herdr(
+                    HerdrError::OTHER_SESSION,
+                    format!("Herdr returned the agent of session {id}, not {known}."),
+                ));
             }
             let Some(known) = known else {
                 return Ok(agent.in_session(&herdr.session));
@@ -1380,10 +1380,9 @@ impl AgentRemote {
         if let Some(id) = now
             .and_then(|now| now.session_id)
             .map(|id| id.to_lowercase())
+            && id != old
         {
-            if id != old {
-                return Ok(Some(id));
-            }
+            return Ok(Some(id));
         }
         let elapsed = kt::now_millis().wrapping_sub(sent_at_ms) as f64 / 1000.0;
         let mut claimed: IndexSet<String> = IndexSet::new();

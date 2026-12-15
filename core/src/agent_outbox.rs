@@ -221,16 +221,16 @@ impl AgentOutbox {
                 read.landed.push((message.id, *at));
                 continue;
             }
-            if message.state != AgentOutboxState::Sending {
-                if let Some(index) = queue.iter().position(|queued| Self::matches(queued, &text)) {
-                    queue.remove(index);
-                    kept.push(AgentOutboxMessage {
-                        state: AgentOutboxState::Queued,
-                        misses: 0,
-                        ..message.clone()
-                    });
-                    continue;
-                }
+            if message.state != AgentOutboxState::Sending
+                && let Some(index) = queue.iter().position(|queued| Self::matches(queued, &text))
+            {
+                queue.remove(index);
+                kept.push(AgentOutboxMessage {
+                    state: AgentOutboxState::Queued,
+                    misses: 0,
+                    ..message.clone()
+                });
+                continue;
             }
             // Read off the queue; its line in the conversation may be a read
             // away.

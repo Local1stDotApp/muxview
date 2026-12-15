@@ -735,6 +735,10 @@ impl<F: Fn(&[String]) -> Result<Vec<u8>>> AgentLogReaderRunner for F {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "one a read, moved straight out; a box would only add an allocation"
+)]
 pub enum AgentLogReaderOutcome {
     /// The log is not there (yet).
     Missing,

@@ -433,6 +433,10 @@ pub struct AgentConversationEarlier {
 
 /// What Herdr shows of a conversation's agent.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "made once a look and moved straight out; a box would only add an allocation"
+)]
 pub enum AgentConversationLive {
     /// Herdr keeps no sessions running on this server.
     Off,
@@ -984,8 +988,11 @@ impl AgentConversation {
 pub struct AgentConversationFollow {
     conversation: Arc<AgentConversation>,
     tries: usize,
-    find: Box<dyn Fn(&AgentConversation) -> Result<Option<String>> + Send>,
+    find: FindConversation,
 }
+
+/// One look for the conversation a message began: its session id once found.
+type FindConversation = Box<dyn Fn(&AgentConversation) -> Result<Option<String>> + Send>;
 
 impl AgentConversationFollow {
     /// The conversation found, which looks now show; None when none was

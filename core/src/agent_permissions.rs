@@ -65,10 +65,10 @@ impl AgentPermissions {
         let mut known: Vec<Option<String>> = std::iter::once(None)
             .chain(Self::KNOWN_MODES.iter().map(|mode| Some(mode.to_string())))
             .collect();
-        if let Some(selected) = self.selected_mode() {
-            if !Self::KNOWN_MODES.contains(&selected) {
-                known.push(Some(selected.to_string()));
-            }
+        if let Some(selected) = self.selected_mode()
+            && !Self::KNOWN_MODES.contains(&selected)
+        {
+            known.push(Some(selected.to_string()));
         }
         known
     }

@@ -50,10 +50,10 @@ impl GrokScreens {
         for row in inside {
             let mut characters = row.plain.as_str();
             let open = kt::byte_to_utf16(characters, characters.find('│')?);
-            if let Some(close) = characters.rfind('│') {
-                if kt::byte_to_utf16(characters, close) > open {
-                    characters = &characters[..close];
-                }
+            if let Some(close) = characters.rfind('│')
+                && kt::byte_to_utf16(characters, close) > open
+            {
+                characters = &characters[..close];
             }
             let from = (open + 1).max(start);
             let text = if from < kt::utf16_len(characters) {
@@ -153,11 +153,11 @@ impl GrokScreens {
         }
         let mut model = first;
         let mut effort = None;
-        if let Some(open) = first.rfind('(') {
-            if first.ends_with(')') {
-                model = kt::trim(&first[..open]);
-                effort = Some(first[open + 1..first.len() - 1].to_lowercase());
-            }
+        if let Some(open) = first.rfind('(')
+            && first.ends_with(')')
+        {
+            model = kt::trim(&first[..open]);
+            effort = Some(first[open + 1..first.len() - 1].to_lowercase());
         }
         Some(GrokScreensLook {
             model: model.to_string(),
@@ -340,12 +340,13 @@ impl GrokScreens {
         }
         // The key hints under the choices ("2/4:select  │  Tab:next option").
         let hints = lines[last + 1..].iter().find(|line| kt::is_not_blank(line));
-        if let Some(hints) = hints {
-            if hints.contains(":select") || hints.contains(":dismiss") || hints.contains(":cancel")
-            {
-                block.push("");
-                block.push(kt::trim(hints));
-            }
+        if let Some(hints) = hints
+            && (hints.contains(":select")
+                || hints.contains(":dismiss")
+                || hints.contains(":cancel"))
+        {
+            block.push("");
+            block.push(kt::trim(hints));
         }
         Some(tidy(&block))
     }

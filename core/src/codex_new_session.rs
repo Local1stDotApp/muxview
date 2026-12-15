@@ -137,10 +137,9 @@ impl CodexNewSession {
                 current = Some(path);
             } else if let (Some(path), Some(stamp)) =
                 (current, line.strip_prefix("\"timestamp\":\""))
+                && let Some(time) = Self::time(kt::remove_suffix(stamp, "\""))
             {
-                if let Some(time) = Self::time(kt::remove_suffix(stamp, "\"")) {
-                    stamps.insert(path.to_string(), time);
-                }
+                stamps.insert(path.to_string(), time);
             }
         }
         let earliest = now - sent_seconds_ago - 10.0;
