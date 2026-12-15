@@ -8,14 +8,6 @@ final class AgentSessionSearchTests: XCTestCase {
         return session
     }
 
-    func testTheTextIsLookedForAsTheLogSpellsIt() {
-        XCTAssertEqual(AgentSessionSearch.jsonEscaped(#"say "hi" \ now"#), #"say \"hi\" \\ now"#)
-        XCTAssertEqual(AgentSessionSearch.jsonEscaped("a\tb\nc"), #"a\tb\nc"#)
-        XCTAssertEqual(AgentSessionSearch.jsonEscaped("分页加载"), "分页加载")
-        XCTAssertTrue(AgentSessionSearch.ignoresCase("Herdr"))
-        XCTAssertFalse(AgentSessionSearch.ignoresCase("分页 2"))
-    }
-
     func testShortQueriesWaitExceptOneCharacterOfChinese() {
         XCTAssertFalse(AgentSessionSearch.isSearchable(" a "))
         XCTAssertTrue(AgentSessionSearch.isSearchable("ab"))
@@ -88,33 +80,6 @@ final class AgentSessionSearchTests: XCTestCase {
         XCTAssertEqual(AgentSessionSearch.verify(.init(path: "/a", lines: [typed], toolLines: [shortOutput]), query: "危险"), "迁移脚本直接跑在线上库很危险。先在测试库上试一遍吧")
         // The newest line that shows it gives the words.
         XCTAssertEqual(AgentSessionSearch.verify(.init(path: "/a", lines: [typed, reminder]), query: "危险"), "迁移脚本直接跑在线上库很危险。先在测试库上试一遍吧")
-    }
-
-    func testTheWordsAroundAMatchKeepWholeCharacters() {
-        let text = String(repeating: "😀", count: 60) + " the match " + String(repeating: "中", count: 120)
-        let words = AgentSessionSearch.snippet(of: "MATCH", in: text)
-        XCTAssertNotNil(words)
-        XCTAssertTrue(words!.contains("the match"))
-        XCTAssertFalse(words!.unicodeScalars.contains("\u{FFFD}"))
-        XCTAssertLessThan(words!.count, 150)
-    }
-
-    /// The server leaves out the lines the transcript never shows.
-    func testTheServerKeepsOnlyLinesTheTranscriptMayShow() {
-        let program = AgentSessionSearch.shownLines
-        for hidden in ["queue-operation", "session_meta", "turn_context"] {
-            XCTAssertTrue(program.contains(hidden), hidden)
-        }
-        // Thinking and Codex's reasoning show on the session screen, so Find counts them.
-        XCTAssertFalse(program.contains("thinking"), program)
-        XCTAssertFalse(program.contains("reasoning"), program)
-        XCTAssertFalse(program.contains("tool_use"), "tool lines are the app's to judge")
-        XCTAssertTrue(AgentSessionSearch.toolLine.contains(#""tool_use_id":""#))
-        XCTAssertTrue(program.contains(#""isMeta":true"#))
-        XCTAssertTrue(program.contains("(human|peer|task-notification)"), program)
-        // A file read in shows as "Read …"; reminders for the model do not.
-        XCTAssertTrue(program.contains("|file|"), program)
-        XCTAssertFalse(program.contains("total_tokens_reminder"), program)
     }
 
     func testBatchesGoNewestFirstAndStartSmall() {

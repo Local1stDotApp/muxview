@@ -33,12 +33,6 @@ public struct GrokTurnEnds: Equatable, Sendable {
         self.byPrompt = byPrompt
     }
 
-    /// A turn that ended before it was done: cancelled, blocked by a hook,
-    /// or failed (`End.failed`).
-    public static func isStop(_ text: String) -> Bool {
-        text.hasPrefix("Turn cancelled") || text.hasPrefix("Turn blocked") || text.hasPrefix("Turn failed")
-    }
-
     /// What has been read of a session's updates file, which only grows.
     public struct Reading: Equatable, Sendable {
         /// How far it has been read: always the end of a line.

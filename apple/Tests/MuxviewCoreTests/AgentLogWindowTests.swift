@@ -435,18 +435,6 @@ final class AgentLogWindowTests: XCTestCase {
 
     // MARK: - gzip
 
-    func testGzipFromTheServerUnpacks() throws {
-        let packed = try XCTUnwrap(Data(base64Encoded: "H4sIACmh+WoEA8tIzcnJ5yrPL8pJ4QIA/13FxAwAAAA="))
-        XCTAssertEqual(String(decoding: try GzipData.decompress(packed), as: UTF8.self), "hello\nworld\n")
-        XCTAssertThrowsError(try GzipData.decompress(Data("plain".utf8)))
-        XCTAssertThrowsError(try GzipData.decompress(packed.prefix(14)))
-    }
-
-    func testLargeGzipUnpacks() throws {
-        let text = Data((0..<40_000).map { "line \($0) of the log, with some text\n" }.joined().utf8)
-        XCTAssertEqual(try GzipData.decompress(try Self.gzip(text)), text)
-    }
-
     /// A gzip member around Apple's raw deflate; the CRC is not checked on reading.
     private static func gzip(_ data: Data) throws -> Data {
         let capacity = data.count + 1024

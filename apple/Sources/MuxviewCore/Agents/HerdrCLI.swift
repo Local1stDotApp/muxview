@@ -83,15 +83,9 @@ public struct HerdrAgent: Equatable, Sendable, Identifiable {
     /// tells of it.
     public var knownByProcess: Bool { isCore || isRex }
 
-    /// Whether its screen is read with its colours, which tell a hint from
-    /// what was typed: Herdr's TUI and Rex keep them, herdr-core does not.
-    public var screenHasColours: Bool { !isCore }
-
     /// Whether a terminal can show it: one attaches to its Herdr session or
     /// its core terminal. Rex has no command that does.
     public var canOpenTerminal: Bool { !isRex }
-
-    var runtime: TerminalRuntime? { isCore ? .core : isRex ? .rex : nil }
 
     /// What the SSH terminal attaches to show this agent: its Herdr
     /// session, or its core terminal (`HerdrCore.attachSession`); nothing
@@ -99,14 +93,6 @@ public struct HerdrAgent: Equatable, Sendable, Identifiable {
     public var terminalSession: String? {
         if isCore { return HerdrCore.attachSession(paneId) }
         return isRex ? nil : session
-    }
-
-    /// The same agent, as found in `session`.
-    public func inSession(_ session: String) -> HerdrAgent {
-        HerdrAgent(
-            paneId: paneId, name: name, agent: agent, status: status, cwd: cwd, title: title,
-            sessionId: sessionId, sessionPath: sessionPath, session: session, tabId: tabId, focused: focused, processId: processId
-        )
     }
 
     /// The same agent, running `sessionId` now: Herdr was told, or its hook said so.
@@ -160,14 +146,11 @@ public struct HerdrError: Error, Equatable, Sendable, LocalizedError {
 
     public static let serverNotRunning = "server_not_running"
     public static let agentBlocked = "agent_blocked"
-    public static let agentNotReady = "agent_not_ready"
     /// Claude Code's input box kept text XFiles could not clear, so the
     /// message was not typed after it.
     public static let inputNotEmpty = "input_not_empty"
     /// Herdr is missing, or it printed nothing this client understands.
     public static let noReply = "no_reply"
-    /// Herdr handed back an agent that runs another session than the one asked for.
-    public static let otherSession = "other_session"
     /// The agent's terminal ended, or runs no agent now.
     public static let agentGone = "agent_not_found"
 }
@@ -286,15 +269,6 @@ public enum AgentScreenText {
     /// A separator line of any kind: a rule or dashes.
     static func isSeparatorLine(_ line: String) -> Bool { isSeparator(line) }
 
-    /// The last lines a pane shows after a start that failed, without the
-    /// shell prompt it came back to: usually the agent's own error.
-    public static func failureLines(_ screen: String, count: Int = 3) -> String {
-        var lines = screen.split(whereSeparator: \.isNewline).map { trimTrailing(String($0)) }
-            .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        if let last = lines.last, last.range(of: #"[%$#>] ?$"#, options: .regularExpression) != nil { lines.removeLast() }
-        return lines.suffix(count).joined(separator: "\n")
-    }
-
     /// Digits the dialog offers as numbered choices (`❯ 1. Yes`, `2. No`).
     public static func choiceKeys(in dialog: String) -> [String] {
         var keys: [String] = []
@@ -303,16 +277,6 @@ public enum AgentScreenText {
             keys.append(String(number))
         }
         return keys
-    }
-
-    /// The numbered choice the dialog's marker is on (`› 2. No`); nil when none is marked.
-    public static func markedChoice(in dialog: String) -> Int? {
-        for raw in dialog.split(whereSeparator: \.isNewline) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
-            guard line.hasPrefix("❯") || line.hasPrefix("›") || line.hasPrefix(">") else { continue }
-            if let number = choiceNumber(String(raw)) { return number }
-        }
-        return nil
     }
 
     /// The line a dialog opens on when it is taller than its card: where its

@@ -259,10 +259,6 @@ extension SessionTranscript {
         transcriptStepHeadings(run: run.ffi)
     }
 
-    /// How much of a tool call's input a folded row shows: one line, its
-    /// lines joined by ⏎.
-    public static let oneLineLimit = 800
-
     /// A tool call's input on one line, as its folded row shows it.
     public static func oneLine(_ text: String) -> String {
         transcriptOneLine(text: text)
@@ -331,39 +327,9 @@ public struct SessionTranscriptScanner {
         transcriptDuration(ms: ms)
     }
 
-    /// What a command typed in the session printed, as the note shows it.
-    static func noteText(_ raw: String) -> String {
-        transcriptNoteText(raw: raw)
-    }
-
-    /// A tool call's input (a JSON value) as the line that heads it.
-    static func inputSummary(_ input: Any?) -> String {
-        transcriptInputSummary(inputJson: json(input))
-    }
-
-    /// A tool result's content (a JSON value) as text.
-    static func resultText(_ content: Any?) -> String {
-        transcriptResultText(contentJson: json(content))
-    }
-
-    /// `text` cut to `limit` UTF-16 units, as the scanner cuts what it keeps.
-    static func clipped(_ text: String, to limit: Int) -> String {
-        transcriptClipped(text: text, limit: Int32(clamping: limit))
-    }
-
-    /// `text` with every `<tag>…</tag>` around it unwrapped.
-    static func unwrapping(_ tag: String, in text: String) -> String {
-        transcriptUnwrapping(tag: tag, text: text)
-    }
-
     /// The text of the first `<tag>…</tag>` in `text`.
     static func element(_ tag: String, in text: String) -> String? {
         transcriptElement(tag: tag, text: text)
-    }
-
-    /// The commands a Codex script runs, one per line.
-    static func codexScriptCommands(_ code: String) -> String? {
-        transcriptCodexScriptCommands(code: code)
     }
 
     private static func json(_ value: Any?) -> String? {

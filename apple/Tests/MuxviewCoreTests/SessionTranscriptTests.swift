@@ -328,71 +328,6 @@ final class SessionTranscriptTests: XCTestCase {
         XCTAssertFalse(SessionTranscript.mayContain(name: "report.json"))
     }
 
-    func testLongOutputIsKeptWholeForItsRowToOpen() throws {
-        let long = (1...400).map { "line \($0)" }.joined(separator: "\n")
-        let object: [String: Any] = [
-            "type": "user",
-            "message": ["role": "user", "content": [["type": "tool_result", "content": long]]],
-        ]
-        let prompt = #"{"type":"user","message":{"role":"user","content":"go"}}"#
-        let line = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: object), encoding: .utf8))
-        let transcript = try XCTUnwrap(SessionTranscript.parse(prompt + "\n" + line))
-        let result = try XCTUnwrap(transcript.entries.last)
-        XCTAssertEqual(result.kind, .toolResult(failed: false))
-        XCTAssertEqual(result.text, long)
-        // Find reaches the last line, which the row shows once opened.
-        XCTAssertEqual(TranscriptSearch.matches(of: "line 400", in: transcript).count, 1)
-
-        // Only an odd log is cut, so a bad line cannot fill the memory.
-        let huge = String(repeating: "x", count: SessionTranscriptScanner.toolResultLimit + 10)
-        XCTAssertEqual(SessionTranscriptScanner.resultText(huge).count, SessionTranscriptScanner.toolResultLimit + 1)
-
-        // A command's output between the turns is kept whole too.
-        XCTAssertEqual(SessionTranscriptScanner.noteText(long), long)
-
-        let essay = String(repeating: "word ", count: 250_000)
-        let clipped = SessionTranscriptScanner.clipped(essay, to: SessionTranscriptScanner.messageLimit)
-        XCTAssertEqual(clipped.count, SessionTranscriptScanner.messageLimit + 1)
-        XCTAssertEqual(SessionTranscriptScanner.clipped("short", to: 5), "short")
-    }
-
-    /// A command tens of KB long in a Codex script is still read out of it.
-    func testALongScriptCommandIsRead() {
-        let command = String(repeating: "echo a\\nb ", count: 20_000)
-        let code = "tools.exec_command({cmd:\"\(command)\"})"
-        XCTAssertEqual(SessionTranscriptScanner.codexScriptCommands(code), command.replacingOccurrences(of: "\\n", with: "\n"))
-    }
-
-    func testAToolCallKeepsItsWholeInputAndFoldsToOneLine() throws {
-        let script = (1...120).map { "echo step \($0)" }.joined(separator: "\n")
-        let object: [String: Any] = [
-            "type": "assistant",
-            "message": ["role": "assistant", "content": [
-                ["type": "tool_use", "id": "t1", "name": "Bash", "input": ["command": "\n" + script + "\n", "description": "Steps"]],
-            ]],
-        ]
-        let prompt = #"{"type":"user","message":{"role":"user","content":"go"}}"#
-        let line = try XCTUnwrap(String(data: JSONSerialization.data(withJSONObject: object), encoding: .utf8))
-        let transcript = try XCTUnwrap(SessionTranscript.parse(prompt + "\n" + line))
-        let call = try XCTUnwrap(transcript.entries.last)
-        // Whole, in its own lines, without the blank lines around it.
-        XCTAssertEqual(call.kind, .tool(name: "Bash"))
-        XCTAssertEqual(call.text, script)
-        // Find reaches the last line, which the row shows once opened.
-        XCTAssertEqual(TranscriptSearch.matches(of: "step 120", in: transcript).count, 1)
-        // Folded, the row shows it on one line, cut once it is past a few lines.
-        let folded = SessionTranscript.oneLine(call.text)
-        XCTAssertTrue(folded.hasPrefix("echo step 1 ⏎ echo step 2 ⏎ "))
-        XCTAssertFalse(folded.contains("step 120"))
-        XCTAssertEqual(SessionTranscript.oneLine("  a\n\n  b  "), "a ⏎ b")
-        // Claude Code's folded line says what the call did, not what it was given.
-        XCTAssertEqual(SessionTranscript.toolsSummary([call], agent: .claudeCode, running: false), "Ran 1 shell command")
-
-        // Only an odd log is cut.
-        let huge = String(repeating: "x", count: SessionTranscriptScanner.toolInputLimit + 10)
-        XCTAssertEqual(SessionTranscriptScanner.inputSummary(["command": huge]).count, SessionTranscriptScanner.toolInputLimit + 1)
-    }
-
     func testChunkBoundariesAndOversizedLines() throws {
         // Fed a few bytes at a time, lines split across chunks still parse.
         var scanner = SessionTranscriptScanner()
@@ -577,20 +512,4 @@ final class SessionTranscriptTests: XCTestCase {
         }
     }
 
-    /// The compiled lists are rules.json's (run spec/transcripts/generate.py).
-    func testCompiledRulesMatchTheJSON() throws {
-        typealias Rules = ClaudeTranscriptRules
-        let claude = try XCTUnwrap(Self.json("rules.json")["claudeCode"] as? [String: Any])
-        let without = try XCTUnwrap(claude["withoutOrigin"] as? [String: Any])
-        XCTAssertEqual(Set(try XCTUnwrap(claude["personOrigins"] as? [String])), Rules.personOrigins)
-        XCTAssertEqual(claude["noteOrigins"] as? [String: String], Rules.noteOrigins)
-        XCTAssertEqual(Set(try XCTUnwrap(claude["otherOrigins"] as? [String])), Rules.otherOrigins)
-        XCTAssertEqual(claude["removedTags"] as? [String], Rules.removedTags)
-        XCTAssertEqual(claude["unwrappedTags"] as? [String], Rules.unwrappedTags)
-        XCTAssertEqual(claude["inputTags"] as? [String: String], Dictionary(uniqueKeysWithValues: Rules.inputTags))
-        XCTAssertEqual(claude["outputTags"] as? [String], Rules.outputTags)
-        XCTAssertEqual(without["noteTags"] as? [String: String], Dictionary(uniqueKeysWithValues: Rules.noteTagsWithoutOrigin))
-        XCTAssertEqual(Set(try XCTUnwrap(without["noteTexts"] as? [String])), Rules.noteTextsWithoutOrigin)
-        XCTAssertEqual(without["hiddenPrefixes"] as? [String], Rules.hiddenPrefixesWithoutOrigin)
-    }
 }

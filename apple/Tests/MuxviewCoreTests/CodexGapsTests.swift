@@ -103,12 +103,6 @@ final class CodexGapsTests: XCTestCase {
         XCTAssertEqual(try printed("ps-before.txt", "ps-after.txt", "/ps"), "Background terminals\n\n  • No background terminals running.")
     }
 
-    func testPsNamesTheBackgroundCommands() {
-        XCTAssertEqual(CodexCommandOutput.backgroundCommands("Background terminals\n\n  • sleep 240\n  • sleep 300"), ["sleep 240", "sleep 300"])
-        XCTAssertEqual(CodexCommandOutput.backgroundCommands("Background terminals\n\n  • No background terminals running."), [])
-        XCTAssertNil(CodexCommandOutput.backgroundCommands("🔌  MCP Tools"))
-    }
-
     /// The same block twice in a row: only the second is new.
     func testTheSameOutputAgainIsStillNew() throws {
         XCTAssertEqual(try printed("ps-after.txt", "ps-again.txt", "/ps"), "Background terminals\n\n  • No background terminals running.")
@@ -142,31 +136,6 @@ final class CodexGapsTests: XCTestCase {
     }
 
     // MARK: - Full-screen views
-
-    func testDiffViewPageByPage() throws {
-        let first = try XCTUnwrap(CodexCommandOutput.page(screen: try Self.fixture("diff-page1.txt")))
-        XCTAssertEqual(first.title, "DIFF")
-        XCTAssertEqual(first.percent, 0)
-        XCTAssertEqual(first.lines.first, "diff --git a/a.txt b/a.txt")
-        let second = try XCTUnwrap(CodexCommandOutput.page(screen: try Self.fixture("diff-page2.txt")))
-        let end = try XCTUnwrap(CodexCommandOutput.page(screen: try Self.fixture("diff-end.txt")))
-        XCTAssertEqual(end.percent, 100)
-        XCTAssertEqual(end.lines.last, "+120")
-        var read = CodexCommandOutput.appending(first.lines, to: [])
-        read = CodexCommandOutput.appending(second.lines, to: read)
-        read = CodexCommandOutput.appending(end.lines, to: read)
-        let numbers = read.filter { $0.hasPrefix("+") && Int($0.dropFirst()) != nil }.compactMap { Int($0.dropFirst()) }
-        // The fixture's second read jumped to the end, so 57–85 never showed;
-        // each line that did comes once, in order, the pages lined up.
-        XCTAssertEqual(numbers, Array(1...56) + Array(86...120), "each line once, in order")
-        XCTAssertNil(CodexCommandOutput.page(screen: try Self.fixture("ps-after.txt")))
-    }
-
-    func testPagesLineUpOnTheirOverlap() {
-        XCTAssertEqual(CodexCommandOutput.appending(["c", "d", "e"], to: ["a", "b", "c"]), ["a", "b", "c", "d", "e"])
-        XCTAssertEqual(CodexCommandOutput.appending(["x"], to: ["a"]), ["a", "x"])
-        XCTAssertEqual(CodexCommandOutput.appending(["b", "c"], to: ["a", "b", "c"]), ["a", "b", "c"])
-    }
 
     // MARK: - Setup: memories and plugins
 

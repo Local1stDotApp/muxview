@@ -36,35 +36,6 @@ public enum AgentSessionSearch {
         }
     }
 
-    /// An awk condition true for the log lines the transcript may show:
-    /// not the lines `AgentLogRange` drops, nor notes for the model, a
-    /// subagent's turns, queue bookkeeping, attachments other than a message
-    /// sent mid-turn, or text from an origin that is not the person's
-    /// (`ClaudeTranscriptRules`); for Codex, not its session records.
-    /// Thinking and Codex's reasoning show, so they count. What is left is
-    /// read by the app before it counts (`verify`): a tool's output shows
-    /// only its start, for one.
-    static var shownLines: String {
-        let dropped = AgentLogRange.droppedLineTypes.joined(separator: "|")
-        let hidden = ["queue-operation", "session_meta", "turn_context"].joined(separator: "|")
-        let shownOrigins = (["human"] + ClaudeTranscriptRules.noteOrigins.keys.sorted()).joined(separator: "|")
-        // Attachments the screen prints (a file read in, a task checked on), and queued messages.
-        let attachments = (["queued_command"] + SessionTranscriptScanner.shownAttachmentTypes).joined(separator: "|")
-        // A message from another session is a meta line the screen still shows.
-        return #"!(/^\{"type":"(\#(dropped))/ || (/"isMeta":true/ && !/"origin":\{"kind":"peer"/) || /"isSidechain":true|"type":"(\#(hidden))"/"#
-            + #" || (/"type":"attachment"/ && !/"type":"(\#(attachments))"/) || (/"origin":\{"kind":"/ && !/"origin":\{"kind":"(\#(shownOrigins))"/))"#
-    }
-
-    /// An awk condition true for a tool call or a tool's output.
-    static let toolLine =
-        #"/"tool_use_id":"|"type":"(tool_use|function_call|function_call_output|custom_tool_call|custom_tool_call_output|local_shell_call)"/"#
-
-    /// Matching lines sent back per log, of each kind, newest last.
-    static let linesPerHit = 3
-    /// A longer line is not sent: a long paste or a report, past what a
-    /// message shows (`SessionTranscriptScanner.messageLimit`) anyway.
-    static let lineLimit = 256 * 1024
-
     /// Long enough to search for: two characters, or one that is not ASCII
     /// (a word in Chinese or Japanese can be one character).
     public static func isSearchable(_ query: String) -> Bool {
@@ -97,15 +68,6 @@ public enum AgentSessionSearch {
         sessionSearchScript(query: query, paths: paths)
     }
 
-    /// The awk program that picks the lines sent back: the newest few
-    /// messages and, apart from them, the newest few tool lines.
-    static var selection: String {
-        let k = linesPerHit
-        return #"\#(shownLines) && length($0) <= \#(lineLimit) { if (\#(toolLine)) t[nt++ % \#(k)] = $0; else m[nm++ % \#(k)] = $0 } "#
-            + #"END { for (i = (nm > \#(k) ? nm - \#(k) : 0); i < nm; i++) print "xf-line " m[i % \#(k)]; "#
-            + #"for (i = (nt > \#(k) ? nt - \#(k) : 0); i < nt; i++) print "xf-tool " t[i % \#(k)] }"#
-    }
-
     /// The hits, and whether the server finished the batch.
     public static func parse(_ output: String) -> (hits: [Hit], complete: Bool) {
         let read = sessionSearchParse(output: output)
@@ -131,42 +93,4 @@ public enum AgentSessionSearch {
         return SessionTranscript(agent: scanner.agent ?? .claudeCode, title: scanner.title, entries: scanner.entries)
     }
 
-    /// The text around the last occurrence of `needle`, white space folded.
-    static func snippet(of needle: String, in text: String, before: Int = 40, after: Int = 90) -> String? {
-        let ns = text as NSString
-        guard let range = TranscriptSearch.ranges(of: needle, in: ns).last else { return nil }
-        let start = max(0, range.location - before)
-        let end = min(ns.length, NSMaxRange(range) + after)
-        // Whole characters only: an emoji or a joined sequence is not cut in two.
-        let piece = ns.rangeOfComposedCharacterSequences(for: NSRange(location: start, length: end - start))
-        let words = ns.substring(with: piece)
-        return words.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-    }
-
-    /// Matching ignores case only where it can: `LC_ALL=C` folds ASCII letters.
-    static func ignoresCase(_ query: String) -> Bool {
-        query.unicodeScalars.contains { $0.isASCII && CharacterSet.letters.contains($0) }
-    }
-
-    /// The text as a log spells it inside a JSON string: agents write other
-    /// scripts as they are, and escape quotes, backslashes and control characters.
-    static func jsonEscaped(_ text: String) -> String {
-        var out = ""
-        for scalar in text.unicodeScalars {
-            switch scalar {
-            case "\"": out += "\\\""
-            case "\\": out += "\\\\"
-            case "\n": out += "\\n"
-            case "\r": out += "\\r"
-            case "\t": out += "\\t"
-            default:
-                if scalar.value < 0x20 {
-                    out += String(format: "\\u%04x", scalar.value)
-                } else {
-                    out.unicodeScalars.append(scalar)
-                }
-            }
-        }
-        return out
-    }
 }

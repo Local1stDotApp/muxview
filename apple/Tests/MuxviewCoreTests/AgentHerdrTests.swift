@@ -13,16 +13,6 @@ final class AgentHerdrTests: XCTestCase {
 
     // MARK: - Commands
 
-    /// The preset a Codex turn ran under, as its log's turn_context says.
-    func testCodexPresetFromTurnContext() {
-        XCTAssertEqual(AgentStartOptions.codexPreset(approval: "on-request", reviewer: "user", sandbox: "workspace-write"), AgentStartOptions.codexAsk)
-        XCTAssertEqual(AgentStartOptions.codexPreset(approval: "on-request", reviewer: "auto_review", sandbox: "workspace-write"), AgentStartOptions.codexApproveForMe)
-        XCTAssertEqual(AgentStartOptions.codexPreset(approval: "never", reviewer: "user", sandbox: "danger-full-access"), AgentStartOptions.codexFullAccess)
-        XCTAssertEqual(AgentStartOptions.codexPreset(approval: "on-request", reviewer: nil, sandbox: "read-only"), AgentStartOptions.codexReadOnly)
-        XCTAssertNil(AgentStartOptions.codexPreset(approval: "untrusted", reviewer: "user", sandbox: "workspace-write"))
-        XCTAssertNil(AgentStartOptions.codexPreset(approval: nil, reviewer: nil, sandbox: nil))
-    }
-
     func testSessionNameIsSanitized() {
         XCTAssertEqual(HerdrCLI(session: "x; rm -rf ~").session.contains(";"), false)
         XCTAssertEqual(HerdrCLI(session: "").session, "default", "Herdr's own default session, the desk's")

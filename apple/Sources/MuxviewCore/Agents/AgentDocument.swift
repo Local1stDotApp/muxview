@@ -131,21 +131,6 @@ public enum AgentDocuments {
         documentsParseList(output: output, kind: kind.ffi, home: home.ffi)?.map(AgentDocumentSummary.init)
     }
 
-    /// A document's summary from its front matter and first lines; `root`
-    /// is the folder of its kind.
-    static func summarize(
-        kind: AgentDocumentKind,
-        agent: AgentKind = .claude,
-        root: String,
-        path: String,
-        document: AgentFrontmatterDocument,
-        excerpt: [String]
-    ) -> AgentDocumentSummary {
-        AgentDocumentSummary(documentsSummarize(
-            kind: kind.ffi, agent: agent.ffi, root: root, path: path, document: document.native, excerpt: excerpt
-        ))
-    }
-
     /// Why `name` cannot be a new skill's or subagent's name, as a string key; nil when it can.
     /// Lowercase letters, digits and hyphens: what both Claude Code and Codex accept,
     /// and what makes a safe folder or file name on any server.

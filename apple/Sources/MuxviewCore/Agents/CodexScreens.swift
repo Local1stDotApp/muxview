@@ -47,12 +47,6 @@ public enum CodexScreens {
         return Footer(model: words.joined(separator: " "), effort: effort, plan: plan)
     }
 
-    /// Whether Codex's input box holds nothing typed, from a screen read with
-    /// `--format ansi`. Nil when the box is not on screen.
-    public static func inputIsEmpty(ansiScreen: String) -> Bool? {
-        inputBox(ansiScreen: ansiScreen)?.isEmpty
-    }
-
     /// Codex's input box, from a screen read with `--format ansi`; nil when
     /// the box is not free (a picker or a question is up).
     ///
@@ -196,18 +190,6 @@ public enum CodexScreens {
 
     // MARK: - Waiting at a picker
 
-    /// A Codex list whose numbered choices take no digits: 0.17x's folder
-    /// trust question ("Folder access … Trust this folder?") ignores them,
-    /// and its keys line offers only `enter continue · esc back`; the
-    /// arrows move between its choices. Its plan picker (`enter select`),
-    /// approvals and questions do take digits.
-    public static func picksWithArrows(_ dialog: String) -> Bool {
-        dialog.split(whereSeparator: \.isNewline).contains { line in
-            let words = line.trimmingCharacters(in: .whitespaces)
-            return words.hasPrefix("enter continue") && words.contains("esc")
-        }
-    }
-
     /// The picker or question Codex waits at, as a dialog to show and
     /// answer: from its question down to its line of keys. Codex draws some
     /// of them ("Implement this plan?" after a plan) while Herdr reads it as
@@ -298,26 +280,6 @@ public enum CodexScreens {
         public func index(of label: String) -> Int? {
             rows.firstIndex { $0.label.caseInsensitiveCompare(label) == .orderedSame }
         }
-
-        /// `/model`'s first step: the models.
-        public var isModelList: Bool { title.localizedCaseInsensitiveContains("model and effort") }
-
-        /// A model's reasoning levels; "More reasoning…" opens the higher ones.
-        public var isReasoning: Bool {
-            title.localizedCaseInsensitiveContains("reasoning level") || title.localizedCaseInsensitiveContains("advanced reasoning")
-        }
-
-        public var isPermissions: Bool { title.localizedCaseInsensitiveContains("permissions") }
-
-        /// The model whose levels a reasoning step lists ("… for GPT-6-Luna").
-        public var reasoningModel: String? {
-            guard let range = title.range(of: " for ", options: .caseInsensitive) else { return nil }
-            let name = title[range.upperBound...].trimmingCharacters(in: .whitespaces)
-            return name.isEmpty ? nil : name
-        }
-
-        /// The row that opens the higher levels ("More reasoning…").
-        public var moreRow: Int? { rows.firstIndex { $0.label.hasPrefix("More reasoning") } }
 
         /// Each level row's `model_reasoning_effort` value, by row index.
         public var levels: [Int: String] {

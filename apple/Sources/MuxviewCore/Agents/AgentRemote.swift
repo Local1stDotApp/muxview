@@ -62,11 +62,6 @@ public final class AgentRemote: @unchecked Sendable {
         try core { try $0.run(command: command, timeoutSeconds: coreSeconds(timeout)) }
     }
 
-    /// `run`, with the bytes as printed.
-    public func runData(_ command: String, timeout: TimeInterval = 25) throws -> Data {
-        try core { try $0.runBytes(command: command, timeoutSeconds: coreSeconds(timeout)) }
-    }
-
     /// Runs a POSIX `sh` script and returns what it printed, packed with
     /// gzip on the way where the server has it (see `AgentPacked`).
     public func runPacked(_ lines: [String], timeout: TimeInterval = 60) throws -> Data {

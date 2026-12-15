@@ -65,12 +65,6 @@ public struct CodexModelCatalog: Codable, Equatable, Sendable {
         codexCatalogDisplayName(slug: slug, catalog: catalog?.ffi)
     }
 
-    /// Reads the file with gzip on the way (`AgentRemote.runPacked`): most
-    /// of its bytes are the instructions Codex sends each model.
-    public static func commandLines(home: AgentHome) -> [String] {
-        codexCatalogCommandLines(home: home.ffi)
-    }
-
     /// Nil for a file that is missing or not the list.
     public static func parse(_ data: Data) -> CodexModelCatalog? {
         codexCatalogParse(text: String(decoding: data, as: UTF8.self)).map(CodexModelCatalog.init)

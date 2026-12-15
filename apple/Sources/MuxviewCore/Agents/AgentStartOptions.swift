@@ -101,12 +101,6 @@ public struct AgentStartOptions: Codable, Equatable, Sendable {
         startOptionsArguments(options: ffi, kind: kind.ffi, codex: codex?.ffi)
     }
 
-    /// The preset a Codex turn ran under, from its `turn_context`: the
-    /// sandbox, the approval policy and who reviews approvals. Nil when it
-    /// is none of the four (a custom profile).
-    public static func codexPreset(approval: String?, reviewer: String?, sandbox: String?) -> String? {
-        startOptionsCodexPreset(approval: approval, reviewer: reviewer, sandbox: sandbox)
-    }
 }
 
 /// A model id from a session log, as people say it: `claude-opus-5-5` is

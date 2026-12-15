@@ -30,9 +30,6 @@ public struct AgentClaudeSettings: Equatable, Sendable {
     /// The row that stands for the file's model: "default" is the same as none.
     public var selectedModel: String? { model == "default" ? nil : model }
 
-    /// Models the picker offers. The raw values are Claude Code's aliases.
-    public static let knownModels = claudeSettingsKnownModels()
-
     /// The rows to offer: not set, the known aliases, and the file's own value when it is another.
     public var offeredModels: [String?] { claudeSettingsOfferedModels(model: model) }
 

@@ -73,39 +73,6 @@ public enum AgentLogRange {
         ]
     }
 
-    /// Where the newest line before `end` that holds `query` begins, for
-    /// Find: `xf-at <offset>`, or `xf-none`. Only lines the transcript may
-    /// show count (`AgentSessionSearch.shownLines`): a request dump repeats
-    /// the whole conversation, a tool's output is cut short on screen. The text is looked for as the log
-    /// spells it, without regard to the case of ASCII letters when it has
-    /// some (`AgentSessionSearch`). awk counts the bytes: BusyBox grep has no
-    /// `-b`. 2 s for 117 MB on BusyBox, 3.4 s for 89 MB with macOS's awk.
-    public static func findScript(path: String, before end: Int64, query: String) -> [String] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let literal = AgentSessionSearch.jsonEscaped(trimmed)
-        let fold = AgentSessionSearch.ignoresCase(trimmed) ? "1" : "0"
-        // A thought's signature and Codex's encrypted reasoning are base64,
-        // which holds short words by chance; the match must be in the words.
-        let program = #"BEGIN { pos = 0; q = ENVIRON["XFQ"]; if (fold) q = tolower(q) } { line = fold ? tolower($0) : $0 } "#
-            + #"index(line, "\"signature\":\"") || index(line, "\"encrypted_content\":\"") { gsub(/"(signature|encrypted_content)":"[^"]*"/, "", line) } "#
-            + #"index(line, q) && \#(AgentSessionSearch.shownLines) { at = pos } { pos += length($0) + 1 } "#
-            + #"END { if (at != "") print "xf-at " at; else print "xf-none" }"#
-        return [
-            "f=\(AgentShell.quote(path)); XFQ=\(AgentShell.quote(literal)); export XFQ",
-            #"LC_ALL=C head -c \#(max(0, end)) "$f" 2>/dev/null | LC_ALL=C awk -v fold=\#(fold) \#(AgentShell.quote(program))"#,
-        ]
-    }
-
-    /// The offset `findScript` printed; nil for none. Throws on another reply.
-    static func parseFind(_ output: Data) throws -> Int64? {
-        let text = String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        if text == "xf-none" { return nil }
-        guard text.hasPrefix("xf-at "), let offset = Int64(text.dropFirst("xf-at ".count)) else {
-            throw AgentLogReader.ReadError.badReply
-        }
-        return offset
-    }
-
     public struct Stretch: Equatable, Sendable {
         public let start: Int64
         public let end: Int64

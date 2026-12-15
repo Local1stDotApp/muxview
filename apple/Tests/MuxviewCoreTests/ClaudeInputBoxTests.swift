@@ -56,32 +56,12 @@ final class ClaudeInputBoxTests: XCTestCase {
         ))
     }
 
-    func testALongPasteShowsAsAStandIn() throws {
-        let box = try XCTUnwrap(ClaudeInputBox.parse(screen: Self.screen(["❯\u{00A0}[Pasted text #2 +40 lines]\r"])))
-        XCTAssertFalse(box.isEmpty)
-        XCTAssertTrue(box.hasStandIns)
-        let typed = (1...40).map { "Line \($0) of a long note" }.joined(separator: "\n") + "\nNow write a story."
-        XCTAssertTrue(box.shows(typed))
-        XCTAssertEqual(box.clearingKeys, ["ctrl+e", "ctrl+u", "backspace", "ctrl+u"])
-
-        let mixed = try XCTUnwrap(ClaudeInputBox.parse(screen: Self.screen(["❯\u{00A0}Look at this: [Pasted text #1 +12 lines] and fix it\r"])))
-        XCTAssertTrue(mixed.shows("Look at this: a\nb\nc and fix it"))
-        XCTAssertFalse(mixed.shows("Something else entirely"))
-    }
-
     func testWhileWorkingTheBoxIsStillThere() throws {
         let working = Self.screen(
             ["\(Self.esc)[0m\(Self.esc)[38;2;153;153;153m❯\u{00A0}\(Self.esc)[0m\r"],
             above: ["\(Self.esc)[0m\(Self.esc)[38;2;215;119;87m✢ \(Self.esc)[0m\(Self.esc)[38;2;235;159;127mNuc\(Self.esc)[0m\(Self.esc)[38;2;215;119;87mleating… \(Self.esc)[0m\r"]
         )
         XCTAssertEqual(ClaudeInputBox.parse(screen: working)?.isEmpty, true)
-    }
-
-    func testClearingKeysCoverEveryLine() {
-        XCTAssertEqual(
-            ClaudeInputBox(text: "a\nb\nc", lines: 3).clearingKeys,
-            ["ctrl+e", "ctrl+u", "backspace", "ctrl+u", "backspace", "ctrl+u", "backspace", "ctrl+u"]
-        )
     }
 
     func testNoBoxOnADialogOrAnotherScreen() {
@@ -109,18 +89,4 @@ final class ClaudeInputBoxTests: XCTestCase {
         XCTAssertNil(ClaudeInputBox.parse(screen: ""))
     }
 
-    /// Claude Code 2.1.325 kept "… @/tmp/xfiles-….png" in its box after
-    /// Herdr's Enter (the completion took it); with a space after it the message went.
-    func testAMessageEndingOnAMentionGetsASpace() {
-        let image = "Which color fills this image? @/tmp/xfiles-f2a7-IMG_1.png"
-        XCTAssertEqual(ClaudeInputBox.submittable(image), image + " ")
-        XCTAssertEqual(ClaudeInputBox.submittable("@/tmp/a.png"), "@/tmp/a.png ")
-        XCTAssertEqual(ClaudeInputBox.submittable("Look at\n@/tmp/a.png"), "Look at\n@/tmp/a.png ")
-        // A mention with words after it, a mail address inside a word, or plain text: as typed.
-        XCTAssertEqual(ClaudeInputBox.submittable("@/tmp/a.png what color is it?"), "@/tmp/a.png what color is it?")
-        XCTAssertEqual(ClaudeInputBox.submittable("write to me@example.com"), "write to me@example.com")
-        XCTAssertEqual(ClaudeInputBox.submittable("Reply with exactly: pong 7351"), "Reply with exactly: pong 7351")
-        XCTAssertEqual(ClaudeInputBox.submittable("@/tmp/a.png "), "@/tmp/a.png ")
-        XCTAssertEqual(ClaudeInputBox.submittable(""), "")
-    }
 }

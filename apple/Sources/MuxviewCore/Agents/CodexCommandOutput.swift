@@ -80,12 +80,6 @@ public enum CodexCommandOutput {
         return out.joined(separator: "\n")
     }
 
-    /// The commands `/ps` lists ("Background terminals", then `• sleep 240`
-    /// per command); empty when none run, nil for other output.
-    public static func backgroundCommands(_ output: String) -> [String]? {
-        codexOutputBackgroundCommands(output: output)
-    }
-
     // MARK: - Full-screen views
 
     /// One screen of a full-screen view such as `/diff`'s.
@@ -133,19 +127,4 @@ public enum CodexCommandOutput {
         return Int(String(digits.reversed()))
     }
 
-    /// The pages read so far with the next one after them: a page scrolled
-    /// down by fewer lines than it shows starts with lines already read.
-    public static func appending(_ page: [String], to read: [String]) -> [String] {
-        let most = min(read.count, page.count)
-        guard most > 0 else { return read + page }
-        for overlap in stride(from: most, through: 1, by: -1) where Array(read.suffix(overlap)) == Array(page.prefix(overlap)) {
-            return read + page.dropFirst(overlap)
-        }
-        return read + page
-    }
-
-    /// The text of a whole view, as read page by page.
-    public static func viewText(_ lines: [String]) -> String? {
-        cleaned(lines, command: "")
-    }
 }

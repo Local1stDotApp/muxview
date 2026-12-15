@@ -105,13 +105,6 @@ public enum HerdrCore {
         ])
     }
 
-    /// What is typed into the shell to start the agent, as Herdr types it
-    /// into a pane: the command bare, as a person types it (an alias of the
-    /// person's for it applies in both), the arguments quoted.
-    public static func commandLine(kind: AgentKind, arguments: [String]) -> String {
-        ([kind.binaryName] + arguments.map(AgentShell.quote)).joined(separator: " ")
-    }
-
     /// `@hc/t7`: the SSH terminal attaches to core terminal `t7`.
     public static func attachSession(_ address: String) -> String { herdrCoreAttachSession(address: address) }
 

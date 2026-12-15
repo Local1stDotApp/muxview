@@ -15,11 +15,6 @@ import MuxviewFFI
 public enum ClaudeScreens {
     // MARK: - Permission mode
 
-    /// The modes Shift+Tab steps through, in its order. Bypass is in the
-    /// cycle only when Claude Code started with `--dangerously-skip-permissions`
-    /// or `--allow-dangerously-skip-permissions`.
-    public static let modeCycle = ["auto", "default", "acceptEdits", "plan", "bypassPermissions"]
-
     /// The footer's words for each mode. Manual is `default` in settings and
     /// on the command line.
     private static let footerModes: [(words: String, mode: String)] = [
@@ -42,22 +37,6 @@ public enum ClaudeScreens {
         for line in lines[(bottomRule + 1)...] {
             let lowered = line.lowercased()
             if let found = footerModes.first(where: { lowered.contains($0.words) }) { return found.mode }
-        }
-        return nil
-    }
-
-    /// The effort Claude Code shows over its input box (`◉ xhigh · /effort`);
-    /// nil when it shows none (automatic effort, or a model without one).
-    public static func effortIndicator(screen: String) -> String? {
-        let lines = plainLines(screen)
-        guard let bottomRule = lines.lastIndex(where: isRule),
-              let topRule = lines[..<bottomRule].lastIndex(where: isRule)
-        else { return nil }
-        // On the line over the box, or the box's own top edge.
-        for line in lines[max(0, topRule - 2)...topRule].reversed() {
-            guard let marker = line.range(of: " · /effort") else { continue }
-            let word = line[..<marker.lowerBound].split(separator: " ").last.map(String.init) ?? ""
-            if AgentStartOptions.efforts.contains(word) { return word }
         }
         return nil
     }
@@ -405,56 +384,6 @@ public enum ClaudeScreens {
         return false
     }
 
-    /// The steps whose call the log does not hold with its result yet. Claude
-    /// Code keeps a call that has come back drawn as a step, its dot still
-    /// grey, until words or another step follow it, and the clients show it
-    /// there as long as the terminal does; this is for a reader that wants only
-    /// what still runs. A step the log holds without its result is still under
-    /// way and stays, with what the screen draws under it. Unsure, a step
-    /// stays: a repeat sooner than a loss. As the Feishu bridge's
-    /// `is_last_call` and `is_logged_fetch`.
-    public static func unlogged(_ steps: [Step], beside transcript: SessionTranscript?) -> [Step] {
-        guard let transcript, !steps.isEmpty else { return steps }
-        let lastUser = transcript.entries.lastIndex { $0.kind == .user }
-        let turn = Array(transcript.entries[(lastUser.map { $0 + 1 } ?? 0)...])
-        return steps.filter { step in
-            let calls = loggedCalls(of: step, in: turn)
-            return calls.isEmpty || calls.contains { $0.call.map(transcript.openCalls.contains) ?? true }
-        }
-    }
-
-    /// The calls in the turn's log a step stands for. A fetch is found by
-    /// its address ("Fetch(https://…)"). Any other step is the turn's last
-    /// call that is no fetch, when the turn ends in a call or its result
-    /// (a thought or a note after the call is printed after it on the
-    /// screen too, so a step under those is a later one) and the step shows
-    /// the start or the end of what that call was given.
-    static func loggedCalls(of step: Step, in turn: [SessionTranscript.Entry]) -> [SessionTranscript.Entry] {
-        let fetch = SessionTranscriptScanner.webFetchName
-        let shown = squeezed(step.title)
-        if shown.hasPrefix(fetch + "(") {
-            let address = shown.dropFirst(fetch.count + 1)
-            return turn.filter { entry in
-                guard case .tool(let name) = entry.kind, name == fetch else { return false }
-                let url = squeezed(titleInput(name: name, text: entry.text))
-                return !url.isEmpty && address.hasPrefix(url + ")")
-            }
-        }
-        let endsInCall: Bool
-        switch turn.last?.kind {
-        case .tool, .toolResult: endsInCall = true
-        default: endsInCall = false
-        }
-        guard endsInCall,
-              let call = turn.last(where: { if case .tool(let name) = $0.kind { return name != fetch } else { return false } }),
-              case .tool(let name) = call.kind
-        else { return [] }
-        let given = Array(squeezed(titleInput(name: name, text: call.text)))
-        guard !given.isEmpty else { return [] }
-        let seen = Array(squeezed(step.title + " " + step.under.joined(separator: " ")))
-        return showsGiven(seen: seen, given: given) ? [call] : []
-    }
-
     /// Whether a step shows the call that was `given` (both squeezed): its
     /// first or last 24 characters are there, and from them the screen goes on
     /// as the call does until the call's input ends, the screen cuts it short
@@ -593,31 +522,6 @@ public enum ClaudeScreens {
         }
     }
 
-    public static func modelPicker(screen: String) -> ModelPicker? {
-        let lines = plainLines(screen)
-        guard let title = lines.lastIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "Select model" }) else { return nil }
-        var rows: [ModelPicker.Row] = []
-        var cursor: Int?
-        var sessionOnly = false
-        var effort: String?
-        for line in lines[(title + 1)...] {
-            if line.contains("this session only") { sessionOnly = true }
-            if let marker = line.range(of: " effort") , line.contains("←/→") {
-                let word = line[..<marker.lowerBound].split(separator: " ").last.map { $0.lowercased() } ?? ""
-                if AgentStartOptions.efforts.contains(word) { effort = word }
-            }
-            guard let choice = numberedChoice(line) else { continue }
-            var label = choice.text
-            if let gap = label.range(of: "  ") { label = String(label[..<gap.lowerBound]) }
-            let isCurrent = label.contains("✔")
-            label = label.replacingOccurrences(of: "✔", with: "").trimmingCharacters(in: .whitespaces)
-            if choice.hasCursor { cursor = rows.count }
-            rows.append(ModelPicker.Row(number: choice.number, label: label, isCurrent: isCurrent))
-        }
-        guard !rows.isEmpty else { return nil }
-        return ModelPicker(rows: rows, cursor: cursor, offersSessionOnly: sessionOnly, effort: effort)
-    }
-
     // MARK: - Effort slider
 
     /// The `/effort` slider: the levels in a row, with `▲` above the chosen one.
@@ -626,33 +530,6 @@ public enum ClaudeScreens {
         /// Index into `levels`; nil while the effort is automatic (no `▲`).
         public let selected: Int?
         public let offersSessionOnly: Bool
-    }
-
-    public static func effortSlider(screen: String) -> EffortSlider? {
-        let lines = plainLines(screen)
-        guard let labelsIndex = lines.lastIndex(where: isEffortLabels) else { return nil }
-        let labels = Array(lines[labelsIndex])
-        // Each level and the column it starts at.
-        var levels: [(name: String, start: Int)] = []
-        var column = 0
-        while column < labels.count {
-            if labels[column] == " " { column += 1; continue }
-            let start = column
-            while column < labels.count, labels[column] != " " { column += 1 }
-            let word = String(labels[start..<column])
-            guard AgentStartOptions.efforts.contains(word) else { break }
-            levels.append((word, start))
-        }
-        var selected: Int?
-        if labelsIndex > 0, let mark = Array(lines[labelsIndex - 1]).firstIndex(of: "▲") {
-            // The level whose middle is nearest the mark.
-            selected = levels.indices.min { a, b in
-                abs(Double(levels[a].start) + Double(levels[a].name.count - 1) / 2 - Double(mark))
-                    < abs(Double(levels[b].start) + Double(levels[b].name.count - 1) / 2 - Double(mark))
-            }
-        }
-        let sessionOnly = lines[labelsIndex...].contains { $0.contains("this session only") }
-        return EffortSlider(levels: levels.map(\.name), selected: selected, offersSessionOnly: sessionOnly)
     }
 
     /// `low     medium     high     xhigh      max      Tab to toggle`: the
@@ -777,71 +654,11 @@ public enum ClaudeScreens {
         line.hasPrefix("(+") && line.hasSuffix(" earlier /btw)")
     }
 
-    private static func isSideFooter(_ line: String) -> Bool {
-        let lowered = line.lowercased()
-        return lowered.contains("esc to close") || lowered.contains("forking…")
-    }
-
     /// `✳ Answering…`, a spinner mark and a word.
     private static func isWorking(_ line: String) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         guard let mark = trimmed.first, spinnerMarks.contains(mark) else { return false }
         return trimmed.contains("…")
-    }
-
-    /// The `↑` or `↓` the answer's box draws at its right edge when it scrolls.
-    private static func withoutScrollMark(_ line: String) -> String {
-        guard let last = line.last, last == "↑" || last == "↓" else { return line }
-        let before = line.dropLast()
-        guard before.hasSuffix("  ") || before.allSatisfy({ $0 == " " }) else { return line }
-        var kept = String(before)
-        while kept.last == " " { kept.removeLast() }
-        return kept
-    }
-
-    /// The answer's lines, `indent` columns in, as one text: a line the
-    /// terminal broke because the next word did not fit runs on, so a phone
-    /// wraps it to its own width. Lists, tables and code keep their lines.
-    static func unwrapped(_ lines: [String], columns: Int, indent: Int) -> String {
-        // The box leaves the panel's margins and a column for its scroll marks.
-        let width = columns - indent - 1
-        var out: [String] = []
-        var previousWidth = 0
-        for raw in lines {
-            let line = String(raw.dropFirst(min(indent, raw.prefix { $0 == " " }.count)))
-            var trimmedEnd = line
-            while trimmedEnd.last == " " { trimmedEnd.removeLast() }
-            if let last = out.last, !isBlank(last), !trimmedEnd.isEmpty, startsOwnLine(trimmedEnd) == false,
-               !last.contains("│"), !trimmedEnd.hasPrefix(" "),
-               let word = firstUnit(trimmedEnd),
-               previousWidth + (displayWidth(word) > 1 && word.count == 1 ? 0 : 1) + displayWidth(word) > width {
-                // Wide text breaks between characters, with no space to put back.
-                let wide = last.last.map { displayWidth(String($0)) > 1 } == true
-                    || trimmedEnd.first.map { displayWidth(String($0)) > 1 } == true
-                out[out.count - 1] = last + (wide ? "" : " ") + trimmedEnd
-                previousWidth = displayWidth(trimmedEnd)
-                continue
-            }
-            out.append(trimmedEnd)
-            previousWidth = displayWidth(trimmedEnd)
-        }
-        return out.joined(separator: "\n")
-    }
-
-    /// What the terminal could not fit on the line before: the first word,
-    /// or the first character of wide text, which breaks anywhere.
-    private static func firstUnit(_ line: String) -> String? {
-        guard let first = line.first else { return nil }
-        if displayWidth(String(first)) > 1 { return String(first) }
-        return line.split(separator: " ").first.map(String.init)
-    }
-
-    /// A list item, a heading, a table row or a fence: a line of its own.
-    private static func startsOwnLine(_ line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        if ["- ", "* ", "• ", "# ", "> ", "```", "│", "┌", "├", "└", "|"].contains(where: trimmed.hasPrefix) { return true }
-        let digits = trimmed.prefix { $0.isASCII && $0.isNumber }
-        return !digits.isEmpty && (trimmed.dropFirst(digits.count).hasPrefix(". ") || trimmed.dropFirst(digits.count).hasPrefix(") "))
     }
 
     /// Terminal columns: East Asian wide characters and emoji take two.

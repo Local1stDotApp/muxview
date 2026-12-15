@@ -122,38 +122,6 @@ final class AgentCompletionTests: XCTestCase {
         }
     }
 
-    func testCustomCommands() throws {
-        for sample in try XCTUnwrap(Self.json("cases.json")["customCommands"] as? [[String: Any]]) {
-            let home = AgentHome(
-                kind: Self.kind(try XCTUnwrap(sample["agent"] as? String)), path: try XCTUnwrap(sample["home"] as? String), binaryInstalled: true
-            )
-            let cwd = sample["cwd"] as? String
-            let output = try XCTUnwrap(sample["output"] as? [String]).joined(separator: "\n")
-            let got = AgentCommandFiles.parse(output, home: home, cwd: cwd)
-            guard let wanted = sample["commands"] as? [[Any]] else {
-                XCTAssertNil(got)
-                continue
-            }
-            let rows = try XCTUnwrap(got).map { [$0.name, $0.description, $0.plugin ?? Self.tag($0.source), $0.hint ?? "-"] }
-            XCTAssertEqual(rows, wanted.map { $0.map { ($0 as? String) ?? "-" } })
-        }
-    }
-
-    /// The scripts are Android's (cases.json holds what both print).
-    func testScriptsMatchTheSamples() throws {
-        let scripts = try XCTUnwrap(Self.json("cases.json")["scripts"] as? [String: Any])
-        for sample in try XCTUnwrap(scripts["fileSearch"] as? [[String: Any]]) {
-            let command = AgentFileSearch.command(cwd: try XCTUnwrap(sample["cwd"] as? String), query: try XCTUnwrap(sample["query"] as? String))
-            XCTAssertEqual(command, sample["command"] as? String)
-        }
-        for sample in try XCTUnwrap(scripts["commandFiles"] as? [[String: Any]]) {
-            let home = AgentHome(
-                kind: Self.kind(try XCTUnwrap(sample["agent"] as? String)), path: try XCTUnwrap(sample["home"] as? String), binaryInstalled: true
-            )
-            XCTAssertEqual(AgentCommandFiles.listCommand(home: home, cwd: sample["cwd"] as? String), sample["command"] as? String)
-        }
-    }
-
     /// The compiled lists are commands.json's (run spec/completion/generate.py).
     func testCompiledListsMatchTheJson() throws {
         let json = try Self.json("commands.json")
@@ -167,34 +135,6 @@ final class AgentCompletionTests: XCTestCase {
             }
             XCTAssertEqual(AgentCompletion.builtIn(kind), wanted, kind.rawValue)
         }
-    }
-
-    func testCustomCommandsReachEveryRoot() {
-        let claude = AgentCommandFiles.roots(
-            home: AgentHome(kind: .claude, path: "/home/dev/.claude", binaryInstalled: true), cwd: "/home/dev/code/atlas"
-        ).map(\.path)
-        XCTAssertEqual(claude, [
-            "/home/dev/code/atlas/.claude/commands",
-            "/home/dev/code/atlas/.claude/skills",
-            "/home/dev/.claude/commands",
-            "/home/dev/.claude/skills",
-        ])
-        let grok = AgentCommandFiles.roots(home: AgentHome(kind: .grok, path: "/home/dev/.grok", binaryInstalled: true), cwd: nil).map(\.path)
-        XCTAssertEqual(grok, [
-            "/home/dev/.grok/commands", "/home/dev/.grok/skills", "/home/dev/.claude/commands", "/home/dev/.claude/skills", "/home/dev/.agents/skills",
-        ])
-        XCTAssertNil(AgentCommandFiles.listCommand(home: AgentHome(kind: .codex, path: "/home/dev/.codex", binaryInstalled: true), cwd: "/home/dev/code"))
-        // A session in the home folder reads the person's files as theirs.
-        let nested = AgentCommandFiles.roots(home: AgentHome(kind: .claude, path: "/home/dev/.claude", binaryInstalled: true), cwd: "/home/dev")
-        XCTAssertEqual(nested.map(\.source), [.user, .user])
-    }
-
-    func testNearScoreFollowsTheFuzzySearch() {
-        XCTAssertEqual(AgentCompletion.nearScore(query: "mod", text: "model") ?? -1, 0, accuracy: 1e-9)
-        XCTAssertEqual(AgentCompletion.nearScore(query: "rev", text: "ultrareview") ?? -1, 0.05, accuracy: 1e-9)
-        XCTAssertEqual(AgentCompletion.nearScore(query: "stats", text: "status") ?? -1, 0.2, accuracy: 1e-9)
-        XCTAssertNil(AgentCompletion.nearScore(query: "mdl", text: "model"))
-        XCTAssertNil(AgentCompletion.nearScore(query: "xyz", text: "model"))
     }
 
     func testFileSearchParsesToTheEndMarker() {
@@ -252,43 +192,5 @@ final class AgentCompletionTests: XCTestCase {
         XCTAssertEqual(AgentFileSearch.parse(try sh(AgentFileSearch.command(cwd: dir.path + "/gone", query: "a"))), [])
     }
 
-    func testCommandFilesRunInAHome() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("muxview-home-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let home = root.appendingPathComponent(".claude")
-        let project = root.appendingPathComponent("code/atlas")
-        try write(project.appendingPathComponent(".claude/commands/deploy.md"), "---\ndescription: Deploy the site\nargument-hint: [env]\n---\n\nDeploy to $1\n")
-        try write(home.appendingPathComponent("commands/frontend/component.md"), "---\ndescription: Make a component\n---\nMake it.\n")
-        try write(home.appendingPathComponent("commands/plain.md"), "# Explain the build\n\nMore words.\n")
-        try write(home.appendingPathComponent("skills/notes-helper/SKILL.md"), "---\nname: notes-helper\ndescription: Keep notes tidy\n---\nBody\n")
-        try write(home.appendingPathComponent("skills/hidden/SKILL.md"), "---\nname: hidden\ndescription: Only for the model\nuser-invocable: false\n---\nBody\n")
-        try write(home.appendingPathComponent("skills/synced/acct/shared/SKILL.md"), "---\nname: shared\ndescription: From the account\n---\n")
-        let plugin = home.appendingPathComponent("plugins/cache/demo-market/tiles/1.0.0")
-        try write(plugin.appendingPathComponent("skills/tile-cache/SKILL.md"), "---\nname: tile-cache\ndescription: Tune the tile cache\n---\n")
-        try write(plugin.appendingPathComponent("commands/tiles-help.md"), "---\ndescription: Tile help\n---\n")
-        let quiet = home.appendingPathComponent("plugins/cache/demo-market/quiet/2.0.0")
-        try write(quiet.appendingPathComponent("commands/hush.md"), "---\ndescription: Should not show\n---\n")
-        try write(
-            home.appendingPathComponent("plugins/installed_plugins.json"),
-            "{\n  \"version\": 2,\n  \"plugins\": {\n    \"tiles@demo-market\": [\n      {\n        \"scope\": \"user\",\n        \"installPath\": \"\(plugin.path)\"\n      }\n    ],\n"
-                + "    \"quiet@demo-market\": [\n      {\n        \"installPath\": \"\(quiet.path)\"\n      }\n    ]\n  }\n}\n"
-        )
-        try write(home.appendingPathComponent("settings.json"), "{\n  \"enabledPlugins\": { \"tiles@demo-market\": true, \"quiet@demo-market\": false }\n}\n")
-        let agent = AgentHome(kind: .claude, path: home.path, binaryInstalled: true)
-        let command = try XCTUnwrap(AgentCommandFiles.listCommand(home: agent, cwd: project.path))
-        let listed = try XCTUnwrap(AgentCommandFiles.parse(try sh(command), home: agent, cwd: project.path))
-        XCTAssertEqual(listed.map { [$0.name, $0.description, $0.plugin ?? Self.tag($0.source), $0.hint ?? "-"] }, [
-            ["deploy", "Deploy the site", "project", "[env]"],
-            ["frontend:component", "Make a component", "user", "-"],
-            ["plain", "Explain the build", "user", "-"],
-            ["notes-helper", "Keep notes tidy", "user", "-"],
-            ["shared", "From the account", "user", "-"],
-            ["tiles:tiles-help", "Tile help", "tiles", "-"],
-            ["tiles:tile-cache", "Tune the tile cache", "tiles", "-"],
-        ])
-        let first = AgentCompletion.commandItems(AgentCompletion.merged(.claude, custom: listed), query: "dep", kind: .claude).first
-        XCTAssertEqual(first?.label, "/deploy")
-        XCTAssertEqual(first?.tag, "project")
-    }
     #endif
 }

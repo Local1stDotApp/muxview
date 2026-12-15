@@ -39,17 +39,4 @@ final class HerdrCoreTests: XCTestCase {
         }
     }
 
-    /// Core reads its screens without colours: an empty box's hint is known
-    /// by its words.
-    func testPlainScreensKnowEachAgentsHint() {
-        let rule = String(repeating: "─", count: 72)
-        let claude = "\(rule)\n❯ Try \"how does <filepath> work?\"\n\(rule)\n  ? for shortcuts"
-        XCTAssertEqual(AgentScreens.inputBox(kind: .claude, ansiScreen: claude, plain: true)?.isEmpty, true)
-        XCTAssertEqual(AgentScreens.inputBox(kind: .claude, ansiScreen: claude)?.isEmpty, false, "with colours, only dim text is a hint")
-        XCTAssertTrue(AgentScreens.isHint(kind: .codex, "Ask Codex to do anything"))
-        XCTAssertTrue(AgentScreens.isHint(kind: .agy, "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)"))
-        XCTAssertFalse(AgentScreens.isHint(kind: .claude, "fix the build"))
-        XCTAssertFalse(AgentScreens.isHint(kind: .grok, "anything"))
-    }
-
 }

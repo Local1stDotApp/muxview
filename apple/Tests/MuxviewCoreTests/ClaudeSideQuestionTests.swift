@@ -102,22 +102,6 @@ final class ClaudeSideQuestionTests: XCTestCase {
         XCTAssertEqual(side.keys.map(\.label), ["↑", "↓", "⇧←", "⇧→", "f", "x", "esc"])
     }
 
-    func testListsAndWideTextKeepTheirLines() {
-        let lines = [
-            "    Steps:",
-            "    1. Open the panel",
-            "    2. Read the answer",
-            "    灯塔在挪威南端，最早在一六五五年点亮，是挪威最",
-            "    古老的灯塔。",
-        ]
-        // A 47-column box holds 23 wide characters (46 columns); the next one did not fit.
-        XCTAssertEqual(
-            ClaudeScreens.unwrapped(lines, columns: 52, indent: 4),
-            "Steps:\n1. Open the panel\n2. Read the answer\n灯塔在挪威南端，最早在一六五五年点亮，是挪威最古老的灯塔。"
-        )
-        XCTAssertEqual(ClaudeScreens.displayWidth("灯塔 ok"), 7)
-    }
-
     func testNoPanelOnAnIdleScreenOrUnderOtherPanels() {
         let idle = ["✻ Baked for 5s", rule, "❯ ", rule, "  ⏵⏵ auto mode on"].joined(separator: "\n")
         XCTAssertNil(ClaudeScreens.sideQuestion(screen: idle))

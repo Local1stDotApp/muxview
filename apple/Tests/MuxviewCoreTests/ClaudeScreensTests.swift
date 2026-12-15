@@ -33,14 +33,6 @@ final class ClaudeScreensTests: XCTestCase {
         XCTAssertNil(ClaudeScreens.permissionMode(screen: idle(footer: "? for shortcuts")))
     }
 
-    func testEffortOverTheBox() {
-        XCTAssertEqual(ClaudeScreens.effortIndicator(screen: idle(footer: "⏵⏵ auto mode on")), "xhigh")
-        let low = idle(footer: "⏵⏵ auto mode on").replacingOccurrences(of: "◉ xhigh · /effort", with: "○ low · /effort")
-        XCTAssertEqual(ClaudeScreens.effortIndicator(screen: low), "low")
-        let none = idle(footer: "⏵⏵ auto mode on").replacingOccurrences(of: "◉ xhigh · /effort", with: "")
-        XCTAssertNil(ClaudeScreens.effortIndicator(screen: none))
-    }
-
     func testFooterIsReadBelowTheBoxOnly() {
         // The words in the conversation above the box are not the footer.
         let screen = "⏺ Turn plan mode on (shift+tab to cycle) when you are ready.\n" + idle(footer: "⏸ manual mode on")
@@ -67,30 +59,6 @@ final class ClaudeScreensTests: XCTestCase {
        Enter to set as default · s to use this session only · Esc to cancel
     """
 
-    func testModelPickerRows() throws {
-        let picker = try XCTUnwrap(ClaudeScreens.modelPicker(screen: modelPicker))
-        XCTAssertEqual(picker.rows.map(\.label), ["Default (recommended)", "Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5"])
-        XCTAssertEqual(picker.rows.map(\.isCurrent), [false, true, false, false, false])
-        XCTAssertEqual(picker.cursor, 1)
-        XCTAssertTrue(picker.offersSessionOnly)
-        XCTAssertEqual(picker.effort, "xhigh")
-        let medium = try XCTUnwrap(ClaudeScreens.modelPicker(screen: modelPicker.replacingOccurrences(
-            of: "◉ xHigh effort ←/→ to adjust", with: "◐ Medium effort (default) ←/→ to adjust"
-        )))
-        XCTAssertEqual(medium.effort, "medium")
-        XCTAssertEqual(picker.index(ofModel: "sonnet"), 3, "the named row, not Default, which mentions Sonnet")
-        XCTAssertEqual(picker.index(ofModel: "fable"), 2)
-        XCTAssertNil(picker.index(ofModel: "opusplan"))
-        XCTAssertEqual(ClaudeScreens.moves(from: 1, to: 3, back: "up", forward: "down"), ["down", "down"])
-        XCTAssertEqual(ClaudeScreens.moves(from: 3, to: 1, back: "up", forward: "down"), ["up", "up"])
-    }
-
-    func testNoPickerOnAnIdleScreen() {
-        XCTAssertNil(ClaudeScreens.modelPicker(screen: idle(footer: "⏵⏵ auto mode on")))
-        XCTAssertNil(ClaudeScreens.effortSlider(screen: idle(footer: "⏵⏵ auto mode on")))
-        XCTAssertNil(ClaudeScreens.question(screen: idle(footer: "⏵⏵ auto mode on")))
-    }
-
     private func slider(markAt column: Int?) -> String {
         let track = column.map { String(repeating: " ", count: 29) + String(repeating: "─", count: $0 - 29) + "▲" + String(repeating: "─", count: 70 - $0) }
             ?? String(repeating: " ", count: 29) + String(repeating: "─", count: 42)
@@ -109,41 +77,6 @@ final class ClaudeScreensTests: XCTestCase {
         """
     }
 
-    func testEffortSliderReadsTheMark() throws {
-        let low = try XCTUnwrap(ClaudeScreens.effortSlider(screen: slider(markAt: 30)))
-        XCTAssertEqual(low.levels, ["low", "medium", "high", "xhigh", "max"])
-        XCTAssertEqual(low.selected, 0)
-        XCTAssertTrue(low.offersSessionOnly)
-        XCTAssertEqual(ClaudeScreens.effortSlider(screen: slider(markAt: 49))?.selected, 2)
-        XCTAssertEqual(ClaudeScreens.effortSlider(screen: slider(markAt: 69))?.selected, 4)
-        XCTAssertNil(ClaudeScreens.effortSlider(screen: slider(markAt: nil))?.selected, "automatic effort has no mark")
-    }
-
-    func testSwitchQuestion() throws {
-        let screen = """
-        ✻ Cogitated for 1s · done 6:16 PM
-
-        \(edge)
-           Switch model?
-           Your next response will be slower and use more tokens
-
-           This conversation is cached for the current model. Switching to Opus 5.5 means the full history gets re-read.
-
-           ❯ 1. Yes, switch to Opus 5.5
-             2. No, go back
-        """
-        let question = try XCTUnwrap(ClaudeScreens.question(screen: screen))
-        XCTAssertEqual(question.title, "Switch model?")
-        XCTAssertTrue(question.message.hasPrefix("Your next response will be slower"))
-        XCTAssertTrue(question.message.hasSuffix("gets re-read."))
-        XCTAssertEqual(question.choices.map(\.key), ["1", "2"])
-        XCTAssertEqual(question.choices.map(\.label), ["Yes, switch to Opus 5.5", "No, go back"])
-        XCTAssertNil(ClaudeScreens.question(screen: modelPicker), "the picker asks nothing")
-    }
-
-    func testCycleHasEveryModeTheMenuOffers() {
-        XCTAssertEqual(Set(ClaudeScreens.modeCycle), Set(AgentStartOptions.modes))
-    }
     /// The working line is on the screen only (2.1.327, read off a live pane).
     func testTheWorkingLineOverTheBoxIsReadAsTheTerminalShowsIt() throws {
         let rule = String(repeating: "─", count: 60)

@@ -26,40 +26,6 @@ final class CodexParityTests: XCTestCase {
 
     // MARK: - The input box
 
-    func testEmptyBoxShowsItsHint() throws {
-        let box = try XCTUnwrap(CodexScreens.inputBox(ansiScreen: Self.screen([Self.hint])))
-        XCTAssertTrue(box.isEmpty)
-        XCTAssertEqual(CodexScreens.inputIsEmpty(ansiScreen: Self.screen([Self.hint])), true)
-    }
-
-    /// Codex 0.173 wraps a long thread name onto a line under the footer;
-    /// the footer is no part of the box above it.
-    func testAWrappedThreadNameStaysOutOfTheBox() throws {
-        let rest = "\n  \(Self.esc)[0m\(Self.esc)[38;2;235;160;172mstatus line\(Self.esc)[0m\r"
-        let empty = Self.screen([Self.hint]).replacingOccurrences(of: Self.footer, with: Self.footer + rest)
-        XCTAssertEqual(CodexScreens.inputIsEmpty(ansiScreen: empty), true)
-        let typed = Self.screen(["words typed at the desk"]).replacingOccurrences(of: Self.footer, with: Self.footer + rest)
-        XCTAssertEqual(try XCTUnwrap(CodexScreens.inputBox(ansiScreen: typed)).text, "words typed at the desk")
-    }
-
-    /// Text typed at the desk: Herdr's paste would go after it, so it is
-    /// emptied first, with the keys that cleared it on the real Codex.
-    func testTextLeftInTheBoxOverSeveralLines() throws {
-        let screen = Self.screen(["leftover words here", "second line", "third line that wraps", "around the edge"])
-        let box = try XCTUnwrap(CodexScreens.inputBox(ansiScreen: screen))
-        XCTAssertEqual(box.text, "leftover words here\nsecond line\nthird line that wraps\naround the edge")
-        XCTAssertEqual(box.lines, 4)
-        XCTAssertEqual(box.clearingKeys, ["ctrl+e"] + Array(repeating: ["ctrl+u", "backspace"], count: 4).flatMap { $0 } + ["ctrl+u"])
-        XCTAssertEqual(CodexScreens.inputIsEmpty(ansiScreen: screen), false)
-        XCTAssertEqual(CodexScreens.footer(screen: ClaudeInputBox.plainText(screen: screen))?.model, "GPT-6-Luna")
-    }
-
-    func testAPasteShowsAsAStandIn() throws {
-        let box = try XCTUnwrap(CodexScreens.inputBox(ansiScreen: Self.screen(["Fix this: [Pasted Content 1520 chars]"])))
-        XCTAssertTrue(box.hasStandIns)
-        XCTAssertTrue(box.shows("Fix this: " + String(repeating: "x", count: 1520)))
-    }
-
     /// A message of the person's in the conversation starts with `›` too.
     func testAMessageAboveIsNotTheBox() {
         let screen = Self.screen([Self.hint], above: ["› Reply with only the word started.\r", "\r"])
@@ -200,33 +166,6 @@ final class CodexParityTests: XCTestCase {
         let time = try XCTUnwrap(CodexNewSession.startTime(ofThread: "01a1dd24-e91e-7f12-ae40-37f91de268ee"))
         XCTAssertEqual(time, 1_794_711_546.142, accuracy: 0.5)
         XCTAssertNil(CodexNewSession.startTime(ofThread: "7a1c2e90-3b4d-4c5e-8f90-0123456789ab"), "a v4 id has no time")
-    }
-
-    /// Only a log line written since the message was sent counts: the same
-    /// words sent in another conversation a few minutes earlier do not.
-    func testTheLogThatTookTheMessageNow() {
-        let output = """
-        xf-now 1794715740
-        ==> sessions/2026/11/15/rollout-2026-11-15T11-52-16-01a1dd55-960c-7792-aec6-391cb99f3bc3.jsonl <==
-        "timestamp":"2026-11-15T04:03:31.000Z"
-        "cwd":"/Users/Shared/codexlab"
-        ==> sessions/2026/11/15/rollout-2026-11-15T12-08-17-01a1dd64-42d8-78b0-81bb-aeaf69d5c667.jsonl <==
-        "timestamp":"2026-11-15T04:08:47.000Z"
-        "cwd":"/Users/Shared/codexlab"
-        ==> sessions/2026/11/15/rollout-2026-11-15T12-08-30-01a1dd64-5555-7555-8555-555555555555.jsonl <==
-        "timestamp":"2026-11-15T04:08:50.000Z"
-        "cwd":"/Users/Shared/elsewhere"
-        xf-done
-        """
-        XCTAssertEqual(
-            CodexNewSession.parseHolding(output, cwd: "/Users/Shared/codexlab", excluding: [], sentSecondsAgo: 15),
-            "01a1dd64-42d8-78b0-81bb-aeaf69d5c667"
-        )
-        XCTAssertNil(
-            CodexNewSession.parseHolding(output, cwd: "/Users/Shared/codexlab", excluding: ["01a1dd64-42d8-78b0-81bb-aeaf69d5c667"], sentSecondsAgo: 15),
-            "the 04:03 match is older than the message"
-        )
-        XCTAssertNil(CodexNewSession.parseHolding("xf-done\n", cwd: "/x", excluding: [], sentSecondsAgo: 5), "no server time")
     }
 
     // MARK: - Idle tabs

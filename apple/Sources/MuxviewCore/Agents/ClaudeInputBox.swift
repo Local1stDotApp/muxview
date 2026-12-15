@@ -32,10 +32,6 @@ public struct ClaudeInputBox: Equatable, Sendable {
 
     public var isEmpty: Bool { text.isEmpty }
 
-    /// The box shows a paste or an image by a stand-in
-    /// (`[Pasted text #2 +40 lines]`, `[Image #1]`), not by its text.
-    public var hasStandIns: Bool { !Self.standIns(in: text).isEmpty }
-
     /// Whether the box shows `typed`, as far as a screen can: wrapping moves
     /// line breaks and spaces, and a stand-in may hide any part.
     public func shows(_ typed: String) -> Bool {
@@ -46,26 +42,6 @@ public struct ClaudeInputBox: Equatable, Sendable {
         let head = Self.squeezed(text[..<first.lowerBound])
         let tail = Self.squeezed(text[last.upperBound...])
         return wanted.count >= head.count + tail.count && wanted.hasPrefix(head) && wanted.hasSuffix(tail)
-    }
-
-    /// Keys that empty the box: to the end of the line, then each line cut
-    /// back to its start and joined to the one above. Spare presses do
-    /// nothing on an empty box. (Ctrl+C would empty it at once, but it also
-    /// arms "Press Ctrl-C again to exit".)
-    public var clearingKeys: [String] {
-        ["ctrl+e"] + Array(repeating: ["ctrl+u", "backspace"], count: max(lines, 1)).flatMap { $0 } + ["ctrl+u"]
-    }
-
-    /// What to type so the Enter after it sends `text`. While the cursor sits
-    /// on an `@` path to a file that exists, Claude Code offers to complete it,
-    /// and Enter takes the completion, so a message that ends on a mention
-    /// (an attached image's `@/tmp/…`) stayed in the box. A space after it
-    /// closes the offer; the log keeps the message without the space.
-    public static func submittable(_ text: String) -> String {
-        guard let last = text.last, !last.isWhitespace,
-              let word = text.split(whereSeparator: \.isWhitespace).last, word.hasPrefix("@")
-        else { return text }
-        return text + " "
     }
 
     /// A screen read with `--format ansi`, without its styling.

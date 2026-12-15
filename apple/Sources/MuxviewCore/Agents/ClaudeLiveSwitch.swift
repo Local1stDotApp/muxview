@@ -43,12 +43,6 @@ extension AgentRemote {
         try core { try $0.liveSettings(agent: agent.ffi, tries: Int32(clamping: tries)) }.map(ClaudeLiveSettings.init)
     }
 
-    private func liveMode(_ screen: String) -> String? {
-        guard ClaudeInputBox.parse(screen: screen) != nil else { return nil }
-        // A footer that names no mode is Manual, as versions before 2.1.3xx draw it.
-        return ClaudeScreens.permissionMode(screen: screen) ?? "default"
-    }
-
     /// Presses Shift+Tab until the footer shows `mode`. False when a whole
     /// round passes without it: Claude Code offers Bypass only when it was
     /// started with it allowed.

@@ -34,57 +34,6 @@ final class GrokAgyTests: XCTestCase {
 
     // MARK: - Sessions
 
-    func testGrokDetailsComeFromItsSummary() {
-        let path = "/home/dev/.grok/sessions/%2Fhome%2Fdev/01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001/chat_history.jsonl"
-        let output = """
-        xf-f \(path)
-        "aiTitle":"Run ls -la directory listing command"
-        "cwd": "/home/dev/project"
-        "firstPrompt":"Run the shell command 'ls -la' here.\\n</user_query>"
-        xf-done
-        """
-        let detail = AgentSessionScan.parseDetails(output)[path]
-        XCTAssertEqual(detail?.title, "Run ls -la directory listing command")
-        XCTAssertEqual(detail?.cwd, "/home/dev/project")
-        XCTAssertEqual(detail?.firstPrompt, "Run the shell command 'ls -la' here.")
-    }
-
-    func testAgySessionsAndTheirFolderFromTheConversationRecord() throws {
-        let output = """
-        xf-s 1796223927 4096 brain/\(agyId)/.system_generated/logs/transcript_full.jsonl
-        xf-done
-        """
-        let sessions = try XCTUnwrap(AgentSessionScan.parseList(output, home: agy))
-        XCTAssertEqual(sessions.map(\.id), [agyId])
-        XCTAssertNil(sessions[0].cwd, "The folder is in the conversation's record, read with the details")
-
-        // `<id>:` then the URI's length, as the record keeps it.
-        let uri = "file:///home/dev/my%20project/"
-        var bytes = Array((agyId + ":").utf8)
-        bytes.append(UInt8(uri.utf8.count))
-        bytes += Array(uri.utf8) + [0x12, 0x04]
-        let hex = bytes.map { String(format: "%02x", $0) }.joined()
-        let path = sessions[0].path
-        let details = AgentSessionScan.parseDetails("""
-        xf-f \(path)
-        xf-title "List the folder\\'s files \\"now\\""
-        "firstPrompt":"Run ls -la here.\\n</USER_REQUEST>\\n<ADDITIONAL_METADATA>\\nThe current local time is"
-        xf-ws \(hex)
-        xf-done
-        """)
-        XCTAssertEqual(details[path]?.title, "List the folder's files \"now\"")
-        XCTAssertEqual(details[path]?.firstPrompt, "Run ls -la here.")
-        XCTAssertEqual(details[path]?.cwd, "/home/dev/my project")
-    }
-
-    func testAgyTitlesAreTextFormatStrings() {
-        XCTAssertEqual(AgyRecords.textFormatString(#""a\nb\t\"c\" \\ \303\251""#), "a\nb\t\"c\" \\ é")
-        XCTAssertEqual(AgyRecords.textFormatString(#""cut sh"#), "cut sh…")
-        XCTAssertNil(AgyRecords.textFormatString("no quote"))
-        // A record of another conversation is not this one's.
-        XCTAssertNil(AgyRecords.workspace(hex: "00", path: "/x/brain/\(agyId)/.system_generated/logs/transcript_full.jsonl"))
-    }
-
     // MARK: - Logs
 
     /// Lines of a Grok Build session, as its `chat_history.jsonl` keeps them.
@@ -187,12 +136,6 @@ final class GrokAgyTests: XCTestCase {
 
     // MARK: - Grok's screens
 
-    func testGrokBoxEmptyAndTyped() throws {
-        XCTAssertEqual(GrokScreens.inputBox(ansiScreen: try Self.fixture("grok/grok-ready.ansi"))?.isEmpty, true)
-        XCTAssertEqual(GrokScreens.inputBox(ansiScreen: try Self.fixture("grok/grok-typed.ansi"))?.text, "first line draft")
-        XCTAssertEqual(AgentScreens.inputBox(kind: .grok, ansiScreen: try Self.fixture("grok/grok-typed.ansi"))?.text, "first line draft")
-    }
-
     func testGrokStatusLinesAreTheBoxEdgeAndTheKeys() throws {
         // Just started, Grok shows no keys under its box.
         XCTAssertEqual(GrokScreens.statusLines(screen: try Self.fixture("grok/grok-ready.ansi")), ["Grok 4.7 (high) · always-approve"])
@@ -209,61 +152,7 @@ final class GrokAgyTests: XCTestCase {
         XCTAssertNil(GrokScreens.activity(screen: try Self.fixture("grok/grok-ready.ansi")))
     }
 
-    func testGrokTrustQuestionIsADialogThoughHerdrSaysIdle() throws {
-        let screen = try Self.fixture("grok/grok-trust.txt")
-        let dialog = try XCTUnwrap(AgentScreens.idleDialog(kind: .grok, screen: screen))
-        XCTAssertTrue(dialog.hasPrefix(GrokScreens.trustQuestion), dialog)
-        XCTAssertTrue(dialog.hasSuffix("No, quit                     n"), dialog)
-        XCTAssertEqual(AgentScreens.choiceKeys(kind: .grok, in: dialog), ["y", "n"])
-        // No box: a message typed now would answer the question.
-        XCTAssertNil(GrokScreens.inputBox(ansiScreen: screen))
-        XCTAssertNil(AgentScreens.idleDialog(kind: .grok, screen: try Self.fixture("grok/grok-ready.ansi")))
-    }
-
-    func testGrokPermissionChoicesInTheirGutter() throws {
-        let screen = try Self.fixture("grok/grok-permission.txt")
-        let dialog = AgentScreens.dialog(kind: .grok, screen: screen)
-        XCTAssertTrue(dialog.hasPrefix("›  Create hello.txt containing the word hi"), dialog)
-        XCTAssertTrue(dialog.contains("2 (●) Yes, proceed"), dialog)
-        XCTAssertTrue(dialog.contains("  (○) Yes, and don't ask again"), dialog)
-        XCTAssertTrue(dialog.hasSuffix("Esc:scrollback"), dialog)
-        XCTAssertEqual(AgentScreens.choiceKeys(kind: .grok, in: dialog), ["2", "3", "4"])
-        XCTAssertNil(GrokScreens.inputBox(ansiScreen: screen))
-        let asking = try XCTUnwrap(GrokScreens.activity(screen: screen))
-        XCTAssertEqual(asking.verb, "Create hello.txt containing the word hi… 1.2s")
-    }
-
     // MARK: - The Antigravity CLI's screens
-
-    func testAgyBoxEmptyWithItsGreyHintAndTyped() throws {
-        let ready = try Self.fixture("agy/agy-ready.ansi")
-        XCTAssertEqual(AgyScreens.inputBox(ansiScreen: ready)?.isEmpty, true, "The grey hint is not typed text")
-        XCTAssertEqual(AgyScreens.inputBox(ansiScreen: try Self.fixture("agy/agy-typed.ansi"))?.text, "first line draft")
-        XCTAssertEqual(AgyScreens.statusLines(screen: ready)?.count, 1)
-        XCTAssertTrue(AgyScreens.statusLines(screen: ready)?.first?.hasSuffix("auto · Gemini 4 Neon · high") == true)
-    }
-
-    func testAgyWorkingLineAndItsTip() throws {
-        let activity = try XCTUnwrap(AgyScreens.activity(screen: try Self.fixture("agy/agy-working.txt")))
-        XCTAssertEqual(activity.verb, "Running command...")
-        XCTAssertEqual(activity.notes, ["Tip: When rejecting an edit, press tab to amend with feedback explaining why."])
-        XCTAssertNil(AgyScreens.activity(screen: try Self.fixture("agy/agy-ready.ansi")))
-    }
-
-    func testAgyPermissionIsNumberedAsClaudeCodes() throws {
-        let screen = try Self.fixture("agy/agy-permission.txt")
-        let dialog = AgentScreens.dialog(kind: .agy, screen: screen)
-        XCTAssertTrue(dialog.contains("Run this command?"), dialog)
-        XCTAssertEqual(AgentScreens.choiceKeys(kind: .agy, in: dialog), ["1", "2", "3", "4"])
-        XCTAssertNil(AgyScreens.inputBox(ansiScreen: screen))
-    }
-
-    func testAgyTrustDialogHasNoNumbers() throws {
-        let dialog = AgentScreens.dialog(kind: .agy, screen: try Self.fixture("agy/agy-trust.txt"))
-        XCTAssertTrue(dialog.contains("Yes, I trust this folder"), dialog)
-        // The screen picks it with ↑ ↓ and Enter.
-        XCTAssertEqual(AgentScreens.choiceKeys(kind: .agy, in: dialog), [])
-    }
 
     // MARK: - Idle tabs
 
@@ -318,42 +207,7 @@ final class GrokAgyTests: XCTestCase {
 
     // MARK: - Grok's dialog keys
 
-    func testGrokPermissionKeysMoveWithTabAndCancelWithCtrlC() throws {
-        let dialog = AgentScreens.dialog(kind: .grok, screen: try Self.fixture("grok/grok-permission.txt"))
-        let keys = AgentScreens.dialogKeys(kind: .grok, in: dialog)
-        // The always-approve row has no number: Tab reaches it, Enter picks it.
-        XCTAssertEqual(keys.map(\.key), ["2", "3", "4", "tab", "enter", "ctrl+c"])
-        XCTAssertFalse(keys.contains { $0.key == "esc" }, "Esc only moves the focus to the scrollback")
-        // With the focus on the scrollback, Tab brings it back.
-        let away = try Self.fixture("grok/grok-permission-scrollback.txt")
-        let awayKeys = AgentScreens.dialogKeys(kind: .grok, in: AgentScreens.dialog(kind: .grok, screen: away)).map(\.key)
-        XCTAssertTrue(awayKeys.contains("tab"), "\(awayKeys)")
-        XCTAssertTrue(awayKeys.contains("ctrl+c"), "\(awayKeys)")
-        // The trust question takes its letters and Enter.
-        let trust = try XCTUnwrap(AgentScreens.idleDialog(kind: .grok, screen: try Self.fixture("grok/grok-trust.txt")))
-        XCTAssertEqual(AgentScreens.dialogKeys(kind: .grok, in: trust).map(\.key), ["y", "n", "enter"])
-        // The Antigravity CLI's keep Esc.
-        let agy = AgentScreens.dialog(kind: .agy, screen: try Self.fixture("agy/agy-permission.txt"))
-        XCTAssertEqual(AgentScreens.dialogKeys(kind: .agy, in: agy).suffix(2).map(\.key), ["esc", "enter"])
-    }
-
     // MARK: - Switching a running one
-
-    func testGrokLookIsTheBoxEdge() throws {
-        let cases: [(String, String)] = [
-            ("grok/grok-mode-normal.ansi", "default"),
-            ("grok/grok-mode-plan.ansi", "plan"),
-            ("grok/grok-mode-auto-review.ansi", "auto"),
-            ("grok/grok-mode-always-approve.ansi", AgentStartOptions.bypassMode),
-        ]
-        for (name, mode) in cases {
-            let look = try XCTUnwrap(AgentRemote.liveLook(kind: .grok, screen: try Self.fixture(name)), name)
-            XCTAssertEqual(look, AgentLiveLook(mode: mode, model: "Grok 4.7", effort: "high"), name)
-        }
-        let switched = try XCTUnwrap(AgentRemote.liveLook(kind: .grok, screen: try Self.fixture("grok/grok-model-switched.ansi")))
-        XCTAssertEqual(switched.model, "Grok 4.6")
-        XCTAssertNil(AgentRemote.liveLook(kind: .grok, screen: try Self.fixture("grok/grok-permission.txt")), "a dialog is up")
-    }
 
     func testGrokPickerStepsInItsWords() throws {
         let models = try XCTUnwrap(AgentRemote.step(kind: .grok, screen: try Self.fixture("grok/grok-model.txt")))
@@ -373,40 +227,6 @@ final class GrokAgyTests: XCTestCase {
         // The list of commands while one is typed is not a picker.
         XCTAssertNil(AgentRemote.step(kind: .grok, screen: try Self.fixture("grok/grok-slash.txt")))
         XCTAssertNil(AgentRemote.step(kind: .grok, screen: try Self.fixture("grok/grok-mode-normal.ansi")))
-    }
-
-    func testAgyFooterNamesModeModelAndEffort() throws {
-        let cases: [(String, String)] = [
-            ("agy/agy-mode-plan.ansi", "plan"),
-            ("agy/agy-mode-default.ansi", "default"),
-            ("agy/agy-mode-accept-edits.ansi", "acceptEdits"),
-            ("agy/agy-mode-auto.ansi", "auto"),
-        ]
-        for (name, mode) in cases {
-            let look = try XCTUnwrap(AgentRemote.liveLook(kind: .agy, screen: try Self.fixture(name)), name)
-            XCTAssertEqual(look, AgentLiveLook(mode: mode, model: "Gemini 4 Neon", effort: "high"), name)
-        }
-        // A picker over the box: not back yet.
-        XCTAssertNil(AgyScreens.footer(screen: try Self.fixture("agy/agy-model.txt")))
-        XCTAssertNil(AgyScreens.footer(screen: try Self.fixture("agy/agy-effort.txt")))
-    }
-
-    func testAgyPickersAndTheirEffortSlider() throws {
-        let picker = try XCTUnwrap(AgyScreens.modelPicker(screen: try Self.fixture("agy/agy-model.txt")))
-        XCTAssertEqual(picker.rows.map(\.label), [
-            "Gemini 4 Neon", "Gemini 4 Carbon", "Gemini 4 Hydrogen", "Orchestrator", "Claude Opus 5.5", "Claude Sonnet 5.5",
-        ])
-        XCTAssertEqual(picker.rows.firstIndex(where: \.isCurrent), 0)
-        XCTAssertEqual(picker.cursor, 0)
-        XCTAssertEqual(picker.slider, AgyScreens.EffortSlider(levels: ["low", "medium", "high", "xhigh"], selected: 2))
-        let carbon = try XCTUnwrap(AgyScreens.modelPicker(screen: try Self.fixture("agy/agy-model-carbon.ansi")))
-        XCTAssertEqual(carbon.cursor, 1)
-        XCTAssertEqual(carbon.slider?.levels, ["low", "medium", "high"])
-        let step = try XCTUnwrap(AgentRemote.step(kind: .agy, screen: try Self.fixture("agy/agy-model.txt")))
-        XCTAssertEqual(step.choice, .model)
-        let effort = try XCTUnwrap(AgentRemote.step(kind: .agy, screen: try Self.fixture("agy/agy-effort.txt")))
-        XCTAssertEqual(effort, AgentLiveStep(choice: .effort, rows: ["low", "medium", "high"], current: 0))
-        XCTAssertNil(AgentRemote.step(kind: .agy, screen: try Self.fixture("agy/agy-mode-auto.ansi")))
     }
 
     // MARK: - Marks
