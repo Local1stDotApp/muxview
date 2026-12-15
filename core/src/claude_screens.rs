@@ -320,7 +320,7 @@ impl ClaudeScreens {
                 _ => return None,
             };
             let value = word[..word.len() - 1].parse::<i32>().ok()?;
-            total = total.wrapping_add(value.wrapping_mul(scale));
+            total = total.saturating_add(value.saturating_mul(scale));
         }
         Some(total)
     }
@@ -613,7 +613,7 @@ impl ClaudeScreens {
     /// wraps it to its own width. Lists, tables and code keep their lines.
     pub fn unwrapped(lines: &[String], columns: i32, indent: i32) -> String {
         // The box leaves the panel's margins and a column for its scroll marks.
-        let width = columns.wrapping_sub(indent).wrapping_sub(1);
+        let width = columns - indent - 1;
         let indent = usize::try_from(indent).unwrap_or(0);
         let mut out: Vec<String> = Vec::new();
         let mut previous_width: i32 = 0;
@@ -762,11 +762,11 @@ impl ClaudeScreensActivity {
     pub fn parenthetical(&self, seconds: i32) -> Option<String> {
         let mut parts: Vec<String> = Vec::new();
         if let Some(elapsed) = self.elapsed {
-            let shown = elapsed.wrapping_add(seconds.max(0));
+            let shown = elapsed.saturating_add(seconds.max(0));
             parts.push(if self.codex {
                 CodexScreens::elapsed(shown)
             } else {
-                SessionTranscriptScanner::duration(f64::from(shown.wrapping_mul(1000)))
+                SessionTranscriptScanner::duration(f64::from(shown) * 1000.0)
             });
         }
         parts.extend(self.details.iter().cloned());

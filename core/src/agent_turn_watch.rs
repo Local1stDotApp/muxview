@@ -95,7 +95,7 @@ impl AgentTurnWatch {
             match Self::ending(transcript, text) {
                 AgentTurnWatchEnding::Answered => {
                     return AgentTurnWatch {
-                        finished: self.finished.wrapping_add(1),
+                        finished: self.finished + 1,
                         ..self.cancelled()
                     };
                 }
@@ -103,7 +103,7 @@ impl AgentTurnWatch {
                 AgentTurnWatchEnding::Open => {}
             }
         }
-        let looks = self.resting_looks.wrapping_add(1);
+        let looks = self.resting_looks + 1;
         if looks >= Self::RESTING_LIMIT {
             self.cancelled()
         } else {

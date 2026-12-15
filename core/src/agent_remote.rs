@@ -759,7 +759,7 @@ impl AgentRemote {
         timeout_ms: i64,
         cancelled: impl Fn() -> bool,
     ) -> Result<Option<String>> {
-        let end = time::now_millis().wrapping_add(timeout_ms);
+        let end = time::now_millis() + timeout_ms;
         let mut last: Option<String> = None;
         while time::now_millis() < end {
             sleep(700);
@@ -1043,7 +1043,7 @@ impl AgentRemote {
             20,
         )?;
         // Only a log line written since the message was sent counts.
-        let sent_seconds_ago = time::now_millis().wrapping_sub(sent_at_ms) as f64 / 1000.0;
+        let sent_seconds_ago = (time::now_millis() - sent_at_ms) as f64 / 1000.0;
         Ok(CodexNewSession::parse_holding(
             &output,
             cwd,
@@ -1379,7 +1379,7 @@ impl AgentRemote {
         {
             return Ok(Some(id));
         }
-        let elapsed = time::now_millis().wrapping_sub(sent_at_ms) as f64 / 1000.0;
+        let elapsed = (time::now_millis() - sent_at_ms) as f64 / 1000.0;
         let mut claimed: IndexSet<String> = IndexSet::new();
         claimed.insert(old);
         if let Ok(AgentLiveState::Running { agents }) = self.live_state() {
@@ -1391,7 +1391,7 @@ impl AgentRemote {
             );
         }
         // The conversion to `i32` saturates, and the `+ 2` wraps.
-        let minutes = ((elapsed / 60.0) as i32).wrapping_add(2);
+        let minutes = ((elapsed / 60.0) as i32).saturating_add(2);
         let output = self.run(&ClaudeNewSession::find_command(old_log_path, minutes), 12)?;
         let Some(found) = ClaudeNewSession::parse(&output, &claimed, elapsed) else {
             return Ok(None);
@@ -1561,7 +1561,7 @@ impl AgentRemote {
         address: &str,
         known: Option<&str>,
     ) -> Result<HerdrAgent> {
-        let end = time::now_millis().wrapping_add(45_000);
+        let end = time::now_millis() + 45_000;
         let mut seen: Option<HerdrAgent> = None;
         while time::now_millis() < end {
             sleep(500);
@@ -1715,7 +1715,7 @@ impl IdleTabClock {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let previous = last.get(connection_id).copied();
-        if !force && previous.is_some_and(|previous| now_ms.wrapping_sub(previous) < interval_ms) {
+        if !force && previous.is_some_and(|previous| now_ms - previous < interval_ms) {
             return false;
         }
         last.insert(connection_id.to_string(), now_ms);

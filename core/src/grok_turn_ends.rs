@@ -112,7 +112,7 @@ impl GrokTurnEnds {
         }
         let done = upto?;
         Some(GrokTurnEndsReading {
-            offset: from.wrapping_add(done),
+            offset: from.saturating_add(done),
             prompt,
             ends: GrokTurnEnds { by_prompt },
         })

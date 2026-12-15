@@ -37,7 +37,7 @@ impl AgentDialogLayout {
         let Some(marked) = self.choices.iter().find(|it| it.marked) else {
             return Vec::new();
         };
-        let steps = choice.position.wrapping_sub(marked.position);
+        let steps = choice.position - marked.position;
         let arrow = if steps > 0 { "down" } else { "up" };
         let mut keys = vec![arrow.to_string(); steps.unsigned_abs() as usize];
         keys.push("enter".to_string());
@@ -581,7 +581,7 @@ fn is_full(line: &str, next: Option<&str>, width: Option<i32>) -> bool {
     if word.is_empty() {
         return false;
     }
-    count(line).wrapping_add(1).wrapping_add(count(word)) > width
+    count(line) + 1 + count(word) > width
 }
 
 fn blocks<'a>(lines: &[&'a str]) -> Vec<Vec<&'a str>> {

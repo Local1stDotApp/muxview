@@ -1303,7 +1303,7 @@ impl SessionTranscriptScanner {
                 .iter()
                 .filter(|entry| entry.kind == Kind::User)
                 .count() as i32;
-            self.taken_back_messages = self.taken_back_messages.wrapping_add(users);
+            self.taken_back_messages += users;
             // A compaction break written in front of the message stays.
             self.main_entries.extend(
                 dropped
@@ -2378,7 +2378,7 @@ impl SessionTranscriptScanner {
             before
                 .entry(i64::from(first.1))
                 .or_default()
-                .extend(lines(first.0.wrapping_sub(1)));
+                .extend(lines(first.0 - 1));
         }
         for (i, prompt) in prompts.iter().enumerate() {
             let next = prompts.get(i + 1);
@@ -2619,7 +2619,7 @@ impl SessionTranscriptScanner {
         }
         if hours == 24 {
             hours = 0;
-            days = days.wrapping_add(1);
+            days += 1;
         }
         if days > 0 {
             return format!("{days}d {hours}h {minutes}m");
@@ -3011,10 +3011,8 @@ impl SessionTranscriptScanner {
                 parts.pop();
             }
         }
-        let bytes = parts
-            .iter()
-            .fold(0i32, |sum, part| sum.wrapping_add(part.len() as i32));
-        Some(format!("Received {}", Self::size(bytes)))
+        let bytes: usize = parts.iter().map(|part| part.len()).sum();
+        Some(format!("Received {}", Self::size(bytes as i32)))
     }
 
     /// A tool call's input as its row keeps it: the argument that says what
@@ -3173,8 +3171,8 @@ impl SessionTranscriptScanner {
                             sign: '-',
                             text,
                         });
-                        old = old.wrapping_add(1);
-                        removed = removed.wrapping_add(1);
+                        old = old.saturating_add(1);
+                        removed += 1;
                     }
                     '+' => {
                         rows.push(Row {
@@ -3182,8 +3180,8 @@ impl SessionTranscriptScanner {
                             sign: '+',
                             text,
                         });
-                        new = new.wrapping_add(1);
-                        added = added.wrapping_add(1);
+                        new = new.saturating_add(1);
+                        added += 1;
                     }
                     '\\' => continue,
                     _ => {
@@ -3192,8 +3190,8 @@ impl SessionTranscriptScanner {
                             sign: ' ',
                             text,
                         });
-                        old = old.wrapping_add(1);
-                        new = new.wrapping_add(1);
+                        old = old.saturating_add(1);
+                        new = new.saturating_add(1);
                     }
                 }
             }
@@ -3372,8 +3370,8 @@ impl SessionTranscriptScanner {
             let lines = hunks.iter().flat_map(|hunk| hunk.lines.iter());
             let plus = lines.clone().filter(|line| line.starts_with('+')).count() as i32;
             let minus = lines.filter(|line| line.starts_with('-')).count() as i32;
-            added = added.wrapping_add(plus);
-            removed = removed.wrapping_add(minus);
+            added += plus;
+            removed += minus;
             let moved = change
                 .get("move_path")
                 .string()
@@ -3908,7 +3906,7 @@ fn lines_from(first: i32, limit: Option<i32>) -> String {
     match limit {
         Some(limit) => format!(
             "lines {first}-{}",
-            first.wrapping_add(limit).wrapping_sub(1)
+            first.saturating_add(limit).saturating_sub(1)
         ),
         None => format!("from line {first}"),
     }
@@ -4236,7 +4234,7 @@ fn hex_value(digit: u8) -> u8 {
     match digit {
         b'0'..=b'9' => digit - b'0',
         b'a'..=b'f' => digit - b'a' + 10,
-        _ => digit.wrapping_sub(b'A').wrapping_add(10),
+        _ => digit - b'A' + 10,
     }
 }
 
@@ -4247,7 +4245,7 @@ fn milliseconds(duration: Option<&Json>) -> Option<i32> {
     let parts = duration.object()?;
     let secs = parts.get("secs").number().map_or(0, |n| n as i32);
     let nanos = parts.get("nanos").number().map_or(0, |n| n as i32);
-    Some(secs.wrapping_mul(1000).wrapping_add(nanos / 1_000_000))
+    Some(secs.saturating_mul(1000).saturating_add(nanos / 1_000_000))
 }
 
 /// A tool call's input as it was given, without the blank lines around it.

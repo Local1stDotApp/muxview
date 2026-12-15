@@ -121,7 +121,7 @@ impl AgentSessionSearch {
                 current.push(path);
                 // Earlier files' sizes are not listed; the newest one's
                 // stands in.
-                bytes = bytes.wrapping_add(session.size.max(1));
+                bytes = bytes.saturating_add(session.size.max(1));
                 // An empty `sizes` is not an error: only the file count splits
                 // then.
                 let limit = sizes

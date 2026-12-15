@@ -420,7 +420,7 @@ impl AgentScreens {
         let Some(marked) = AgentScreenText::marked_choice(dialog) else {
             return vec![key.to_string()];
         };
-        let steps = target.wrapping_sub(marked);
+        let steps = target - marked;
         let arrow = if steps > 0 { "down" } else { "up" };
         let mut keys = vec![arrow.to_string(); steps.unsigned_abs() as usize];
         keys.push("enter".to_string());

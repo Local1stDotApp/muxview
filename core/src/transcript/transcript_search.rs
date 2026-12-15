@@ -139,8 +139,7 @@ impl TranscriptSearch {
         if count <= 0 {
             return 0;
         }
-        // Wraps on overflow.
-        (current.wrapping_add(delta) % count).wrapping_add(count) % count
+        (current + delta).rem_euclid(count)
     }
 
     fn order(place: &TranscriptSearchPlace) -> i64 {

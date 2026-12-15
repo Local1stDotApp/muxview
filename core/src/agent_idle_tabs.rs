@@ -140,8 +140,6 @@ impl AgentIdleTabs {
         current.clone()
     }
 
-    // The times come from the server's `stat`, so the arithmetic wraps as
-    // 64-bit integers do rather than overflowing.
     fn follows(next: &AgentIdleTabsLogFile, previous: &AgentIdleTabsLogFile, sure: bool) -> bool {
         if let Some(parent) = &next.parent {
             return *parent == previous.id;
@@ -149,13 +147,13 @@ impl AgentIdleTabs {
         let Some(born) = next.born else {
             return !sure && next.modified >= previous.modified;
         };
-        born.wrapping_sub(previous.modified).wrapping_abs() <= 10
+        born.abs_diff(previous.modified) <= 10
     }
 
     fn begun_after(next: &AgentIdleTabsLogFile, previous: &AgentIdleTabsLogFile) -> bool {
         next.born
             .unwrap_or(next.modified)
-            .wrapping_sub(previous.modified)
+            .saturating_sub(previous.modified)
             >= -10
     }
 
@@ -497,7 +495,7 @@ impl AgentIdleTabs {
         if file.left {
             return false;
         }
-        now_seconds.wrapping_sub(file.modified) >= Self::idle_limit(&file)
+        now_seconds.saturating_sub(file.modified) >= Self::idle_limit(&file)
     }
 
     /// The candidates to close now. `screens` are their screens read with
@@ -622,11 +620,10 @@ impl LogReading {
             id: file_id,
             born: self.born,
             modified: self.modified,
-            // A 32-bit sum, which wraps.
             context_tokens: (!counts.is_empty()).then(|| {
                 counts
                     .iter()
-                    .fold(0i32, |sum, &count| sum.wrapping_add(count))
+                    .fold(0i32, |sum, &count| sum.saturating_add(count))
             }),
             parent: self.parent.clone(),
             left: self.left,

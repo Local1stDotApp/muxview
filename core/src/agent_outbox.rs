@@ -35,7 +35,7 @@ impl AgentOutbox {
             .iter()
             .map(|message| message.id)
             .max()
-            .map_or(1, |id| id.wrapping_add(1));
+            .map_or(1, |id| id + 1);
         AgentOutbox { messages, next_id }
     }
 
@@ -67,7 +67,7 @@ impl AgentOutbox {
         messages.push(message);
         let outbox = AgentOutbox {
             messages,
-            next_id: self.next_id.wrapping_add(1),
+            next_id: self.next_id + 1,
         };
         (outbox, id)
     }
@@ -119,7 +119,7 @@ impl AgentOutbox {
             self.messages
                 .iter()
                 .map(|message| AgentOutboxMessage {
-                    after: message.after.wrapping_add(user_messages),
+                    after: message.after + user_messages,
                     ..message.clone()
                 })
                 .collect(),
@@ -179,11 +179,8 @@ impl AgentOutbox {
             return read;
         }
         let earliest = |message: &AgentOutboxMessage| {
-            0.max(
-                message
-                    .after
-                    .wrapping_sub(0.max(taken_back_messages.wrapping_sub(message.taken_back))),
-            )
+            let taken_back_since = (taken_back_messages - message.taken_back).max(0);
+            (message.after - taken_back_since).max(0)
         };
         let first = self.messages.iter().map(earliest).min().unwrap_or(0);
         let mut users: Vec<(i32, String)> = Vec::new();
@@ -240,11 +237,7 @@ impl AgentOutbox {
                 message.clone()
             };
             if next.state == AgentOutboxState::Sent {
-                next.misses = if agent_idle {
-                    next.misses.wrapping_add(1)
-                } else {
-                    0
-                };
+                next.misses = if agent_idle { next.misses + 1 } else { 0 };
                 if next.misses >= Self::MISS_LIMIT {
                     read.lost.push(next);
                     continue;
