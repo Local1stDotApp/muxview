@@ -8,8 +8,10 @@ them and lists:
   - wrapper tags in a person's message that no list covers (the shape
     <pasted_content> had before it was added);
   - lines without an origin that look written by the CLI and match no list;
+  - what /model and /effort printed, where it names a model or an effort in
+    words the lists don't know;
 then the commits upstream parsers made to the files rules.json was checked
-against, and whether the generated Swift and Kotlin lists are current.
+against, and whether the generated lists are current.
 
 Nothing is written anywhere. Message text is never printed; --refs adds the
 file and line of each finding so it can be looked at by hand.
@@ -34,6 +36,11 @@ RULES = os.path.join(HERE, "rules.json")
 CLI_TAG = re.compile(r"<([a-z][a-z0-9]*(?:[-_][a-z0-9]+)+)(?=[\s>/])")
 # Tags the parsers handle in code rather than through a list.
 HANDLED_IN_CODE = {"command-name", "command-message", "command-args"}
+COMMAND = re.compile(r"<command-name>(/[\w:-]+)</command-name>")
+PRINTED = re.compile(r"<local-command-stdout>(.*?)</local-command-stdout>", re.S)
+ANSI = re.compile("\x1b\\[[0-9;]*[A-Za-z]")
+EFFORT = r"(?:low|medium|high|xhigh|max|auto)\b"
+NAMES_A_PICK = re.compile(r"\b(?:opus|sonnet|haiku|fable|%s)" % EFFORT, re.I)
 FIRST_MARKED_VERSION = (2, 1, 296)
 LINE_LIMIT = 4 * 1024 * 1024
 
@@ -126,6 +133,10 @@ class ClaudeScan:
         self.unwrapped = list(c["unwrappedTags"])
         self.inputs = dict(c["inputTags"])
         self.outputs = list(c["outputTags"])
+        self.pick = re.compile("|".join(
+            [re.escape(p) + "`[^`]+`" for p in c["modelOutputs"]] + [re.escape(p) + EFFORT for p in c["effortOutputs"]]
+        ))
+        self.command = None
         self.note_tags = dict(w["noteTags"])
         self.note_texts = set(w["noteTexts"])
         self.hidden = list(w["hiddenPrefixes"])
@@ -140,6 +151,7 @@ class ClaudeScan:
         self.missing_note = collections.defaultdict(Finding)
         self.person_tags = collections.defaultdict(Finding)
         self.unknown_shapes = collections.defaultdict(Finding)
+        self.unknown_picks = collections.defaultdict(Finding)
 
     def scan(self, root):
         for dirpath, _, names in os.walk(root):
@@ -149,6 +161,7 @@ class ClaudeScan:
 
     def scan_file(self, path):
         self.files += 1
+        self.command = None
         try:
             handle = open(path, "rb")
         except OSError:
@@ -225,8 +238,13 @@ class ClaudeScan:
         trimmed = text.strip()
         if "<command-name>" in text:
             shape = "command"
+            command = COMMAND.search(text)
+            self.command = command.group(1) if command else None
         elif any(("<%s>" % tag) in text for tag in self.outputs):
             shape = "output"
+            if self.command in ("/model", "/effort"):
+                self.check_pick(text, ref, version)
+            self.command = None
         elif any(("<%s>" % tag) in text for tag in self.inputs):
             shape = "shell input"
         elif any(trimmed.startswith("<%s>" % tag) for tag in self.note_tags):
@@ -247,6 +265,14 @@ class ClaudeScan:
                 shape = "unknown"
         era = "2.1.296+" if version_tuple(version) >= FIRST_MARKED_VERSION else "older"
         self.unmarked["%s %s" % (era, shape)] += 1
+
+
+    def check_pick(self, text, ref, version):
+        """What /model or /effort printed says what the session runs next."""
+        printed = PRINTED.search(text)
+        said = ANSI.sub("", printed.group(1)).strip() if printed else ""
+        if NAMES_A_PICK.search(said) and not self.pick.match(said):
+            self.unknown_picks["%s: %s …" % (self.command, " ".join(said.split()[:3]))].add(ref, version)
 
 
 def normalized(text):
@@ -396,7 +422,7 @@ def generated_current():
     with open(module.RULES, encoding="utf-8") as handle:
         rules = json.load(handle)
     stale = []
-    for path, text in ((module.SWIFT, module.swift(rules)), (module.KOTLIN, module.kotlin(rules))):
+    for path, text in module.outputs(rules):
         try:
             with open(path, encoding="utf-8") as handle:
                 if handle.read() == text:
@@ -444,6 +470,7 @@ def main():
     section("noted origins missing the note's tag", claude.missing_note)
     section("tags in a person's message no list covers", claude.person_tags)
     section("CLI-looking lines without an origin that no list covers", claude.unknown_shapes)
+    section("picks in /model and /effort worded as no list knows", claude.unknown_picks)
 
     codex = CodexScan(rules)
     for root in args.codex or [os.path.expanduser("~/.codex/sessions")]:

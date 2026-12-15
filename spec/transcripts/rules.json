@@ -16,7 +16,7 @@
       "task-notification": "summary",
       "peer": "cross-session-message"
     },
-    "otherOrigins": ["coordinator", "channel", "observer", "observer-activity", "slack-ping"],
+    "otherOrigins": ["coordinator", "channel", "observer", "observer-activity", "slack-ping", "voice-call"],
     "removedTags": ["system-reminder", "ide_opened_file", "ide_selection", "ide_diagnostics"],
     "unwrappedTags": ["pasted_content"],
     "inputTags": {
@@ -57,12 +57,12 @@
     {
       "repo": "agentclientprotocol/claude-agent-acp",
       "paths": ["src/message-filters.ts", "src/task-notifications.ts"],
-      "reviewed": "7e857d59ec777356969ab615af83eef02ac43e59"
+      "reviewed": "fed81bbf7fc778abba884300a90f7b5fc2fc6c0b"
     },
     {
       "repo": "jazzyalex/agent-sessions",
       "paths": ["AgentSessions/Services/MessageOriginClassifier.swift"],
-      "reviewed": "042d2aefafeaa50303959c310151c672ca5c6df4"
+      "reviewed": "11b5be7dabaacc156c1b8292117ef885d3b135cd"
     },
     {
       "repo": "daaain/claude-code-log",

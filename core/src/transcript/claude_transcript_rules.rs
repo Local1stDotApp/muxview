@@ -14,7 +14,7 @@ impl ClaudeTranscriptRules {
     /// Other origins shown as a grey note: the text of the named tag inside.
     pub const NOTE_ORIGINS: &[(&str, &str)] = &[("task-notification", "summary"), ("peer", "cross-session-message")];
     /// Origins known to be hidden. Any origin not listed above is hidden too; this list only tells the drift check what it has seen.
-    pub const OTHER_ORIGINS: &[&str] = &["coordinator", "channel", "observer", "observer-activity", "slack-ping"];
+    pub const OTHER_ORIGINS: &[&str] = &["coordinator", "channel", "observer", "observer-activity", "slack-ping", "voice-call"];
     /// Blocks the CLI adds to a person's message for the model, removed with what they hold.
     pub const REMOVED_TAGS: &[&str] = &["system-reminder", "ide_opened_file", "ide_selection", "ide_diagnostics"];
     /// Wrappers around text the person sent (a paste), removed while their text stays.

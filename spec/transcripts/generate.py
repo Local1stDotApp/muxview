@@ -22,13 +22,10 @@ HEADER = (
 )
 
 
-def literal(text, kotlin=False):
+def literal(text):
     if any(ord(c) < 0x20 for c in text):
         sys.exit("rules.json: control character in %r" % text)
-    out = text.replace("\\", "\\\\").replace('"', '\\"')
-    if kotlin:
-        out = out.replace("$", "\\$")
-    return '"%s"' % out
+    return '"%s"' % text.replace("\\", "\\\\").replace('"', '\\"')
 
 
 def fields(rules):
@@ -67,10 +64,6 @@ DOCS = {
 }
 
 
-
-
-
-
 def core(rules):
     # The lists are associated consts of ClaudeTranscriptRules, sets and
     # maps in the JSON's order.
@@ -100,12 +93,17 @@ def core(rules):
     return "\n".join(lines) + "\n"
 
 
+def outputs(rules):
+    """Each generated file, with what it should hold."""
+    return ((CORE, core(rules)),)
+
+
 def main():
     check = "--check" in sys.argv[1:]
     with open(RULES, encoding="utf-8") as fh:
         rules = json.load(fh)
     stale = []
-    for path, text in ((CORE, core(rules)),):
+    for path, text in outputs(rules):
         try:
             with open(path, encoding="utf-8") as fh:
                 current = fh.read()
