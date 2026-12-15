@@ -19,11 +19,6 @@ public enum AgentAttachments {
     /// Each file is read into memory and written in one go.
     public static let maxBytes = Int(constants.maxBytes)
 
-    /// A name with no blanks, so the mention ends where the path does.
-    public static func remoteName(_ preferred: String) -> String {
-        attachmentRemoteName(preferred: preferred)
-    }
-
     /// Sets one upload's names apart from every other upload's.
     public static func token() -> String {
         attachmentToken()

@@ -256,22 +256,6 @@ object AgentScreenText {
         return DialogRegion(lines, afterRule)
     }
 
-    /**
-     * How wide the screen's rules are: the terminal's width, near enough to
-     * tell a line it wrapped from one that ended. Null with no rule.
-     */
-    internal fun ruleWidth(ofScreen: String): Int? =
-        AgentText.lines(ofScreen)
-            .map { it.trimEnd(AgentText::isWhitespace) }
-            .filter(::isRule)
-            .maxOfOrNull { AgentText.characters(it).size }
-
-    /** A full-width rule (`────`), as opposed to a dashed separator. */
-    internal fun isRuleLine(line: String): Boolean = isRule(line)
-
-    /** A separator line of any kind: a rule or dashes. */
-    internal fun isSeparatorLine(line: String): Boolean = isSeparator(line)
-
     /** Digits the dialog offers as numbered choices (`❯ 1. Yes`, `2. No`). */
     fun choiceKeys(dialog: String): List<String> {
         val keys = ArrayList<String>()

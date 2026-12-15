@@ -8,13 +8,6 @@ final class AgentAttachmentsTests: XCTestCase {
         XCTAssertEqual(AgentAttachments.reference(path: "/home/a b/x.jpg", kind: .claude), "@\"/home/a b/x.jpg\"")
     }
 
-    func testRemoteNamesHaveNoBlanks() {
-        XCTAssertEqual(AgentAttachments.remoteName("Screen Shot 2026.png"), "Screen_Shot_2026.png")
-        XCTAssertEqual(AgentAttachments.remoteName("dir/a\tb.pdf"), "a_b.pdf")
-        let plan = try? AgentAttachments.plan(directory: "/tmp", files: [(name: "My Photo.heic", byteCount: 3)], token: "t0")
-        XCTAssertEqual(plan, ["/tmp/xfiles-t0-My_Photo.heic"])
-    }
-
     /// Two files of one name in one upload: numbered in front, as on
     /// Android, so the path in the message has no blank.
     func testTwoFilesOfOneNameStayApart() throws {

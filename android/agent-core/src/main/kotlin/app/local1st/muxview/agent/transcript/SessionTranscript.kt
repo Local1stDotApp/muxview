@@ -192,45 +192,6 @@ data class SessionTranscript(
 
         fun parse(text: String): SessionTranscript? = transcriptParse(text)?.toTranscript()
 
-        /**
-         * Reads the stream to its end and closes it, or stops once the file
-         * is past [textLimit] and nothing in its first [giveUpAfter] bytes is
-         * a conversation, so a large data file is not read through. Size is
-         * never an error: a file with no conversation still gives its head.
-         *
-         * Blocking. An interrupted thread stops it with an
-         * [InterruptedIOException]; [progress] gets the bytes read so far and
-         * may throw to stop it too.
-         */
-        fun scan(
-            stream: InputStream,
-            textLimit: Int,
-            giveUpAfter: Int = 4 * 1024 * 1024,
-            progress: ((Long) -> Unit)? = null,
-        ): Scan = stream.use { input ->
-            val scanner = SessionTranscriptScanner()
-            val head = ByteArrayOutputStream()
-            var seen = 0L
-            val buffer = ByteArray(256 * 1024)
-            while (true) {
-                checkInterrupted()
-                val n = input.read(buffer)
-                if (n < 0) break
-                seen += n
-                scanner.feed(buffer, 0, n)
-                if (head.size() < textLimit) {
-                    head.write(buffer, 0, minOf(n, textLimit - head.size()))
-                }
-                progress?.invoke(seen)
-                if (seen > textLimit && seen > giveUpAfter && !scanner.hasConversation) break
-            }
-            val truncated = seen > textLimit
-            Scan(
-                transcript = scanner.finish(),
-                head = if (truncated) TextHead.cutAtBoundary(head.toByteArray()) else head.toByteArray(),
-                truncated = truncated,
-            )
-        }
     }
 }
 
@@ -277,8 +238,6 @@ class SessionTranscriptScanner private constructor(private val native: FfiTransc
 
     companion object {
         private val constants by lazy { transcriptConstants() }
-
-        val WEB_FETCH_NAME: String get() = constants.webFetchName
 
         /** A turn's length as Claude Code writes it ("1m 2s"). */
         fun duration(ms: Double): String = transcriptDuration(ms)

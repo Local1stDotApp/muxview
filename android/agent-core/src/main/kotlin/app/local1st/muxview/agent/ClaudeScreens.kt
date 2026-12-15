@@ -472,43 +472,7 @@ object ClaudeScreens {
 
     // ---- Model picker ----
 
-    /** The `/model` picker: "Select model", numbered rows, a `❯` on the row the cursor is on, a `✔` on the session's model. */
-    data class ModelPicker(
-        val rows: List<Row>,
-        /** Index into [rows]; null when the cursor is elsewhere ("More models"). */
-        val cursor: Int?,
-        /** The footer offers "s to use this session only". */
-        val offersSessionOnly: Boolean,
-        /**
-         * The effort the row under the cursor would run at
-         * (`◐ Medium effort (default) ←/→ to adjust`); null for automatic.
-         */
-        val effort: String?,
-    ) {
-        data class Row(
-            val number: Int,
-            /** The name column ("Opus 5.5", "Default (recommended)"). */
-            val label: String,
-            val isCurrent: Boolean,
-        )
-
-    }
-
     // ---- Effort slider ----
-
-    /** The `/effort` slider: the levels in a row, with `▲` above the chosen one. */
-    data class EffortSlider(
-        val levels: List<String>,
-        /** Index into [levels]; null while the effort is automatic (no `▲`). */
-        val selected: Int?,
-        val offersSessionOnly: Boolean,
-    )
-
-    /** `low     medium     high     xhigh      max      Tab to toggle`: the levels first, then the Ultracode hint. */
-    private fun isEffortLabels(line: String): Boolean {
-        val levels = words(line).takeWhile { it in AgentStartOptions.EFFORTS }
-        return levels.size >= 3 && levels.first() == "low" && "high" in levels
-    }
 
     // ---- Confirmation ----
 

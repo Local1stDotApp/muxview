@@ -333,8 +333,6 @@ internal object AgentText {
         return start
     }
 
-    fun hasPrefix(text: String, prefix: String): Boolean = prefixEnd(text, prefix) >= 0
-
     /** Swift's `range(of:)` and `contains(_:)` for a non-empty string: whole characters only. */
     fun indexOf(text: String, needle: String): Int {
         require(needle.isNotEmpty())
@@ -360,15 +358,6 @@ internal object AgentText {
     }
 
     fun contains(text: String, needle: String): Boolean = indexOf(text, needle) >= 0
-
-    /** Swift's `firstIndex(of:)` for a character: a UTF-16 offset, or -1. */
-    fun firstIndex(text: String, ch: Char): Int {
-        val bounds = bounds(text)
-        for (k in 0 until bounds.size - 1) {
-            if (isCharacter(text, bounds[k], bounds[k + 1], ch)) return bounds[k]
-        }
-        return -1
-    }
 
     /** Swift's `lastIndex(of:)` for a character: a UTF-16 offset, or -1. */
     fun lastIndex(text: String, ch: Char): Int {

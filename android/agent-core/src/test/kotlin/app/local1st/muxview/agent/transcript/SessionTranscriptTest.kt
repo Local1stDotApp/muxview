@@ -406,30 +406,6 @@ class SessionTranscriptTest {
     }
 
     @Test
-    fun scanReadsAStreamAndGivesUpOnLargeDataFiles() {
-        val small = SessionTranscript.scan(ByteArrayInputStream(claudeLog.toByteArray()), textLimit = 1024 * 1024)
-        assertEquals(6, small.transcript?.entries?.size)
-        assertArrayEquals(claudeLog.toByteArray(), small.head)
-        assertFalse(small.truncated)
-
-        // Past the text limit the conversation is still read to the end.
-        val over = SessionTranscript.scan(ByteArrayInputStream(claudeLog.toByteArray()), textLimit = 64)
-        assertEquals(6, over.transcript?.entries?.size)
-        assertTrue(over.truncated)
-
-        // A long file with no conversation is not an error: it gives its
-        // first whole lines, and the read stops early.
-        val row = """{"id":1,"type":"click"}""" + "\n"
-        val rows = row.repeat(400)
-        val data = SessionTranscript.scan(
-            ByteArrayInputStream(rows.toByteArray()), textLimit = 64, giveUpAfter = 1024,
-        )
-        assertNull(data.transcript)
-        assertTrue(data.truncated)
-        assertEquals(row + row, String(data.head, Charsets.UTF_8))
-    }
-
-    @Test
     fun subagentLogIsItsOwnConversation() {
         // Every line of a subagent's log is marked as a sidechain.
         val log = listOf(

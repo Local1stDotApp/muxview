@@ -253,22 +253,6 @@ public enum AgentScreenText {
         return (lines, afterRule)
     }
 
-    /// How wide the screen's rules are: the terminal's width, near enough
-    /// to tell a line it wrapped from one that ended. Nil with no rule.
-    static func ruleWidth(ofScreen text: String) -> Int? {
-        text.split(whereSeparator: \.isNewline)
-            .map { trimTrailing(String($0)) }
-            .filter(isRule)
-            .map(\.count)
-            .max()
-    }
-
-    /// A full-width rule (`────`), as opposed to a dashed separator.
-    static func isRuleLine(_ line: String) -> Bool { isRule(line) }
-
-    /// A separator line of any kind: a rule or dashes.
-    static func isSeparatorLine(_ line: String) -> Bool { isSeparator(line) }
-
     /// Digits the dialog offers as numbered choices (`❯ 1. Yes`, `2. No`).
     public static func choiceKeys(in dialog: String) -> [String] {
         var keys: [String] = []

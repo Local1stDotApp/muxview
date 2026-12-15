@@ -142,17 +142,6 @@ object AgentDocuments {
     fun parseList(output: String, kind: AgentDocumentKind, home: AgentHome): List<AgentDocumentSummary>? =
         documentsParseList(output, kind.toFfi(), home.toFfi())?.map { it.toSummary() }
 
-    /** A document's summary from its front matter and first lines; [root] is the folder of its kind. */
-    internal fun summarize(
-        kind: AgentDocumentKind,
-        agent: AgentKind = AgentKind.CLAUDE,
-        root: String,
-        path: String,
-        document: AgentFrontmatterDocument,
-        excerpt: List<String>,
-    ): AgentDocumentSummary =
-        documentsSummarize(kind.toFfi(), agent.toFfi(), root, path, document.native, excerpt).toSummary()
-
     /** What is wrong with [name] for a new document; null when nothing is. */
     fun nameProblem(name: String, kind: AgentDocumentKind): String? = documentsNameProblem(name, kind.toFfi())
 
