@@ -335,7 +335,7 @@ impl AgentRemote {
         else {
             return Ok(());
         };
-        let left = kt::trim(&input.text);
+        let left = input.text.trim();
         if ["/model", "/effort"]
             .iter()
             .any(|it| left == *it || left.starts_with(&format!("{it} ")))

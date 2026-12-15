@@ -8,7 +8,7 @@ use muxview_core::{
     AgentModelName, AgentPath, AgentProject, AgentRestingScreen, AgentSession, AgentSessionScan,
     AgentStartOptions, CodexModelCatalog, HerdrAgent, HerdrAgentStatus, MarkdownBlock,
     MarkdownBlockMarker, MarkdownDocument, MarkdownInline, SessionTranscript,
-    SessionTranscriptAgent, SessionTranscriptEntry, SessionTranscriptEntryKind, TranscriptFold, kt,
+    SessionTranscriptAgent, SessionTranscriptEntry, SessionTranscriptEntryKind, TranscriptFold,
 };
 
 use crate::config::HostConfig;
@@ -467,12 +467,8 @@ pub fn run(transcript: &SessionTranscript) -> JsonVal {
     let model_name = run.model.as_deref().map(AgentModelName::display);
     let effort = run.effort.as_deref().map(|effort| {
         let mut chars = effort.chars();
-        let first = chars.next().map(kt::uppercase_char);
-        format!(
-            "Effort: {}{}",
-            first.map(String::from).unwrap_or_default(),
-            chars.as_str()
-        )
+        let first = chars.next().map(|first| first.to_uppercase().to_string());
+        format!("Effort: {}{}", first.unwrap_or_default(), chars.as_str())
     });
     let mode = run
         .permission_mode

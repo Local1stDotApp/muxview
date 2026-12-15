@@ -236,7 +236,7 @@ impl AgentSettingsJson {
         match value {
             AgentSettingsJsonValue::Bool(value) => Some(*value),
             AgentSettingsJsonValue::Num(numeral) => {
-                let number = kt::to_double_or_null(&numeral.text)?;
+                let number = numeral.text.parse::<f64>().ok()?;
                 if number == 1.0 {
                     Some(true)
                 } else if number == 0.0 {

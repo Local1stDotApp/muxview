@@ -3,7 +3,6 @@
 //! always had.
 
 use muxview_core::json::{Json, JsonVal};
-use muxview_core::kt;
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -84,10 +83,10 @@ impl WebConfig {
         let bytes = std::fs::read(&file)
             .map_err(|error| ConfigError(java_io_message(Path::new(&file), &error)))?;
         Ok(WebConfig {
-            hosts: ConfigFile::parse(&kt::string_from_utf8(&bytes))?,
+            hosts: ConfigFile::parse(&String::from_utf8_lossy(&bytes))?,
             token: env
                 .get("MUXVIEW_TOKEN")
-                .filter(|token| kt::is_not_blank(token))
+                .filter(|token| !token.trim().is_empty())
                 .cloned(),
             bind: env
                 .get("MUXVIEW_BIND")
@@ -95,7 +94,7 @@ impl WebConfig {
                 .unwrap_or_else(|| "0.0.0.0".to_string()),
             port: env
                 .get("MUXVIEW_PORT")
-                .and_then(|port| kt::to_int_or_null(port))
+                .and_then(|port| port.parse::<i32>().ok())
                 .unwrap_or(8080),
             data_dir: PathBuf::from(java_path(
                 env.get("MUXVIEW_DATA").map_or("/data", String::as_str),

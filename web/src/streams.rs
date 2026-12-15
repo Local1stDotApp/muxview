@@ -12,7 +12,7 @@ use muxview_core::{
     AgentConversation, AgentConversationAgent, AgentConversationBackground,
     AgentConversationDialog, AgentConversationLive, AgentConversationTarget,
     AgentConversationWorking, AgentHome, AgentKind, AgentLiveState, AgentSession, HerdrAgent,
-    Result, kt,
+    Result, time,
 };
 use tokio::sync::Notify;
 
@@ -200,17 +200,17 @@ impl SessionStream {
     pub fn detach(&self, generation: i32) {
         let mut connection = lock(&self.connection);
         if generation == connection.generation {
-            connection.closed_at = Some(kt::now_millis());
+            connection.closed_at = Some(time::now_millis());
         }
     }
 
     pub fn shows(&self, host_id: &str, kind: AgentKind, id: &str) -> bool {
         self.host.config.id == host_id
             && self.home.kind == kind
-            && (kt::equals_ignore_case(&self.opened, id)
+            && (self.opened.eq_ignore_ascii_case(id)
                 || self
                     .session_id()
-                    .is_some_and(|session| kt::equals_ignore_case(&session, id)))
+                    .is_some_and(|session| session.eq_ignore_ascii_case(id)))
     }
 
     /// How long until the next look: sooner while the agent works or a
@@ -634,7 +634,7 @@ impl SessionStreams {
     }
 
     fn tidy(&self) {
-        let now = kt::now_millis();
+        let now = time::now_millis();
         lock(&self.open).retain(|_, stream| {
             !stream
                 .closed_at()

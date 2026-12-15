@@ -60,20 +60,20 @@ impl AgentHostMemory {
     }
 
     pub fn note_started(&self, agent_id: &str) {
-        lock(&self.started).insert(agent_id.to_string(), kt::now_millis());
+        lock(&self.started).insert(agent_id.to_string(), time::now_millis());
     }
 
     /// A client started `agent_id` within the last minute.
     pub fn started_recently(&self, agent_id: &str) -> bool {
         lock(&self.started)
             .get(agent_id)
-            .is_some_and(|at| kt::now_millis() - at < 60_000)
+            .is_some_and(|at| time::now_millis() - at < 60_000)
     }
 
     /// Whether Herdr's hook for `kind` is installed and current, asked again
     /// after a while; None if Herdr didn't say. Blocking.
     pub fn integration(&self, kind: AgentKind) -> Option<HerdrIntegrationState> {
-        let now = kt::now_millis();
+        let now = time::now_millis();
         if let Some((at, state)) = lock(&self.integrations).get(&kind)
             && now - at < Self::INTEGRATION_LOOK_MS
         {
@@ -90,7 +90,7 @@ impl AgentHostMemory {
         self.remote.install_integration(kind)?;
         lock(&self.integrations).insert(
             kind,
-            (kt::now_millis(), Some(HerdrIntegrationState::Current)),
+            (time::now_millis(), Some(HerdrIntegrationState::Current)),
         );
         Ok(())
     }
@@ -145,7 +145,7 @@ impl AgentHostMemory {
         let followed = match home {
             Some(home) if kind == AgentKind::Claude && home.kind == kind => self
                 .remote
-                .follow_clears(home, agents, follow_now, kt::now_millis()),
+                .follow_clears(home, agents, follow_now, time::now_millis()),
             _ => agents.to_vec(),
         };
         let mine: Vec<&HerdrAgent> = followed
@@ -208,7 +208,7 @@ impl AgentHostMemory {
     pub fn awaiting(&self, agent_id: &str) -> Option<AgentAwaiting> {
         lock(&self.awaiting)
             .get(agent_id)
-            .filter(|awaiting| kt::now_millis() - awaiting.since_ms < Self::AWAITING_MS)
+            .filter(|awaiting| time::now_millis() - awaiting.since_ms < Self::AWAITING_MS)
             .cloned()
     }
 
@@ -573,7 +573,7 @@ impl AgentConversation {
             kind: home.kind,
             home,
             opened,
-            opened_at: kt::now_millis(),
+            opened_at: time::now_millis(),
             reader: OnceLock::new(),
             look: Mutex::new(LookState::default()),
             outgoing: Mutex::new(Outgoing::default()),
@@ -722,7 +722,7 @@ impl AgentConversation {
         {
             let mut flags = self.flags();
             flags.last_sent = Some(text.to_string());
-            flags.last_sent_at = Some(kt::now_millis());
+            flags.last_sent_at = Some(time::now_millis());
         }
         // Its turn is followed to its end; a side question (`/btw`) is
         // answered in Claude Code's panel, beside any turn under way.
@@ -818,7 +818,7 @@ impl AgentConversation {
     /// A side question (`/btw`) went from a client: its panel shows on
     /// Claude Code's screen only.
     pub fn side_asked(&self) {
-        self.flags().side_asked_at = Some(kt::now_millis());
+        self.flags().side_asked_at = Some(time::now_millis());
     }
 
     /// Asks the next look for the stretch of the log before what was read:
@@ -1434,7 +1434,7 @@ impl AgentConversation {
                 let since_ms = waiting
                     .as_ref()
                     .map_or(self.opened_at, |waiting| waiting.since_ms);
-                let since = (kt::now_millis() - since_ms) as f64 / 1000.0;
+                let since = (time::now_millis() - since_ms) as f64 / 1000.0;
                 let mut claimed: IndexSet<String> = agents
                     .iter()
                     .filter_map(|agent| agent.session_id.as_ref().map(|id| id.to_lowercase()))
@@ -1555,7 +1555,7 @@ impl AgentConversation {
             if status == Some(HerdrAgentStatus::Unknown)
                 && flags.last_status == Some(HerdrAgentStatus::Blocked)
             {
-                let now = kt::now_millis();
+                let now = time::now_millis();
                 let since = *flags.blocked_unknown_since.get_or_insert(now);
                 if now - since < Self::BLOCKED_UNKNOWN_MS {
                     return None;
@@ -1593,7 +1593,7 @@ impl AgentConversation {
     /// seconds is looked for in the threads begun since; the conversation
     /// moves to the one that holds it, and Herdr is told, as its hook would.
     fn find_holder(&self, agents: &[HerdrAgent], agent: &HerdrAgent) {
-        let now = kt::now_millis();
+        let now = time::now_millis();
         let (sent, at) = {
             let flags = self.flags();
             if now - flags.holder_searched_at <= Self::HOLDER_SEARCH_MS {
@@ -1891,7 +1891,7 @@ impl AgentConversation {
         flags.side_shown
             || flags
                 .side_asked_at
-                .is_some_and(|at| kt::now_millis() - at < Self::SIDE_WAIT_MS)
+                .is_some_and(|at| time::now_millis() - at < Self::SIDE_WAIT_MS)
     }
 
     /// Notes what a read of Claude Code's screen showed of its
@@ -2022,8 +2022,8 @@ impl AgentConversation {
                 let held = squashed(logged);
                 held == typed
                     || (held.ends_with('…')
-                        && kt::utf16_len(&held) > 1
-                        && typed.starts_with(kt::trim(kt::drop_last(&held, 1))))
+                        && text::utf16_len(&held) > 1
+                        && typed.starts_with(held.strip_suffix('…').unwrap_or(&held).trim()))
             });
             if let Some(index) = index {
                 queue.remove(index);
@@ -2040,7 +2040,7 @@ impl AgentConversation {
         let squeezed = |text: &str| -> String {
             TAG.replace_all(text, "")
                 .chars()
-                .filter(|c| !kt::is_whitespace(*c))
+                .filter(|c| !c.is_whitespace())
                 .collect()
         };
         squeezed(logged) == squeezed(typed)
@@ -2068,5 +2068,5 @@ fn squashed(text: &str) -> String {
     static SPACES: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(&format!("{JAVA_SPACE}+")).expect("a valid pattern"));
     let untagged = PASTE_TAG.replace_all(text, " ");
-    SPACES.replace_all(kt::trim(&untagged), " ").into_owned()
+    SPACES.replace_all(untagged.trim(), " ").into_owned()
 }

@@ -7,19 +7,19 @@ use muxview_core::*;
 /// Trims the indent: the common indent of the lines that are not
 /// blank comes off every line, and a blank first or last line goes.
 fn trim_indent(text: &str) -> String {
-    let lines = kt::lines(text);
+    let lines = text::lines(text);
     let indent = lines
         .iter()
-        .filter(|line| kt::is_not_blank(line))
-        .map(|line| line.chars().take_while(|&c| kt::is_whitespace(c)).count())
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.chars().take_while(|&c| c.is_whitespace()).count())
         .min()
         .unwrap_or(0);
     let last = lines.len() - 1;
     lines
         .iter()
         .enumerate()
-        .filter(|&(index, line)| !((index == 0 || index == last) && kt::is_blank(line)))
-        .map(|(_, line)| kt::drop(line, indent))
+        .filter(|&(index, line)| !((index == 0 || index == last) && line.trim().is_empty()))
+        .map(|(_, line)| line.get(indent..).unwrap_or_default())
         .collect::<Vec<_>>()
         .join("\n")
 }

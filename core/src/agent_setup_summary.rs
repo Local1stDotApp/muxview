@@ -147,9 +147,7 @@ impl AgentSetupSummary {
                     continue;
                 }
                 // A count past i32::MAX is dropped.
-                let Some(count) =
-                    AgentText::integer(parts[2]).and_then(|count| i32::try_from(count).ok())
-                else {
+                let Some(count) = parts[2].parse::<i32>().ok() else {
                     continue;
                 };
                 if parts[1] == "synced" {
@@ -203,11 +201,12 @@ impl CodexPlugin {
         let text = |value: Option<&JsonVal>| -> Option<String> {
             value
                 .and_then(JsonVal::as_str)
-                .map(kt::trim)
+                .map(str::trim)
                 .filter(|text| !text.is_empty())
                 .map(str::to_string)
         };
-        let folder = kt::substring_before_last(kt::substring_before_last(path, "/"), "/");
+        // The version's folder, two above the manifest.
+        let folder = path.rsplitn(3, '/').nth(2).unwrap_or(path);
         let name = text(root.get("name")).unwrap_or_else(|| parts[parts.len() - 4].to_string());
         let face = root.get("interface");
         Some(CodexPlugin {
@@ -241,7 +240,12 @@ impl CodexPlugin {
             best.insert(key, plugin.clone());
         }
         let mut newest: Vec<CodexPlugin> = best.into_values().collect();
-        newest.sort_by(|a, b| case_insensitive_order(&a.display_name, &b.display_name));
+        newest.sort_by_cached_key(|plugin| {
+            (
+                plugin.display_name.to_lowercase(),
+                plugin.display_name.clone(),
+            )
+        });
         newest
     }
 
@@ -249,21 +253,13 @@ impl CodexPlugin {
     pub fn compare_versions(a: &str, b: &str) -> Ordering {
         let pa = version_runs(a);
         let pb = version_runs(b);
-        // Tests the first UTF-16 unit as a digit of any script; half of a
-        // surrogate pair is none.
-        let starts_with_digit = |run: &str| {
-            run.chars()
-                .next()
-                .is_some_and(|first| (first as u32) <= 0xFFFF && kt::is_digit(first))
-        };
+        let starts_with_digit = |run: &str| run.starts_with(|c: char| c.is_ascii_digit());
         for (x, y) in pa.iter().zip(pb.iter()) {
             let order = if starts_with_digit(x) && starts_with_digit(y) {
                 let (x, y) = (x.trim_start_matches('0'), y.trim_start_matches('0'));
-                kt::utf16_len(x)
-                    .cmp(&kt::utf16_len(y))
-                    .then_with(|| kt::compare_utf16(x, y))
+                x.len().cmp(&y.len()).then_with(|| x.cmp(y))
             } else {
-                kt::compare_utf16(x, y)
+                x.cmp(y)
             };
             if order != Ordering::Equal {
                 return order;
@@ -291,75 +287,6 @@ fn version_runs(text: &str) -> Vec<&str> {
         runs.push(&text[start..]);
     }
     runs
-}
-
-/// Case-insensitive order as the JDK (16 and later) has it: UTF-16 units
-/// compared after upper-casing and then lower-casing each, a surrogate pair
-/// as one code point, and then the lengths in units. Android's runtime
-/// compares the units of a pair one by one instead, which orders a few
-/// characters above U+FFFF differently.
-fn case_insensitive_order(a: &str, b: &str) -> Ordering {
-    let a: Vec<u16> = a.encode_utf16().collect();
-    let b: Vec<u16> = b.encode_utf16().collect();
-    let (mut k1, mut k2) = (0, 0);
-    while k1 < a.len() && k2 < b.len() {
-        let (cp1, cp2) = (u32::from(a[k1]), u32::from(b[k2]));
-        if cp1 != cp2 && compare_code_point_ci(cp1, cp2) != 0 {
-            let (cp1, pair1) = code_point_including(&a, k1);
-            if pair1 {
-                k1 += 1;
-            }
-            let (cp2, pair2) = code_point_including(&b, k2);
-            if pair2 {
-                k2 += 1;
-            }
-            let diff = compare_code_point_ci(cp1, cp2);
-            if diff != 0 {
-                return diff.cmp(&0);
-            }
-        }
-        k1 += 1;
-        k2 += 1;
-    }
-    a.len().cmp(&b.len())
-}
-
-fn compare_code_point_ci(cp1: u32, cp2: u32) -> i64 {
-    let map =
-        |cp: u32, case: fn(char) -> char| char::from_u32(cp).map_or(cp, |ch| u32::from(case(ch)));
-    let (upper1, upper2) = (map(cp1, kt::uppercase_char), map(cp2, kt::uppercase_char));
-    if upper1 == upper2 {
-        return 0;
-    }
-    // Conversion to uppercase does not work properly for the Georgian
-    // alphabet, so the JDK makes one last check in lowercase.
-    let (lower1, lower2) = (
-        map(upper1, kt::lowercase_char),
-        map(upper2, kt::lowercase_char),
-    );
-    i64::from(lower1) - i64::from(lower2)
-}
-
-/// The JDK's `codePointIncluding`: the code point at `index`, a surrogate
-/// pair joined; true when the pair starts at `index`, so the caller steps
-/// over its second unit.
-fn code_point_including(units: &[u16], index: usize) -> (u32, bool) {
-    let unit = units[index];
-    if (0xDC00..=0xDFFF).contains(&unit) {
-        if index > 0 && (0xD800..=0xDBFF).contains(&units[index - 1]) {
-            return (to_code_point(units[index - 1], unit), false);
-        }
-    } else if (0xD800..=0xDBFF).contains(&unit)
-        && index + 1 < units.len()
-        && (0xDC00..=0xDFFF).contains(&units[index + 1])
-    {
-        return (to_code_point(unit, units[index + 1]), true);
-    }
-    (u32::from(unit), false)
-}
-
-fn to_code_point(high: u16, low: u16) -> u32 {
-    0x10000 + ((u32::from(high) - 0xD800) << 10) + (u32::from(low) - 0xDC00)
 }
 
 /// The top-level keys of Codex's `config.toml` that the Setup tab edits:

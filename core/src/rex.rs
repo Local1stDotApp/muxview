@@ -122,7 +122,7 @@ impl Rex {
     /// the same command byte for byte.
     pub fn args(fields: &IndexMap<String, String>) -> String {
         let mut sorted: Vec<(&String, &String)> = fields.iter().collect();
-        sorted.sort_by(|a, b| kt::compare_utf16(a.0, b.0));
+        sorted.sort_by(|a, b| a.0.cmp(b.0));
         let sorted: IndexMap<&str, &str> = sorted
             .into_iter()
             .map(|(key, value)| (key.as_str(), value.as_str()))
@@ -271,16 +271,16 @@ impl Rex {
     /// What a failed `rex` said, by its exit status.
     pub fn failure(line: &str) -> HerdrError {
         let words = line.get(Self::FAILED.len() + 1..).unwrap_or("");
-        let status = kt::substring_before(words, " ");
+        let status = words.split_once(' ').map_or(words, |(before, _)| before);
         let mut message = if words.contains(' ') {
-            AgentText::trim_spaces(kt::substring_after(words, " "))
+            AgentText::trim_spaces(words.split_once(' ').map_or(words, |(_, after)| after))
         } else {
             ""
         };
-        message = kt::remove_prefix(message, "Error: ");
-        match kt::to_int_or_null(status) {
-            Some(3) => HerdrError::new(HerdrError::AGENT_GONE, message),
-            Some(4) => HerdrError::new(HerdrError::SERVER_NOT_RUNNING, message),
+        message = message.strip_prefix("Error: ").unwrap_or(message);
+        match status.parse::<i32>() {
+            Ok(3) => HerdrError::new(HerdrError::AGENT_GONE, message),
+            Ok(4) => HerdrError::new(HerdrError::SERVER_NOT_RUNNING, message),
             _ => HerdrError::new(
                 "error",
                 if message.is_empty() {
@@ -304,7 +304,7 @@ impl Rex {
     /// A `read`'s screen: with its escape sequences, or else as plain text.
     /// Rex ends its lines with CR LF; only the LF is kept.
     pub fn screen(output: &str, ansi: bool) -> Result<String> {
-        let trimmed = kt::trim(output);
+        let trimmed = output.trim();
         if trimmed == Self::MISSING {
             return Err(AgentError::herdr(
                 HerdrError::NO_REPLY,
@@ -455,7 +455,7 @@ impl Rex {
             let Some(value) = string(foreground.get(key)).filter(|value| !value.is_empty()) else {
                 continue;
             };
-            let file = kt::substring_after_last(value, "/");
+            let file = AgentPath::name(value);
             for name in [file, without_extension(file)] {
                 if let Some(kind) = AgentKind::ALL
                     .into_iter()
@@ -479,8 +479,8 @@ impl Rex {
             .into_iter()
             .any(|value| {
                 string(value).is_some_and(|value| {
-                    let file = kt::substring_after_last(value, "/");
-                    Self::SHELLS.contains(&kt::remove_prefix(file, "-"))
+                    let file = AgentPath::name(value);
+                    Self::SHELLS.contains(&file.strip_prefix('-').unwrap_or(file))
                 })
             })
     }

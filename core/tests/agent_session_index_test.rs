@@ -669,7 +669,7 @@ fn codex_thread_in_several_files_is_one_session() {
         thread
             .parts()
             .iter()
-            .map(|part| kt::take(&AgentPath::last_component(part), 27).to_string())
+            .map(|part| AgentPath::last_component(part)[..27].to_string())
             .collect::<Vec<_>>(),
         vec![
             "rollout-2026-09-18T15-00-07",

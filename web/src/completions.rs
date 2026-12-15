@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use muxview_core::json::JsonVal;
-use muxview_core::{AgentCommand, AgentCompletionItem, AgentFileSearch, AgentHome, Result, kt};
+use muxview_core::{AgentCommand, AgentCompletionItem, AgentFileSearch, AgentHome, Result, time};
 
 use crate::hosts::Host;
 use crate::obj;
@@ -37,7 +37,7 @@ pub struct Completions {
 
 impl Default for Completions {
     fn default() -> Self {
-        Completions::with_clock(Box::new(kt::now_millis))
+        Completions::with_clock(Box::new(time::now_millis))
     }
 }
 

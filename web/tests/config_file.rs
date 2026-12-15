@@ -94,10 +94,10 @@ fn text(value: Option<&JsonVal>) -> Option<String> {
     value.and_then(|value| value.as_str()).map(str::to_string)
 }
 
-/// Every config the golden harness gave the Kotlin parser reads the same here:
-/// the same hosts, or the same message.
+/// Every config in `configs.json` gives the hosts written down with it, or the
+/// message.
 #[test]
-fn the_golden_configs_read_as_the_kotlin_server_read_them() {
+fn the_golden_configs_read_as_written_down() {
     let rows = fixture_json("configs.json");
     assert!(rows.arr().len() > 70);
     for row in rows.arr() {

@@ -11,7 +11,6 @@ use muxview_core::{
     AgentClaudeSettings, AgentDocumentKind, AgentDocumentSummary, AgentDocuments, AgentError,
     AgentFrontmatterDocument, AgentHome, AgentKind, AgentPath, AgentPermissions, AgentPlugins,
     AgentProject, AgentSessionScan, AgentSetupSummary, CodexConfigToml, CodexModelCatalog, Result,
-    kt,
 };
 
 use crate::api::{Call, WebError, WebResult, WebState, body, denied, handled, io, target};
@@ -138,7 +137,7 @@ impl Host {
 /// A file's bytes as text, decoded lossily: a sequence that is not
 /// UTF-8 becomes U+FFFD.
 fn text(data: &[u8]) -> String {
-    kt::string_from_utf8(data)
+    String::from_utf8_lossy(data).into_owned()
 }
 
 /// Which of the host's files Setup may read and change: the agent's own.
@@ -554,7 +553,7 @@ pub async fn document(state: &WebState, call: &Call) -> Reply {
             let document = AgentFrontmatterDocument::from_text(&text(&data));
             let description = document.value("description").unwrap_or_default();
             Ok(obj! {
-                "description" => kt::trim(&description),
+                "description" => description.trim(),
                 "body" => &document.body,
             })
         })
@@ -579,9 +578,14 @@ pub async fn create_document(state: &WebState, mut call: Call) -> Reply {
                 "Only skills and subagents can be made here",
             ));
         }
-        let name = kt::trim(&text_field(body.as_ref(), "name").unwrap_or_default()).to_string();
-        let description =
-            kt::trim(&text_field(body.as_ref(), "description").unwrap_or_default()).to_string();
+        let name = text_field(body.as_ref(), "name")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let description = text_field(body.as_ref(), "description")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
         let text = text_field(body.as_ref(), "body").unwrap_or_default();
         if let Some(problem) = AgentDocuments::name_problem(&name, kind) {
             return Err(refused(
@@ -641,10 +645,9 @@ pub async fn save_document(state: &WebState, mut call: Call) -> Reply {
             .ok_or_else(not_a_document)?;
         let saved_name = text_field(body.as_ref(), "savedName").unwrap_or_default();
         let name = text_field(body.as_ref(), "name")
-            .map(|name| kt::trim(&name).to_string())
+            .map(|name| name.trim().to_string())
             .filter(|name| kind.names_file() && *name != saved_name);
-        let description =
-            text_field(body.as_ref(), "description").map(|it| kt::trim(&it).to_string());
+        let description = text_field(body.as_ref(), "description").map(|it| it.trim().to_string());
         let text = text_field(body.as_ref(), "body");
         if let Some(name) = &name
             && let Some(problem) = AgentDocuments::name_problem(name, kind)
@@ -810,7 +813,7 @@ pub async fn save_setting(state: &WebState, mut call: Call) -> Reply {
     let (host, home) = target_or_answer!(state, call, true);
     let body = body(&mut call).await;
     let value = text_field(body.as_ref(), "value")
-        .map(|value| kt::trim(&value).to_string())
+        .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
     let enabled = body
         .as_ref()
@@ -921,7 +924,7 @@ pub async fn save_permissions(state: &WebState, mut call: Call) -> Reply {
                 .into_iter()
                 .flatten()
             {
-                if let Some(rule) = item.as_str().map(kt::trim).filter(|it| !it.is_empty()) {
+                if let Some(rule) = item.as_str().map(str::trim).filter(|it| !it.is_empty()) {
                     seen.insert(rule.to_string());
                 }
             }

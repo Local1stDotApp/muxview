@@ -48,7 +48,8 @@ impl AgentProcessSession {
             AgentKind::Claude | AgentKind::Codex => return false,
         };
         // ASCII whitespace only.
-        let first = kt::trim(text)
+        let first = text
+            .trim()
             .split([' ', '\t', '\n', '\u{0B}', '\u{0C}', '\r'])
             .next()
             .unwrap_or("");

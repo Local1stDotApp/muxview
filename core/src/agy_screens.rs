@@ -34,12 +34,8 @@ impl AgyScreens {
         let rest = first.plain.strip_prefix('>')?;
         let start = if rest.starts_with(' ') { 2 } else { 1 };
         let mut texts = vec![first.text(start)];
-        texts.extend(
-            inside[1..]
-                .iter()
-                .map(|row| kt::trim(&row.plain).to_string()),
-        );
-        while texts.last().is_some_and(|text| kt::is_blank(text)) {
+        texts.extend(inside[1..].iter().map(|row| row.plain.trim().to_string()));
+        while texts.last().is_some_and(|text| text.trim().is_empty()) {
             texts.pop();
         }
         if texts.is_empty() || (inside.len() == 1 && first.is_faint_only(start)) {
@@ -55,20 +51,20 @@ impl AgyScreens {
         let lines = GrokScreens::plain_lines(screen);
         let end = box_range(&lines).map_or(lines.len(), |(top, _)| top);
         for index in (end.saturating_sub(10)..end).rev() {
-            let trimmed = kt::trim(&lines[index]);
+            let trimmed = lines[index].trim();
             let Some(mark) = trimmed.chars().next() else {
                 continue;
             };
             if !GrokScreens::is_spinner(mark) {
                 continue;
             }
-            let verb = kt::trim(trimmed.trim_start_matches(GrokScreens::is_spinner));
+            let verb = trimmed.trim_start_matches(GrokScreens::is_spinner).trim();
             if verb.is_empty() {
                 continue;
             }
             let notes: Vec<String> = lines[index + 1..end]
                 .iter()
-                .map(|line| kt::trim(line))
+                .map(|line| line.trim())
                 .filter(|line| !line.is_empty() && !Self::is_rule(line))
                 .map(|line| line.strip_prefix("└ ").unwrap_or(line).to_string())
                 .collect();
@@ -84,7 +80,7 @@ impl AgyScreens {
         Some(
             lines[bottom + 1..]
                 .iter()
-                .map(|line| kt::trim(line))
+                .map(|line| line.trim())
                 .filter(|line| !line.is_empty())
                 .map(str::to_string)
                 .collect(),
@@ -98,11 +94,11 @@ impl AgyScreens {
         let (_, bottom) = box_range(&lines)?;
         let line = lines[bottom + 1..]
             .iter()
-            .find(|line| kt::is_not_blank(line))?;
+            .find(|line| !line.trim().is_empty())?;
         // The right side, set apart from the key hints by a run of spaces.
         let right = line
             .split("  ")
-            .map(kt::trim)
+            .map(str::trim)
             .filter(|part| !part.is_empty())
             .last()?;
         if !right.contains(" · ") {
@@ -137,11 +133,11 @@ impl AgyScreens {
         let lines = GrokScreens::plain_lines(screen);
         let title = lines
             .iter()
-            .rposition(|line| kt::trim(line) == "Switch Model")?;
+            .rposition(|line| line.trim() == "Switch Model")?;
         let mut rows: Vec<GrokScreensPickerRow> = Vec::new();
         let mut cursor = None;
         for line in &lines[title + 1..] {
-            let trimmed = kt::trim(line);
+            let trimmed = line.trim();
             if trimmed.is_empty()
                 || trimmed.starts_with("Search:")
                 || Self::is_rule(line)
@@ -162,7 +158,7 @@ impl AgyScreens {
                 label = rest;
             }
             rows.push(GrokScreensPickerRow {
-                label: kt::trim(label).to_string(),
+                label: label.trim().to_string(),
                 mark: current.map(|_| "(current)".to_string()),
             });
         }
@@ -179,9 +175,7 @@ impl AgyScreens {
     /// The `/effort` slider ("Set Effort").
     pub fn effort_slider(screen: &str) -> Option<AgyScreensEffortSlider> {
         let lines = GrokScreens::plain_lines(screen);
-        let title = lines
-            .iter()
-            .rposition(|line| kt::trim(line) == "Set Effort")?;
+        let title = lines.iter().rposition(|line| line.trim() == "Set Effort")?;
         Self::slider(&lines[title..])
     }
 
@@ -227,7 +221,7 @@ fn box_range(lines: &[String]) -> Option<(usize, usize)> {
     // characters.
     let rule_width = |line: &String| {
         if AgyScreens::is_rule(line) {
-            kt::trim(line).chars().count()
+            line.trim().chars().count()
         } else {
             0
         }
@@ -242,12 +236,12 @@ fn box_range(lines: &[String]) -> Option<(usize, usize)> {
     if bottom - top <= 1 {
         return None;
     }
-    if !kt::trim(&lines[top + 1]).starts_with('>') {
+    if !lines[top + 1].trim().starts_with('>') {
         return None;
     }
     if lines[bottom + 1..]
         .iter()
-        .filter(|line| kt::is_not_blank(line))
+        .filter(|line| !line.trim().is_empty())
         .count()
         > 3
     {
@@ -313,7 +307,7 @@ impl AgentScreens {
     /// anything", the Antigravity CLI's mode ("Auto mode: … (shift+tab to
     /// cycle)"). Grok Build shows none.
     pub fn is_hint(kind: AgentKind, text: &str) -> bool {
-        let shown = kt::trim(text);
+        let shown = text.trim();
         match kind {
             AgentKind::Claude => shown.starts_with("Try \"") && shown.ends_with('"'),
             AgentKind::Codex => shown == "Ask Codex to do anything",
@@ -347,7 +341,7 @@ impl AgentScreens {
         if kind == AgentKind::Codex {
             // Codex's question tool ("Question 1/1") opens at its question.
             if let Some(question) = CodexScreens::dialog(screen)
-                && kt::trim_start(&question).starts_with("Question ")
+                && question.trim_start().starts_with("Question ")
             {
                 return question;
             }
@@ -417,7 +411,7 @@ impl AgentScreens {
     /// where the arrows move from the marked choice to it and Enter picks it,
     /// as at the desk. A digit sent there did nothing.
     pub fn keys_pressed(key: &str, kind: AgentKind, dialog: &str) -> Vec<String> {
-        let target = kt::to_int_or_null(key);
+        let target = key.parse::<i32>().ok();
         let Some(target) =
             target.filter(|_| kind == AgentKind::Codex && CodexScreens::picks_with_arrows(dialog))
         else {

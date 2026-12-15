@@ -21,7 +21,8 @@ impl ClaudeNewSession {
     /// Whether a message is one of the commands, as Claude Code reads it: the
     /// first word, anything after it a name.
     pub fn starts(text: &str) -> bool {
-        let first = kt::trim(text)
+        let first = text
+            .trim()
             .split([' ', '\t', '\n', '\u{0B}', '\u{0C}', '\r'])
             .next()
             .unwrap_or("");
@@ -68,10 +69,10 @@ impl ClaudeNewSession {
             if line == Self::DONE_MARKER {
                 complete = true;
             } else if let Some(now) = line.strip_prefix("xf-now ") {
-                server_now = kt::to_long_or_null(now);
+                server_now = now.parse::<i64>().ok();
             } else if let Some(rest) = line.strip_prefix("xf-new ") {
                 let parts: Vec<&str> = rest.splitn(3, ' ').collect();
-                let changed = parts.get(1).and_then(|part| kt::to_long_or_null(part));
+                let changed = parts.get(1).and_then(|part| part.parse::<i64>().ok());
                 let (3, Some(changed)) = (parts.len(), changed) else {
                     continue;
                 };
@@ -81,7 +82,9 @@ impl ClaudeNewSession {
                 if excluding.contains(&id) {
                     continue;
                 }
-                let born = kt::to_long_or_null(parts[0])
+                let born = parts[0]
+                    .parse::<i64>()
+                    .ok()
                     .filter(|&born| born > 0)
                     .unwrap_or(changed);
                 found.push((born, changed, id));

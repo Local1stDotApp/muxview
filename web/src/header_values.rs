@@ -4,8 +4,6 @@
 
 use std::fmt;
 
-use muxview_core::kt;
-
 /// One comma-separated item of a header value and its `;` parameters.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
@@ -29,13 +27,13 @@ pub fn parse(text: &str) -> Vec<Item> {
 pub fn parameter<'a>(params: &'a [(String, String)], name: &str) -> Option<&'a str> {
     params
         .iter()
-        .find(|(known, _)| kt::equals_ignore_case(known, name))
+        .find(|(known, _)| known.eq_ignore_ascii_case(name))
         .map(|(_, value)| value.as_str())
 }
 
 fn subtrim(chars: &[char], start: usize, end: usize) -> String {
     let text: String = chars[start..end].iter().collect();
-    kt::trim(&text).to_string()
+    text.trim().to_string()
 }
 
 fn item(chars: &[char], start: usize, items: &mut Vec<Item>) -> usize {
@@ -154,7 +152,7 @@ impl ContentType {
     /// The type of the last item; `Err` holds the message of Ktor's
     /// `BadContentTypeFormatException`.
     pub fn parse(value: &str) -> Result<ContentType, String> {
-        if kt::is_blank(value) {
+        if value.trim().is_empty() {
             return Ok(ContentType::any());
         }
         let bad = || format!("Bad Content-Type format: {value}");
@@ -162,14 +160,14 @@ impl ContentType {
             return Ok(ContentType::any());
         };
         let Some(slash) = last.value.find('/') else {
-            return if kt::trim(&last.value) == "*" {
+            return if last.value.trim() == "*" {
                 Ok(ContentType::any())
             } else {
                 Err(bad())
             };
         };
-        let kind = kt::trim(&last.value[..slash]);
-        let subtype = kt::trim(&last.value[slash + 1..]);
+        let kind = last.value[..slash].trim();
+        let subtype = last.value[slash + 1..].trim();
         if kind.is_empty()
             || kind.contains(' ')
             || subtype.contains(' ')
@@ -188,7 +186,7 @@ impl ContentType {
     /// `match(ContentType(kind, subtype))` for a pattern without
     /// parameters or wildcards.
     pub fn is(&self, kind: &str, subtype: &str) -> bool {
-        kt::equals_ignore_case(&self.kind, kind) && kt::equals_ignore_case(&self.subtype, subtype)
+        self.kind.eq_ignore_ascii_case(kind) && self.subtype.eq_ignore_ascii_case(subtype)
     }
 }
 

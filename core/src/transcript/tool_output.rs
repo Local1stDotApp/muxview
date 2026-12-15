@@ -34,7 +34,7 @@ impl ToolOutput {
     /// Whether the output folds behind a toggle, or is short enough to show
     /// whole.
     pub fn folds(text: &str, failed: bool) -> bool {
-        kt::utf16_len(text) > Self::PREVIEW_LENGTH as usize
+        text::utf16_len(text) > Self::PREVIEW_LENGTH as usize
             || Self::line_count(text) > Self::preview_lines(failed)
     }
 

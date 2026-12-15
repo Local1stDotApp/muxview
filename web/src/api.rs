@@ -1348,7 +1348,7 @@ async fn earlier(state: &WebState, mut call: Call) -> Reply {
     let matching = body(&mut call)
         .await
         .and_then(|body| body.get("matching").map(JsonVal::str))
-        .map(|matching| muxview_core::kt::trim(&matching).to_string())
+        .map(|matching| matching.trim().to_string())
         .filter(|matching| !matching.is_empty())
         .map(|matching| take_utf16(&matching, crate::searching::MAX_QUERY));
     stream.want_earlier(matching);
@@ -1388,10 +1388,10 @@ async fn send(state: &Arc<WebState>, mut call: Call) -> Reply {
         .and_then(|body| body.get("text"))
         .map(JsonVal::str)
         .unwrap_or_default();
-    if muxview_core::kt::is_blank(&text) {
+    if text.trim().is_empty() {
         return Reply::fail(StatusCode::BAD_REQUEST, "There is nothing to send", None);
     }
-    if muxview_core::kt::utf16_len(&text) > MAX_MESSAGE {
+    if muxview_core::text::utf16_len(&text) > MAX_MESSAGE {
         return Reply::fail(StatusCode::BAD_REQUEST, "The message is too long", None);
     }
     let kind = home.kind;
@@ -1414,7 +1414,7 @@ async fn send(state: &Arc<WebState>, mut call: Call) -> Reply {
     if let Some(stream) = &stream {
         stream.wake.notify_one();
     }
-    let sent_at = muxview_core::kt::now_millis();
+    let sent_at = muxview_core::time::now_millis();
     let mut cut = SentIfCut(stream.clone().zip(added.map(|(outbox_id, _)| outbox_id)));
     let prompted = {
         let (host, text, id) = (host.clone(), text.clone(), id.clone());
@@ -1452,7 +1452,7 @@ async fn send(state: &Arc<WebState>, mut call: Call) -> Reply {
         // begins.
         stream.follow_if_new(&agent, &text, sent_at);
         if command {
-            let command = muxview_core::kt::trim(&text).to_string();
+            let command = text.trim().to_string();
             let outbox_id = added.map(|(outbox_id, _)| outbox_id);
             stream.read_command_output(agent.clone(), command, before, outbox_id, at);
         }
@@ -1494,7 +1494,7 @@ async fn keys(state: &Arc<WebState>, mut call: Call) -> Reply {
         });
     let kind = home.kind;
     let stream = shown_stream(state, body.as_ref(), &host, kind, &id);
-    let sent_at = muxview_core::kt::now_millis();
+    let sent_at = muxview_core::time::now_millis();
     let pressed = {
         let (host, id) = (host.clone(), id.clone());
         io(move || {
@@ -1654,7 +1654,7 @@ async fn took_back(state: &WebState, mut call: Call) -> Reply {
         .and_then(|body| body.get("text"))
         .map(JsonVal::str)
         .unwrap_or_default();
-    let Some(stream) = stream.filter(|_| !muxview_core::kt::is_blank(&text)) else {
+    let Some(stream) = stream.filter(|_| !text.trim().is_empty()) else {
         return Reply::fail(StatusCode::BAD_REQUEST, "Nothing was taken back", None);
     };
     stream.took_back(&text);
@@ -1704,7 +1704,7 @@ async fn continue_session(state: &WebState, mut call: Call) -> Reply {
                 Some(cwd) => cwd,
                 None => {
                     let found = host.remote.run("printf %s \"$HOME\"", 10)?;
-                    if muxview_core::kt::is_blank(&found) {
+                    if found.trim().is_empty() {
                         "/".to_string()
                     } else {
                         found
@@ -1745,14 +1745,14 @@ fn over_https(call: &Call) -> bool {
         header.map(|value| value.split(',').next().unwrap_or("").to_string())
     };
     if let Some(proto) = first(call.header("x-forwarded-proto"))
-        && muxview_core::kt::trim(&proto).eq_ignore_ascii_case("https")
+        && proto.trim().eq_ignore_ascii_case("https")
     {
         return true;
     }
     first(call.header("forwarded")).is_some_and(|element| {
         element
             .split(';')
-            .any(|part| muxview_core::kt::trim(part).eq_ignore_ascii_case("proto=https"))
+            .any(|part| part.trim().eq_ignore_ascii_case("proto=https"))
     })
 }
 

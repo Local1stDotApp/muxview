@@ -5,9 +5,7 @@
 use bytes::{Buf, Bytes, BytesMut};
 use http_body::Body;
 use http_body_util::BodyExt;
-use muxview_core::kt;
-
-use crate::utf8;
+use muxview_core::text;
 
 /// A failure of the reader itself. Ktor runs it as a coroutine of the call,
 /// so its failure cancels the call: the server writes no answer and closes
@@ -93,7 +91,7 @@ fn find_boundary(units: &[u16]) -> Option<usize> {
         units.len() >= at + 9
             && units[at..at + 9].iter().zip(wanted).all(|(&have, want)| {
                 char::from_u32(u32::from(have))
-                    .is_some_and(|c| kt::char_equals_ignore_case(c, char::from(want as u8)))
+                    .is_some_and(|c| c.eq_ignore_ascii_case(&char::from(want as u8)))
             })
     };
     // 0 the value, 1 a parameter's name, 2 its plain value, 3 quoted, 4
@@ -539,9 +537,9 @@ where
             let Some(line) = self.read_line(LINE_LIMIT).await? else {
                 return Ok(None);
             };
-            let line = utf8::kotlinx(&line);
+            let line = String::from_utf8_lossy(&line);
             text.push_str(&line);
-            let length = kt::utf16_len(&line);
+            let length = text::utf16_len(&line);
             if length == 0 {
                 break;
             }

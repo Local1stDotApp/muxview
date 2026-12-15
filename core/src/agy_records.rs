@@ -69,7 +69,7 @@ impl AgyRecords {
             }
         }
         // `cut` may have ended a long title before its closing quote.
-        let value = kt::string_from_utf8(&bytes);
+        let value = String::from_utf8_lossy(&bytes).into_owned();
         if value.is_empty() {
             return None;
         }
@@ -104,7 +104,7 @@ impl AgyRecords {
         if length == 0 || at + length > bytes.len() {
             return None;
         }
-        Self::folder(&kt::string_from_utf8(&bytes[at..at + length]))
+        Self::folder(&String::from_utf8_lossy(&bytes[at..at + length]))
     }
 
     /// `/home/dev/my app` from `file:///home/dev/my%20app`.

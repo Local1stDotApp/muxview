@@ -66,8 +66,8 @@ impl TranscriptFoldRowOutput {
     /// units.
     pub fn text(&self) -> String {
         let text = &self.entry.text;
-        let from = kt::utf16_to_byte(text, usize::try_from(self.part.start).unwrap_or(0));
-        let to = kt::utf16_to_byte(text, usize::try_from(self.part.end).unwrap_or(0));
+        let from = text::utf16_to_byte(text, usize::try_from(self.part.start).unwrap_or(0));
+        let to = text::utf16_to_byte(text, usize::try_from(self.part.end).unwrap_or(0));
         text.get(from..to.max(from)).unwrap_or_default().to_string()
     }
 }

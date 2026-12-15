@@ -4,7 +4,6 @@
 
 mod temp_dir;
 
-use muxview_core::kt;
 use muxview_core::prelude::*;
 use std::process::Command;
 use temp_dir::TempDir;
@@ -70,7 +69,7 @@ fn the_socket_is_where_hc_looks() {
     // has one (most Linux machines), else the state folder (macOS,
     // containers).
     let uid = Command::new("id").arg("-u").output().expect("id").stdout;
-    let uid = kt::trim(&String::from_utf8_lossy(&uid)).to_string();
+    let uid = String::from_utf8_lossy(&uid).trim().to_string();
     let fallback = if std::path::Path::new(&format!("/run/user/{uid}")).is_dir() {
         format!("/run/user/{uid}/herdr-core/default.sock")
     } else {
@@ -320,7 +319,7 @@ fn scripts_reach_core_terminals() {
         assert!(
             kind.binary_name()
                 .chars()
-                .all(|c| kt::is_letter_or_digit(c) || c == '-'),
+                .all(|c| c.is_alphanumeric() || c == '-'),
             "{}",
             kind.binary_name()
         );

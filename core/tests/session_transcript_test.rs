@@ -634,7 +634,7 @@ fn a_tool_call_keeps_its_whole_input_and_folds_to_one_line() {
     let summary = SessionTranscriptScanner::input_summary(Some(&obj(vec![("command", s(&huge))])));
     assert_eq!(
         SessionTranscriptScanner::TOOL_INPUT_LIMIT as usize + 1,
-        kt::utf16_len(&summary)
+        text::utf16_len(&summary)
     );
 }
 
@@ -675,7 +675,7 @@ fn long_output_is_kept_whole_for_its_row_to_open() {
     let huge = "x".repeat(SessionTranscriptScanner::TOOL_RESULT_LIMIT as usize + 10);
     assert_eq!(
         SessionTranscriptScanner::TOOL_RESULT_LIMIT as usize + 1,
-        kt::utf16_len(&SessionTranscriptScanner::result_text(Some(&s(&huge))))
+        text::utf16_len(&SessionTranscriptScanner::result_text(Some(&s(&huge))))
     );
 
     // A command's output between the turns is kept whole too.
@@ -686,7 +686,7 @@ fn long_output_is_kept_whole_for_its_row_to_open() {
         SessionTranscriptScanner::clipped(&essay, SessionTranscriptScanner::MESSAGE_LIMIT);
     assert_eq!(
         SessionTranscriptScanner::MESSAGE_LIMIT as usize + 1,
-        kt::utf16_len(&clipped)
+        text::utf16_len(&clipped)
     );
     assert_eq!("short", SessionTranscriptScanner::clipped("short", 5));
 }
@@ -1064,7 +1064,7 @@ fn a_growing_log_is_read_in_steps() {
     // The agent is in the middle of writing the second line.
     feed(
         &mut scanner,
-        format!("{first}\n{}", kt::take(second, 40)).as_bytes(),
+        format!("{first}\n{}", &second[..40]).as_bytes(),
     );
     assert_eq!(
         Some(vec![entry(Kind::User, "one")]),
@@ -1073,7 +1073,7 @@ fn a_growing_log_is_read_in_steps() {
 
     // The line is whole but its line end has not arrived: it shows, and it
     // is not counted twice once the line end comes.
-    feed(&mut scanner, kt::drop(second, 40).as_bytes());
+    feed(&mut scanner, &second.as_bytes()[40..]);
     assert_eq!(
         Some(vec![
             entry(Kind::User, "one"),

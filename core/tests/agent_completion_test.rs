@@ -1,8 +1,8 @@
 // The samples in spec/completion/cases.json, which the iOS tests run too,
 // and the generated lists.
 
-use muxview_core::kt;
 use muxview_core::prelude::*;
+use muxview_core::time;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -204,7 +204,7 @@ fn apply() {
         let edit = AgentCompletion::apply(
             &text,
             &token,
-            &AgentCompletionItem::new(kt::trim(&insert), "", &insert, kind),
+            &AgentCompletionItem::new(insert.trim(), "", &insert, kind),
         );
         let wanted = AgentCompletionEdit {
             text: at(sample, "result").str(),
@@ -445,7 +445,7 @@ impl TempDir {
         let dir = std::env::temp_dir().join(format!(
             "{prefix}{}-{}-{}",
             std::process::id(),
-            kt::now_millis(),
+            time::now_millis(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::create_dir_all(&dir).expect("a temporary folder");
@@ -518,7 +518,7 @@ fn file_search_runs_in_a_folder() {
 
 #[test]
 fn file_search_keeps_to_gits_list() {
-    if kt::is_blank(&sh("command -v git")) {
+    if sh("command -v git").trim().is_empty() {
         return;
     }
     let dir = TempDir::new("muxview-git");

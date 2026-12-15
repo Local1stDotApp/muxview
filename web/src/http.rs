@@ -27,13 +27,10 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
 use muxview_core::json::{Json, ToJson};
-use muxview_core::kt;
 use regex::Regex;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
-
-use crate::utf8;
 
 /// The headers every answer carries first, in this order.
 const SECURITY_HEADERS: [(&str, &str); 4] = [
@@ -90,7 +87,7 @@ pub fn decode(text: &str, plus_is_space: bool) -> Result<String, DecodeError> {
                 bytes.push(high * 16 + low);
                 index += 3;
             }
-            out.extend(kt::string_from_utf8(&bytes).encode_utf16());
+            out.extend(String::from_utf8_lossy(&bytes).encode_utf16());
         } else {
             out.push(unit);
             index += 1;
@@ -146,15 +143,15 @@ impl Query {
         for piece in query.split('&').take(QUERY_LIMIT) {
             match piece.split_once('=') {
                 None => {
-                    let name = muxview_core::kt::trim(piece);
+                    let name = piece.trim();
                     if !name.is_empty() {
                         group(&mut raw, name);
                     }
                 }
                 Some((name, value)) => {
-                    let name = muxview_core::kt::trim(name);
+                    let name = name.trim();
                     if !name.is_empty() {
-                        let value = muxview_core::kt::trim(value).to_string();
+                        let value = value.trim().to_string();
                         group(&mut raw, name).push(value);
                     }
                 }
@@ -205,10 +202,9 @@ static COOKIE_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
     .expect("the cookie pattern compiles")
 });
 
-/// A header's value as Ktor's CIO engine reads it: its line decoded as
-/// UTF-8 by kotlinx-io, each malformed sequence one U+FFFD.
+/// A header's value as text: UTF-8, with U+FFFD where it isn't.
 pub fn header_text(value: &HeaderValue) -> String {
-    utf8::kotlinx(value.as_bytes())
+    String::from_utf8_lossy(value.as_bytes()).into_owned()
 }
 
 /// The first value of the header `name`, as Ktor reads it.
@@ -261,7 +257,7 @@ impl Request {
             return String::new();
         };
         match body.collect().await {
-            Ok(collected) => kt::string_from_utf8(&collected.to_bytes()),
+            Ok(collected) => String::from_utf8_lossy(&collected.to_bytes()).into_owned(),
             Err(_) => String::new(),
         }
     }

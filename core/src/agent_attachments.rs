@@ -22,7 +22,7 @@ impl AgentAttachments {
     /// A name with no blanks or separators, so the mention ends where the
     /// path does.
     pub fn remote_name(preferred: &str) -> String {
-        let last = kt::substring_after_last(preferred, "/");
+        let last = AgentPath::name(preferred);
         let replaced = last.replace('\0', "_").replace(':', "-");
         // Runs of ASCII whitespace.
         let cleaned = replaced
@@ -39,7 +39,7 @@ impl AgentAttachments {
     /// A random version 4 UUID's 32 hex digits, as
     /// `UUID.randomUUID().toString().replace("-", "")` gives.
     pub fn token() -> String {
-        kt::random_uuid_bytes()
+        ids::random_uuid_bytes()
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect()
@@ -100,7 +100,7 @@ impl AgentAttachments {
 
     /// What goes into the message for a file at `path`.
     pub fn reference(path: &str, kind: AgentKind) -> String {
-        let blank = path.chars().any(kt::is_whitespace);
+        let blank = path.chars().any(char::is_whitespace);
         match kind {
             AgentKind::Claude => {
                 if blank {
@@ -125,23 +125,23 @@ impl AgentAttachments {
     /// UTF-16 units. Clients usually put it at the end
     /// (`start` = the text's length, `end` = `start`).
     pub fn inserting(reference: &str, text: &str, start: i32, end: i32) -> (String, i32) {
-        let length = kt::utf16_len(text) as i32;
+        let length = text::utf16_len(text) as i32;
         let from = start.clamp(0, length);
         let to = end.clamp(from, length);
-        let before = &text[..kt::utf16_to_byte(text, from as usize)];
-        let after = &text[kt::utf16_to_byte(text, to as usize)..];
-        let lead = if before.chars().next_back().is_none_or(kt::is_whitespace) {
+        let before = &text[..text::utf16_to_byte(text, from as usize)];
+        let after = &text[text::utf16_to_byte(text, to as usize)..];
+        let lead = if before.chars().next_back().is_none_or(char::is_whitespace) {
             ""
         } else {
             " "
         };
-        let trail = if after.chars().next().is_some_and(kt::is_whitespace) {
+        let trail = if after.chars().next().is_some_and(char::is_whitespace) {
             ""
         } else {
             " "
         };
         let inserted = format!("{lead}{reference}{trail}");
-        let cursor = kt::utf16_len(before) + kt::utf16_len(&inserted);
+        let cursor = text::utf16_len(before) + text::utf16_len(&inserted);
         (format!("{before}{inserted}{after}"), cursor as i32)
     }
 }

@@ -22,5 +22,4 @@ pub mod ssh;
 pub mod statics;
 pub mod streams;
 pub mod switching;
-pub mod utf8;
 pub mod views;

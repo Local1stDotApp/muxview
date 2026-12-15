@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use bytes::Bytes;
 use http::StatusCode;
 use muxview_core::json::{Json, JsonVal};
-use muxview_core::{AgentSession, AgentSessionSearch, kt};
+use muxview_core::{AgentSession, AgentSessionSearch, text};
 
 use crate::api::{Call, WebState, denied, io, target};
 use crate::http::Reply;
@@ -58,8 +58,8 @@ pub async fn search(state: &WebState, call: &Call) -> Reply {
         Ok(target) => target,
         Err(answer) => return answer,
     };
-    let query = kt::trim(call.query.get("q").unwrap_or("")).to_string();
-    if !AgentSessionSearch::is_searchable(&query) || kt::utf16_len(&query) > MAX_QUERY {
+    let query = call.query.get("q").unwrap_or("").trim().to_string();
+    if !AgentSessionSearch::is_searchable(&query) || text::utf16_len(&query) > MAX_QUERY {
         return Reply::fail(
             StatusCode::BAD_REQUEST,
             "Type two characters or more to search",
@@ -101,7 +101,7 @@ pub async fn search(state: &WebState, call: &Call) -> Reply {
                 io(move || {
                     let script = AgentSessionSearch::script(&query, &batch);
                     let output = host.remote.run_packed(&script, 180)?;
-                    let output = kt::string_from_utf8(&output);
+                    let output = String::from_utf8_lossy(&output).into_owned();
                     // Only where the conversation shows the words, as Find
                     // will.
                     Ok(AgentSessionSearch::parse(&output)

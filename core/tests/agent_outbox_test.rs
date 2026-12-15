@@ -131,7 +131,7 @@ fn clipped_long_message_still_matches() {
     let long = "word ".repeat(5000);
     let (outbox, _) = AgentOutbox::default().add(&long, State::Sent, None);
     let clipped =
-        SessionTranscriptScanner::clipped(kt::trim(&long), SessionTranscriptScanner::MESSAGE_LIMIT);
+        SessionTranscriptScanner::clipped(long.trim(), SessionTranscriptScanner::MESSAGE_LIMIT);
     assert!(
         outbox
             .reconciled(Some(&log(&[&clipped], &[])), false)

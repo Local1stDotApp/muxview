@@ -156,7 +156,7 @@ impl TranscriptSearch {
     /// The words looked for, folded: trimmed, and composed first, so a needle
     /// pasted as a letter and its mark finds the letter.
     fn needle(query: &str) -> String {
-        let trimmed = kt::trim(query);
+        let trimmed = query.trim();
         if trimmed.is_ascii() {
             return trimmed.to_ascii_lowercase();
         }

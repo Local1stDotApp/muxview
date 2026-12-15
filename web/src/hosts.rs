@@ -8,7 +8,7 @@ use indexmap::{IndexMap, IndexSet};
 use muxview_core::{
     AgentAwaiting, AgentError, AgentHome, AgentHostMemory, AgentKind, AgentLiveMatch,
     AgentLiveState, AgentProject, AgentRemote, AgentRestingScreen, AgentSession, AgentSessionScan,
-    HerdrAgent, HerdrIntegrationState, LoginEnvHost, Result, kt,
+    HerdrAgent, HerdrIntegrationState, LoginEnvHost, Result, time,
 };
 
 use crate::config::HostConfig;
@@ -151,7 +151,7 @@ impl Host {
     ) -> Result<Vec<String>> {
         let closed = self
             .remote
-            .close_idle_tabs(home, keep, force, kt::now_millis())?;
+            .close_idle_tabs(home, keep, force, time::now_millis())?;
         self.memory.note_closed_idle(home.kind, &closed);
         Ok(closed)
     }
@@ -224,7 +224,7 @@ impl Host {
         kind: AgentKind,
         agents: &[HerdrAgent],
     ) -> IndexMap<String, AgentRestingScreen> {
-        let now = kt::now_millis();
+        let now = time::now_millis();
         let last = lock(&self.resting).get(&kind).cloned();
         if let Some((at, read)) = &last
             && now - at < RESTING_LOOK_MS
@@ -253,7 +253,7 @@ impl Host {
     /// Blocking.
     pub fn homes(&self, fresh: bool) -> Result<Vec<AgentHome>> {
         let mut homes = lock(&self.homes);
-        let now = kt::now_millis();
+        let now = time::now_millis();
         if let (Some(known), at) = &*homes
             && !fresh
             && now - at < 60_000

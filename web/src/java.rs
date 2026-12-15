@@ -1,10 +1,7 @@
-//! Java's string behaviour where sshj relies on it and the core's `kt`
-//! helpers differ: Java's `trim`, `split` and `parseInt`.
+//! String handling the known-hosts file relies on, as sshj reads and writes
+//! it: `trim`, `split` and `parse_int`.
 
-use muxview_core::kt;
-
-/// `String.trim()` in Java: every char up to U+0020 goes from both ends,
-/// which is not `kt::trim`.
+/// Every character up to U+0020 goes from both ends.
 pub fn trim(text: &str) -> &str {
     text.trim_matches(|c: char| c <= ' ')
 }
@@ -46,9 +43,9 @@ pub fn split(text: &str, separator: char) -> Vec<&str> {
     parts
 }
 
-/// `Integer.parseInt(text)`: an optional sign, then digits of any script.
+/// An optional sign, then digits.
 pub fn parse_int(text: &str) -> Option<i32> {
-    kt::to_int_or_null(text)
+    text.parse::<i32>().ok()
 }
 
 #[cfg(test)]

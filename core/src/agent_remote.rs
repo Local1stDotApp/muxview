@@ -55,12 +55,10 @@ impl AgentRemote {
     // ---- Transport ----
 
     /// Runs one command and returns what it printed, bytes that are not
-    /// UTF-8 replaced with U+FFFD (see `kt::string_from_utf8`). A transport
+    /// UTF-8 replaced with U+FFFD (`String::from_utf8_lossy`). A transport
     /// that died while the app was away is replaced once.
     pub fn run(&self, command: &str, timeout_seconds: i32) -> Result<String> {
-        Ok(kt::string_from_utf8(
-            &self.run_bytes(command, timeout_seconds)?,
-        ))
+        Ok(String::from_utf8_lossy(&self.run_bytes(command, timeout_seconds)?).into_owned())
     }
 
     /// `run`, with the bytes as printed.
@@ -97,7 +95,8 @@ impl AgentRemote {
         first_page: i32,
     ) -> Result<Vec<AgentSession>> {
         let listing =
-            kt::string_from_utf8(&self.run_packed(&AgentSessionScan::list_script(home), 40)?);
+            String::from_utf8_lossy(&self.run_packed(&AgentSessionScan::list_script(home), 40)?)
+                .into_owned();
         let mut listed = AgentSessionScan::parse_list(&listing, home)
             .ok_or_else(|| AgentError::io("The server did not finish listing sessions"))?;
         listed = AgentSessionScan::carry(known, &listed);
@@ -242,7 +241,7 @@ impl AgentRemote {
                 }
             })
             .collect();
-        let now = kt::now_millis();
+        let now = time::now_millis();
         // As with Herdr, a session once known stays until the process
         // changes; a `/new` is followed as it is without the hook. A Claude
         // Code, a Grok Build or an Antigravity CLI is asked again now and
@@ -392,7 +391,8 @@ impl AgentRemote {
     /// keeps in its folder; None where it has not fetched one.
     pub fn codex_models(&self, home: &AgentHome) -> Result<Option<CodexModelCatalog>> {
         let text =
-            kt::string_from_utf8(&self.run_packed(&CodexModelCatalog::command_lines(home), 30)?);
+            String::from_utf8_lossy(&self.run_packed(&CodexModelCatalog::command_lines(home), 30)?)
+                .into_owned();
         Ok(CodexModelCatalog::parse(&text))
     }
 
@@ -492,10 +492,10 @@ impl AgentRemote {
     pub fn install_integration(&self, kind: AgentKind) -> Result<()> {
         let output = self.run(&HerdrCLI::integration_install(kind), 30)?;
         if !output.contains("xf-ok") {
-            let line = kt::lines(&output)
+            let line = text::lines(&output)
                 .into_iter()
                 .rev()
-                .find(|line| kt::is_not_blank(line))
+                .find(|line| !line.trim().is_empty())
                 .unwrap_or("");
             return Err(AgentError::io(if line.is_empty() {
                 "Herdr could not install the integration"
@@ -765,9 +765,9 @@ impl AgentRemote {
         timeout_ms: i64,
         cancelled: impl Fn() -> bool,
     ) -> Result<Option<String>> {
-        let end = kt::now_millis().wrapping_add(timeout_ms);
+        let end = time::now_millis().wrapping_add(timeout_ms);
         let mut last: Option<String> = None;
-        while kt::now_millis() < end {
+        while time::now_millis() < end {
             sleep(700);
             if cancelled() {
                 return Ok(None);
@@ -854,7 +854,7 @@ impl AgentRemote {
         {
             return Ok(agent.clone());
         }
-        let new_id = (resume.is_none() && kind.takes_session_id()).then(kt::random_uuid);
+        let new_id = (resume.is_none() && kind.takes_session_id()).then(ids::random_uuid);
         let mut arguments = HerdrCLI::agent_arguments(kind, resume, options, new_id.as_deref());
         if let Some(prompt) = prompt.filter(|prompt| !prompt.is_empty()) {
             // The agent reads a leading dash as an option.
@@ -865,14 +865,14 @@ impl AgentRemote {
             });
         }
         let known = resume.or(new_id.as_deref());
-        let mut name = HerdrCLI::agent_name(&known.map_or_else(kt::random_uuid, str::to_string));
+        let mut name = HerdrCLI::agent_name(&known.map_or_else(ids::random_uuid, str::to_string));
         // The tab the session ran in keeps its name after a /clear typed
         // there and runs the new session now; Herdr would refuse the name.
         if everywhere
             .iter()
             .any(|agent| agent.name.as_deref() == Some(name.as_str()) && agent.session_id.is_some())
         {
-            name = HerdrCLI::agent_name(&kt::random_uuid());
+            name = HerdrCLI::agent_name(&ids::random_uuid());
         }
 
         let Some(herdr) = self.herdr() else {
@@ -923,7 +923,7 @@ impl AgentRemote {
         let command = herdr.start_agent(name, kind, pane_id, arguments, 45_000);
         let started = |agent: HerdrAgent| -> Result<HerdrAgent> {
             if let (Some(known), Some(id)) = (known, agent.session_id.as_deref())
-                && !kt::equals_ignore_case(id, known)
+                && !id.eq_ignore_ascii_case(known)
             {
                 // Following it would show another conversation, or none.
                 self.close_idle_pane(herdr, pane_id);
@@ -1049,7 +1049,7 @@ impl AgentRemote {
             20,
         )?;
         // Only a log line written since the message was sent counts.
-        let sent_seconds_ago = kt::now_millis().wrapping_sub(sent_at_ms) as f64 / 1000.0;
+        let sent_seconds_ago = time::now_millis().wrapping_sub(sent_at_ms) as f64 / 1000.0;
         Ok(CodexNewSession::parse_holding(
             &output,
             cwd,
@@ -1153,7 +1153,12 @@ impl AgentRemote {
         let closed: IndexSet<String> = AgentText::lines(&output, true)
             .into_iter()
             .filter(|line| line.starts_with("xf-closed "))
-            .map(|line| kt::trim(kt::remove_prefix(line, "xf-closed ")).to_string())
+            .map(|line| {
+                line.strip_prefix("xf-closed ")
+                    .unwrap_or(line)
+                    .trim()
+                    .to_string()
+            })
             .collect();
         // The conversation each pane ran, which after a /new is not the one
         // Herdr named. A Codex's next log is a guess (see
@@ -1380,7 +1385,7 @@ impl AgentRemote {
         {
             return Ok(Some(id));
         }
-        let elapsed = kt::now_millis().wrapping_sub(sent_at_ms) as f64 / 1000.0;
+        let elapsed = time::now_millis().wrapping_sub(sent_at_ms) as f64 / 1000.0;
         let mut claimed: IndexSet<String> = IndexSet::new();
         claimed.insert(old);
         if let Ok(AgentLiveState::Running { agents }) = self.live_state() {
@@ -1565,9 +1570,9 @@ impl AgentRemote {
         address: &str,
         known: Option<&str>,
     ) -> Result<HerdrAgent> {
-        let end = kt::now_millis().wrapping_add(45_000);
+        let end = time::now_millis().wrapping_add(45_000);
         let mut seen: Option<HerdrAgent> = None;
-        while kt::now_millis() < end {
+        while time::now_millis() < end {
             sleep(500);
             let output = self.run(&runtime.get(address), 12)?;
             if runtime

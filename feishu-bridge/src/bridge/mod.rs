@@ -3467,7 +3467,7 @@ fn followed<H: AgentHost + Clone + 'static>(
         home,
         &looked,
         force,
-        muxview_core::kt::now_millis(),
+        muxview_core::time::now_millis(),
     );
     listed
         .into_iter()

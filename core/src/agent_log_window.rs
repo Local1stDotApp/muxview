@@ -88,7 +88,7 @@ impl AgentLogRange {
     /// some (`AgentSessionSearch`). awk counts the bytes: BusyBox grep has no
     /// `-b`.
     pub fn find_script(path: &str, before: i64, query: &str) -> Vec<String> {
-        let trimmed = kt::trim(query);
+        let trimmed = query.trim();
         let literal = AgentSessionSearch::json_escaped(trimmed);
         let fold = if AgentSessionSearch::ignores_case(trimmed) {
             "1"
@@ -122,25 +122,23 @@ impl AgentLogRange {
     /// The offset `find_script` printed; None for none. Fails on another
     /// reply.
     pub fn parse_find(output: &[u8]) -> Result<Option<i64>> {
-        let decoded = kt::string_from_utf8(output);
-        let text = kt::trim(&decoded);
+        let decoded = String::from_utf8_lossy(output).into_owned();
+        let text = decoded.trim();
         if text == "xf-none" {
             return Ok(None);
         }
         let Some(at) = text.strip_prefix("xf-at ") else {
             return Err(AgentError::BadReply);
         };
-        kt::to_long_or_null(at)
-            .map(Some)
-            .ok_or(AgentError::BadReply)
+        at.parse::<i64>().ok().map(Some).ok_or(AgentError::BadReply)
     }
 
     pub fn parse(output: &[u8]) -> Option<AgentLogRangeReply> {
         let Some(newline) = output.iter().position(|&byte| byte == b'\n') else {
-            let text = kt::string_from_utf8(output);
-            return (kt::trim(&text) == "xf-missing").then_some(AgentLogRangeReply::Missing);
+            let text = String::from_utf8_lossy(output).into_owned();
+            return (text.trim() == "xf-missing").then_some(AgentLogRangeReply::Missing);
         };
-        let header = kt::string_from_utf8(&output[..newline]);
+        let header = String::from_utf8_lossy(&output[..newline]).into_owned();
         if header == "xf-missing" {
             return Some(AgentLogRangeReply::Missing);
         }
@@ -148,9 +146,9 @@ impl AgentLogRange {
         if fields.len() != 4 || fields[0] != "xf-range" {
             return None;
         }
-        let start = kt::to_long_or_null(fields[1])?;
-        let end = kt::to_long_or_null(fields[2])?;
-        let size = kt::to_long_or_null(fields[3])?;
+        let start = fields[1].parse::<i64>().ok()?;
+        let end = fields[2].parse::<i64>().ok()?;
+        let size = fields[3].parse::<i64>().ok()?;
         if start > end {
             return None;
         }
@@ -228,7 +226,7 @@ impl AgentPacked {
         let Some(newline) = output.iter().position(|&byte| byte == b'\n') else {
             return Err(AgentError::io(NO_HEADER));
         };
-        let header = kt::string_from_utf8(&output[..newline]);
+        let header = String::from_utf8_lossy(&output[..newline]).into_owned();
         let rest = &output[newline + 1..];
         match header.trim_matches(['\r', ' ']) {
             "xf-gz" if rest.is_empty() => Ok(Vec::new()),

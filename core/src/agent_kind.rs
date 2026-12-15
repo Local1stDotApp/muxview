@@ -52,7 +52,7 @@ impl AgentKind {
 
     /// The folder's own name, the last part of `folder_name`.
     pub fn folder_leaf_name(self) -> &'static str {
-        kt::substring_after_last(self.folder_name(), "/")
+        AgentPath::name(self.folder_name())
     }
 
     /// Product name; not translated.
@@ -135,7 +135,9 @@ impl AgentKind {
     pub fn instructions_path(self, home: &str) -> String {
         let trimmed = home.trim_end_matches('/');
         let folder = if self == AgentKind::Agy {
-            kt::substring_before_last(trimmed, "/")
+            trimmed
+                .rsplit_once('/')
+                .map_or(trimmed, |(parent, _)| parent)
         } else {
             trimmed
         };
@@ -622,38 +624,9 @@ impl AgentText {
         count
     }
 
-    /// Hex text as a character: an optional sign and ASCII hex digits, a
-    /// code point that is not a surrogate.
+    /// The character a hex code point names (`1F600`).
     pub fn scalar(hex: &str) -> Option<char> {
-        let negative = hex.starts_with('-');
-        let digits = if negative || hex.starts_with('+') {
-            &hex[1..]
-        } else {
-            hex
-        };
-        if digits.is_empty() {
-            return None;
-        }
-        let mut value: u64 = 0;
-        for byte in digits.bytes() {
-            value = value * 16 + (byte as char).to_digit(16)? as u64;
-            if value > 0xFFFF_FFFF {
-                return None;
-            }
-        }
-        if negative && value != 0 {
-            return None;
-        }
-        char::from_u32(u32::try_from(value).ok()?)
-    }
-
-    /// A whole number: an optional sign and ASCII digits, nothing else.
-    pub fn integer(text: &str) -> Option<i64> {
-        let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-        if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
-        kt::to_long_or_null(text)
+        u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
     }
 
     /// The first character; empty for empty text.
@@ -865,16 +838,11 @@ mod tests {
     }
 
     #[test]
-    fn text_reads_numbers_as_swift_does() {
+    fn text_reads_code_points() {
         assert_eq!(AgentText::scalar("1F600"), Some('\u{1F600}'));
-        assert_eq!(AgentText::scalar("+41"), Some('A'));
-        assert_eq!(AgentText::scalar("-0"), Some('\0'));
         assert_eq!(AgentText::scalar("-1"), None);
         assert_eq!(AgentText::scalar("D800"), None);
         assert_eq!(AgentText::scalar(""), None);
-        assert_eq!(AgentText::integer("+12"), Some(12));
-        assert_eq!(AgentText::integer("1 2"), None);
-        assert_eq!(AgentText::integer("\u{663}"), None);
         assert!(AgentText::is_ascii_alphanumeric("a"));
         assert!(!AgentText::is_ascii_alphanumeric("\u{E9}"));
     }

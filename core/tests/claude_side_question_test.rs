@@ -153,8 +153,8 @@ fn a_long_answer_scrolls_in_its_box() {
     let side = ClaudeScreens::side_question(&lines.join("\n")).unwrap();
     assert!(side.scrolls);
     // Its own lines stay, without the box's scroll marks.
-    assert_eq!(Some("7 — 49"), kt::lines(&side.answer).first().copied());
-    assert_eq!(Some("30 — 900"), kt::lines(&side.answer).last().copied());
+    assert_eq!(Some("7 — 49"), text::lines(&side.answer).first().copied());
+    assert_eq!(Some("30 — 900"), text::lines(&side.answer).last().copied());
     assert!(side.text.starts_with("(+1 earlier /btw)\n/btw what does"));
     // Part of an answer is not copied from here; ↑/↓ read on, as at the desk.
     assert_eq!(

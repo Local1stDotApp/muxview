@@ -1,5 +1,3 @@
-use crate::prelude::*;
-
 /// Block structure of an agent's Markdown answer. Inline markup stays in the
 /// block text; `MarkdownInline` splits it into styled runs.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -171,7 +169,7 @@ impl MarkdownDocument {
             let wraps = paragraph.is_empty()
                 && (raw.starts_with(' ') || raw.starts_with('\t'))
                 && index > 0
-                && kt::is_not_blank(lines[index - 1]);
+                && !lines[index - 1].trim().is_empty();
             match blocks.last_mut() {
                 Some(MarkdownBlock::ListItem(last)) if wraps => {
                     last.text = format!("{} {}", last.text, trimmed);
@@ -272,7 +270,7 @@ impl MarkdownDocument {
         // plane is a surrogate pair there, which is no digit.
         let digits_end = rest
             .char_indices()
-            .find(|&(_, c)| !(c.len_utf16() == 1 && kt::is_digit(c)))
+            .find(|&(_, c)| !(c.len_utf16() == 1 && c.is_ascii_digit()))
             .map_or(rest.len(), |(at, _)| at);
         let digits = &rest[..digits_end];
         let count = digits.chars().count();
@@ -437,7 +435,7 @@ impl MarkdownInline {
                     if body.chars().count() >= 2
                         && body.starts_with(' ')
                         && body.ends_with(' ')
-                        && kt::is_not_blank(&body)
+                        && !body.trim().is_empty()
                     {
                         body = body[1..body.len() - 1].to_string();
                     }
@@ -571,7 +569,7 @@ impl MarkdownInline {
         }
         let end = end?;
         let written: String = text[close + 2..end].iter().collect();
-        let mut target = kt::trim(&written);
+        let mut target = written.trim();
         // An optional title after the target: `(url "title")`.
         if let Some(space) = target.find(' ')
             && space > 0
@@ -605,7 +603,7 @@ impl MarkdownInline {
             count.min(3)
         };
         let after = *text.get(start + count)?;
-        if kt::is_whitespace(after) {
+        if after.is_whitespace() {
             return None;
         }
         if marker == '_' && start > 0 && is_letter_or_digit_unit(text[start - 1]) {
@@ -634,7 +632,7 @@ impl MarkdownInline {
                 // Only a run as long as the opening one closes it, so
                 // `*a **b** c*` keeps its inner strong words.
                 let closes = run == width
-                    && !kt::is_whitespace(before)
+                    && !before.is_whitespace()
                     && !(marker == '_' && next.is_some_and(is_letter_or_digit_unit));
                 if closes {
                     return Some(MarkdownInlineSpan { width, close: i });
@@ -675,5 +673,5 @@ fn count_run(text: &[char], start: usize, c: char) -> usize {
 /// `isLetterOrDigit` on one UTF-16 unit: a character outside
 /// the basic plane is a surrogate there, neither.
 fn is_letter_or_digit_unit(c: char) -> bool {
-    c.len_utf16() == 1 && kt::is_letter_or_digit(c)
+    c.len_utf16() == 1 && c.is_alphanumeric()
 }

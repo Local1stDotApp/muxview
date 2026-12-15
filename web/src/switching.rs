@@ -16,7 +16,7 @@ use muxview_core::{
     AgentError, AgentKind, AgentLiveChoice, AgentLiveLook, AgentLiveOutcome, AgentLiveStep,
     AgentLiveSwitch, AgentRemote, AgentStartOptions, ClaudeLiveSettings, ClaudeLiveSwitch,
     ClaudeScreens, ClaudeScreensQuestion, ClaudeSwitchOutcome, CodexPickStep, CodexScreensFooter,
-    CodexScreensPicker, HerdrAgent, HerdrCLI, HerdrError, Result, kt,
+    CodexScreensPicker, HerdrAgent, HerdrCLI, HerdrError, Result,
 };
 
 use crate::api::{
@@ -573,7 +573,7 @@ pub async fn settings(state: &WebState, call: &Call) -> Reply {
     let tries = call
         .query
         .get("tries")
-        .and_then(kt::to_int_or_null)
+        .and_then(|tries| tries.parse::<i32>().ok())
         .map_or(1, |tries| tries.clamp(1, 12));
     let kind = home.kind;
     let read = io(move || {

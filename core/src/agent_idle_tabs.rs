@@ -360,13 +360,13 @@ impl AgentIdleTabs {
             } else if line.starts_with("xf-res ") {
                 close(&mut found, &mut file, &end, custom.clone().or(ai.clone()));
                 let parts: Vec<&str> = line.split(' ').collect();
-                let modified = parts.get(4).and_then(|it| kt::to_long_or_null(it));
+                let modified = parts.get(4).and_then(|it| it.parse::<i64>().ok());
                 let Some(modified) = modified.filter(|_| parts.len() == 5) else {
                     continue;
                 };
                 end = Some(parts[1].to_lowercase());
                 file = Some(AgentIdleTabsLogFile {
-                    born: kt::to_long_or_null(parts[3]).filter(|&born| born > 0),
+                    born: parts[3].parse::<i64>().ok().filter(|&born| born > 0),
                     ..AgentIdleTabsLogFile::new(&parts[2].to_lowercase(), modified, None)
                 });
                 custom = None;
@@ -440,7 +440,7 @@ impl AgentIdleTabs {
             } else if line.starts_with("xf-log ") || line.starts_with("xf-sib ") {
                 reading.close(&mut logs, owner.as_deref(), kind);
                 let parts: Vec<&str> = line.split(' ').collect();
-                let changed = parts.get(3).and_then(|it| kt::to_long_or_null(it));
+                let changed = parts.get(3).and_then(|it| it.parse::<i64>().ok());
                 let Some(changed) = changed.filter(|_| parts.len() == 4 || parts.len() == 5) else {
                     continue;
                 };
@@ -453,7 +453,7 @@ impl AgentIdleTabs {
                     AgentSessionScan::session_id_of_file(parts[1])
                         .unwrap_or_else(|| parts[1].to_lowercase()),
                 );
-                reading.born = kt::to_long_or_null(parts[2]).filter(|&born| born > 0);
+                reading.born = parts[2].parse::<i64>().ok().filter(|&born| born > 0);
                 reading.modified = changed;
                 reading.tokens = HashMap::new();
                 reading.parent = if parts.len() == 5 && reading.is_sibling {
@@ -472,7 +472,7 @@ impl AgentIdleTabs {
                 let key = line[1..colon].trim_matches('"');
                 // The first of each: the totals come before the per-call
                 // breakdown.
-                if let Some(value) = kt::to_int_or_null(&line[colon + 1..]) {
+                if let Ok(value) = line[colon + 1..].parse::<i32>() {
                     reading.tokens.entry(key.to_string()).or_insert(value);
                 }
             }

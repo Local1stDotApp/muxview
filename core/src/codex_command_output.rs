@@ -37,13 +37,13 @@ impl CodexCommandOutput {
     /// verbose`). `/new`, `/clear` and `/fork` start another conversation,
     /// which is followed instead.
     pub fn is_command(text: &str) -> bool {
-        let trimmed = kt::trim(text);
+        let trimmed = text.trim();
         if !trimmed.starts_with('/') || trimmed.contains('\n') {
             return false;
         }
         let rest = &trimmed[1..];
         let word = rest
-            .find(kt::is_whitespace)
+            .find(char::is_whitespace)
             .map_or(rest, |end| &rest[..end]);
         let Some(first) = word.chars().next() else {
             return false;
@@ -72,8 +72,8 @@ impl CodexCommandOutput {
         }
         // The end of the conversation changed too (a line Codex redrew): what
         // follows the command's echo, where Codex writes one.
-        let typed = kt::trim(command);
-        let echo = after.iter().rposition(|line| kt::trim(line) == typed)?;
+        let typed = command.trim();
+        let echo = after.iter().rposition(|line| line.trim() == typed)?;
         Self::cleaned(&after[echo + 1..], command)
     }
 
@@ -106,17 +106,17 @@ impl CodexCommandOutput {
         fn trim_blanks(lines: &[String]) -> &[String] {
             let start = lines
                 .iter()
-                .position(|line| !kt::is_blank(line))
+                .position(|line| !line.trim().is_empty())
                 .unwrap_or(lines.len());
             let end = lines
                 .iter()
-                .rposition(|line| !kt::is_blank(line))
+                .rposition(|line| !line.trim().is_empty())
                 .map_or(start, |last| last + 1);
             &lines[start..end.max(start)]
         }
         let mut lines = trim_blanks(raw);
-        let typed = kt::trim(command);
-        if let Some(first) = lines.first().map(|line| kt::trim(line))
+        let typed = command.trim();
+        if let Some(first) = lines.first().map(|line| line.trim())
             && (first == typed || first == format!("› {typed}"))
         {
             lines = trim_blanks(&lines[1..]);
@@ -127,7 +127,7 @@ impl CodexCommandOutput {
         let leading = |line: &str| line.bytes().take_while(|&b| b == b' ').count();
         let indent = lines
             .iter()
-            .filter(|line| kt::is_not_blank(line))
+            .filter(|line| !line.trim().is_empty())
             .map(|line| leading(line))
             .min()
             .unwrap_or(0);
@@ -145,7 +145,7 @@ impl CodexCommandOutput {
     /// The commands `/ps` lists ("Background terminals", then `• sleep 240`
     /// per command); empty when none run, None for other output.
     pub fn background_commands(output: &str) -> Option<Vec<String>> {
-        let lines: Vec<&str> = output.split('\n').map(kt::trim).collect();
+        let lines: Vec<&str> = output.split('\n').map(str::trim).collect();
         if lines.first() != Some(&"Background terminals") {
             return None;
         }
@@ -168,8 +168,7 @@ impl CodexCommandOutput {
             .map(|line| line.replace('\r', "").trim_end_matches(' ').to_string())
             .collect();
         let last = lines.iter().rposition(|line| !line.is_empty())?;
-        if last < 2 || kt::trim(&lines[last]) != "q close" || !lines[last - 1].contains("to scroll")
-        {
+        if last < 2 || lines[last].trim() != "q close" || !lines[last - 1].contains("to scroll") {
             return None;
         }
         let rule = last - 2;
@@ -201,11 +200,11 @@ impl CodexCommandOutput {
         if !line.starts_with("/ ") {
             return false;
         }
-        let Some(word) = line.split('/').map(kt::trim).find(|part| !part.is_empty()) else {
+        let Some(word) = line.split('/').map(str::trim).find(|part| !part.is_empty()) else {
             return false;
         };
         // One UTF-16 unit each.
-        word.split(' ').all(|letter| kt::utf16_len(letter) == 1)
+        word.split(' ').all(|letter| text::utf16_len(letter) == 1)
     }
 
     /// `──── 31% ─` → 31.
@@ -219,10 +218,10 @@ impl CodexCommandOutput {
         let digits_start = before
             .char_indices()
             .rev()
-            .take_while(|&(_, c)| c.len_utf16() == 1 && kt::is_digit(c))
+            .take_while(|&(_, c)| c.len_utf16() == 1 && c.is_ascii_digit())
             .last()
             .map_or(before.len(), |(at, _)| at);
-        kt::to_int_or_null(&before[digits_start..])
+        before[digits_start..].parse::<i32>().ok()
     }
 
     /// The pages read so far with the next one after them: a page scrolled

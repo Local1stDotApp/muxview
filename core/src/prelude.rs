@@ -1,6 +1,6 @@
 //! What every module starts with (`use crate::prelude::*;`): all of the
-//! crate's types and functions, the `kt` helpers as `kt::…`, and the
-//! collections the core uses, ordered and hashed.
+//! crate's types and functions, the helpers as `text::…`, `time::…` and
+//! `ids::…`, and the collections the core uses, ordered and hashed.
 
 pub use crate::*;
 

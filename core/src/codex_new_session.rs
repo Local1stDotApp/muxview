@@ -19,7 +19,8 @@ impl CodexNewSession {
 impl CodexNewSession {
     /// Whether a message is one of the commands: its first word.
     pub fn starts(text: &str) -> bool {
-        let first = kt::trim(text)
+        let first = text
+            .trim()
             .split([' ', '\t', '\n', '\u{0B}', '\u{0C}', '\r'])
             .next()
             .unwrap_or("");
@@ -30,14 +31,14 @@ impl CodexNewSession {
     /// conversation: "2. Yes, clear context and implement  Start a fresh
     /// thread" under Codex's plan. Codex words its choices in English.
     pub fn starts_fresh(dialog: &str, key: &str) -> bool {
-        let Some(number) = kt::to_int_or_null(key) else {
+        let Ok(number) = key.parse::<i32>() else {
             return false;
         };
         let marker = format!("{number}. ");
         for raw in dialog.split('\n') {
-            let mut line = kt::trim(raw);
+            let mut line = raw.trim();
             if let Some(rest) = line.strip_prefix('›') {
-                line = kt::trim(rest);
+                line = rest.trim();
             }
             if !line.starts_with(&marker) {
                 continue;
@@ -60,7 +61,7 @@ impl CodexNewSession {
         if hex.len() != 32 || hex.as_bytes()[12] != b'7' {
             return None;
         }
-        let millis = kt::to_long_radix_or_null(&hex[..12], 16)?;
+        let millis = i64::from_str_radix(&hex[..12], 16).ok()?;
         Some(millis as f64 / 1000.0)
     }
 
@@ -72,15 +73,15 @@ impl CodexNewSession {
     /// in half). None when that leaves too little to tell one message from
     /// another.
     pub fn needle(text: &str) -> Option<String> {
-        let first_line = kt::lines(text).first().copied().unwrap_or("");
+        let first_line = text::lines(text).first().copied().unwrap_or("");
         let before_escape = first_line
             .find(['"', '\\'])
             .map_or(first_line, |at| &first_line[..at]);
         let piece = before_escape
-            .get(..kt::utf16_to_byte(before_escape, 80))
+            .get(..text::utf16_to_byte(before_escape, 80))
             .unwrap_or(before_escape)
             .trim_matches(' ');
-        (kt::utf16_len(piece) >= 12).then(|| piece.to_string())
+        (text::utf16_len(piece) >= 12).then(|| piece.to_string())
     }
 
     /// The Codex logs changed in the last `minutes` that hold `needle`: for
@@ -134,7 +135,7 @@ impl CodexNewSession {
                 current = Some(path);
             } else if let (Some(path), Some(stamp)) =
                 (current, line.strip_prefix("\"timestamp\":\""))
-                && let Some(time) = Self::time(kt::remove_suffix(stamp, "\""))
+                && let Some(time) = Self::time(stamp.strip_suffix("\"").unwrap_or(stamp))
             {
                 stamps.insert(path.to_string(), time);
             }
@@ -158,7 +159,7 @@ impl CodexNewSession {
             if stamp < earliest {
                 continue;
             }
-            let name = kt::substring_after_last(path, "/");
+            let name = AgentPath::name(path);
             let Some(id) = AgentSessionScan::session_id_of_file(name) else {
                 continue;
             };
@@ -166,10 +167,7 @@ impl CodexNewSession {
                 continue;
             }
             // The first of equals is kept.
-            if newest
-                .as_ref()
-                .is_none_or(|(best, _)| kt::compare_utf16(best, name).is_lt())
-            {
+            if newest.as_ref().is_none_or(|(best, _)| *best < name) {
                 newest = Some((name, id));
             }
         }
@@ -178,6 +176,6 @@ impl CodexNewSession {
 
     /// `2026-11-15T04:03:31.123Z` in seconds.
     pub fn time(text: &str) -> Option<f64> {
-        kt::instant_parse_millis(text).map(|millis| millis as f64 / 1000.0)
+        time::parse_millis(text).map(|millis| millis as f64 / 1000.0)
     }
 }

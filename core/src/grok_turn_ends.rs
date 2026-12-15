@@ -76,7 +76,7 @@ impl GrokTurnEnds {
     /// that is not the command's, or one cut short on the way: the next
     /// reading asks again from where this one stood.
     pub fn read(output: &[u8], reading: &GrokTurnEndsReading) -> Option<GrokTurnEndsReading> {
-        let text = kt::string_from_utf8(output);
+        let text = String::from_utf8_lossy(output).into_owned();
         let lines = split_lines(&text);
         let header = *lines.first()?;
         if header == "xf-no-ends" {
@@ -86,7 +86,7 @@ impl GrokTurnEnds {
         if fields.len() != 3 || fields[0] != "xf-ends" {
             return None;
         }
-        let from = kt::to_long_or_null(fields[1])?;
+        let from = fields[1].parse::<i64>().ok()?;
         let fresh = GrokTurnEndsReading::default();
         let start = if from == reading.offset {
             reading
@@ -101,9 +101,9 @@ impl GrokTurnEnds {
         let mut upto: Option<i64> = None;
         for line in &lines[1..] {
             if let Some(rest) = line.strip_prefix("xf-upto ") {
-                upto = kt::to_long_or_null(kt::trim(rest));
+                upto = rest.trim().parse::<i64>().ok();
             } else if let Some(rest) = line.strip_prefix("u ") {
-                prompt = kt::to_int_or_null(kt::trim(rest));
+                prompt = rest.trim().parse::<i32>().ok();
             } else {
                 let Some(at) = prompt else { continue };
                 let Some(end) = Self::end(line) else { continue };
@@ -171,7 +171,7 @@ impl GrokTurnEnds {
                 false,
             ),
             Some("error") => {
-                let mut message = kt::trim(result.unwrap_or(""));
+                let mut message = result.unwrap_or("").trim();
                 if let Some(cut) = message.strip_suffix('.') {
                     message = cut;
                 }
@@ -185,7 +185,7 @@ impl GrokTurnEnds {
             }
             Some("interrupted") => {
                 let message = result
-                    .map(kt::trim)
+                    .map(str::trim)
                     .filter(|text| !text.is_empty())
                     .unwrap_or(
                         "Grok stopped before this turn finished (the agent process exited or was \
@@ -229,7 +229,7 @@ impl GrokTurnEnds {
         // Never below zero: NaN stays NaN, and -0.0 gives 0.0.
         let value = if ms.is_nan() || ms > 0.0 { ms } else { 0.0 };
         if value < 10_000.0 {
-            return format!("{}s", kt::format_fixed(value / 1000.0, 1));
+            return format!("{}s", text::fixed(value / 1000.0, 1));
         }
         let seconds = (value / 1000.0) as i64;
         if seconds < 60 {

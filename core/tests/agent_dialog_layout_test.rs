@@ -859,7 +859,7 @@ fn assert_every_word_lands(text: &str) {
         .unwrap()
         .split(&dialog)
         .filter(|it| !it.is_empty())
-        .filter(|it| !it.ends_with('.') || kt::to_int_or_null(&it[..it.len() - 1]).is_none())
+        .filter(|it| !it.ends_with('.') || it[..it.len() - 1].parse::<i32>().is_err())
         .collect();
     for word in wanted {
         assert!(words.contains(word), "{word} is missing");

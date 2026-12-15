@@ -7,7 +7,6 @@
 
 use crate::host_keys::{KeyType, base64, java_base64_decode, key_blob};
 use hmac::{KeyInit, Mac};
-use muxview_core::kt;
 use regex::Regex;
 use russh::keys::PublicKey;
 use std::path::{Path, PathBuf};
@@ -102,7 +101,7 @@ impl KnownHosts {
     /// Reads `path`; a file that is missing or can't be read holds no lines.
     pub fn read(path: &Path) -> KnownHosts {
         match std::fs::read(path) {
-            Ok(bytes) => KnownHosts::parse(&kt::string_from_utf8(&bytes)),
+            Ok(bytes) => KnownHosts::parse(&String::from_utf8_lossy(&bytes)),
             Err(_) => KnownHosts::default(),
         }
     }

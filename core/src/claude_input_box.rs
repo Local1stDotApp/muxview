@@ -65,7 +65,7 @@ impl ClaudeInputBox {
         };
         let head = squeezed(&self.text[..first.start()]);
         let tail = squeezed(&self.text[last.end()..]);
-        kt::utf16_len(&wanted) >= kt::utf16_len(&head) + kt::utf16_len(&tail)
+        text::utf16_len(&wanted) >= text::utf16_len(&head) + text::utf16_len(&tail)
             && wanted.starts_with(&head)
             && wanted.ends_with(&tail)
     }
@@ -94,11 +94,14 @@ impl ClaudeInputBox {
         let Some(last) = text.chars().next_back() else {
             return text.to_string();
         };
-        if kt::is_whitespace(last) {
+        if last.is_whitespace() {
             return text.to_string();
         }
         // The last word after the last run of ASCII whitespace.
-        let word = text.rsplit(is_java_space).next().unwrap_or(text);
+        let word = text
+            .rsplit(|c: char| c.is_ascii_whitespace())
+            .next()
+            .unwrap_or(text);
         if word.starts_with('@') {
             format!("{text} ")
         } else {
@@ -169,9 +172,9 @@ impl ClaudeInputBox {
         if first.is_dim_only(start)
             && inside[1..]
                 .iter()
-                .all(|row| kt::is_blank(&row.plain) || row.is_dim_only(2))
+                .all(|row| row.plain.trim().is_empty() || row.is_dim_only(2))
         {
-            let head = &first.plain[kt::utf16_to_byte(&first.plain, start as usize)..];
+            let head = &first.plain[text::utf16_to_byte(&first.plain, start as usize)..];
             let shown = std::iter::once(head)
                 .chain(inside[1..].iter().map(|row| row.plain.as_str()))
                 .map(AgentText::trim_spaces)
@@ -200,17 +203,12 @@ static STAND_IN: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 fn squeezed(text: &str) -> String {
-    text.chars().filter(|&c| !kt::is_whitespace(c)).collect()
-}
-
-/// ASCII whitespace only.
-fn is_java_space(c: char) -> bool {
-    matches!(c, ' ' | '\t' | '\n' | '\u{0B}' | '\u{0C}' | '\r')
+    text.chars().filter(|&c| !c.is_whitespace()).collect()
 }
 
 /// `Char.isWhitespace()` on one UTF-16 unit: half of a surrogate pair is not.
 fn is_whitespace_unit(unit: u16) -> bool {
-    char::from_u32(u32::from(unit)).is_some_and(kt::is_whitespace)
+    char::from_u32(u32::from(unit)).is_some_and(char::is_whitespace)
 }
 
 /// One screen line with its colours taken out, keeping which characters were
@@ -275,7 +273,7 @@ impl StyledLine {
                 let parameters = String::from_utf16_lossy(&parameters);
                 let codes: Vec<i32> = parameters
                     .split(';')
-                    .map(|code| kt::to_int_or_null(code).unwrap_or(0))
+                    .map(|code| code.parse::<i32>().unwrap_or(0))
                     .collect();
                 let mut at = 0;
                 while at < codes.len() {
@@ -357,10 +355,10 @@ impl StyledLine {
     /// The text from the UTF-16 offset `start` on, no-break spaces as spaces.
     pub fn text(&self, start: i32) -> String {
         let start = usize::try_from(start).unwrap_or(0);
-        if start >= kt::utf16_len(&self.plain) {
+        if start >= text::utf16_len(&self.plain) {
             return String::new();
         }
-        self.plain[kt::utf16_to_byte(&self.plain, start)..].replace('\u{A0}', " ")
+        self.plain[text::utf16_to_byte(&self.plain, start)..].replace('\u{A0}', " ")
     }
 
     /// The text from `start` on is dim or grey: a hint, not typed text.

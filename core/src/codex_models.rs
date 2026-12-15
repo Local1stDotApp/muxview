@@ -62,7 +62,7 @@ impl CodexModelCatalog {
     pub fn model(&self, slug: &str) -> Option<&CodexModel> {
         self.models
             .iter()
-            .find(|model| kt::equals_ignore_case(&model.slug, slug))
+            .find(|model| model.slug.eq_ignore_ascii_case(slug))
     }
 
     /// The efforts `slug` takes; for no model (Codex's default), those any
@@ -116,7 +116,7 @@ impl CodexModelCatalog {
             .filter(|effort| !known.contains(effort))
             .cloned()
             .collect();
-        rest.sort_by(|a, b| kt::compare_utf16(a, b));
+        rest.sort();
         known.into_iter().chain(rest).collect()
     }
 

@@ -29,7 +29,7 @@ impl CodexScreens {
             return None;
         }
         let at = footer_index(&lines)?;
-        let first = kt::trim(lines[at].split(" · ").next().unwrap_or(""));
+        let first = lines[at].split(" · ").next().unwrap_or("").trim();
         let mut words: Vec<&str> = first.split(' ').filter(|word| !word.is_empty()).collect();
         let mut effort = None;
         if let Some(last) = words.last().map(|last| last.to_lowercase())
@@ -80,16 +80,16 @@ impl CodexScreens {
         let start_row = box_index(&lines, at)?;
         let first = &rows[start_row];
         // The prompt mark and the space after it.
-        let start = kt::utf16_len(&first.plain).min(2) as i32;
+        let start = text::utf16_len(&first.plain).min(2) as i32;
         let mut texts = vec![first.text(start)];
         for row in &rows[start_row + 1..at] {
             texts.push(if row.plain.is_empty() {
                 String::new()
             } else {
-                row.text(kt::utf16_len(&row.plain).min(2) as i32)
+                row.text(text::utf16_len(&row.plain).min(2) as i32)
             });
         }
-        while texts.last().is_some_and(|text| kt::is_blank(text)) {
+        while texts.last().is_some_and(|text| text.trim().is_empty()) {
             texts.pop();
         }
         // Nothing, or the hint an empty box shows.
@@ -113,14 +113,15 @@ impl CodexScreens {
         let at = footer_index(&lines)?;
         let start_row = box_index(&lines, at)?;
         for line in lines[start_row.saturating_sub(4)..start_row].iter().rev() {
-            let words: Vec<&str> = kt::trim(line)
+            let words: Vec<&str> = line
+                .trim()
                 .split(' ')
                 .filter(|word| !word.is_empty())
                 .collect();
             if words.len() < 3 {
                 continue;
             }
-            let Some(count) = kt::to_int_or_null(words[0]) else {
+            let Ok(count) = words[0].parse::<i32>() else {
                 continue;
             };
             if words[1] == "background" && words[2].starts_with("terminal") {
@@ -142,10 +143,10 @@ impl CodexScreens {
         let at = footer_index(&lines)?;
         let mut end = box_index(&lines, at)?;
         while end > 0 {
-            let line = kt::trim(&lines[end - 1]);
+            let line = lines[end - 1].trim();
             let words: Vec<&str> = line.split(' ').filter(|word| !word.is_empty()).collect();
             let is_background = words.len() >= 3
-                && kt::to_int_or_null(words[0]).is_some()
+                && words[0].parse::<i32>().is_ok()
                 && words[1] == "background"
                 && words[2].starts_with("terminal");
             if !(line.is_empty() || is_background) {
@@ -176,7 +177,7 @@ impl CodexScreens {
     pub fn activity(screen: &str) -> Option<ClaudeScreensActivity> {
         let lines = plain_lines(screen);
         for line in lines[lines.len().saturating_sub(14)..].iter().rev() {
-            let trimmed = kt::trim(line);
+            let trimmed = line.trim();
             let Some(open) = trimmed.find(" (") else {
                 continue;
             };
@@ -200,9 +201,9 @@ impl CodexScreens {
                     None => details.push(part.to_string()),
                 }
             }
-            let mut after = kt::trim(&trimmed[close + 1..]);
+            let mut after = trimmed[close + 1..].trim();
             if let Some(rest) = after.strip_prefix('·') {
-                after = kt::trim(rest);
+                after = rest.trim();
             }
             let mut activity = ClaudeScreensActivity::new(&trimmed[..open], elapsed, &details, &[]);
             activity.codex = true;
@@ -223,7 +224,7 @@ impl CodexScreens {
         Some(
             lines[at..]
                 .iter()
-                .map(|line| kt::trim(line.trim_end_matches(' ')))
+                .map(|line| line.trim_end_matches(' ').trim())
                 .filter(|line| !line.is_empty())
                 .map(str::to_string)
                 .collect(),
@@ -266,7 +267,7 @@ impl CodexScreens {
     pub fn dialog(screen: &str) -> Option<String> {
         let lines: Vec<String> = plain_lines(screen)
             .iter()
-            .map(|line| kt::trim_end(line).to_string())
+            .map(|line| line.trim_end().to_string())
             .collect();
         let keys_at = lines.iter().rposition(|line| is_any_keys_line(line))?;
         let first_choice = lines[..keys_at]
@@ -275,10 +276,10 @@ impl CodexScreens {
         // The question: the lines right over the choices, up to a blank one.
         let mut start = first_choice;
         let mut index = first_choice;
-        while index > 0 && kt::is_blank(&lines[index - 1]) {
+        while index > 0 && lines[index - 1].trim().is_empty() {
             index -= 1;
         }
-        while index > 0 && kt::is_not_blank(&lines[index - 1]) {
+        while index > 0 && !lines[index - 1].trim().is_empty() {
             start = index - 1;
             index -= 1;
         }
@@ -327,12 +328,12 @@ impl CodexScreens {
                     choice.has_cursor,
                 ));
                 pending.clear();
-            } else if !reversed.is_empty() && kt::trim(line).is_empty() && pending.is_empty() {
+            } else if !reversed.is_empty() && line.trim().is_empty() && pending.is_empty() {
                 // The blank line over the first row: the title is above it.
                 index -= 1;
                 break;
-            } else if !kt::trim(line).is_empty() {
-                pending.push(kt::trim(line).to_string());
+            } else if !line.trim().is_empty() {
+                pending.push(line.trim().to_string());
             } else if reversed.is_empty() {
                 pending.clear();
             }
@@ -360,7 +361,7 @@ impl CodexScreens {
         // The title: the lines over the rows up to a blank one (or the top).
         let mut title_lines: Vec<&str> = Vec::new();
         while index >= 0 {
-            let line = kt::trim(slice(&lines[index as usize], column));
+            let line = slice(&lines[index as usize], column).trim();
             if line.is_empty() {
                 if !title_lines.is_empty() {
                     break;
@@ -459,29 +460,34 @@ impl CodexScreensPicker {
     pub fn index_of(&self, label: &str) -> Option<i32> {
         self.rows
             .iter()
-            .position(|row| kt::equals_ignore_case(&row.label, label))
+            .position(|row| row.label.eq_ignore_ascii_case(label))
             .map(|index| index as i32)
+    }
+
+    /// Whether the title holds `words` (given in lowercase), case ignored.
+    fn title_holds(&self, words: &str) -> bool {
+        self.title.to_lowercase().contains(words)
     }
 
     /// `/model`'s first step: the models.
     pub fn is_model_list(&self) -> bool {
-        kt::contains_ignore_case(&self.title, "model and effort")
+        self.title_holds("model and effort")
     }
 
     /// A model's reasoning levels; "More reasoning…" opens the higher ones.
     pub fn is_reasoning(&self) -> bool {
-        kt::contains_ignore_case(&self.title, "reasoning level")
-            || kt::contains_ignore_case(&self.title, "advanced reasoning")
+        self.title_holds("reasoning level") || self.title_holds("advanced reasoning")
     }
 
     pub fn is_permissions(&self) -> bool {
-        kt::contains_ignore_case(&self.title, "permissions")
+        self.title_holds("permissions")
     }
 
     /// The model whose levels a reasoning step lists ("… for GPT-6-Luna").
     pub fn reasoning_model(&self) -> Option<String> {
-        let at = kt::index_of_ignore_case(&self.title, " for ")?;
-        let model = kt::trim(&self.title[at + " for ".len()..]);
+        // ASCII lowercasing keeps the byte offsets.
+        let at = self.title.to_ascii_lowercase().find(" for ")?;
+        let model = self.title[at + " for ".len()..].trim();
         (!model.is_empty()).then(|| model.to_string())
     }
 
@@ -533,7 +539,7 @@ fn plain_lines(screen: &str) -> Vec<String> {
 /// box's `›` line (a blank line may sit between them), and at the bottom of
 /// the screen: the shortcuts line may follow it, nothing else.
 fn footer_index(lines: &[String]) -> Option<usize> {
-    let last = lines.iter().rposition(|line| kt::is_not_blank(line))?;
+    let last = lines.iter().rposition(|line| !line.trim().is_empty())?;
     // Up from the bottom, past the shortcuts line under the footer (`← for
     // agents · ? for shortcuts`, the same shape) and the end of a thread name
     // that wrapped onto the next line (Codex 0.173), to the line right under
@@ -548,7 +554,7 @@ fn footer_index(lines: &[String]) -> Option<usize> {
         {
             continue;
         }
-        if kt::is_not_blank(&lines[index - 1]) {
+        if !lines[index - 1].trim().is_empty() {
             continue;
         }
         if box_index(lines, index).is_some() {
@@ -583,15 +589,15 @@ fn box_index(lines: &[String], footer: usize) -> Option<usize> {
 
 /// The choice number on a picker row: `› 1. Yes`, `  2. No`.
 fn choice_number(raw: &str) -> Option<i32> {
-    let mut line = kt::trim(raw);
+    let mut line = raw.trim();
     if let Some(rest) = line.strip_prefix('›') {
-        line = kt::trim(rest);
+        line = rest.trim();
     }
     let digits = line.bytes().take_while(u8::is_ascii_digit).count();
     if digits == 0 || !line[digits..].starts_with(". ") {
         return None;
     }
-    kt::to_int_or_null(&line[..digits])
+    line[..digits].parse::<i32>().ok()
 }
 
 /// A picker's keys (`enter select · esc back`) or a question's (`tab to add
@@ -600,12 +606,12 @@ fn is_any_keys_line(line: &str) -> bool {
     if is_keys_line(line) {
         return true;
     }
-    let words = kt::trim(line);
+    let words = line.trim();
     words.contains("enter to ") && words.contains("esc to ")
 }
 
 fn is_keys_line(line: &str) -> bool {
-    let words = kt::trim(line);
+    let words = line.trim();
     words.starts_with("enter ") && words.contains("esc")
 }
 
@@ -637,12 +643,12 @@ fn numbered_row(raw: &str) -> Option<NumberedRow> {
     if digits == 0 {
         return None;
     }
-    let number = kt::to_int_or_null(&line[..digits])?;
+    let number = line[..digits].parse::<i32>().ok()?;
     let rest = line[digits..].strip_prefix(". ")?;
     // The label ends where two spaces start the description.
     let (label, detail) = rest.split_once("  ").unwrap_or((rest, ""));
-    let mut label = kt::trim(label);
-    let detail = kt::trim(detail).to_string();
+    let mut label = label.trim();
+    let detail = detail.trim().to_string();
     let mut is_current = false;
     let mut is_default = false;
     // Both marks: "Medium (default) (current)" in either order.

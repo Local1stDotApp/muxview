@@ -62,7 +62,7 @@ impl JsonVal {
         match self {
             // Toward zero, saturating, NaN → 0, as `as`.
             JsonVal::Num(value) => *value as i64,
-            JsonVal::Str(value) => kt::to_long_or_null(value).unwrap_or(default),
+            JsonVal::Str(value) => value.parse::<i64>().unwrap_or(default),
             _ => default,
         }
     }
@@ -396,15 +396,25 @@ impl Json {
         out
     }
 
-    /// A number as the clients write it: whole numbers without a fraction
-    /// ("12"), others as [`kt::double_to_string`] writes them ("1.5",
-    /// "1.0E-5").
-    fn number(value: f64) -> String {
+    /// A number as JavaScript writes it, and so as the CLIs show it: whole
+    /// numbers without a fraction ("12"), others in full from a millionth up
+    /// ("1.5", "0.00001") and with an exponent outside that ("1e-7",
+    /// "1e+21").
+    pub(crate) fn number(value: f64) -> String {
         let whole = value as i64;
         if value == whole as f64 {
             whole.to_string()
         } else {
-            kt::double_to_string(value)
+            if (1e-6..1e21).contains(&value.abs()) {
+                value.to_string()
+            } else {
+                let short = format!("{value:e}");
+                if value.abs() >= 1.0 {
+                    short.replacen('e', "e+", 1)
+                } else {
+                    short
+                }
+            }
         }
     }
 
@@ -447,7 +457,7 @@ impl<'a> Parser<'a> {
 
     /// The position the error message reports, a UTF-16 offset.
     fn at(&self) -> usize {
-        kt::byte_to_utf16(self.src, self.i)
+        text::byte_to_utf16(self.src, self.i)
     }
 
     fn error(&self, message: String) -> AgentError {
@@ -589,8 +599,7 @@ impl<'a> Parser<'a> {
         Err(self.error("unterminated string".into()))
     }
 
-    /// The four characters after `\u` as read here: a hex number
-    /// (which takes a sign), then its low 16 bits.
+    /// The UTF-16 unit the four characters after `\u` name.
     fn hex_unit(&mut self) -> Result<u16> {
         let rest = &self.src[self.i..];
         let end = rest.char_indices().nth(4).map_or(rest.len(), |(at, _)| at);
@@ -598,10 +607,10 @@ impl<'a> Parser<'a> {
         if hex.chars().count() < 4 {
             return Err(self.error(format!("JSON escape cut short at {}", self.at())));
         }
-        let value = kt::to_int_radix_or_null(hex, 16)
-            .ok_or_else(|| self.error(format!("For input string: \"{hex}\"")))?;
+        let value =
+            hex_unit(hex).ok_or_else(|| self.error(format!("Not a hex escape: \"{hex}\"")))?;
         self.i += end;
-        Ok(value as u16)
+        Ok(value)
     }
 
     /// One UTF-16 unit as a character: a high surrogate takes the low one of
@@ -640,36 +649,27 @@ impl<'a> Parser<'a> {
             self.digits();
         }
         let text = &self.src[start..self.i];
-        // A number is read from ASCII digits only, though `digits` lets
-        // other scripts' digits in: those fail here too.
-        if !text.is_ascii() {
-            return Err(self.error(format!("For input string: \"{text}\"")));
-        }
         text.parse::<f64>()
             .map(JsonVal::Num)
-            .map_err(|_| self.error(format!("For input string: \"{text}\"")))
+            .map_err(|_| self.error(format!("Not a number: \"{text}\"")))
     }
 
-    /// Skips digits of any script.
     fn digits(&mut self) {
-        while let Some(ch) = self.char_at(self.i) {
-            if !kt::is_digit(ch) {
-                break;
-            }
-            self.i += ch.len_utf8();
+        while self.bytes.get(self.i).is_some_and(u8::is_ascii_digit) {
+            self.i += 1;
         }
     }
 
     fn skip(&mut self) {
         while let Some(&byte) = self.bytes.get(self.i) {
             if byte < 0x80 {
-                if !kt::is_whitespace(byte as char) {
+                if !(byte as char).is_whitespace() {
                     return;
                 }
                 self.i += 1;
             } else {
                 match self.char_at(self.i) {
-                    Some(ch) if kt::is_whitespace(ch) => self.i += ch.len_utf8(),
+                    Some(ch) if ch.is_whitespace() => self.i += ch.len_utf8(),
                     _ => return,
                 }
             }
@@ -690,6 +690,13 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// A `\u` escape's UTF-16 unit, from its four hex digits.
+pub(crate) fn hex_unit(digits: &str) -> Option<u16> {
+    (digits.len() == 4 && digits.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| u16::from_str_radix(digits, 16).ok())
+        .flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -708,7 +715,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_what_kotlin_reads() {
+    fn reads_loosely_but_refuses_broken_text() {
         assert_eq!(Json::parse("").unwrap(), JsonVal::Null);
         assert_eq!(Json::parse("1 2").unwrap(), JsonVal::Num(1.0));
         assert!(Json::parse_whole("1 2").is_err());
@@ -720,7 +727,7 @@ mod tests {
         assert!(Json::parse("[1,]").is_err());
         assert!(Json::parse("\"abc").is_err());
         assert!(Json::parse("-").is_err());
-        assert!(Json::parse("1\u{663}").is_err());
+        assert!(Json::parse_whole("1\u{663}").is_err());
         let duplicate = Json::parse(r#"{"a": 1, "b": 2, "a": 3}"#).unwrap();
         assert_eq!(duplicate.obj().keys().collect::<Vec<_>>(), vec!["a", "b"]);
         assert_eq!(duplicate.get("a"), Some(&JsonVal::Num(3.0)));
@@ -735,10 +742,13 @@ mod tests {
     }
 
     #[test]
-    fn values_read_as_kotlin_reads_them() {
+    fn values_read_as_text_numbers_and_flags() {
         assert_eq!(JsonVal::Num(12.0).str(), "12");
         assert_eq!(JsonVal::Num(1.5).str(), "1.5");
-        assert_eq!(JsonVal::Num(1e-5).str(), "1.0E-5");
+        assert_eq!(JsonVal::Num(1e-5).str(), "0.00001");
+        assert_eq!(JsonVal::Num(1.5e-7).str(), "1.5e-7");
+        assert_eq!(JsonVal::Num(1e20).str(), "100000000000000000000");
+        assert_eq!(JsonVal::Num(-0.0).str(), "0");
         assert_eq!(JsonVal::Bool(true).str(), "true");
         assert_eq!(JsonVal::Null.str_or("none"), "none");
         assert_eq!(JsonVal::Num(-2.9).long(), -2);
@@ -748,7 +758,7 @@ mod tests {
     }
 
     #[test]
-    fn writes_as_kotlin_writes() {
+    fn writes_compact_text() {
         let mut map: IndexMap<String, JsonVal> = IndexMap::new();
         map.insert("text".into(), "a\"\\\n\r\t\u{1}é".into());
         map.insert("whole".into(), JsonVal::Num(3.0));
@@ -772,7 +782,7 @@ mod tests {
             ]),
             r#"{"a":2.5,"b":"x","c":null,"d":[1,2]}"#
         );
-        assert_eq!(Json::stringify(&1e21), "1.0E21");
+        assert_eq!(Json::stringify(&1e21), "1e+21");
         assert_eq!(Json::stringify(&i64::MAX), "9223372036854775807");
     }
 

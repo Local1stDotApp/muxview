@@ -37,29 +37,29 @@ impl GrokScreens {
         let inside = &rows[top + 1..bottom];
         let first = inside.first()?;
         // Columns count UTF-16 units.
-        let mark = kt::byte_to_utf16(&first.plain, first.plain.find('❯')?);
+        let mark = text::byte_to_utf16(&first.plain, first.plain.find('❯')?);
         let mut start = mark + 1;
-        if first.plain[kt::utf16_to_byte(&first.plain, start)..].starts_with(' ') {
+        if first.plain[text::utf16_to_byte(&first.plain, start)..].starts_with(' ') {
             start += 1;
         }
         let mut texts: Vec<String> = Vec::new();
         for row in inside {
             let mut characters = row.plain.as_str();
-            let open = kt::byte_to_utf16(characters, characters.find('│')?);
+            let open = text::byte_to_utf16(characters, characters.find('│')?);
             if let Some(close) = characters.rfind('│')
-                && kt::byte_to_utf16(characters, close) > open
+                && text::byte_to_utf16(characters, close) > open
             {
                 characters = &characters[..close];
             }
             let from = (open + 1).max(start);
-            let text = if from < kt::utf16_len(characters) {
-                &characters[kt::utf16_to_byte(characters, from)..]
+            let text = if from < text::utf16_len(characters) {
+                &characters[text::utf16_to_byte(characters, from)..]
             } else {
                 ""
             };
             texts.push(Self::trimming_trailing(text));
         }
-        while texts.last().is_some_and(|text| kt::is_blank(text)) {
+        while texts.last().is_some_and(|text| text.trim().is_empty()) {
             texts.pop();
         }
         if texts.is_empty() || (texts.len() == 1 && first.is_faint_only(start as i32)) {
@@ -80,24 +80,24 @@ impl GrokScreens {
             .or_else(|| lines.iter().position(|line| is_gutter(line)))
             .unwrap_or(lines.len());
         for index in (end.saturating_sub(12)..end).rev() {
-            let mut trimmed = kt::trim(&lines[index]);
+            let mut trimmed = lines[index].trim();
             let Some(mark) = trimmed.chars().next() else {
                 continue;
             };
             if !(Self::is_spinner(mark) || mark == '◆') || !trimmed.ends_with("[stop]") {
                 continue;
             }
-            trimmed = kt::trim(&trimmed[mark.len_utf8()..]);
+            trimmed = trimmed[mark.len_utf8()..].trim();
             // The chips at the end: `[↓]`, `[stop]`.
             while trimmed.ends_with(']') {
                 let Some(open) = trimmed.rfind('[') else {
                     break;
                 };
-                trimmed = kt::trim(&trimmed[..open]);
+                trimmed = trimmed[..open].trim();
             }
             let parts: Vec<&str> = trimmed
                 .split("   ")
-                .map(kt::trim)
+                .map(str::trim)
                 .filter(|part| !part.is_empty())
                 .collect();
             let Some(verb) = parts.first() else {
@@ -128,7 +128,7 @@ impl GrokScreens {
         shown.extend(
             lines[bottom + 1..]
                 .iter()
-                .map(|line| kt::trim(line))
+                .map(|line| line.trim())
                 .filter(|line| !line.is_empty())
                 .map(str::to_string),
         );
@@ -152,7 +152,7 @@ impl GrokScreens {
         if let Some(open) = first.rfind('(')
             && first.ends_with(')')
         {
-            model = kt::trim(&first[..open]);
+            model = first[..open].trim();
             effort = Some(first[open + 1..first.len() - 1].to_lowercase());
         }
         Some(GrokScreensLook {
@@ -180,13 +180,13 @@ impl GrokScreens {
         if top < 2 {
             return None;
         }
-        let inside = kt::trim(lines.get(top + 1)?);
-        let mut command = kt::trim(inside.strip_prefix('│')?);
+        let inside = lines.get(top + 1)?.trim();
+        let mut command = inside.strip_prefix('│')?.trim();
         if let Some(rest) = command.strip_suffix('│') {
-            command = kt::trim(rest);
+            command = rest.trim();
         }
         if let Some(rest) = command.strip_prefix('❯') {
-            command = kt::trim(rest);
+            command = rest.trim();
         }
         if !command.starts_with('/') {
             return None;
@@ -203,16 +203,14 @@ impl GrokScreens {
             return None;
         }
         let rows = &lines[start + 1..top - 1];
-        let cursor_line = rows
-            .iter()
-            .position(|line| kt::trim(line).starts_with('❯'))?;
+        let cursor_line = rows.iter().position(|line| line.trim().starts_with('❯'))?;
         let cursor_row = &rows[cursor_line];
-        let mark = kt::byte_to_utf16(cursor_row, cursor_row.find('❯')?);
+        let mark = text::byte_to_utf16(cursor_row, cursor_row.find('❯')?);
         let texts: Vec<String> = rows
             .iter()
             .map(|line| {
-                if mark + 2 < kt::utf16_len(line) {
-                    Self::trimming_trailing(&line[kt::utf16_to_byte(line, mark + 2)..])
+                if mark + 2 < text::utf16_len(line) {
+                    Self::trimming_trailing(&line[text::utf16_to_byte(line, mark + 2)..])
                 } else {
                     String::new()
                 }
@@ -228,15 +226,15 @@ impl GrokScreens {
             if let Some(column) = column {
                 let units: Vec<u16> = text.encode_utf16().collect();
                 if units.len() > column && column >= 1 && units[column - 1] == u16::from(b' ') {
-                    label = &text[..kt::utf16_to_byte(text, column)];
+                    label = &text[..text::utf16_to_byte(text, column)];
                 }
             }
-            label = kt::trim(label);
+            label = label.trim();
             let mut found = None;
             for word in ["(current)", "(active)"] {
                 if let Some(rest) = label.strip_suffix(word) {
                     found = Some(word.to_string());
-                    label = kt::trim(rest);
+                    label = rest.trim();
                 }
             }
             parsed.push(GrokScreensPickerRow {
@@ -282,7 +280,7 @@ impl GrokScreens {
             && marks[0] == '─'
             && marks
                 .iter()
-                .all(|&c| c == '─' || (c.len_utf16() == 1 && kt::is_digit(c)))
+                .all(|&c| c == '─' || (c.len_utf16() == 1 && c.is_ascii_digit()))
     }
 
     /// The question Grok waits at, as its terminal draws it: the trust
@@ -300,7 +298,7 @@ impl GrokScreens {
         {
             let mut end = ask;
             for (index, line) in lines.iter().enumerate().skip(ask) {
-                if kt::is_blank(line) {
+                if line.trim().is_empty() {
                     continue;
                 }
                 end = index;
@@ -309,7 +307,7 @@ impl GrokScreens {
                 }
             }
             // Centred on the screen; the lines keep their own spacing.
-            let shown: Vec<&str> = lines[ask..=end].iter().map(|line| kt::trim(line)).collect();
+            let shown: Vec<&str> = lines[ask..=end].iter().map(|line| line.trim()).collect();
             return Some(tidy(&shown));
         }
         let last = lines.iter().rposition(|line| is_gutter(line))?;
@@ -320,14 +318,14 @@ impl GrokScreens {
         let mut block: Vec<&str> = lines[first..=last]
             .iter()
             .map(|line| {
-                let trimmed = kt::trim(line);
+                let trimmed = line.trim();
                 let text = trimmed
                     .chars()
                     .next()
                     .map_or(trimmed, |gutter| &trimmed[gutter.len_utf8()..]);
                 match text.strip_prefix("  ") {
                     Some(rest) => rest,
-                    None => kt::trim(text),
+                    None => text.trim(),
                 }
             })
             .collect();
@@ -335,14 +333,16 @@ impl GrokScreens {
             return None;
         }
         // The key hints under the choices ("2/4:select  │  Tab:next option").
-        let hints = lines[last + 1..].iter().find(|line| kt::is_not_blank(line));
+        let hints = lines[last + 1..]
+            .iter()
+            .find(|line| !line.trim().is_empty());
         if let Some(hints) = hints
             && (hints.contains(":select")
                 || hints.contains(":dismiss")
                 || hints.contains(":cancel"))
         {
             block.push("");
-            block.push(kt::trim(hints));
+            block.push(hints.trim());
         }
         Some(tidy(&block))
     }
@@ -371,11 +371,11 @@ impl GrokScreens {
 
     /// `y` in "Yes, proceed                 y".
     pub fn trust_key(line: &str) -> Option<String> {
-        let trimmed = kt::trim(line);
+        let trimmed = line.trim();
         let key = trimmed.chars().next_back()?;
         // Reads one UTF-16 unit: half of a surrogate pair is no letter.
         if key.len_utf16() != 1
-            || !kt::is_letter(key)
+            || !key.is_alphabetic()
             || !key.is_lowercase()
             || !trimmed[..trimmed.len() - key.len_utf8()].ends_with("  ")
         {
@@ -386,15 +386,16 @@ impl GrokScreens {
 
     /// `2` in "2 (●) Yes, proceed"; None for a choice without a key.
     pub fn choice_key(line: &str) -> Option<String> {
-        let words: Vec<&str> = kt::trim(line)
+        let words: Vec<&str> = line
+            .trim()
             .split(' ')
             .filter(|word| !word.is_empty())
             .collect();
-        if words.len() < 2 || kt::utf16_len(words[0]) != 1 {
+        if words.len() < 2 || text::utf16_len(words[0]) != 1 {
             return None;
         }
         let key = words[0].chars().next()?;
-        if !(kt::is_digit(key) || key.is_lowercase()) || (words[1] != "(●)" && words[1] != "(○)")
+        if !(key.is_ascii_digit() || key.is_lowercase()) || (words[1] != "(●)" && words[1] != "(○)")
         {
             return None;
         }
@@ -426,16 +427,16 @@ impl GrokScreens {
 fn box_range(lines: &[String]) -> Option<(usize, usize)> {
     let bottom = lines
         .iter()
-        .rposition(|line| kt::trim(line).starts_with("╰─"))?;
+        .rposition(|line| line.trim().starts_with("╰─"))?;
     let top = lines[..bottom]
         .iter()
-        .rposition(|line| kt::trim(line).starts_with("╭─"))?;
+        .rposition(|line| line.trim().starts_with("╭─"))?;
     if bottom - top <= 1 {
         return None;
     }
     if !lines[top + 1..bottom]
         .iter()
-        .all(|line| kt::trim(line).starts_with('│'))
+        .all(|line| line.trim().starts_with('│'))
     {
         return None;
     }
@@ -448,7 +449,7 @@ fn box_edge(line: &str) -> &str {
 }
 
 fn is_gutter(line: &str) -> bool {
-    kt::trim(line).starts_with('┃')
+    line.trim().starts_with('┃')
 }
 
 fn tidy(lines: &[&str]) -> String {
@@ -510,11 +511,11 @@ impl GrokScreensPicker {
             let Some(unit) = first.chars().next_back() else {
                 return false;
             };
-            kt::utf16_len(first) > 1
+            text::utf16_len(first) > 1
                 && matches!(unit, 'k' | 'K' | 'm' | 'M')
                 && first[..first.len() - 1]
                     .chars()
-                    .all(|c| (c.len_utf16() == 1 && kt::is_digit(c)) || c == '.')
+                    .all(|c| (c.len_utf16() == 1 && c.is_ascii_digit()) || c == '.')
         });
         if windows {
             AgentLiveChoice::Window

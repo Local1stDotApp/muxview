@@ -318,7 +318,7 @@ fn diff_view_page_by_page() {
         lines
             .iter()
             .filter(|line| line.starts_with('+'))
-            .filter_map(|line| kt::to_int_or_null(&line[1..]))
+            .filter_map(|line| line[1..].parse::<i32>().ok())
             .collect()
     }
     // The second page was 34 ↓ down: it overlaps the first.

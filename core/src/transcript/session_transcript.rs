@@ -522,7 +522,7 @@ impl SessionTranscript {
                         SessionTranscriptScanner::one_line(&entry.text)
                     )
                 };
-                Some(if kt::utf16_len(&line) > 90 {
+                Some(if text::utf16_len(&line) > 90 {
                     format!("{}…", take_utf16(&line, 89))
                 } else {
                     line
@@ -792,7 +792,7 @@ impl SessionTranscriptScanner {
             .get("timestamp")
             .string()
             .or_else(|| line.get("created_at").string())
-            .and_then(kt::instant_parse_millis);
+            .and_then(time::parse_millis);
 
         if Self::AGY_STEP_TYPES.contains(&kind) && line.get("step_index").is_some() {
             self.agy_step(&line, kind);
@@ -1089,7 +1089,7 @@ impl SessionTranscriptScanner {
                 if let Some(rest) = text.strip_prefix("exit: ") {
                     let first_end = text.find(is_newline_char).unwrap_or(text.len());
                     let digits = &rest[..first_end - "exit: ".len()];
-                    if let Some(code) = kt::to_int_or_null(digits.trim_matches([' ', '\t'])) {
+                    if let Ok(code) = digits.trim_matches([' ', '\t']).parse::<i32>() {
                         failed = code != 0;
                         text = text[first_end..].trim_matches(is_newline_char).to_string();
                     }
@@ -2104,7 +2104,7 @@ impl SessionTranscriptScanner {
                     .object()
                     .map(|states| states.iter().collect())
                     .unwrap_or_default();
-                states.sort_by(|a, b| kt::compare_utf16(a.0, b.0));
+                states.sort_by(|a, b| a.0.cmp(b.0));
                 let mut lines = vec!["Finished waiting".to_string()];
                 for (key, value) in states {
                     let status = value
@@ -2674,7 +2674,7 @@ impl SessionTranscriptScanner {
         let end = rest
             .find(|c: char| !(c.is_ascii_digit() || c == '-'))
             .unwrap_or(rest.len());
-        kt::to_int_or_null(&rest[..end])
+        rest[..end].parse::<i32>().ok()
     }
 
     // region What Claude Code prints
@@ -2683,7 +2683,9 @@ impl SessionTranscriptScanner {
     /// line's id the way Claude Code picks it (a 32-bit string hash of its
     /// UTF-16 units).
     pub fn turn_verb(uuid: &str) -> String {
-        let hash = kt::string_hash_code(uuid) as u32 as usize;
+        let hash = uuid.encode_utf16().fold(0u32, |hash, unit| {
+            hash.wrapping_mul(31).wrapping_add(u32::from(unit))
+        }) as usize;
         Self::TURN_VERBS[hash % Self::TURN_VERBS.len()].to_string()
     }
 
@@ -3202,12 +3204,12 @@ impl SessionTranscriptScanner {
                 "Wrote {} to {path}",
                 counted(lines.len() as i32, "line")
             )];
-            out.extend(lines.iter().enumerate().map(|(index, line)| {
-                format!(
-                    "{} {line}",
-                    kt::pad_start(&(index + 1).to_string(), width, ' ')
-                )
-            }));
+            out.extend(
+                lines
+                    .iter()
+                    .enumerate()
+                    .map(|(index, line)| format!("{:>width$} {line}", index + 1)),
+            );
             return Some(out.join("\n"));
         }
         if !hunks.is_empty() {
@@ -3308,12 +3310,7 @@ impl SessionTranscriptScanner {
             if gaps.contains(&index) {
                 out.push(format!("{} …", " ".repeat(width)));
             }
-            out.push(format!(
-                "{} {}{}",
-                kt::pad_start(&row.number.to_string(), width, ' '),
-                row.sign,
-                row.text
-            ));
+            out.push(format!("{:>width$} {}{}", row.number, row.sign, row.text));
         }
         out.join("\n")
     }
@@ -3353,7 +3350,7 @@ impl SessionTranscriptScanner {
             return format!("{ms}ms");
         }
         if ms < 60_000 {
-            return format!("{}s", kt::format_fixed(f64::from(ms) / 1000.0, 2));
+            return format!("{}s", text::fixed(f64::from(ms) / 1000.0, 2));
         }
         format!("{}m {:02}s", ms / 60_000, (ms % 60_000) / 1000)
     }
@@ -3441,7 +3438,7 @@ impl SessionTranscriptScanner {
             return Vec::new();
         };
         let mut changes: Vec<(&String, &JsonVal)> = changes.iter().collect();
-        changes.sort_by(|a, b| kt::compare_utf16(a.0, b.0));
+        changes.sort_by(|a, b| a.0.cmp(b.0));
         let mut added = 0i32;
         let mut removed = 0i32;
         let mut bodies: Vec<String> = Vec::new();
@@ -3536,10 +3533,11 @@ impl SessionTranscriptScanner {
                     .skip(1)
                     .take(2)
                     .map(|part| {
-                        kt::drop(part, 1)
+                        part.get(1..)
+                            .unwrap_or_default()
                             .split(',')
                             .find(|number| !number.is_empty())
-                            .and_then(kt::to_int_or_null)
+                            .and_then(|number| number.parse::<i32>().ok())
                             .unwrap_or(1)
                     })
                     .collect();
@@ -3831,7 +3829,7 @@ impl SessionTranscriptScanner {
             let body_start = tag_end + 1;
             let mut close_tag = format!("</{tag}{attributes}>");
             let mut close = None;
-            if attributes.chars().next().is_none_or(kt::is_whitespace) {
+            if attributes.chars().next().is_none_or(char::is_whitespace) {
                 close = text[body_start..]
                     .find(&close_tag)
                     .map(|close| body_start + close);
@@ -4052,7 +4050,7 @@ fn content_text(content: Option<&JsonVal>) -> String {
 }
 
 fn one_decimal(value: f64) -> String {
-    let text = kt::format_fixed(value, 1);
+    let text = text::fixed(value, 1);
     match text.strip_suffix(".0") {
         Some(whole) => whole.to_string(),
         None => text,
@@ -4273,7 +4271,7 @@ fn local_path(text: &str) -> String {
     if !text.starts_with("file://") {
         return text.to_string();
     }
-    uri_path(text).unwrap_or_else(|| kt::drop(text, 7).to_string())
+    uri_path(text).unwrap_or_else(|| text["file://".len()..].to_string())
 }
 
 /// The path of a `file://` address as a strict URI parser gives it: the path
@@ -4321,7 +4319,7 @@ fn uri_path(text: &str) -> Option<String> {
             at += 1;
         }
     }
-    Some(kt::string_from_utf8(&decoded))
+    Some(String::from_utf8_lossy(&decoded).into_owned())
 }
 
 /// Each `%` followed by two hex digits, as a URI parser wants.
@@ -4488,12 +4486,7 @@ impl SortedJson {
             }
             JsonVal::Str(text) => self.string(text),
             JsonVal::Num(number) => {
-                let whole = *number as i64;
-                if *number == whole as f64 {
-                    self.push_str(&whole.to_string());
-                } else {
-                    self.push_str(&kt::double_to_string(*number));
-                }
+                self.push_str(&Json::number(*number));
             }
             JsonVal::Bool(value) => self.push_str(if *value { "true" } else { "false" }),
             JsonVal::Null => self.push_str("null"),
@@ -4523,7 +4516,9 @@ impl SortedJson {
 /// Letters without regard to case, lower case first: close to Foundation's
 /// key order.
 fn key_order(a: &str, b: &str) -> Ordering {
-    kt::compare_utf16(&a.to_lowercase(), &b.to_lowercase()).then_with(|| kt::compare_utf16(b, a))
+    a.to_lowercase()
+        .cmp(&b.to_lowercase())
+        .then_with(|| b.cmp(a))
 }
 
 /// The person's words in a `user` line of Grok's log. Grok wraps them in
@@ -4542,7 +4537,7 @@ impl GrokUserText {
     /// user sent a message while you were working:").
     pub fn typed(text: &str, reason: Option<&str>, prompted: bool) -> Option<String> {
         if let Some(query) = SessionTranscriptScanner::element("user_query", text) {
-            let typed = kt::trim(&query);
+            let typed = query.trim();
             let images = Self::image_files(text);
             if typed.is_empty() && images.is_empty() {
                 return None;
@@ -4561,7 +4556,7 @@ impl GrokUserText {
         if reason.is_some() || !prompted {
             return None;
         }
-        let plain = kt::trim(text);
+        let plain = text.trim();
         if plain.is_empty() || plain.starts_with('<') {
             return None;
         }
@@ -4584,7 +4579,7 @@ impl GrokUserText {
         ] {
             body = SessionTranscriptScanner::unwrapping(tag, &body);
         }
-        let body = kt::trim(&body);
+        let body = body.trim();
         (!body.is_empty()).then(|| body.to_string())
     }
 
@@ -4615,7 +4610,7 @@ pub struct AgyUserText;
 impl AgyUserText {
     pub fn typed(content: &str) -> Option<String> {
         let request = SessionTranscriptScanner::element("USER_REQUEST", content);
-        let trimmed = kt::trim(request.as_deref().unwrap_or(content));
+        let trimmed = request.as_deref().unwrap_or(content).trim();
         // Without the wrapper, a tagged block is the CLI's own.
         if trimmed.is_empty() || (request.is_none() && trimmed.starts_with('<')) {
             return None;

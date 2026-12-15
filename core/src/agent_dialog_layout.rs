@@ -415,20 +415,6 @@ static HINT: LazyLock<Regex> = LazyLock::new(|| {
         .expect("HINT is a valid pattern")
 });
 
-/// Where `$` matches without MULTILINE: before a line terminator that
-/// ends the text, else at its end.
-fn java_end(text: &str) -> usize {
-    if let Some(rest) = text.strip_suffix("\r\n") {
-        return rest.len();
-    }
-    match text.chars().next_back() {
-        Some(last @ ('\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}')) => {
-            text.len() - last.len_utf8()
-        }
-        _ => text.len(),
-    }
-}
-
 fn make_choice(
     start: &ChoiceStart,
     continuation: &[&str],
@@ -455,7 +441,7 @@ fn make_choice(
     }
     let mut label = label_lines.join(" ");
     let mut hint = None;
-    let found = HINT.find(&label[..java_end(&label)]).map(|found| {
+    let found = HINT.find(&label).map(|found| {
         (
             found.range(),
             found.as_str()[2..found.len() - 1].to_string(),
@@ -517,8 +503,8 @@ fn code_lines(lines: &[String]) -> Vec<AgentDialogLayoutCodeLine> {
         .map(|line| {
             // The indent is spaces that stand alone, one character each; a
             // blank line is spaces and tabs only. The cut counts UTF-16 units.
-            let text = if kt::utf16_len(line) >= indent {
-                line[kt::utf16_to_byte(line, indent)..].to_string()
+            let text = if text::utf16_len(line) >= indent {
+                line[text::utf16_to_byte(line, indent)..].to_string()
             } else {
                 AgentText::trim_spaces(line).to_string()
             };
@@ -558,7 +544,7 @@ fn is_pattern_space(ch: char) -> bool {
 
 /// A digit on one UTF-16 unit: half of a surrogate pair is no digit.
 fn is_unit_digit(ch: char) -> bool {
-    ch.len_utf16() == 1 && kt::is_digit(ch)
+    ch.len_utf16() == 1 && ch.is_ascii_digit()
 }
 
 /// Lines joined again where the terminal wrapped them. Prose joins every

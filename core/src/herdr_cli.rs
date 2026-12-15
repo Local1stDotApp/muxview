@@ -206,7 +206,7 @@ impl HerdrAgent {
         let generic = AgentKind::ALL.iter().any(|kind| {
             [kind.display_name(), kind.binary_name(), kind.speaker_name()]
                 .iter()
-                .any(|name| kt::equals_ignore_case(name, title))
+                .any(|name| name.eq_ignore_ascii_case(title))
         });
         (!generic).then(|| title.to_string())
     }

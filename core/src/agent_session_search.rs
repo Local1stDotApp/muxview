@@ -43,7 +43,7 @@ impl AgentSessionSearch {
             .iter()
             .map(|(origin, _)| *origin)
             .collect();
-        origins.sort_by(|a, b| kt::compare_utf16(a, b));
+        origins.sort();
         let shown_origins = std::iter::once("human")
             .chain(origins)
             .collect::<Vec<_>>()
@@ -86,13 +86,13 @@ impl AgentSessionSearch {
     /// Long enough to search for: two characters, or one that is not ASCII (a
     /// word in Chinese or Japanese can be one character).
     pub fn is_searchable(query: &str) -> bool {
-        let trimmed = kt::trim(query);
+        let trimmed = query.trim();
         trimmed.chars().count() >= 2 || trimmed.chars().any(|c| c as u32 >= 0x80)
     }
 
     /// Whether the session's own title, as the list shows it, holds the text.
     pub fn title_matches(session: &AgentSession, query: &str) -> bool {
-        let trimmed = kt::trim(query);
+        let trimmed = query.trim();
         if trimmed.is_empty() {
             return false;
         }
@@ -152,7 +152,7 @@ impl AgentSessionSearch {
     /// 45 s without regard to case; Perl took 1.9 s, so it stands in there.
     /// Plain grep is last.
     pub fn script(query: &str, paths: &[String]) -> Vec<String> {
-        let trimmed = kt::trim(query);
+        let trimmed = query.trim();
         let literal = Self::json_escaped(trimmed);
         let folds = Self::ignores_case(trimmed);
         let ignore = if folds { " -i" } else { "" };
@@ -224,7 +224,7 @@ impl AgentSessionSearch {
     /// in a part the screen leaves out (a note the CLI wrote for the model,
     /// the cut end of a tool's output or of a long message).
     pub fn verify(hit: &AgentSessionSearchHit, query: &str) -> Option<String> {
-        let needle = kt::trim(query);
+        let needle = query.trim();
         if needle.is_empty() {
             return None;
         }
@@ -281,7 +281,7 @@ impl AgentSessionSearch {
     /// values are 40 and 90).
     pub fn snippet(needle: &str, text: &str, before: i32, after: i32) -> Option<String> {
         let range = TranscriptSearch::ranges(needle, text).pop()?;
-        let length = i32::try_from(kt::utf16_len(text)).unwrap_or(i32::MAX);
+        let length = i32::try_from(text::utf16_len(text)).unwrap_or(i32::MAX);
         let start = 0.max(range.start.saturating_sub(before));
         let end = length.min(range.end.saturating_add(after));
         // Whole characters only: a surrogate pair is not cut in two, so the

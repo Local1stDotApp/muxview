@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use muxview_core::{
     Json, JsonVal, JsonValObj, SessionTranscript, SessionTranscriptAgent,
-    SessionTranscriptEntryKind, SessionTranscriptScanner, kt,
+    SessionTranscriptEntryKind, SessionTranscriptScanner, time,
 };
 
 use super::{Call, Transcript, time, verbs};
@@ -348,7 +348,7 @@ fn shows(block: &JsonValObj) -> bool {
 fn line_at(line: &JsonValObj) -> Option<SystemTime> {
     string(line, "timestamp")
         .or_else(|| string(line, "created_at"))
-        .and_then(kt::instant_parse_millis)
+        .and_then(time::parse_millis)
         .and_then(time)
 }
 

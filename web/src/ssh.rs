@@ -10,7 +10,7 @@ use crate::host_keys::{
     Fingerprint, HostKeys, KeyType, UnknownHostKey, md5_fingerprint, sha256_fingerprint,
 };
 use crate::known_hosts::{KnownHosts, KnownHostsFile};
-use muxview_core::{AgentError, AgentHost, AgentHostFiles, Result, kt};
+use muxview_core::{AgentError, AgentHost, AgentHostFiles, Result};
 use russh::client::{self, AuthResult, Handle};
 use russh::keys::{
     Algorithm, EcdsaCurve, HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKey,
@@ -608,7 +608,7 @@ async fn sign_in(
         } => {
             let bytes = std::fs::read(path)
                 .map_err(|error| java_io_message(std::path::Path::new(&java_path(path)), &error))?;
-            let key = private_key(&kt::string_from_utf8(&bytes), passphrase.as_deref())?;
+            let key = private_key(&String::from_utf8_lossy(&bytes), passphrase.as_deref())?;
             sign_in_with_key(handle, user, key).await
         }
     }

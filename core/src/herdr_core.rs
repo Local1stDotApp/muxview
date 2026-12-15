@@ -221,7 +221,7 @@ impl HerdrCore {
         if output.starts_with('{') && output.contains("\"error\"") {
             Self::check(output)?;
         }
-        if kt::trim(output) == Self::MISSING {
+        if output.trim() == Self::MISSING {
             return Err(AgentError::herdr(
                 HerdrError::NO_REPLY,
                 "herdr-core is not installed",
@@ -354,7 +354,7 @@ impl HerdrCore {
         // A Node launcher: `node …/bin/claude`.
         names.extend(strings(foreground.get("argv")).into_iter().take(2));
         names.into_iter().find_map(|name| {
-            let program = kt::substring_after_last(name, "/");
+            let program = AgentPath::name(name);
             AgentKind::ALL
                 .into_iter()
                 .find(|kind| kind.binary_name() == program)

@@ -114,7 +114,7 @@ impl AgentCompletion {
         limit: i32,
     ) -> Vec<AgentCompletionItem> {
         let limit = limit.max(0) as usize;
-        let q = kt::trim(query).to_lowercase();
+        let q = query.trim().to_lowercase();
         if q.is_empty() {
             return commands
                 .iter()
@@ -167,11 +167,11 @@ impl AgentCompletion {
                 if name == q { 0.0 } else { 1.0 },
                 if aliases.contains(&q) { 0.0 } else { 1.0 },
                 if name.starts_with(&q) {
-                    kt::utf16_len(&name) as f64
+                    text::utf16_len(&name) as f64
                 } else {
                     f64::MAX
                 },
-                prefix_alias.map_or(f64::MAX, |at| kt::utf16_len(&aliases[at]) as f64),
+                prefix_alias.map_or(f64::MAX, |at| text::utf16_len(&aliases[at]) as f64),
                 near.unwrap_or(10.0),
                 -(hits as f64),
                 index as f64,
@@ -293,7 +293,7 @@ impl AgentCompletion {
         let limit = limit.max(0) as usize;
         let mut candidates: IndexSet<String> = IndexSet::new();
         for raw in paths {
-            let path = kt::remove_prefix(raw, "./");
+            let path = raw.strip_prefix("./").unwrap_or(raw);
             if path.is_empty() || path == "/" {
                 continue;
             }
@@ -314,7 +314,7 @@ impl AgentCompletion {
             top.sort_by(|a, b| {
                 (a.starts_with('.'), !a.ends_with('/'))
                     .cmp(&(b.starts_with('.'), !b.ends_with('/')))
-                    .then_with(|| kt::compare_utf16(&a.to_lowercase(), &b.to_lowercase()))
+                    .then_with(|| a.to_lowercase().cmp(&b.to_lowercase()))
             });
             return top
                 .into_iter()
@@ -330,7 +330,7 @@ impl AgentCompletion {
                 continue;
             }
             let bare = lower.trim_end_matches('/');
-            let base = kt::substring_after_last(bare, "/");
+            let base = AgentPath::name(bare);
             let tier = if bare == q.trim_end_matches('/') {
                 0
             } else if (!q.contains('/') && base.starts_with(&q)) || lower.starts_with(&q) {
@@ -352,8 +352,8 @@ impl AgentCompletion {
                 .cmp(tier_b)
                 .then_with(|| depth(a).cmp(&depth(b)))
                 .then_with(|| (!a.ends_with('/')).cmp(&!b.ends_with('/')))
-                .then_with(|| kt::utf16_len(a).cmp(&kt::utf16_len(b)))
-                .then_with(|| kt::compare_utf16(&a.to_lowercase(), &b.to_lowercase()))
+                .then_with(|| text::utf16_len(a).cmp(&text::utf16_len(b)))
+                .then_with(|| a.to_lowercase().cmp(&b.to_lowercase()))
         });
         scored
             .into_iter()
@@ -380,7 +380,7 @@ impl AgentCompletion {
             insert.pop();
             step = 1;
         }
-        let cursor = head.len() as i32 + kt::utf16_len(&insert) as i32 + step;
+        let cursor = head.len() as i32 + text::utf16_len(&insert) as i32 + step;
         AgentCompletionEdit {
             text: String::from_utf16_lossy(head) + &insert + &String::from_utf16_lossy(tail),
             cursor,
@@ -439,10 +439,10 @@ fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_lowercase() || byte.is_ascii_digit()
 }
 
-/// Whitespace as `kt::is_whitespace` has it, on one UTF-16 unit: half of a
+/// Whitespace as `char::is_whitespace` has it, on one UTF-16 unit: half of a
 /// surrogate pair is not whitespace.
 fn is_space_unit(unit: u16) -> bool {
-    char::from_u32(unit as u32).is_some_and(kt::is_whitespace)
+    char::from_u32(unit as u32).is_some_and(char::is_whitespace)
 }
 
 /// The characters of `query` appear in `text` in order, by UTF-16 unit.
@@ -877,7 +877,7 @@ impl CommandFilesReading<'_> {
             self.pending.push((key, command));
             return;
         }
-        let Some(index) = kt::to_int_or_null(&root_key) else {
+        let Ok(index) = root_key.parse::<i32>() else {
             return;
         };
         let Some(root) = usize::try_from(index)

@@ -1,7 +1,6 @@
 // Closing the Herdr tabs XFiles opened once their agents sit idle past the
 // prompt cache, and following Claude Code's own `/new` in the same tab.
 
-use muxview_core::kt;
 use muxview_core::prelude::*;
 
 const ESC: &str = "\u{1B}";
@@ -51,7 +50,7 @@ fn agent(
     session: Option<&str>,
     focused: bool,
 ) -> HerdrAgent {
-    let digits: String = pane.chars().filter(|&c| kt::is_digit(c)).collect();
+    let digits: String = pane.chars().filter(|&c| c.is_ascii_digit()).collect();
     HerdrAgent {
         name: Some(name.map_or_else(|| format!("xf-{digits}"), str::to_string)),
         agent: Some(kind.to_string()),
@@ -60,7 +59,7 @@ fn agent(
             || {
                 format!(
                     "aaaaaaaa-0000-0000-0000-00000000000{}",
-                    kt::take_last(&digits, 1)
+                    &digits[digits.len() - 1..]
                 )
             },
             str::to_string,
@@ -710,10 +709,7 @@ fn resumed_logs_come_with_the_title_claude_code_shows() {
     let found = &found["7e5f6071-0000-4000-8000-000000000000"];
     assert_eq!(
         vec!["c0ffee01", "d00d0002", "e0e0e003"],
-        found
-            .iter()
-            .map(|it| kt::take(&it.file.id, 8))
-            .collect::<Vec<_>>()
+        found.iter().map(|it| &it.file.id[..8]).collect::<Vec<_>>()
     );
     assert_eq!(
         vec![Some("Garden \"plan\" 花园"), Some("Named by hand"), None],

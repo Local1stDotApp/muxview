@@ -36,7 +36,7 @@ impl CodexLiveSwitch {
         is_default: bool,
     ) -> bool {
         if let Some(model) = model
-            && !kt::equals_ignore_case(&footer.model, model)
+            && !footer.model.eq_ignore_ascii_case(model)
         {
             return false;
         }

@@ -103,7 +103,7 @@ impl ClaudeScreens {
         let mut shells = 0;
         let mut agents = Vec::new();
         for line in &lines[bottom_rule + 1..] {
-            let trimmed = kt::trim(line);
+            let trimmed = line.trim();
             if let Some(count) = shell_count(trimmed) {
                 shells = count;
                 continue;
@@ -115,10 +115,12 @@ impl ClaudeScreens {
                 continue;
             }
             // A mark drawn as an emoji carries a variation selector.
-            let rest = kt::trim(trimmed[first.len_utf8()..].trim_start_matches('\u{FE0F}'));
+            let rest = trimmed[first.len_utf8()..]
+                .trim_start_matches('\u{FE0F}')
+                .trim();
             let columns: Vec<&str> = rest
                 .split("  ")
-                .map(kt::trim)
+                .map(str::trim)
                 .filter(|column| !column.is_empty())
                 .collect();
             let Some(&name) = columns.first() else {
@@ -139,8 +141,14 @@ impl ClaudeScreens {
             } else {
                 ""
             };
-            let elapsed =
-                stats.map(|stats| kt::trim(stats.split(" · ").next().unwrap_or(stats)).to_string());
+            let elapsed = stats.map(|stats| {
+                stats
+                    .split(" · ")
+                    .next()
+                    .unwrap_or(stats)
+                    .trim()
+                    .to_string()
+            });
             agents.push(ClaudeScreensBackgroundAgent {
                 name: name.to_string(),
                 activity: activity.to_string(),
@@ -159,17 +167,17 @@ impl ClaudeScreens {
         let lines = plain_lines(screen);
         let found = working_line(&lines)?;
         let index = found.index;
-        let trimmed = kt::trim(&lines[index]);
+        let trimmed = lines[index].trim();
         let ellipsis = trimmed.find('…')? + '…'.len_utf8();
         let verb = &trimmed[..ellipsis];
         let mut elapsed: Option<i32> = None;
         let mut details: Vec<String> = Vec::new();
-        let after = kt::trim(&trimmed[ellipsis..]);
+        let after = trimmed[ellipsis..].trim();
         match after.rfind(')') {
             Some(close) if after.starts_with('(') && close > 0 => {
                 for part in after[1..close]
                     .split(" · ")
-                    .map(kt::trim)
+                    .map(str::trim)
                     .filter(|part| !part.is_empty())
                 {
                     let secs = if elapsed.is_none() && details.is_empty() {
@@ -191,7 +199,7 @@ impl ClaudeScreens {
         }
         let notes: Vec<String> = lines[index + 1..found.top]
             .iter()
-            .map(|line| kt::trim(line))
+            .map(|line| line.trim())
             .filter(|line| !line.is_empty())
             .map(str::to_string)
             .collect();
@@ -253,7 +261,7 @@ impl ClaudeScreens {
             let queued = lines[start].starts_with('❯')
                 && lines[start..end]
                     .iter()
-                    .any(|line| kt::trim(line).starts_with('⎿') && line.contains("Queued"));
+                    .any(|line| line.trim().starts_with('⎿') && line.contains("Queued"));
             if queued && steps.is_empty() {
                 continue;
             }
@@ -384,15 +392,15 @@ impl ClaudeScreens {
         let mut over = Vec::new();
         for line in lines[..top_rule].iter().rev() {
             let indent = line.bytes().take_while(|&byte| byte == b' ').count();
-            if indent < 20 || kt::trim(line).is_empty() {
+            if indent < 20 || line.trim().is_empty() {
                 break;
             }
-            over.insert(0, kt::trim(line).to_string());
+            over.insert(0, line.trim().to_string());
         }
         let under = lines[bottom_rule + 1..]
             .iter()
             .map(|line| line.trim_end_matches(' '))
-            .filter(|line| !kt::trim(line).is_empty())
+            .filter(|line| !line.trim().is_empty())
             .map(str::to_string);
         over.extend(under);
         Some(over)
@@ -413,7 +421,7 @@ impl ClaudeScreens {
                 Some('s') => 1,
                 _ => return None,
             };
-            let value = kt::to_int_or_null(&word[..word.len() - 1])?;
+            let value = word[..word.len() - 1].parse::<i32>().ok()?;
             total = total.wrapping_add(value.wrapping_mul(scale));
         }
         Some(total)
@@ -425,7 +433,7 @@ impl ClaudeScreens {
         let lines = plain_lines(screen);
         let title = lines
             .iter()
-            .rposition(|line| kt::trim(line) == "Select model")?;
+            .rposition(|line| line.trim() == "Select model")?;
         let mut rows = Vec::new();
         let mut cursor = None;
         let mut session_only = false;
@@ -453,7 +461,7 @@ impl ClaudeScreens {
                 label = &label[..gap];
             }
             let is_current = label.contains('✔');
-            let label = kt::trim(&label.replace('✔', "")).to_string();
+            let label = label.replace('✔', "").trim().to_string();
             if choice.has_cursor {
                 cursor = Some(rows.len() as i32);
             }
@@ -501,7 +509,7 @@ impl ClaudeScreens {
         }
         let mark = labels_index.checked_sub(1).and_then(|above| {
             let line = &lines[above];
-            line.find('▲').map(|at| kt::byte_to_utf16(line, at))
+            line.find('▲').map(|at| text::byte_to_utf16(line, at))
         });
         // The level whose middle is nearest the mark.
         let selected = mark.and_then(|mark| {
@@ -509,7 +517,7 @@ impl ClaudeScreens {
                 .iter()
                 .enumerate()
                 .map(|(index, (name, start))| {
-                    let middle = *start as f64 + (kt::utf16_len(name) as f64 - 1.0) / 2.0;
+                    let middle = *start as f64 + (text::utf16_len(name) as f64 - 1.0) / 2.0;
                     (index, (middle - mark as f64).abs())
                 })
                 .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -538,10 +546,7 @@ impl ClaudeScreens {
         let edge = lines
             .iter()
             .rposition(|line| is_rule(line) || is_panel_edge(line))?;
-        let body: Vec<&str> = lines[edge + 1..]
-            .iter()
-            .map(|line| kt::trim(line))
-            .collect();
+        let body: Vec<&str> = lines[edge + 1..].iter().map(|line| line.trim()).collect();
         let title_index = body.iter().position(|line| !line.is_empty())?;
         let title = body[title_index];
         if !title.ends_with('?') {
@@ -563,7 +568,7 @@ impl ClaudeScreens {
             return None;
         }
         let joined = message.join("\n");
-        let text = kt::trim(&BLANK_RUNS.replace_all(&joined, "\n\n")).to_string();
+        let text = BLANK_RUNS.replace_all(&joined, "\n\n").trim().to_string();
         Some(ClaudeScreensQuestion {
             title: title.to_string(),
             message: text,
@@ -575,14 +580,14 @@ impl ClaudeScreens {
 
     /// `/btw why?`: a message that opens the panel instead of a turn.
     pub fn is_side_question(text: &str) -> bool {
-        let trimmed = kt::trim(text);
+        let trimmed = text.trim();
         trimmed == "/btw" || trimmed.starts_with("/btw ") || trimmed.starts_with("/btw\n")
     }
 
     pub fn side_question(screen: &str) -> Option<ClaudeScreensSideQuestion> {
         let lines = plain_lines(screen);
         let edge = side_panel_edge(&lines)?;
-        let columns = kt::utf16_len(&lines[edge]) as i32;
+        let columns = text::utf16_len(&lines[edge]) as i32;
         let mut body: &[String] = &lines[edge + 1..];
         while body.last().is_some_and(|line| is_blank(line)) {
             body = &body[..body.len() - 1];
@@ -597,7 +602,7 @@ impl ClaudeScreens {
         let mut heads: Vec<String> = Vec::new();
         let mut index = 0;
         while index < body.len() {
-            let trimmed = kt::trim(&body[index]);
+            let trimmed = body[index].trim();
             if !trimmed.starts_with("/btw") && !is_earlier_count(trimmed) {
                 break;
             }
@@ -613,7 +618,7 @@ impl ClaudeScreens {
         let mut rest: Vec<&str> = body[index..].iter().map(String::as_str).collect();
         let mut footer: Option<String> = None;
         if rest.last().is_some_and(|line| is_side_footer(line)) {
-            footer = rest.pop().map(|line| kt::trim(line).to_string());
+            footer = rest.pop().map(|line| line.trim().to_string());
         }
         let mut answer_lines: Vec<String> =
             rest.iter().map(|line| without_scroll_mark(line)).collect();
@@ -639,7 +644,7 @@ impl ClaudeScreens {
             .map(|footer| {
                 footer
                     .split(" · ")
-                    .map(kt::trim)
+                    .map(str::trim)
                     .filter(|hint| hint.contains(" to "))
                     .collect()
             })
@@ -694,7 +699,7 @@ impl ClaudeScreens {
         }
         Some(ClaudeScreensSideQuestion {
             text: shown.join("\n"),
-            question: kt::trim(&question[4..]).to_string(),
+            question: question[4..].trim().to_string(),
             answer: if answering {
                 String::new()
             } else {
@@ -1024,7 +1029,7 @@ fn working_line(lines: &[String]) -> Option<WorkingLine> {
     };
     // Close over the box; the answer's own lines are further up.
     for index in (top.saturating_sub(8)..top).rev() {
-        let trimmed = kt::trim(&lines[index]);
+        let trimmed = lines[index].trim();
         let Some(mark) = trimmed.chars().next() else {
             continue;
         };
@@ -1032,7 +1037,7 @@ fn working_line(lines: &[String]) -> Option<WorkingLine> {
             continue;
         };
         if !ClaudeScreens::SPINNER_MARKS.contains(&mark)
-            || kt::byte_to_utf16(trimmed, ellipsis) >= 60
+            || text::byte_to_utf16(trimmed, ellipsis) >= 60
         {
             continue;
         }
@@ -1045,7 +1050,7 @@ fn working_line(lines: &[String]) -> Option<WorkingLine> {
 fn block_step(block: &[String], columns: i32) -> Option<ClaudeScreensStep> {
     let first_under = block
         .iter()
-        .position(|line| kt::trim(line).starts_with('⎿'))
+        .position(|line| line.trim().starts_with('⎿'))
         .unwrap_or(block.len());
     let title_lines: Vec<(&str, i32)> = block[..first_under]
         .iter()
@@ -1053,14 +1058,14 @@ fn block_step(block: &[String], columns: i32) -> Option<ClaudeScreensStep> {
         .map(|(n, line)| {
             // The dot and its space, or the two columns a later line is in.
             let cut = if n == 0 {
-                kt::utf16_len(line).min(2)
+                text::utf16_len(line).min(2)
             } else {
                 line.bytes().take_while(|&byte| byte == b' ').count().min(2)
             };
-            (&line[kt::utf16_to_byte(line, cut)..], cut as i32)
+            (&line[text::utf16_to_byte(line, cut)..], cut as i32)
         })
         .collect();
-    let title = kt::trim(&rejoined(&title_lines, columns).join(" ")).to_string();
+    let title = rejoined(&title_lines, columns).join(" ").trim().to_string();
     if title.is_empty() {
         return None;
     }
@@ -1074,7 +1079,7 @@ fn block_step(block: &[String], columns: i32) -> Option<ClaudeScreensStep> {
     let under = rejoined(&under_lines, columns)
         .into_iter()
         .map(|line| match line.strip_prefix('⎿') {
-            Some(rest) => format!("⎿ {}", kt::trim(rest)),
+            Some(rest) => format!("⎿ {}", rest.trim()),
             None => line,
         })
         .collect();
@@ -1146,7 +1151,7 @@ fn starts_under_way(raw: &str) -> bool {
             .get(start..at - 1)
             .unwrap_or("")
             .split(';')
-            .map(|code| kt::to_int_or_null(code).unwrap_or(0))
+            .map(|code| code.parse::<i32>().unwrap_or(0))
             .collect();
         let mut index = 0;
         while index < codes.len() {
@@ -1193,7 +1198,7 @@ fn title_input<'a>(name: &str, text: &'a str) -> &'a str {
 }
 
 fn squeezed(text: &str) -> String {
-    text.chars().filter(|&c| !kt::is_whitespace(c)).collect()
+    text.chars().filter(|&c| !c.is_whitespace()).collect()
 }
 
 /// Whether a step shows the call that was `given` (both squeezed, in UTF-16
@@ -1262,12 +1267,12 @@ fn screen_lines(screen: &str) -> Vec<&str> {
 fn progress(above: usize, lines: &[String]) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     let mut at = above;
-    while at > 0 && kt::trim(&lines[at - 1]).is_empty() {
+    while at > 0 && lines[at - 1].trim().is_empty() {
         at -= 1;
     }
     while at > 0 && found.len() < 40 {
         let line = &lines[at - 1];
-        let trimmed = kt::trim(line);
+        let trimmed = line.trim();
         if matches!(trimmed.chars().next(), Some('●' | '⏺')) {
             // The call itself shows in the conversation; only what is under
             // it is new.
@@ -1289,11 +1294,11 @@ fn progress(above: usize, lines: &[String]) -> Vec<String> {
 /// `· 2 shells ·` or `1 active shell` in the footer.
 fn shell_count(line: &str) -> Option<i32> {
     for part in line.split('·') {
-        let words = words(kt::trim(part));
+        let words = words(part.trim());
         if words.len() < 2 {
             continue;
         }
-        let Some(number) = kt::to_int_or_null(words[0]) else {
+        let Ok(number) = words[0].parse::<i32>() else {
             continue;
         };
         let noun = if words.len() >= 3 && words[1] == "active" {
@@ -1333,7 +1338,10 @@ static BLANK_RUNS: LazyLock<Regex> =
 /// earlier ones) as the first thing under it.
 fn side_panel_edge(lines: &[String]) -> Option<usize> {
     let edge = lines.iter().rposition(|line| is_panel_edge(line))?;
-    let next = kt::trim(lines[edge + 1..].iter().find(|line| !is_blank(line))?);
+    let next = lines[edge + 1..]
+        .iter()
+        .find(|line| !is_blank(line))?
+        .trim();
     (next.starts_with("/btw ") || next == "/btw" || is_earlier_count(next)).then_some(edge)
 }
 
@@ -1349,7 +1357,7 @@ fn is_side_footer(line: &str) -> bool {
 
 /// `✳ Answering…`, a spinner mark and a word.
 fn is_working(line: &str) -> bool {
-    let trimmed = kt::trim(line);
+    let trimmed = line.trim();
     trimmed
         .chars()
         .next()
@@ -1384,7 +1392,7 @@ fn first_unit(line: &str) -> Option<&str> {
 
 /// A list item, a heading, a table row or a fence: a line of its own.
 fn starts_own_line(line: &str) -> bool {
-    let trimmed = kt::trim(line);
+    let trimmed = line.trim();
     if ["- ", "* ", "• ", "# ", "> ", "```", "│", "┌", "├", "└", "|"]
         .iter()
         .any(|start| trimmed.starts_with(start))
@@ -1436,7 +1444,7 @@ fn char_width(c: char) -> i32 {
     if wide { 2 } else { 1 }
 }
 
-/// Only spaces, or nothing (not `kt::is_blank`, which takes any whitespace).
+/// Only spaces, or nothing.
 fn is_blank(line: &str) -> bool {
     line.bytes().all(|byte| byte == b' ')
 }
@@ -1466,20 +1474,20 @@ struct NumberedChoice {
 /// `❯ 2.  Opus 5.5 ✔   For complex work` → (2, "Opus 5.5 ✔   For complex
 /// work", cursor).
 fn numbered_choice(raw: &str) -> Option<NumberedChoice> {
-    let mut line = kt::trim(raw);
+    let mut line = raw.trim();
     let mut has_cursor = false;
     if let Some(rest) = line.strip_prefix('❯').or_else(|| line.strip_prefix('>')) {
         has_cursor = true;
-        line = kt::trim(rest);
+        line = rest.trim();
     }
     let digits = line.bytes().take_while(u8::is_ascii_digit).count();
     if digits == 0 || line.as_bytes().get(digits) != Some(&b'.') {
         return None;
     }
-    let number = kt::to_int_or_null(&line[..digits])?;
+    let number = line[..digits].parse::<i32>().ok()?;
     Some(NumberedChoice {
         number,
-        text: kt::trim(&line[digits + 1..]).to_string(),
+        text: line[digits + 1..].trim().to_string(),
         has_cursor,
     })
 }

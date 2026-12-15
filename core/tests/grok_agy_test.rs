@@ -6,7 +6,6 @@
 
 mod temp_dir;
 
-use muxview_core::kt;
 use muxview_core::prelude::*;
 use std::process::Command;
 use temp_dir::TempDir;
@@ -1612,7 +1611,7 @@ fn grok_lookup_picks_the_newest_session_of_its_process() {
         .output()
         .expect("a shell");
     let out = String::from_utf8_lossy(&output.stdout);
-    assert_eq!("22222222-2222-4222-8222-222222222222", kt::trim(&out));
+    assert_eq!("22222222-2222-4222-8222-222222222222", out.trim());
 }
 
 #[test]

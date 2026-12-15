@@ -304,7 +304,7 @@ pub struct AgentModelName;
 
 impl AgentModelName {
     pub fn display(id: &str) -> String {
-        let mut rest = kt::trim(id);
+        let mut rest = id.trim();
         let mut suffix = "";
         // The whole id is lowercased first; only ASCII lowercases to
         // these letters, so comparing ASCII without case is the same test.
@@ -331,7 +331,7 @@ impl AgentModelName {
             last.chars().count() == 8
                 && last
                     .chars()
-                    .all(|ch| (ch as u32) <= 0xFFFF && kt::is_digit(ch))
+                    .all(|ch| (ch as u32) <= 0xFFFF && ch.is_ascii_digit())
         }) {
             parts.pop();
         }

@@ -313,11 +313,7 @@ impl AgentSessionScan {
         } else {
             Self::one_per_id(&sessions)
         };
-        joined.sort_by(|a, b| {
-            b.mtime
-                .total_cmp(&a.mtime)
-                .then_with(|| kt::compare_utf16(&b.id, &a.id))
-        });
+        joined.sort_by(|a, b| b.mtime.total_cmp(&a.mtime).then_with(|| b.id.cmp(&a.id)));
         Some(joined)
     }
 
@@ -334,7 +330,7 @@ impl AgentSessionScan {
             (a.size > 0)
                 .cmp(&(b.size > 0))
                 .then_with(|| a.mtime.total_cmp(&b.mtime))
-                .then_with(|| kt::compare_utf16(&a.path, &b.path))
+                .then_with(|| a.path.cmp(&b.path))
         };
         groups
             .into_values()
@@ -362,11 +358,9 @@ impl AgentSessionScan {
             .into_iter()
             .filter_map(|(id, mut parts)| {
                 parts.sort_by(|a, b| {
-                    kt::compare_utf16(
-                        &AgentPath::last_component(&a.path),
-                        &AgentPath::last_component(&b.path),
-                    )
-                    .then_with(|| kt::compare_utf16(&a.path, &b.path))
+                    AgentPath::last_component(&a.path)
+                        .cmp(&AgentPath::last_component(&b.path))
+                        .then_with(|| a.path.cmp(&b.path))
                 });
                 let newest = *parts.last()?;
                 if parts.len() == 1 {
@@ -375,7 +369,7 @@ impl AgentSessionScan {
                 let mtime = parts
                     .iter()
                     .map(|part| part.mtime)
-                    .reduce(java_max)
+                    .reduce(f64::max)
                     .unwrap_or(newest.mtime);
                 Some(AgentSession {
                     earlier_parts: parts[..parts.len() - 1]
@@ -672,7 +666,7 @@ impl AgentSessionScan {
                 text = &text[..end];
             }
         }
-        kt::trim(text).to_string()
+        text.trim().to_string()
     }
 
     /// Details are keyed by the file they were read from,
@@ -793,7 +787,7 @@ impl AgentSessionScan {
             if without_trailing_slash(log_cwd) != wanted || index.subagents.contains(path) {
                 continue;
             }
-            let name = kt::substring_after_last(path, "/");
+            let name = AgentPath::name(path);
             let Some(id) = Self::session_id_of_file(name) else {
                 continue;
             };
@@ -811,10 +805,7 @@ impl AgentSessionScan {
                 continue;
             }
             // Ties keep the first.
-            if newest
-                .as_ref()
-                .is_none_or(|(best, _)| kt::compare_utf16(best, name).is_lt())
-            {
+            if newest.as_ref().is_none_or(|(best, _)| *best < name) {
                 newest = Some((name, id));
             }
         }
@@ -827,7 +818,11 @@ impl AgentSessionScan {
         let line = AgentText::lines(output, true)
             .into_iter()
             .find(|line| line.starts_with("xf-now "))?;
-        kt::to_double_or_null(kt::trim(kt::remove_prefix(line, "xf-now ")))
+        line.strip_prefix("xf-now ")
+            .unwrap_or(line)
+            .trim()
+            .parse::<f64>()
+            .ok()
     }
 
     /// The name Codex gave one thread, e.g. one that started a moment ago.
@@ -1010,9 +1005,8 @@ impl AgentSessionScan {
                 '\\' => match chars.next() {
                     Some('u') => {
                         let hex: String = chars.by_ref().take(4).collect();
-                        match kt::to_int_radix_or_null(&hex, 16) {
-                            // Keeps the low 16 bits.
-                            Some(unit) => units.push(unit as u16),
+                        match json::hex_unit(&hex) {
+                            Some(unit) => units.push(unit),
                             None => return false,
                         }
                     }
@@ -1057,7 +1051,7 @@ impl AgentSessionScan {
     /// Only what `stat` prints; `1d` or ` 1` are not taken.
     fn seconds(text: &str) -> Option<f64> {
         if DECIMAL.is_match(text) {
-            kt::to_double_or_null(text)
+            text.parse::<f64>().ok()
         } else {
             None
         }
@@ -1065,7 +1059,7 @@ impl AgentSessionScan {
 
     fn size(text: &str) -> Option<i64> {
         if INTEGER.is_match(text) {
-            kt::to_long_or_null(text)
+            text.parse::<i64>().ok()
         } else {
             None
         }
@@ -1135,19 +1129,6 @@ fn without_trailing_slash(path: &str) -> &str {
         path.strip_suffix('/').unwrap_or(path)
     } else {
         path
-    }
-}
-
-/// The larger of two doubles: NaN wins, and 0.0 is above -0.0.
-fn java_max(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else if a == b {
-        if a.is_sign_negative() { b } else { a }
-    } else if a > b {
-        a
-    } else {
-        b
     }
 }
 
@@ -1247,6 +1228,11 @@ pub struct AgentLiveMatchResult {
 pub struct AgentPath;
 
 impl AgentPath {
+    /// What follows the last `/`, as written; all of a path without one.
+    pub fn name(path: &str) -> &str {
+        path.rsplit('/').next().unwrap_or(path)
+    }
+
     pub fn last_component(path: &str) -> String {
         let clean = Self::standardized(path);
         if clean == "/" {

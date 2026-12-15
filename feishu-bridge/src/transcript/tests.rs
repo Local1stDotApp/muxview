@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use muxview_core::{
     ClaudeTranscriptRules, Json, JsonVal, SessionTranscriptAgent,
-    SessionTranscriptBackgroundTaskKind, SessionTranscriptScanner, TranscriptFold, kt,
+    SessionTranscriptBackgroundTaskKind, SessionTranscriptScanner, TranscriptFold, time,
 };
 use serde_json::{Value, json};
 
@@ -344,7 +344,7 @@ fn log_times_read_as_iso_8601() {
         ("2026-11-13T15:50:11", None),
         ("2026-11-13T15:50:11.Z", None),
     ] {
-        assert_eq!(kt::instant_parse_millis(text), expected, "{text:?}");
+        assert_eq!(time::parse_millis(text), expected, "{text:?}");
     }
 
     // A time that doesn't read leaves the turn's start where it was.
@@ -830,7 +830,7 @@ fn a_notice_starts_a_turn_but_is_not_taken_back() {
     let noticed = read(&lines).expect("a conversation");
     assert_eq!(
         noticed.run.prompt_at_millis,
-        kt::instant_parse_millis("2026-11-14T12:00:00Z")
+        time::parse_millis("2026-11-14T12:00:00Z")
     );
 
     // A typed message after the same line the notice followed does not drop
@@ -839,7 +839,7 @@ fn a_notice_starts_a_turn_but_is_not_taken_back() {
     let thanked = read(&lines).expect("a conversation");
     assert_eq!(
         thanked.run.prompt_at_millis,
-        kt::instant_parse_millis("2026-11-14T12:00:05Z")
+        time::parse_millis("2026-11-14T12:00:05Z")
     );
     assert_eq!(thanked.taken_back_messages, 0);
     // Without a summary nothing is shown (spec/transcripts/cases.json).

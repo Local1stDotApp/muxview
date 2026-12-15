@@ -14,7 +14,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{KeyInit, Mac};
 use indexmap::IndexMap;
-use muxview_core::kt;
+use muxview_core::time;
 use std::collections::HashMap;
 use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -48,7 +48,7 @@ impl Auth {
     pub const LOCKOUT_MILLIS: i64 = 10 * 60 * 1_000;
 
     pub fn new(token: &str, store: Option<PathBuf>) -> Auth {
-        Auth::with_clock(token, store, Box::new(kt::now_millis))
+        Auth::with_clock(token, store, Box::new(time::now_millis))
     }
 
     pub fn with_clock(token: &str, store: Option<PathBuf>, now: Clock) -> Auth {
@@ -116,7 +116,7 @@ impl Auth {
     /// Whether a bearer token in the Authorization header is the token.
     pub fn bearer(&self, header: Option<&str>) -> bool {
         match header.and_then(|header| header.strip_prefix("Bearer ")) {
-            Some(presented) => self.matches(kt::trim(presented)),
+            Some(presented) => self.matches(presented.trim()),
             None => false,
         }
     }
@@ -179,7 +179,7 @@ impl Auth {
         let Ok(bytes) = std::fs::read(path) else {
             return;
         };
-        let text = kt::string_from_utf8(&bytes);
+        let text = String::from_utf8_lossy(&bytes).into_owned();
         let lines = reader_lines(&text);
         if lines.first().copied() != Some(self.header.as_str()) {
             return;
@@ -191,7 +191,7 @@ impl Auth {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         for line in &lines[1..] {
             let parts: Vec<&str> = line.split(' ').collect();
-            let Some(until) = parts.get(1).and_then(|until| kt::to_long_or_null(until)) else {
+            let Some(until) = parts.get(1).and_then(|until| until.parse::<i64>().ok()) else {
                 continue;
             };
             if parts.len() == 2 && until > time {

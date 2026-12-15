@@ -4,7 +4,7 @@
 //! Attachments.kt.
 
 use http::StatusCode;
-use muxview_core::{AgentAttachments, AgentError, kt};
+use muxview_core::{AgentAttachments, AgentError};
 
 use crate::api::{Call, WebError, WebState, denied, handled, io, target};
 use crate::header_values::{self, ContentType};
@@ -107,7 +107,10 @@ impl Uploads {
         let raw = raw.unwrap_or_default();
         // Ktor's reader looks at the header as sent: the last of several
         // types passed above, but the first has to be multipart.
-        if !kt::starts_with_ignore_case(&raw, "multipart/") {
+        if !raw
+            .get(..10)
+            .is_some_and(|start| start.eq_ignore_ascii_case("multipart/"))
+        {
             return Err(other(format!(
                 "Content type {content_type} is not supported"
             )));
@@ -187,7 +190,7 @@ impl Uploads {
     /// bytes as they are; a name that comes in as one character a byte is
     /// read again as UTF-8, and one that isn't UTF-8 is left as it came.
     pub fn name(sent: Option<&str>) -> String {
-        let raw = kt::trim(sent.unwrap_or(""));
+        let raw = sent.unwrap_or("").trim();
         let latin = raw.chars().all(|c| u32::from(c) < 0x100);
         let name = if !raw.is_empty() && latin && raw.chars().any(|c| u32::from(c) >= 0x80) {
             let bytes: Vec<u8> = raw.chars().map(|c| u32::from(c) as u8).collect();

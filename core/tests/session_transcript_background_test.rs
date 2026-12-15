@@ -139,12 +139,12 @@ fn a_notice_starts_a_turn_but_is_not_taken_back() {
     ]);
     // The notice starts a turn: the working line is timed from it.
     assert_eq!(
-        kt::instant_parse_millis("2026-11-14T12:00:00Z"),
+        time::parse_millis("2026-11-14T12:00:00Z"),
         parse(&lines[..lines.len() - 1]).run.prompt_at_millis
     );
     let read = parse(&lines);
     assert_eq!(
-        kt::instant_parse_millis("2026-11-14T12:00:05Z"),
+        time::parse_millis("2026-11-14T12:00:05Z"),
         read.run.prompt_at_millis
     );
     assert_eq!(0, read.taken_back_messages);

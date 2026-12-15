@@ -267,7 +267,7 @@ fn a_new_codex_thread_moves_the_conversation_to_its_terminal() {
     agent.agent = Some("claude".into());
     garden
         .conversation
-        .follow_fresh_thread(&agent, kt::now_millis());
+        .follow_fresh_thread(&agent, time::now_millis());
     assert!(garden.conversation.moving());
     let found = garden.look();
     assert_eq!(
@@ -286,7 +286,7 @@ fn a_new_conversation_from_a_slash_command_is_looked_for_off_the_callers_thread(
     let agent = HerdrAgent::new("w1:p3");
     let follow = garden
         .conversation
-        .follow_if_new(&agent, "/clear", kt::now_millis());
+        .follow_if_new(&agent, "/clear", time::now_millis());
     assert!(follow.is_some());
     assert!(garden.conversation.moving());
     assert!(garden.look().following);
@@ -298,7 +298,7 @@ fn a_new_conversation_from_a_slash_command_is_looked_for_off_the_callers_thread(
     assert!(
         garden
             .conversation
-            .follow_if_new(&agent, "Water them", kt::now_millis())
+            .follow_if_new(&agent, "Water them", time::now_millis())
             .is_none()
     );
 }

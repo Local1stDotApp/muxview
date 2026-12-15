@@ -168,7 +168,7 @@ fn a_cookie_hashes_to_the_line_the_kotlin_server_wrote() {
 }
 
 #[test]
-fn the_bearer_header_is_read_as_the_kotlin_server_reads_it() {
+fn the_bearer_header_takes_space_around_the_token() {
     let auth = Auth::new("correct-horse", None);
     let rows = fixture_json("bearers.json");
     assert_eq!(rows.arr().len(), 18);
