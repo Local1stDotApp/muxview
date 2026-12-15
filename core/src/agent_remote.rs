@@ -1443,7 +1443,7 @@ impl AgentRemote {
                     .and_then(|object| {
                         object
                             .get("address")
-                            .and_then(JsonVal::as_str)
+                            .and_then(Json::as_str)
                             .map(str::to_string)
                     })
                     .unwrap_or_default();
@@ -1464,10 +1464,7 @@ impl AgentRemote {
                     .map(Some);
             }
         };
-        let address = opened
-            .get("address")
-            .and_then(JsonVal::as_str)
-            .unwrap_or("");
+        let address = opened.get("address").and_then(Json::as_str).unwrap_or("");
         if address.is_empty() {
             return Err(AgentError::herdr(
                 HerdrError::NO_REPLY,
@@ -1494,14 +1491,14 @@ impl AgentRemote {
         let line = HerdrCore::command_line(kind, arguments);
         let opened =
             Rex::json_object(&self.run(&Rex::open(name, label, cwd, &format!("{line}\r")), 30)?)?;
-        let block = opened.get("block").and_then(JsonVal::as_str).unwrap_or("");
+        let block = opened.get("block").and_then(Json::as_str).unwrap_or("");
         if block.is_empty() {
             return Err(AgentError::herdr(
                 HerdrError::NO_REPLY,
                 "Rex opened no terminal",
             ));
         }
-        if opened.get("existing").and_then(JsonVal::as_bool) != Some(true) {
+        if opened.get("existing").and_then(Json::as_bool) != Some(true) {
             return self.await_agent(TerminalRuntime::Rex, kind, block, known, true, || Ok(()));
         }
         // XFiles' terminal for this session is still there; its agent quit

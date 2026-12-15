@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use muxview_core::json::JsonVal;
+use muxview_core::json::Json;
 use muxview_core::{AgentCommand, AgentCompletionItem, AgentFileSearch, AgentHome, Result, time};
 
 use crate::hosts::Host;
@@ -164,7 +164,7 @@ impl Completions {
     }
 
     /// One row as the page reads it.
-    pub fn row(item: &AgentCompletionItem) -> JsonVal {
+    pub fn row(item: &AgentCompletionItem) -> Json {
         obj! {
             "label" => &item.label,
             "detail" => &item.detail,

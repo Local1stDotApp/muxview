@@ -145,7 +145,7 @@ fn ranges_for_highlighting() {
 }
 
 /// `this[key]!!`.
-fn member<'a>(value: &'a JsonVal, key: &str) -> &'a JsonVal {
+fn member<'a>(value: &'a Json, key: &str) -> &'a Json {
     value
         .get(key)
         .unwrap_or_else(|| panic!("the sample has no {key}"))
@@ -156,14 +156,22 @@ fn shared_samples() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../spec/find/cases.json");
     let text = std::fs::read_to_string(path).expect("spec/find is next to core/");
     let spec = Json::parse(&text).expect("cases.json parses");
-    for sample in member(&spec, "cases").arr() {
-        let name = member(sample, "name").str();
-        let needle = member(sample, "needle").str();
-        let text = member(sample, "text").str();
+    for sample in member(&spec, "cases").as_array().unwrap_or_default() {
+        let name = member(sample, "name").text();
+        let needle = member(sample, "needle").text();
+        let text = member(sample, "text").text();
         let ranges: Vec<std::ops::Range<i32>> = member(sample, "ranges")
-            .arr()
+            .as_array()
+            .unwrap_or_default()
             .iter()
-            .map(|pair| pair.arr()[0].long() as i32..pair.arr()[1].long() as i32)
+            .map(|pair| {
+                pair.as_array().unwrap_or_default()[0]
+                    .to_i64()
+                    .unwrap_or_default() as i32
+                    ..pair.as_array().unwrap_or_default()[1]
+                        .to_i64()
+                        .unwrap_or_default() as i32
+            })
             .collect();
         assert_eq!(TranscriptSearch::ranges(&needle, &text), ranges, "{name}");
         assert_eq!(

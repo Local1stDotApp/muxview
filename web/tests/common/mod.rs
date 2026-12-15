@@ -2,7 +2,7 @@
 
 #![allow(dead_code)]
 
-use muxview_core::json::{Json, JsonVal};
+use muxview_core::json::Json;
 use russh::keys::PublicKey;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,7 +17,7 @@ pub fn fixture(name: &str) -> String {
     std::fs::read_to_string(fixture_path(name)).expect("fixture")
 }
 
-pub fn fixture_json(name: &str) -> JsonVal {
+pub fn fixture_json(name: &str) -> Json {
     Json::parse(&fixture(name)).expect("fixture JSON")
 }
 

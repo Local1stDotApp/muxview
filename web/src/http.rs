@@ -26,11 +26,13 @@ use hyper::body::Incoming;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
-use muxview_core::json::{Json, ToJson};
+use muxview_core::json::Json;
 use regex::Regex;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
+
+use crate::obj;
 
 /// The headers every answer carries first, in this order.
 const SECURITY_HEADERS: [(&str, &str); 4] = [
@@ -366,8 +368,8 @@ impl Reply {
     }
 
     /// A JSON answer: never cached.
-    pub fn json<T: ToJson + ?Sized>(status: StatusCode, value: &T) -> Reply {
-        Reply::json_text(status, Json::stringify(value))
+    pub fn json(status: StatusCode, value: &Json) -> Reply {
+        Reply::json_text(status, value.to_string())
     }
 
     /// `call.json` with the JSON already written.
@@ -379,7 +381,10 @@ impl Reply {
 
     /// An error answer: `{"error":…,"code":…}`.
     pub fn fail(status: StatusCode, message: &str, code: Option<&str>) -> Reply {
-        Reply::json_text(status, Json::obj(&[("error", &message), ("code", &code)]))
+        Reply::json_text(
+            status,
+            obj! { "error" => message, "code" => code }.to_string(),
+        )
     }
 
     pub fn with_header(mut self, name: HeaderName, value: HeaderValue) -> Reply {

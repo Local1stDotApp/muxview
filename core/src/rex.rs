@@ -122,12 +122,12 @@ impl Rex {
     /// the same command byte for byte.
     pub fn args(fields: &IndexMap<String, String>) -> String {
         let mut sorted: Vec<(&String, &String)> = fields.iter().collect();
-        sorted.sort_by(|a, b| a.0.cmp(b.0));
-        let sorted: IndexMap<&str, &str> = sorted
+        sorted.sort();
+        let object: JsonObject = sorted
             .into_iter()
-            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .map(|(key, value)| (key.clone(), value.into()))
             .collect();
-        AgentShell::quote(&Json::stringify(&sorted))
+        AgentShell::quote(&Json::Object(object).to_string())
     }
 
     pub fn get(block: &str) -> String {
@@ -225,9 +225,9 @@ impl Rex {
     /// The JSON object `rex` printed. A
     /// failed `rex` prints `xf-rex-error <exit status> <message>`; a script's
     /// own errors come as `{"error":{"kind":…,"message":…}}`.
-    pub fn json_object(output: &str) -> Result<JsonValObj> {
+    pub fn json_object(output: &str) -> Result<JsonObject> {
         let mut saw_missing = false;
-        let mut found: Option<JsonValObj> = None;
+        let mut found: Option<JsonObject> = None;
         let failed = format!("{} ", Self::FAILED);
         for raw in AgentText::lines(output, true) {
             let line = AgentText::trim_spaces(raw);
@@ -373,18 +373,18 @@ impl Rex {
 
     /// A JSON list as Lua returns it: an empty one comes as `{}`. (Borrows
     /// the objects rather than copying them.)
-    pub fn list(value: Option<&JsonVal>) -> Vec<&JsonValObj> {
-        let Some(items) = value.and_then(JsonVal::as_arr) else {
+    pub fn list(value: Option<&Json>) -> Vec<&JsonObject> {
+        let Some(items) = value.and_then(Json::as_array) else {
             return Vec::new();
         };
         items
             .iter()
-            .map(JsonVal::as_obj)
+            .map(Json::as_object)
             .collect::<Option<Vec<_>>>()
             .unwrap_or_default()
     }
 
-    pub fn agent_from(block: &JsonValObj) -> Option<HerdrAgent> {
+    pub fn agent_from(block: &JsonObject) -> Option<HerdrAgent> {
         let id = string(block.get("block")).filter(|id| !id.is_empty())?;
         let foreground = object_of(block.get("foreground"));
         let record = Self::root_record(block.get("status"));
@@ -409,7 +409,7 @@ impl Rex {
                 .map(str::to_string),
             process_id: foreground
                 .and_then(|f| f.get("pid"))
-                .and_then(JsonVal::as_num)
+                .and_then(Json::as_f64)
                 .map(|pid| pid as i32),
             ..HerdrAgent::new(id)
         })
@@ -417,7 +417,7 @@ impl Rex {
 
     /// The record a program reports without an id, its own state; others are
     /// its workers'.
-    pub fn root_record(status: Option<&JsonVal>) -> Option<&JsonValObj> {
+    pub fn root_record(status: Option<&Json>) -> Option<&JsonObject> {
         let map = object_of(status)?;
         Self::list(map.get("records"))
             .into_iter()
@@ -430,7 +430,7 @@ impl Rex {
     /// Only a record of the program in front itself counts: Rex keeps a
     /// `done` or `error` record after its program exits, and a shell at its
     /// prompt runs no agent.
-    pub fn kind(record: Option<&JsonValObj>, foreground: Option<&JsonValObj>) -> Option<AgentKind> {
+    pub fn kind(record: Option<&JsonObject>, foreground: Option<&JsonObject>) -> Option<AgentKind> {
         let foreground = foreground?;
         if let Some(kind) = Self::program_kind(foreground) {
             return Some(kind);
@@ -439,8 +439,8 @@ impl Rex {
         let app = string(record.get("effective_app").or_else(|| record.get("app")))?;
         let owner = object_of(record.get("owner"))
             .and_then(|owner| owner.get("pid"))
-            .and_then(JsonVal::as_num)?;
-        let pid = foreground.get("pid").and_then(JsonVal::as_num)?;
+            .and_then(Json::as_f64)?;
+        let pid = foreground.get("pid").and_then(Json::as_f64)?;
         if owner as i32 != pid as i32 {
             return None;
         }
@@ -450,7 +450,7 @@ impl Rex {
     /// The agent the program in front is, by its file names: the script an
     /// interpreter runs (`node …/bin/claude`), the name it was started under
     /// (a Claude Code is a file named for its version), its executable.
-    pub fn program_kind(foreground: &JsonValObj) -> Option<AgentKind> {
+    pub fn program_kind(foreground: &JsonObject) -> Option<AgentKind> {
         for key in ["script", "argv0", "name", "invoked_path", "path"] {
             let Some(value) = string(foreground.get(key)).filter(|value| !value.is_empty()) else {
                 continue;
@@ -471,7 +471,7 @@ impl Rex {
     /// A shell, as far as Rex tells: it names the script an interpreter such
     /// as `node` runs, but not one `bash` runs, which reads as a shell too.
     /// For a terminal whose agent is not found.
-    pub fn is_shell(foreground: &JsonValObj) -> bool {
+    pub fn is_shell(foreground: &JsonObject) -> bool {
         if foreground.get("script").is_some() {
             return false;
         }
@@ -487,7 +487,7 @@ impl Rex {
 
     /// What the agent's own record says it does; a record of another
     /// program's says nothing of it.
-    pub fn status(record: Option<&JsonValObj>, kind: AgentKind) -> HerdrAgentStatus {
+    pub fn status(record: Option<&JsonObject>, kind: AgentKind) -> HerdrAgentStatus {
         let Some(record) = record else {
             return HerdrAgentStatus::Unknown;
         };
@@ -511,15 +511,15 @@ fn without_extension(file: &str) -> &str {
 
 /// The line as a JSON object; `None` for a line that is not JSON, which is
 /// only a banner.
-fn parse_object(line: &str) -> Option<JsonValObj> {
-    Json::parse(line).ok().and_then(JsonVal::into_obj)
+fn parse_object(line: &str) -> Option<JsonObject> {
+    Json::parse(line).ok().and_then(Json::into_object)
 }
 
-fn object_of(value: Option<&JsonVal>) -> Option<&JsonValObj> {
-    value.and_then(JsonVal::as_obj)
+fn object_of(value: Option<&Json>) -> Option<&JsonObject> {
+    value.and_then(Json::as_object)
 }
 
 /// A string and nothing coerced into one.
-fn string(value: Option<&JsonVal>) -> Option<&str> {
-    value.and_then(JsonVal::as_str)
+fn string(value: Option<&Json>) -> Option<&str> {
+    value.and_then(Json::as_str)
 }

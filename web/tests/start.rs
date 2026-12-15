@@ -5,7 +5,7 @@ mod common;
 
 use std::sync::Arc;
 
-use muxview_core::json::JsonVal;
+use muxview_core::json::Json;
 use muxview_core::{AgentHome, AgentKind, AgentStartOptions};
 use muxview_web::config::HostConfig;
 use muxview_web::hosts::{Host, terminal_id};
@@ -13,8 +13,13 @@ use muxview_web::known_hosts::KnownHostsFile;
 use muxview_web::streams::SessionStreams;
 use muxview_web::views::start_choices;
 
-fn strings(value: &JsonVal) -> Vec<String> {
-    value.arr().iter().map(JsonVal::str).collect()
+fn strings(value: &Json) -> Vec<String> {
+    value
+        .as_array()
+        .unwrap_or_default()
+        .iter()
+        .map(Json::text)
+        .collect()
 }
 
 #[test]
@@ -24,14 +29,18 @@ fn claude_code_offers_its_modes_models_and_efforts() {
         AgentStartOptions::MODES,
         strings(choices.get("modes").unwrap())
     );
-    let models = choices.get("models").unwrap().arr();
+    let models = choices
+        .get("models")
+        .unwrap()
+        .as_array()
+        .unwrap_or_default();
     let ids: Vec<String> = models
         .iter()
-        .map(|model| model.get("id").unwrap().str())
+        .map(|model| model.get("id").unwrap().text())
         .collect();
     assert_eq!(AgentStartOptions::MODELS, ids);
     // The page names Claude Code's models itself.
-    assert!(models[0].get("title").is_none_or(JsonVal::is_null));
+    assert!(models[0].get("title").is_none_or(Json::is_null));
     let efforts = choices.get("efforts").unwrap();
     assert_eq!(
         AgentStartOptions::EFFORTS,
@@ -46,7 +55,14 @@ fn codex_without_its_list_offers_no_model_and_its_own_efforts() {
         AgentStartOptions::CODEX_MODES,
         strings(choices.get("modes").unwrap())
     );
-    assert!(choices.get("models").unwrap().arr().is_empty());
+    assert!(
+        choices
+            .get("models")
+            .unwrap()
+            .as_array()
+            .unwrap_or_default()
+            .is_empty()
+    );
     let efforts = choices.get("efforts").unwrap();
     assert_eq!(
         AgentStartOptions::CODEX_EFFORTS,

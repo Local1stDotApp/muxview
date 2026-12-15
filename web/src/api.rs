@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use http::{Method, StatusCode};
 use indexmap::{IndexMap, IndexSet};
-use muxview_core::json::{Json, JsonVal};
+use muxview_core::json::Json;
 use muxview_core::{
     AgentError, AgentHome, AgentKind, AgentLiveState, AgentScreens, AgentSession, AgentSessionScan,
     AgentStartOptions, ClaudeScreens, ClaudeScreensSideQuestion, CodexCommandOutput,
@@ -538,7 +538,7 @@ async fn login(state: &WebState, mut call: Call) -> Reply {
     let text = call.request.text().await;
     let token = Json::parse(&text)
         .ok()
-        .and_then(|body| body.get("token").map(|token| token.str()))
+        .and_then(|body| body.get("token").map(|token| token.text()))
         .unwrap_or_default();
     if !state.auth.matches(&token) {
         state.auth.failed(&client);
@@ -629,7 +629,7 @@ async fn save_draft(state: &WebState, mut call: Call) -> Reply {
     let Some(text) = body
         .as_ref()
         .and_then(|body| body.get("text"))
-        .and_then(JsonVal::as_str)
+        .and_then(Json::as_str)
     else {
         return Reply::fail(StatusCode::BAD_REQUEST, "No text", None);
     };
@@ -727,7 +727,7 @@ pub(crate) async fn target(state: &WebState, call: &Call) -> Result<(Arc<Host>, 
 }
 
 /// The request's body as JSON; None when it is not JSON.
-pub(crate) async fn body(call: &mut Call) -> Option<JsonVal> {
+pub(crate) async fn body(call: &mut Call) -> Option<Json> {
     Json::parse(&call.request.text().await).ok()
 }
 
@@ -864,8 +864,8 @@ fn herdr_word(host: &Host, state: Option<&AgentLiveState>) -> &'static str {
 
 /// What a session list shows besides its rows: whether Herdr runs there,
 /// and the running agents whose log is not listed.
-fn list_state(host: &Host, state: Option<&AgentLiveState>, live: Option<&ListLive>) -> JsonVal {
-    let others: Vec<JsonVal> = live
+fn list_state(host: &Host, state: Option<&AgentLiveState>, live: Option<&ListLive>) -> Json {
+    let others: Vec<Json> = live
         .map(|live| {
             live.others
                 .iter()
@@ -880,11 +880,11 @@ fn list_state(host: &Host, state: Option<&AgentLiveState>, live: Option<&ListLiv
 }
 
 /// Adds `more`'s fields after `base`'s.
-fn plus(base: JsonVal, more: JsonVal) -> JsonVal {
+fn plus(base: Json, more: Json) -> Json {
     match (base, more) {
-        (JsonVal::Obj(mut base), JsonVal::Obj(more)) => {
+        (Json::Object(mut base), Json::Object(more)) => {
             base.extend(more);
-            JsonVal::Obj(base)
+            Json::Object(base)
         }
         (base, _) => base,
     }
@@ -918,11 +918,11 @@ fn close_idle_tabs(host: &Arc<Host>, home: &AgentHome) {
 pub(crate) fn start_options(
     host: &Host,
     home: &AgentHome,
-    body: Option<&JsonVal>,
+    body: Option<&Json>,
 ) -> AgentStartOptions {
     let pick = |key: &str| {
         body.and_then(|body| body.get(key))
-            .map(|value| value.str())
+            .map(|value| value.text())
             .filter(|value| !value.is_empty())
     };
     let options = AgentStartOptions {
@@ -965,7 +965,7 @@ async fn agents(state: &WebState, call: &Call) -> Reply {
     handled(
         call,
         looked.map(|(homes, live)| {
-            let agents: Vec<JsonVal> = match &live {
+            let agents: Vec<Json> = match &live {
                 Some(AgentLiveState::Running { agents }) => {
                     agents.iter().map(views::agent).collect()
                 }
@@ -1009,7 +1009,7 @@ async fn sessions(state: &WebState, call: &Call) -> Reply {
     };
     let reply = looked.map(|(sessions, live_state, live)| {
         let names = views::project_names(&sessions);
-        let rows: Vec<JsonVal> = sessions
+        let rows: Vec<Json> = sessions
             .iter()
             .map(|session| {
                 let agent = live
@@ -1061,7 +1061,7 @@ async fn live(state: &WebState, call: &Call) -> Reply {
         .await
     };
     let reply = looked.map(|(live_state, live)| {
-        let mut rows = muxview_core::json::JsonValObj::new();
+        let mut rows = muxview_core::json::JsonObject::new();
         if let Some(live) = &live {
             for (id, agent) in &live.by_session {
                 rows.insert(
@@ -1141,7 +1141,7 @@ async fn start(state: &WebState, mut call: Call) -> Reply {
             let asked = body
                 .as_ref()
                 .and_then(|body| body.get("cwd"))
-                .map(|cwd| cwd.str())
+                .map(|cwd| cwd.text())
                 .filter(|cwd| !cwd.is_empty());
             // A folder the agent has worked in, or the home folder: no path
             // typed on the page.
@@ -1200,16 +1200,16 @@ async fn details(state: &WebState, mut call: Call) -> Reply {
     };
     let ids: IndexSet<String> = body(&mut call)
         .await
-        .and_then(|body| body.get("ids").and_then(JsonVal::as_arr).cloned())
+        .and_then(|body| body.get("ids")?.as_array().map(<[Json]>::to_vec))
         .unwrap_or_default()
         .iter()
-        .map(JsonVal::str)
+        .map(Json::text)
         .collect();
     let found = io(move || {
         let (live, found) = together(|| host.live_agents(home.kind), || host.details(&home, &ids));
         let found = found?;
         let names = views::project_names(&host.known(&home)?);
-        let rows: Vec<JsonVal> = found
+        let rows: Vec<Json> = found
             .iter()
             .map(|session| {
                 views::session(session, live.get(&session.id.to_lowercase()), &names, None)
@@ -1246,12 +1246,12 @@ pub(crate) fn take_utf16(text: &str, n: usize) -> String {
 /// The stream the body names, if it shows this session.
 pub(crate) fn shown_stream(
     state: &WebState,
-    body: Option<&JsonVal>,
+    body: Option<&Json>,
     host: &Host,
     kind: AgentKind,
     id: &str,
 ) -> Option<Arc<SessionStream>> {
-    let named = body?.get("stream")?.str();
+    let named = body?.get("stream")?.text();
     state
         .streams
         .get(&named)
@@ -1284,7 +1284,7 @@ async fn events(state: &Arc<WebState>, call: &Call) -> Reply {
     let (sender, receiver) = tokio::sync::mpsc::channel::<bytes::Bytes>(16);
     let state = state.clone();
     tokio::spawn(async move {
-        let hello = Json::obj(&[("stream", &stream.id), ("host", &host.config.name)]);
+        let hello = obj! { "stream" => &stream.id, "host" => &host.config.name }.to_string();
         let hello = SseEvent::with_id("hello", hello, &stream.id);
         let mut quiet = 0u32;
         // The first look follows the hello at once; only then does the stream
@@ -1301,7 +1301,7 @@ async fn events(state: &Arc<WebState>, call: &Call) -> Reply {
                 Ok(None) => break,
                 Err(error) => vec![SseEvent::new(
                     "problem",
-                    Json::obj(&[("error", &error.message())]),
+                    obj! { "error" => error.message() }.to_string(),
                 )],
             };
             let mut text: String = events.iter().map(SseEvent::text).collect();
@@ -1347,7 +1347,7 @@ async fn earlier(state: &WebState, mut call: Call) -> Reply {
     // answers.
     let matching = body(&mut call)
         .await
-        .and_then(|body| body.get("matching").map(JsonVal::str))
+        .and_then(|body| body.get("matching").map(Json::text))
         .map(|matching| matching.trim().to_string())
         .filter(|matching| !matching.is_empty())
         .map(|matching| take_utf16(&matching, crate::searching::MAX_QUERY));
@@ -1386,7 +1386,7 @@ async fn send(state: &Arc<WebState>, mut call: Call) -> Reply {
     let text = body
         .as_ref()
         .and_then(|body| body.get("text"))
-        .map(JsonVal::str)
+        .map(Json::text)
         .unwrap_or_default();
     if text.trim().is_empty() {
         return Reply::fail(StatusCode::BAD_REQUEST, "There is nothing to send", None);
@@ -1407,7 +1407,7 @@ async fn send(state: &Arc<WebState>, mut call: Call) -> Reply {
         let nonce = body
             .as_ref()
             .and_then(|body| body.get("nonce"))
-            .map(|nonce| take_utf16(&nonce.str(), 64))
+            .map(|nonce| take_utf16(&nonce.text(), 64))
             .filter(|nonce| !nonce.is_empty());
         stream.add(&text, nonce.as_deref())
     });
@@ -1482,14 +1482,14 @@ async fn keys(state: &Arc<WebState>, mut call: Call) -> Reply {
     let key = body
         .as_ref()
         .and_then(|body| body.get("key"))
-        .map(JsonVal::str)
+        .map(Json::text)
         .unwrap_or_default();
     // A row of Claude Code's dialog drawn natively: its place in the list.
     let choice = body
         .as_ref()
         .and_then(|body| body.get("choice"))
         .and_then(|position| match position {
-            JsonVal::Num(position) => Some(*position as i32),
+            Json::Number(position) => Some(*position as i32),
             _ => None,
         });
     let kind = home.kind;
@@ -1652,7 +1652,7 @@ async fn took_back(state: &WebState, mut call: Call) -> Reply {
     let text = body
         .as_ref()
         .and_then(|body| body.get("text"))
-        .map(JsonVal::str)
+        .map(Json::text)
         .unwrap_or_default();
     let Some(stream) = stream.filter(|_| !text.trim().is_empty()) else {
         return Reply::fail(StatusCode::BAD_REQUEST, "Nothing was taken back", None);
@@ -1808,7 +1808,7 @@ async fn project(state: &WebState, call: &Call) -> Reply {
             });
         };
         let none = IndexMap::new();
-        let sessions: Vec<JsonVal> = project
+        let sessions: Vec<Json> = project
             .sessions
             .iter()
             .map(|session| {
@@ -1883,7 +1883,7 @@ async fn complete(state: &Arc<WebState>, call: &Call) -> Reply {
     handled(
         call,
         items.map(|items| {
-            let rows: Vec<JsonVal> = items.iter().map(Completions::row).collect();
+            let rows: Vec<Json> = items.iter().map(Completions::row).collect();
             Reply::json(StatusCode::OK, &obj! { "items" => rows })
         }),
     )

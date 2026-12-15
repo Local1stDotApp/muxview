@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use bytes::Bytes;
 use http::StatusCode;
-use muxview_core::json::{Json, JsonVal};
+use muxview_core::json::Json;
 use muxview_core::{AgentSession, AgentSessionSearch, text};
 
 use crate::api::{Call, WebState, denied, io, target};
@@ -19,16 +19,16 @@ use crate::obj;
 /// A longer query is not a search a person typed.
 pub const MAX_QUERY: usize = 200;
 
-pub fn progress(searched: usize, total: usize, hits: Vec<JsonVal>) -> String {
-    Json::stringify(&obj! { "hits" => hits, "searched" => searched, "total" => total }) + "\n"
+pub fn progress(searched: usize, total: usize, hits: Vec<Json>) -> String {
+    (obj! { "hits" => hits, "searched" => searched, "total" => total }).to_string() + "\n"
 }
 
 pub fn done() -> String {
-    Json::stringify(&obj! { "done" => true }) + "\n"
+    (obj! { "done" => true }).to_string() + "\n"
 }
 
 pub fn failed(message: &str) -> String {
-    Json::stringify(&obj! { "error" => message }) + "\n"
+    (obj! { "error" => message }).to_string() + "\n"
 }
 
 /// The sessions a batch's hits belong to, each once, with the words around
@@ -37,7 +37,7 @@ pub fn hits(
     found: &[(String, String)],
     by_path: &HashMap<String, AgentSession>,
     seen: &mut HashSet<String>,
-) -> Vec<JsonVal> {
+) -> Vec<Json> {
     found
         .iter()
         .filter_map(|(path, snippet)| {

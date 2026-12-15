@@ -782,7 +782,7 @@ impl SessionTranscriptScanner {
         let Some(text) = decode_utf8(bytes) else {
             return;
         };
-        let Some(JsonVal::Obj(line)) = parse_json(text) else {
+        let Some(Json::Object(line)) = parse_json(text) else {
             return;
         };
         let Some(kind) = line.get("type").string() else {
@@ -813,7 +813,7 @@ impl SessionTranscriptScanner {
                 // Grok's log opens with its system prompt, as a line of its
                 // own.
                 if line.get("subtype").is_none()
-                    && matches!(line.get("content"), Some(JsonVal::Str(_)))
+                    && matches!(line.get("content"), Some(Json::String(_)))
                 {
                     self.claim(Agent::Grok);
                     return;
@@ -994,7 +994,7 @@ impl SessionTranscriptScanner {
     /// A line of Grok's `chat_history.jsonl`: the messages it sends the
     /// model, as the model takes them. The person's words come wrapped in
     /// `<user_query>`, among `user` lines of context Grok writes itself.
-    fn grok_line(&mut self, line: &JsonValObj, kind: &str) {
+    fn grok_line(&mut self, line: &JsonObject, kind: &str) {
         self.claim(Agent::Grok);
         match kind {
             "user" => {
@@ -1123,7 +1123,7 @@ impl SessionTranscriptScanner {
     /// A step of an Antigravity CLI conversation, as its
     /// `transcript_full.jsonl` keeps it: what was asked, what the model said
     /// and called, what each call gave back.
-    fn agy_step(&mut self, step: &JsonValObj, kind: &str) {
+    fn agy_step(&mut self, step: &JsonObject, kind: &str) {
         self.claim(Agent::Antigravity);
         match kind {
             "USER_INPUT" => {
@@ -1296,7 +1296,7 @@ impl SessionTranscriptScanner {
     /// commands typed into it, its notices (the API retrying), the recap it
     /// writes while the person is away, how long each turn took and stop
     /// hooks that had something to say.
-    fn claude_system(&mut self, line: &JsonValObj) {
+    fn claude_system(&mut self, line: &JsonObject) {
         if line.get("isSidechain").is_true() {
             return;
         }
@@ -1372,7 +1372,7 @@ impl SessionTranscriptScanner {
     /// Drops what a message Claude Code took back left, once a typed message
     /// follows the same line as it. Logs without `parentUuid` (older ones,
     /// hand-made ones) are read as they are.
-    fn take_back(&mut self, before: &JsonValObj) {
+    fn take_back(&mut self, before: &JsonObject) {
         let Some(uuid) = before.get("uuid").string() else {
             return;
         };
@@ -1403,7 +1403,7 @@ impl SessionTranscriptScanner {
             .insert(key, (uuid.to_string(), self.main_entries.len() as i32));
     }
 
-    fn claude_message(&mut self, line: &JsonValObj, message: &JsonValObj, role: &str) {
+    fn claude_message(&mut self, line: &JsonObject, message: &JsonObject, role: &str) {
         // Notes the client wrote for the model are not the conversation.
         // Another session's message is marked so too, and Claude Code shows
         // it all the same ("› Message from @…").
@@ -1427,7 +1427,7 @@ impl SessionTranscriptScanner {
         self.on_sidechain = false;
     }
 
-    fn claude_message_content(&mut self, line: &JsonValObj, message: &JsonValObj, role: &str) {
+    fn claude_message_content(&mut self, line: &JsonObject, message: &JsonObject, role: &str) {
         let kind = if role == "user" {
             Kind::User
         } else {
@@ -1533,7 +1533,7 @@ impl SessionTranscriptScanner {
         }
     }
 
-    fn claude_tool_use(&mut self, block: &JsonValObj) {
+    fn claude_tool_use(&mut self, block: &JsonObject) {
         let name = block.get("name").string().unwrap_or("tool");
         let input_value = block.get("input");
         let input = input_value.object();
@@ -1585,7 +1585,7 @@ impl SessionTranscriptScanner {
         self.add_entry(tool(shown_name), text, None, id.map(str::to_string), false);
     }
 
-    fn claude_tool_result(&mut self, line: &JsonValObj, block: &JsonValObj) {
+    fn claude_tool_result(&mut self, line: &JsonObject, block: &JsonObject) {
         let failed = block.get("is_error").is_true();
         let mut text = Self::result_text(block.get("content"));
         let id = block.get("tool_use_id").string();
@@ -1622,7 +1622,7 @@ impl SessionTranscriptScanner {
     /// logs it as an attachment to that step rather than as a user line.
     /// Task notifications and messages from other sessions arrive the same
     /// way, and read as they do on a line of their own.
-    fn claude_queued_command(&mut self, line: &JsonValObj, attachment: &JsonValObj) {
+    fn claude_queued_command(&mut self, line: &JsonObject, attachment: &JsonObject) {
         let notice = if line.get("isSidechain").is_true() {
             None
         } else {
@@ -1665,8 +1665,8 @@ impl SessionTranscriptScanner {
         self.add_message(Kind::User, &text, origin, sender.as_deref());
         let images = attachment
             .get("imagePasteIds")
-            .and_then(JsonVal::as_arr)
-            .map_or(0, Vec::len);
+            .and_then(Json::as_array)
+            .map_or(0, <[Json]>::len);
         for number in 1..=images {
             self.add_marked(Kind::Note, format!("[Image #{number}]"), "⎿");
         }
@@ -1675,7 +1675,7 @@ impl SessionTranscriptScanner {
 
     /// A call that went to the background: a shell command
     /// (`backgroundTaskId`) or an agent (`async_launched`).
-    fn note_background_start(&mut self, line: &JsonValObj, content: Option<&JsonVal>) {
+    fn note_background_start(&mut self, line: &JsonObject, content: Option<&Json>) {
         let Some(result) = line.get("toolUseResult").object() else {
             return;
         };
@@ -1730,7 +1730,7 @@ impl SessionTranscriptScanner {
     /// The queue as Claude Code logs it: a message joins it as it arrives and
     /// leaves it when read (`dequeue` for the next turn, `remove` mid-turn)
     /// or when the person takes the queue back to edit (`popAll`).
-    fn claude_queue(&mut self, line: &JsonValObj) {
+    fn claude_queue(&mut self, line: &JsonObject) {
         self.claim(Agent::ClaudeCode);
         match line.get("operation").string() {
             Some("enqueue") => self
@@ -1892,7 +1892,7 @@ impl SessionTranscriptScanner {
 
     // region Codex
 
-    fn codex_item(&mut self, item: &JsonValObj) {
+    fn codex_item(&mut self, item: &JsonObject) {
         match item.get("type").string() {
             Some("message") => {
                 let role = item.get("role").string();
@@ -2031,7 +2031,7 @@ impl SessionTranscriptScanner {
                 let parsed = raw.string().and_then(parse_json);
                 let wrapped = parsed
                     .as_ref()
-                    .and_then(JsonVal::as_obj)
+                    .and_then(Json::as_object)
                     .filter(|parsed| parsed.contains_key("output"));
                 let mut output = raw;
                 let mut failed = false;
@@ -2058,7 +2058,7 @@ impl SessionTranscriptScanner {
     /// A step of a Codex turn as Codex reports it (`item_completed`, 0.14x
     /// on), drawn as its screen draws it: "Ran", "Explored", "Edited",
     /// "Viewed Image", "Searched", "Called", a sub-agent's progress.
-    fn codex_reported(&mut self, item: &JsonValObj) {
+    fn codex_reported(&mut self, item: &JsonObject) {
         let shown: Vec<SessionTranscriptEntry> = match item.get("type").string() {
             Some("CommandExecution") => {
                 let process = item.get("process_id").string();
@@ -2099,7 +2099,7 @@ impl SessionTranscriptScanner {
                 if item.get("tool").string() != Some("wait") {
                     return;
                 }
-                let mut states: Vec<(&String, &JsonVal)> = item
+                let mut states: Vec<(&String, &Json)> = item
                     .get("agents_states")
                     .object()
                     .map(|states| states.iter().collect())
@@ -2108,7 +2108,7 @@ impl SessionTranscriptScanner {
                 let mut lines = vec!["Finished waiting".to_string()];
                 for (key, value) in states {
                     let status = value
-                        .as_obj()
+                        .as_object()
                         .and_then(|state| state.get("status"))
                         .string()
                         .or_else(|| value.as_str())
@@ -2209,7 +2209,7 @@ impl SessionTranscriptScanner {
     /// Codex's usage warnings for one reading of its limits: past 75% used
     /// (50% on a Plus or Team plan's 5h window), then 90% and 95%, once each;
     /// none once a limit is reached, or when credits pay for more.
-    fn codex_limit_warnings(&mut self, limits: &JsonValObj) -> Vec<String> {
+    fn codex_limit_warnings(&mut self, limits: &JsonObject) -> Vec<String> {
         if limits.get("limit_id").string().unwrap_or("codex") != "codex" {
             return Vec::new();
         }
@@ -2334,17 +2334,17 @@ fn limit_warning(
 fn literal(text: &str) -> String {
     Json::parse(text)
         .ok()
-        .and_then(JsonVal::into_str)
+        .and_then(Json::into_string)
         .unwrap_or_default()
 }
 
 /// A non-empty string member.
-fn non_empty(value: Option<&JsonVal>) -> Option<&str> {
+fn non_empty(value: Option<&Json>) -> Option<&str> {
     value.string().filter(|text| !text.is_empty())
 }
 
 /// A string member without the blank around it, when anything is left.
-fn trimmed_non_empty(value: Option<&JsonVal>) -> Option<&str> {
+fn trimmed_non_empty(value: Option<&Json>) -> Option<&str> {
     value
         .string()
         .map(trim_space_or_newline)
@@ -2353,7 +2353,7 @@ fn trimmed_non_empty(value: Option<&JsonVal>) -> Option<&str> {
 
 /// Who Claude Code says wrote a line or attachment (`origin.kind`, 2.1.296
 /// on); `None` in older logs and on lines it leaves unmarked.
-fn origin(obj: &JsonValObj) -> Option<&str> {
+fn origin(obj: &JsonObject) -> Option<&str> {
     obj.get("origin")
         .object()
         .and_then(|origin| origin.get("kind"))
@@ -2363,7 +2363,7 @@ fn origin(obj: &JsonValObj) -> Option<&str> {
 
 /// The other session a message came from, as Claude Code names it ("Message
 /// from @…"): its name, or its socket's.
-fn sender(obj: &JsonValObj) -> Option<String> {
+fn sender(obj: &JsonObject) -> Option<String> {
     let origin = obj.get("origin").object()?;
     if origin.get("kind").string() != Some("peer") {
         return None;
@@ -2378,7 +2378,7 @@ fn sender(obj: &JsonValObj) -> Option<String> {
 }
 
 /// A user line someone typed, as opposed to a tool's result sent back.
-fn is_typed(content: Option<&JsonVal>) -> bool {
+fn is_typed(content: Option<&Json>) -> bool {
     if let Some(text) = content.string() {
         return !is_output(text);
     }
@@ -2414,7 +2414,7 @@ fn decode_utf8(bytes: &[u8]) -> Option<&str> {
 /// A JSON object or array, or `None` for anything else, checked against
 /// what `JSONSerialization` accepts: the codec takes some text that it
 /// refuses (a bare `true`, an empty text, words after the value).
-fn parse_json(source: &str) -> Option<JsonVal> {
+fn parse_json(source: &str) -> Option<Json> {
     let text = source.strip_prefix('\u{FEFF}').unwrap_or(source);
     let last = text
         .chars()
@@ -2422,8 +2422,8 @@ fn parse_json(source: &str) -> Option<JsonVal> {
         .find(|&c| !matches!(c, ' ' | '\t' | '\n' | '\r'))?;
     let value = Json::parse(text).ok()?;
     match value {
-        JsonVal::Obj(_) if last == '}' => Some(value),
-        JsonVal::Arr(_) if last == ']' => Some(value),
+        Json::Object(_) if last == '}' => Some(value),
+        Json::Array(_) if last == ']' => Some(value),
         _ => None,
     }
 }
@@ -2501,7 +2501,7 @@ impl SessionTranscriptScanner {
     pub fn codex_script_commands(code: &str) -> Option<String> {
         let commands: Vec<String> = CODEX_SCRIPT_COMMAND
             .captures_iter(code)
-            .filter_map(|found| Json::parse(&found[1]).ok()?.into_str())
+            .filter_map(|found| Json::parse(&found[1]).ok()?.into_string())
             .collect();
         if commands.is_empty() {
             None
@@ -2520,7 +2520,7 @@ impl SessionTranscriptScanner {
         }
     }
 
-    pub fn grok_tool_input(name: &str, input: Option<&JsonVal>) -> String {
+    pub fn grok_tool_input(name: &str, input: Option<&Json>) -> String {
         let Some(fields) = input.object() else {
             return Self::input_summary(input);
         };
@@ -2598,7 +2598,7 @@ impl SessionTranscriptScanner {
         }
     }
 
-    pub fn agy_tool_input(name: &str, input: Option<&JsonVal>) -> String {
+    pub fn agy_tool_input(name: &str, input: Option<&Json>) -> String {
         let Some(fields) = input.object() else {
             return Self::input_summary(input);
         };
@@ -2663,7 +2663,7 @@ impl SessionTranscriptScanner {
             return summary;
         }
         rest.shift_remove("toolSummary");
-        Self::input_summary(Some(&JsonVal::Obj(rest)))
+        Self::input_summary(Some(&Json::Object(rest)))
     }
 
     /// The code in "Command exited with code 2.".
@@ -2743,7 +2743,7 @@ impl SessionTranscriptScanner {
     /// The mark Claude Code sets before an attachment's line: "●" for a
     /// task's status, the goal's own (◯ under way, ✔ achieved, ✘ failed),
     /// "⎿" under the line before for the rest.
-    pub fn attachment_mark(attachment: &JsonValObj) -> String {
+    pub fn attachment_mark(attachment: &JsonObject) -> String {
         match attachment.get("type").string() {
             Some("task_status") => "●",
             Some("goal_status") => {
@@ -2763,7 +2763,7 @@ impl SessionTranscriptScanner {
     /// What Claude Code prints for an attachment it shows (2.1.32x), from its
     /// renderer; `None` for one it keeps for the model only (reminders, tool
     /// lists, the date), which its screen doesn't show either.
-    pub fn attachment_note(attachment: &JsonValObj) -> Option<String> {
+    pub fn attachment_note(attachment: &JsonObject) -> Option<String> {
         let string = |key: &str| attachment.get(key).string().filter(|text| !text.is_empty());
         let path = string("displayPath")
             .or_else(|| string("filename"))
@@ -2964,7 +2964,7 @@ impl SessionTranscriptScanner {
 
     /// Stop hooks Claude Code reports at the end of a turn: only those that
     /// failed, gave feedback or stopped it; a quiet run shows nothing.
-    pub fn stop_hook_note(line: &JsonValObj) -> Option<String> {
+    pub fn stop_hook_note(line: &JsonObject) -> Option<String> {
         let errors: Vec<&str> = line
             .get("hookErrors")
             .strings()
@@ -3017,7 +3017,7 @@ impl SessionTranscriptScanner {
     }
 
     /// What an advisor call came to: Claude Code can't read the advice either.
-    pub fn advisor_result(content: Option<&JsonVal>) -> Option<(String, bool)> {
+    pub fn advisor_result(content: Option<&Json>) -> Option<(String, bool)> {
         let obj = content.object()?;
         Some(match obj.get("type").string() {
             Some("advisor_tool_result_error") => {
@@ -3039,7 +3039,7 @@ impl SessionTranscriptScanner {
     }
 
     /// Whether a call is to Claude Code's web-fetch agent.
-    pub fn is_web_fetch(name: &str, input: Option<&JsonVal>) -> bool {
+    pub fn is_web_fetch(name: &str, input: Option<&Json>) -> bool {
         (name == "Agent" || name == "Task")
             && input
                 .object()
@@ -3081,7 +3081,7 @@ impl SessionTranscriptScanner {
     /// report without the notes Claude Code adds after it, or "Fetching in
     /// background" for one sent there. `None` for one that failed, whose
     /// error shows.
-    pub fn web_fetch_result(result: Option<&JsonVal>) -> Option<String> {
+    pub fn web_fetch_result(result: Option<&Json>) -> Option<String> {
         let obj = result.object()?;
         match obj.get("status").string() {
             Some("async_launched") => return Some("Fetching in background".to_string()),
@@ -3115,7 +3115,7 @@ impl SessionTranscriptScanner {
     /// it did, with what Claude Code shows beside it in its detailed view (a
     /// Read's lines, a Fetch's prompt). A call to the web-fetch agent puts the
     /// address its line shows first, then what an agent's row keeps.
-    pub fn tool_input(name: &str, input: Option<&JsonVal>) -> String {
+    pub fn tool_input(name: &str, input: Option<&Json>) -> String {
         let agent = agent_input(name, input);
         if !Self::is_web_fetch(name, input) {
             return agent;
@@ -3135,7 +3135,7 @@ impl SessionTranscriptScanner {
     /// Write wrote, the size of an image or PDF read. `None` keeps the output.
     pub fn shown_result(
         call: Option<&SessionTranscriptScannerShownCall>,
-        result: Option<&JsonVal>,
+        result: Option<&Json>,
         text: &str,
     ) -> Option<String> {
         let obj = result.object();
@@ -3242,7 +3242,7 @@ impl SessionTranscriptScanner {
 
     /// A structured patch as Claude Code draws it: each line numbered, "-" for
     /// a line taken out, "+" for one put in, "…" between hunks.
-    pub fn diff(hunks: &[JsonValObj]) -> String {
+    pub fn diff(hunks: &[JsonObject]) -> String {
         Self::diff_of(&hunks_of(&hunks.iter().collect::<Vec<_>>()))
     }
 
@@ -3357,7 +3357,7 @@ impl SessionTranscriptScanner {
 
     /// A command: "Ran" and what ran, or "Explored" and what it read, then its
     /// output and "✓ • 2.47s" / "✗ (1) • 0ms", as Codex's transcript ends it.
-    pub fn codex_command(item: &JsonValObj) -> Vec<SessionTranscriptEntry> {
+    pub fn codex_command(item: &JsonObject) -> Vec<SessionTranscriptEntry> {
         let command = item.get("command").strings().unwrap_or_default();
         let script = command_script(&command);
         let parsed = item.get("parsed_cmd").objects().unwrap_or_default();
@@ -3429,7 +3429,7 @@ impl SessionTranscriptScanner {
 
     /// A patch: "Edited 2 files (+5 -1)" or "Added a.txt (+3 -0)", and each
     /// file's diff, numbered.
-    pub fn codex_file_change(item: &JsonValObj) -> Vec<SessionTranscriptEntry> {
+    pub fn codex_file_change(item: &JsonObject) -> Vec<SessionTranscriptEntry> {
         let Some(changes) = item
             .get("changes")
             .object()
@@ -3437,14 +3437,16 @@ impl SessionTranscriptScanner {
         else {
             return Vec::new();
         };
-        let mut changes: Vec<(&String, &JsonVal)> = changes.iter().collect();
+        let mut changes: Vec<(&String, &Json)> = changes.iter().collect();
         changes.sort_by(|a, b| a.0.cmp(b.0));
         let mut added = 0i32;
         let mut removed = 0i32;
         let mut bodies: Vec<String> = Vec::new();
         let mut kinds: HashSet<&str> = HashSet::new();
         for (path, raw) in &changes {
-            let Some(change) = raw.as_obj() else { continue };
+            let Some(change) = raw.as_object() else {
+                continue;
+            };
             let kind = change.get("type").string().unwrap_or("update");
             kinds.insert(kind);
             let hunks = match kind {
@@ -3561,7 +3563,7 @@ impl SessionTranscriptScanner {
 
     /// "Searched the web" and the query, "Opened" and the page, as Codex heads
     /// a search.
-    pub fn codex_search(item: &JsonValObj) -> Vec<SessionTranscriptEntry> {
+    pub fn codex_search(item: &JsonObject) -> Vec<SessionTranscriptEntry> {
         let action = item.get("action").object();
         let query = item.get("query").string().unwrap_or("");
         let action_string = |key: &str| action.and_then(|action| action.get(key).string());
@@ -3602,11 +3604,11 @@ impl SessionTranscriptScanner {
     }
 
     /// "Called server.tool({args})" and what it returned.
-    pub fn codex_tool_call(item: &JsonValObj) -> Vec<SessionTranscriptEntry> {
+    pub fn codex_tool_call(item: &JsonObject) -> Vec<SessionTranscriptEntry> {
         let server = item.get("server").string().unwrap_or("");
         let tool_name = item.get("tool").string().unwrap_or("tool");
         let arguments = match item.get("arguments") {
-            None | Some(JsonVal::Null) => String::new(),
+            None | Some(Json::Null) => String::new(),
             Some(args) => {
                 let mut out = SortedJson::default();
                 out.value(args);
@@ -3650,7 +3652,7 @@ impl SessionTranscriptScanner {
     }
 
     /// The questions Codex asks, with their choices, as its screen lists them.
-    pub fn codex_questions(input: Option<&JsonVal>) -> Option<String> {
+    pub fn codex_questions(input: Option<&Json>) -> Option<String> {
         let questions = input
             .object()?
             .get("questions")
@@ -3714,11 +3716,11 @@ impl SessionTranscriptScanner {
 
     /// The one argument that says what a tool call did, whole and in its own
     /// lines (`one_line` folds it).
-    pub fn input_summary(input: Option<&JsonVal>) -> String {
+    pub fn input_summary(input: Option<&Json>) -> String {
         if let Some(text) = input.string() {
             return whole(text);
         }
-        let Some(value @ JsonVal::Obj(fields)) = input else {
+        let Some(value @ Json::Object(fields)) = input else {
             return String::new();
         };
         for key in Self::SUMMARY_KEYS {
@@ -3766,7 +3768,7 @@ impl SessionTranscriptScanner {
 
     /// The summary Claude Code wrote for the model, without its notes to the
     /// model before and after it.
-    pub fn compact_summary(content: Option<&JsonVal>) -> String {
+    pub fn compact_summary(content: Option<&Json>) -> String {
         let mut text = removing_spans("system-reminder", &content_text(content));
         if text.starts_with("This session is being continued from a previous conversation")
             && let Some(end) = text.find("\n\n")
@@ -3781,7 +3783,7 @@ impl SessionTranscriptScanner {
         clipped(trim_space_or_newline(trimmed), Self::MESSAGE_LIMIT)
     }
 
-    pub fn result_text(content: Option<&JsonVal>) -> String {
+    pub fn result_text(content: Option<&Json>) -> String {
         let text = removing_spans("system-reminder", &content_text(content));
         clipped(trim_space_or_newline(&text), Self::TOOL_RESULT_LIMIT)
     }
@@ -3933,48 +3935,44 @@ fn stdin_field(key: &str) -> Regex {
 static STDIN_CHARS: LazyLock<Regex> = LazyLock::new(|| stdin_field("chars"));
 static STDIN_SESSION: LazyLock<Regex> = LazyLock::new(|| stdin_field("session_id"));
 
-/// Accessors on a `JsonVal` member that may be missing.
+/// Reads a JSON member that may be missing.
 trait Field<'a>: Copy {
-    /// `.string`: a string's value; `None` for anything else.
     fn string(self) -> Option<&'a str>;
-    /// `.isTrue`.
     fn is_true(self) -> bool;
-    /// `as? JsonVal.Obj`.
-    fn object(self) -> Option<&'a JsonValObj>;
-    /// `.objects`: the items of an array of objects; `None` when any item is
-    /// something else.
-    fn objects(self) -> Option<Vec<&'a JsonValObj>>;
-    /// `.strings`: the same for strings.
+    fn object(self) -> Option<&'a JsonObject>;
+    /// The items of an array of objects; `None` when any item is something
+    /// else.
+    fn objects(self) -> Option<Vec<&'a JsonObject>>;
+    /// The same for strings.
     fn strings(self) -> Option<Vec<&'a str>>;
-    /// `.number`.
     fn number(self) -> Option<f64>;
-    /// `.int`: a whole number, as `NSNumber` bridges to `Int` only when exact.
+    /// A number that is whole and fits.
     fn int(self) -> Option<i32>;
 }
 
-impl<'a> Field<'a> for Option<&'a JsonVal> {
+impl<'a> Field<'a> for Option<&'a Json> {
     fn string(self) -> Option<&'a str> {
         self?.as_str()
     }
 
     fn is_true(self) -> bool {
-        self.and_then(JsonVal::as_bool) == Some(true)
+        self.and_then(Json::as_bool) == Some(true)
     }
 
-    fn object(self) -> Option<&'a JsonValObj> {
-        self?.as_obj()
+    fn object(self) -> Option<&'a JsonObject> {
+        self?.as_object()
     }
 
-    fn objects(self) -> Option<Vec<&'a JsonValObj>> {
-        self?.as_arr()?.iter().map(JsonVal::as_obj).collect()
+    fn objects(self) -> Option<Vec<&'a JsonObject>> {
+        self?.as_array()?.iter().map(Json::as_object).collect()
     }
 
     fn strings(self) -> Option<Vec<&'a str>> {
-        self?.as_arr()?.iter().map(JsonVal::as_str).collect()
+        self?.as_array()?.iter().map(Json::as_str).collect()
     }
 
     fn number(self) -> Option<f64> {
-        self?.as_num()
+        self?.as_f64()
     }
 
     fn int(self) -> Option<i32> {
@@ -4003,7 +4001,7 @@ fn tool(name: &str) -> SessionTranscriptEntryKind {
 }
 
 /// A member's text, whole, when it is a non-empty string.
-fn field_text(fields: &JsonValObj, key: &str) -> Option<String> {
+fn field_text(fields: &JsonObject, key: &str) -> Option<String> {
     fields
         .get(key)
         .string()
@@ -4033,7 +4031,7 @@ fn command_script(parts: &[&str]) -> String {
 
 /// A string's text, or the text blocks of an array of objects joined by line
 /// ends.
-fn content_text(content: Option<&JsonVal>) -> String {
+fn content_text(content: Option<&Json>) -> String {
     if let Some(text) = content.string() {
         return text.to_string();
     }
@@ -4131,7 +4129,7 @@ fn url_without_trail(address: &str) -> String {
 /// The address Claude Code's main view names a call to its web-fetch agent
 /// by: the first in its prompt, else in its description. Without one it shows
 /// the description, as for any agent.
-fn web_fetch_url(fields: &JsonValObj) -> Option<String> {
+fn web_fetch_url(fields: &JsonObject) -> Option<String> {
     let prompt = fields
         .get("prompt")
         .string()
@@ -4145,7 +4143,7 @@ fn web_fetch_url(fields: &JsonValObj) -> Option<String> {
         .or_else(|| description.and_then(SessionTranscriptScanner::first_url))
 }
 
-fn agent_input(name: &str, input: Option<&JsonVal>) -> String {
+fn agent_input(name: &str, input: Option<&Json>) -> String {
     let mut text = SessionTranscriptScanner::input_summary(input);
     let Some(fields) = input.object() else {
         return text;
@@ -4193,7 +4191,7 @@ fn agent_input(name: &str, input: Option<&JsonVal>) -> String {
 }
 
 /// The edit or write a `toolUseResult` came from, when it says.
-fn call_from_result(result: &JsonValObj) -> Option<SessionTranscriptScannerShownCall> {
+fn call_from_result(result: &JsonObject) -> Option<SessionTranscriptScannerShownCall> {
     let path = result.get("filePath").string().unwrap_or("");
     let content = result.get("content").string();
     if let (Some("create"), Some(content)) = (result.get("type").string(), content) {
@@ -4207,7 +4205,7 @@ fn call_from_result(result: &JsonValObj) -> Option<SessionTranscriptScannerShown
     }
     let patched = result
         .get("structuredPatch")
-        .and_then(JsonVal::as_arr)
+        .and_then(Json::as_array)
         .is_some_and(|hunks| !hunks.is_empty());
     let old = result.get("oldString").string();
     if !patched && old.is_none() {
@@ -4249,7 +4247,7 @@ fn change_summary(added: i32, removed: i32) -> String {
 }
 
 /// Structured patch hunks as they are logged.
-fn hunks_of(hunks: &[&JsonValObj]) -> Vec<SessionTranscriptScannerHunk> {
+fn hunks_of(hunks: &[&JsonObject]) -> Vec<SessionTranscriptScannerHunk> {
     hunks
         .iter()
         .map(|hunk| SessionTranscriptScannerHunk {
@@ -4348,7 +4346,7 @@ fn hex_value(digit: u8) -> u8 {
     }
 }
 
-fn milliseconds(duration: Option<&JsonVal>) -> Option<i32> {
+fn milliseconds(duration: Option<&Json>) -> Option<i32> {
     if let Some(ms) = duration.number() {
         return Some(ms as i32);
     }
@@ -4455,12 +4453,12 @@ impl SortedJson {
         self.units += text.encode_utf16().count();
     }
 
-    fn value(&mut self, value: &JsonVal) {
+    fn value(&mut self, value: &Json) {
         if self.units > SessionTranscriptScanner::TOOL_INPUT_LIMIT as usize * 2 {
             return;
         }
         match value {
-            JsonVal::Obj(map) => {
+            Json::Object(map) => {
                 self.push('{');
                 let mut keys: Vec<&String> = map.keys().collect();
                 keys.sort_by(|a, b| key_order(a, b));
@@ -4474,7 +4472,7 @@ impl SortedJson {
                 }
                 self.push('}');
             }
-            JsonVal::Arr(items) => {
+            Json::Array(items) => {
                 self.push('[');
                 for (k, item) in items.iter().enumerate() {
                     if k > 0 {
@@ -4484,12 +4482,8 @@ impl SortedJson {
                 }
                 self.push(']');
             }
-            JsonVal::Str(text) => self.string(text),
-            JsonVal::Num(number) => {
-                self.push_str(&Json::number(*number));
-            }
-            JsonVal::Bool(value) => self.push_str(if *value { "true" } else { "false" }),
-            JsonVal::Null => self.push_str("null"),
+            Json::String(text) => self.string(text),
+            Json::Number(_) | Json::Bool(_) | Json::Null => self.push_str(&value.to_string()),
         }
     }
 
@@ -4759,7 +4753,7 @@ impl CodexUserText {
     fn answers(text: &str) -> Option<String> {
         let open = text.find('[')?;
         let close = text.rfind(']').filter(|&close| close > open)?;
-        let items = Json::parse(&text[open..=close]).ok()?.into_arr()?;
+        let items = Json::parse(&text[open..=close]).ok()?.into_array()?;
         let answers: Vec<&str> = items
             .iter()
             .filter_map(|item| item.get("answer").string())

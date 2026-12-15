@@ -4,7 +4,7 @@
 use SessionTranscriptEntryKind as Kind;
 use muxview_core::prelude::*;
 
-fn cases() -> JsonVal {
+fn cases() -> Json {
     let path = format!("{}/../spec/fold/cases.json", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(path).expect("spec/fold is next to core/");
     Json::parse(&text).expect("cases.json parses")
@@ -32,15 +32,16 @@ fn kind(name: &str) -> Kind {
 }
 
 /// Entries as the cases write them: kind, text, and a call's id.
-fn entries(value: Option<&JsonVal>) -> Vec<SessionTranscriptEntry> {
+fn entries(value: Option<&Json>) -> Vec<SessionTranscriptEntry> {
     value
         .expect("entries")
-        .arr()
+        .as_array()
+        .unwrap_or_default()
         .iter()
         .map(|row| {
-            let row = row.arr();
-            let mut entry = SessionTranscriptEntry::new(kind(&row[0].str()), row[1].str());
-            entry.call = row.get(2).map(JsonVal::str);
+            let row = row.as_array().unwrap_or_default();
+            let mut entry = SessionTranscriptEntry::new(kind(&row[0].text()), row[1].text());
+            entry.call = row.get(2).map(Json::text);
             entry
         })
         .collect()
@@ -60,14 +61,22 @@ fn agent(name: &str) -> SessionTranscriptAgent {
 #[test]
 fn shared_summaries() {
     let cases = cases();
-    let samples = cases.get("summaries").expect("summaries").arr();
+    let samples = cases
+        .get("summaries")
+        .expect("summaries")
+        .as_array()
+        .unwrap_or_default();
     assert!(!samples.is_empty());
     for sample in samples {
-        let name = sample.get("name").expect("name").str();
+        let name = sample.get("name").expect("name").text();
         let run = entries(sample.get("entries"));
-        let agent = agent(&sample.get("agent").expect("agent").str());
-        let running = sample.get("running").expect("running").bool();
-        let expected = sample.get("summary").expect("summary").str();
+        let agent = agent(&sample.get("agent").expect("agent").text());
+        let running = sample
+            .get("running")
+            .expect("running")
+            .as_bool()
+            .unwrap_or_default();
+        let expected = sample.get("summary").expect("summary").text();
         assert_eq!(
             expected,
             TranscriptFold::summary(&run, agent, running),
@@ -80,24 +89,33 @@ fn shared_summaries() {
 #[test]
 fn shared_runs_under_way() {
     let cases = cases();
-    let samples = cases.get("underWay").expect("underWay").arr();
+    let samples = cases
+        .get("underWay")
+        .expect("underWay")
+        .as_array()
+        .unwrap_or_default();
     assert!(!samples.is_empty());
     for sample in samples {
-        let name = sample.get("name").expect("name").str();
+        let name = sample.get("name").expect("name").text();
         let entries = entries(sample.get("entries"));
         let open_calls: IndexSet<String> = sample
             .get("openCalls")
             .expect("openCalls")
-            .arr()
+            .as_array()
+            .unwrap_or_default()
             .iter()
-            .map(JsonVal::str)
+            .map(Json::text)
             .collect();
-        let working = sample.get("working").expect("working").bool();
+        let working = sample
+            .get("working")
+            .expect("working")
+            .as_bool()
+            .unwrap_or_default();
         let start = sample.get("start").expect("start");
         let expected = if start.is_null() {
             None
         } else {
-            Some(start.long() as i32)
+            Some(start.to_i64().unwrap_or_default() as i32)
         };
         assert_eq!(
             expected,

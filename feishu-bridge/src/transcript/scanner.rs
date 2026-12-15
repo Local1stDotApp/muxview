@@ -8,8 +8,8 @@ use std::mem;
 use std::time::SystemTime;
 
 use muxview_core::{
-    Json, JsonVal, JsonValObj, SessionTranscript, SessionTranscriptAgent,
-    SessionTranscriptEntryKind, SessionTranscriptScanner, time,
+    Json, JsonObject, SessionTranscript, SessionTranscriptAgent, SessionTranscriptEntryKind,
+    SessionTranscriptScanner, time,
 };
 
 use super::{Call, Transcript, time, verbs};
@@ -188,11 +188,11 @@ impl Scanner {
 
     /// The cards' part of a line the core has just read, which added the
     /// main entries from `before` on.
-    fn read(&mut self, line: &JsonValObj, before: usize) {
+    fn read(&mut self, line: &JsonObject, before: usize) {
         let sidechain = is_true(line, "isSidechain");
         match string(line, "type") {
             Some("attachment") => {
-                let Some(attachment) = line.get("attachment").and_then(JsonVal::as_obj) else {
+                let Some(attachment) = line.get("attachment").and_then(Json::as_object) else {
                     return;
                 };
                 if string(attachment, "type") == Some("advisor_tool") && !sidechain {
@@ -213,7 +213,7 @@ impl Scanner {
                 }
                 let Some(blocks) = line
                     .get("message")
-                    .and_then(JsonVal::as_obj)
+                    .and_then(Json::as_object)
                     .and_then(|message| objects(message.get("content")))
                 else {
                     return;
@@ -224,11 +224,11 @@ impl Scanner {
         }
     }
 
-    fn blocks(&mut self, line: &JsonValObj, blocks: &[&JsonValObj], before: usize) {
+    fn blocks(&mut self, line: &JsonObject, blocks: &[&JsonObject], before: usize) {
         // For each call, in order: what the cards set on its entry. The core
         // gives a `tool_use` its id itself.
         let mut tools: Vec<Option<(Option<String>, Option<String>)>> = Vec::new();
-        let mut results: Vec<&JsonValObj> = Vec::new();
+        let mut results: Vec<&JsonObject> = Vec::new();
         for block in blocks {
             match string(block, "type") {
                 Some("tool_use") => {
@@ -312,7 +312,7 @@ impl Scanner {
 
 /// A line as the core parses it: a JSON object, its last character `}`.
 /// Only the lines that may hold what the cards add are parsed.
-fn parse(line: &[u8]) -> Option<JsonValObj> {
+fn parse(line: &[u8]) -> Option<JsonObject> {
     if line.len() <= 1 || !(contains(line, b"tool_use") || contains(line, b"advisor_tool")) {
         return None;
     }
@@ -330,13 +330,13 @@ fn parse(line: &[u8]) -> Option<JsonValObj> {
         return None;
     }
     match Json::parse(text) {
-        Ok(JsonVal::Obj(object)) => Some(object),
+        Ok(Json::Object(object)) => Some(object),
         _ => None,
     }
 }
 
 /// Whether the core shows a result: one that failed, or has words.
-fn shows(block: &JsonValObj) -> bool {
+fn shows(block: &JsonObject) -> bool {
     let content = block.get("content");
     if string(block, "type") == Some("advisor_tool_result") {
         return SessionTranscriptScanner::advisor_result(content).is_some();
@@ -345,7 +345,7 @@ fn shows(block: &JsonValObj) -> bool {
 }
 
 /// When the line was written, as the core reads it.
-fn line_at(line: &JsonValObj) -> Option<SystemTime> {
+fn line_at(line: &JsonObject) -> Option<SystemTime> {
     string(line, "timestamp")
         .or_else(|| string(line, "created_at"))
         .and_then(time::parse_millis)
@@ -354,13 +354,13 @@ fn line_at(line: &JsonValObj) -> Option<SystemTime> {
 
 /// What Claude Code says a call is doing while it runs: the question it
 /// asks, or its description.
-fn call_doing(input: Option<&JsonVal>) -> Option<String> {
-    let input = input?.as_obj()?;
+fn call_doing(input: Option<&Json>) -> Option<String> {
+    let input = input?.as_object()?;
     let question = input
         .get("questions")
-        .and_then(JsonVal::as_arr)
+        .and_then(Json::as_array)
         .and_then(|questions| questions.first())
-        .and_then(JsonVal::as_obj)
+        .and_then(Json::as_object)
         .and_then(|question| string(question, "question"));
     match question {
         Some(question) => Some(question.split_whitespace().collect::<Vec<_>>().join(" ")),
@@ -413,25 +413,25 @@ pub(super) fn model_name(id: &str) -> String {
 
 // MARK: - JSON
 
-fn string<'a>(object: &'a JsonValObj, key: &str) -> Option<&'a str> {
-    object.get(key).and_then(JsonVal::as_str)
+fn string<'a>(object: &'a JsonObject, key: &str) -> Option<&'a str> {
+    object.get(key).and_then(Json::as_str)
 }
 
-fn is_true(object: &JsonValObj, key: &str) -> bool {
-    matches!(object.get(key), Some(JsonVal::Bool(true)))
+fn is_true(object: &JsonObject, key: &str) -> bool {
+    matches!(object.get(key), Some(Json::Bool(true)))
 }
 
 /// The items of an array of objects; `None` when any item is something
 /// else, as the core reads a message's blocks.
-fn objects(value: Option<&JsonVal>) -> Option<Vec<&JsonValObj>> {
-    value?.as_arr()?.iter().map(JsonVal::as_obj).collect()
+fn objects(value: Option<&Json>) -> Option<Vec<&JsonObject>> {
+    value?.as_array()?.iter().map(Json::as_object).collect()
 }
 
 /// Who Claude Code says wrote a line (`origin.kind`), as the core reads it.
-fn origin(line: &JsonValObj) -> Option<&str> {
+fn origin(line: &JsonObject) -> Option<&str> {
     let origin = line.get("origin")?;
     match origin {
-        JsonVal::Obj(fields) => string(fields, "kind"),
+        Json::Object(fields) => string(fields, "kind"),
         other => other.as_str(),
     }
 }

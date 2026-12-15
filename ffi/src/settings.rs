@@ -501,7 +501,7 @@ pub fn codex_catalog_from_json(json: Option<String>) -> Option<CodexModelCatalog
 /// The catalog as JSON text, for the apps to save.
 #[uniffi::export]
 pub fn codex_catalog_to_json(catalog: CodexModelCatalog) -> String {
-    Json::stringify(&catalog.to_json())
+    catalog.to_json().to_string()
 }
 
 // endregion

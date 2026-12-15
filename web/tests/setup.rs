@@ -2,7 +2,7 @@
 //! pages are sent.
 
 use indexmap::IndexMap;
-use muxview_core::json::JsonVal;
+use muxview_core::json::Json;
 use muxview_core::{
     AgentDocumentKind, AgentDocumentSummary, AgentHome, AgentKind, AgentProject, AgentSetupSummary,
 };
@@ -28,7 +28,7 @@ fn agy() -> AgentHome {
     home(AgentKind::Agy, "/home/dev/.gemini/antigravity-cli")
 }
 
-fn field<'a>(view: &'a JsonVal, key: &str) -> &'a JsonVal {
+fn field<'a>(view: &'a Json, key: &str) -> &'a Json {
     view.get(key)
         .unwrap_or_else(|| panic!("no {key} in {view:?}"))
 }
@@ -190,13 +190,19 @@ fn claude_codes_setup_shows_what_its_files_say() {
     let claude_view = field(&view, "claude");
     assert_eq!(Some("sonnet"), field(claude_view, "model").as_str());
     assert_eq!(Some("plan"), field(claude_view, "mode").as_str());
-    assert_eq!(Some(2.0), field(field(&view, "counts"), "skill").as_num());
-    assert_eq!(Some(1.0), field(&view, "syncedSkills").as_num());
+    assert_eq!(Some(2.0), field(field(&view, "counts"), "skill").as_f64());
+    assert_eq!(Some(1.0), field(&view, "syncedSkills").as_f64());
     assert_eq!(Some("~/.claude"), field(&view, "folderShown").as_str());
     let mut plugins: Vec<(String, bool)> = field(&view, "plugins")
-        .arr()
+        .as_array()
+        .unwrap_or_default()
         .iter()
-        .map(|it| (field(it, "key").str(), field(it, "enabled").bool()))
+        .map(|it| {
+            (
+                field(it, "key").text(),
+                field(it, "enabled").as_bool().unwrap_or_default(),
+            )
+        })
         .collect();
     plugins.sort();
     assert_eq!(
@@ -220,7 +226,8 @@ fn a_settings_file_that_cant_be_read_shows_as_one_that_sets_nothing() {
     assert!(field(claude_view, "model").is_null());
     assert!(
         field(claude_view, "models")
-            .arr()
+            .as_array()
+            .unwrap_or_default()
             .iter()
             .any(|model| model.as_str() == Some("opus"))
     );
@@ -240,9 +247,10 @@ fn codexs_values_come_with_the_ones_it_knows() {
     assert_eq!(Some("never"), field(approvals, "value").as_str());
     assert_eq!(Some(true), field(approvals, "editable").as_bool());
     let known: Vec<String> = field(approvals, "known")
-        .arr()
+        .as_array()
+        .unwrap_or_default()
         .iter()
-        .map(JsonVal::str)
+        .map(Json::text)
         .collect();
     assert_eq!(vec!["on-request", "never"], known);
     let sandbox = field(codex_view, "sandbox_mode");

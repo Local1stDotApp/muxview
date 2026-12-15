@@ -2,7 +2,7 @@
 //! The names, defaults, checks and messages are the ones the server has
 //! always had.
 
-use muxview_core::json::{Json, JsonVal};
+use muxview_core::json::Json;
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -151,7 +151,7 @@ pub struct ConfigFile;
 impl ConfigFile {
     pub fn parse(text: &str) -> Result<Vec<HostConfig>, ConfigError> {
         let root = match Json::parse(text) {
-            Ok(root @ JsonVal::Obj(_)) => root,
+            Ok(root @ Json::Object(_)) => root,
             _ => {
                 return Err(ConfigError(
                     "The config file is not a JSON object".to_string(),
@@ -161,7 +161,8 @@ impl ConfigFile {
         let hosts = root
             .get("hosts")
             .ok_or_else(|| ConfigError("The config file lists no \"hosts\"".to_string()))?
-            .arr();
+            .as_array()
+            .unwrap_or_default();
         let parsed = hosts
             .iter()
             .enumerate()
@@ -185,15 +186,15 @@ impl ConfigFile {
     }
 }
 
-fn host(value: &JsonVal, index: usize) -> Result<HostConfig, ConfigError> {
+fn host(value: &Json, index: usize) -> Result<HostConfig, ConfigError> {
     let place = format!("hosts[{index}]");
-    if !matches!(value, JsonVal::Obj(_)) {
+    if !matches!(value, Json::Object(_)) {
         return Err(ConfigError(format!("{place} is not an object")));
     }
     let text = |key: &str| -> Option<String> {
         match value.get(key) {
-            None | Some(JsonVal::Null) => None,
-            Some(field) => Some(field.str()).filter(|text| !text.is_empty()),
+            None | Some(Json::Null) => None,
+            Some(field) => Some(field.text()).filter(|text| !text.is_empty()),
         }
     };
     let id = text("id").ok_or_else(|| ConfigError(format!("{place} has no \"id\"")))?;
@@ -206,7 +207,9 @@ fn host(value: &JsonVal, index: usize) -> Result<HostConfig, ConfigError> {
         text("address").ok_or_else(|| ConfigError(format!("{place} has no \"address\"")))?;
     let user = text("user").ok_or_else(|| ConfigError(format!("{place} has no \"user\"")))?;
     // Long.toInt() keeps the low 32 bits.
-    let port = value.get("port").map_or(22, |port| port.long_or(22) as i32);
+    let port = value
+        .get("port")
+        .map_or(22, |port| port.to_i64().unwrap_or(22) as i32);
     if !(1..=65535).contains(&port) {
         return Err(ConfigError(format!("{place}: port {port} is out of range")));
     }
@@ -227,7 +230,9 @@ fn host(value: &JsonVal, index: usize) -> Result<HostConfig, ConfigError> {
         passphrase: text("passphrase"),
         password,
         host_key: text("hostKey"),
-        herdr: value.get("herdr").is_none_or(|herdr| herdr.bool_or(true)),
+        herdr: value
+            .get("herdr")
+            .is_none_or(|herdr| herdr.as_bool().unwrap_or(true)),
     })
 }
 

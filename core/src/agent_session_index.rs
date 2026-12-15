@@ -862,12 +862,12 @@ impl AgentSessionScan {
             if in_names {
                 // `{"id":…,"thread_name":…,"updated_at":…}`; a later line
                 // renames.
-                let Ok(JsonVal::Obj(obj)) = Json::parse(line) else {
+                let Ok(Json::Object(obj)) = Json::parse(line) else {
                     continue;
                 };
                 let Some(id) = obj
                     .get("id")
-                    .and_then(JsonVal::as_str)
+                    .and_then(Json::as_str)
                     .map(str::to_lowercase)
                     .filter(|id| !id.is_empty())
                 else {
@@ -875,7 +875,7 @@ impl AgentSessionScan {
                 };
                 let name = obj
                     .get("thread_name")
-                    .and_then(JsonVal::as_str)
+                    .and_then(Json::as_str)
                     .map_or("", |name| name.trim_matches(AgentText::is_space_or_newline));
                 if name.is_empty() {
                     names.shift_remove(&id);
@@ -978,7 +978,7 @@ impl AgentSessionScan {
 
     fn decode(literal: &str) -> Option<String> {
         let parsed = Json::parse(&format!("[{literal}]")).ok()?;
-        let items = parsed.as_arr()?;
+        let items = parsed.as_array()?;
         if items.iter().any(|item| item.as_str().is_none()) {
             return None;
         }

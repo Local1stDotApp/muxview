@@ -182,7 +182,7 @@ impl AgentProcessSession {
             return None;
         }
         // A Claude Code another one runs for a task keeps a record too.
-        if let Some(kind) = whole.get("kind").and_then(JsonVal::as_str)
+        if let Some(kind) = whole.get("kind").and_then(Json::as_str)
             && kind != "interactive"
         {
             return None;

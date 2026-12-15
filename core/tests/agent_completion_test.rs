@@ -13,19 +13,24 @@ fn read_spec(name: &str) -> String {
     std::fs::read_to_string(format!("{SPEC}/{name}")).expect("spec/completion is next to core/")
 }
 
-fn cases() -> JsonVal {
+fn cases() -> Json {
     Json::parse(&read_spec("cases.json")).expect("cases.json parses")
 }
 
 /// `this[key]!!`.
-fn at<'a>(value: &'a JsonVal, key: &str) -> &'a JsonVal {
+fn at<'a>(value: &'a Json, key: &str) -> &'a Json {
     value
         .get(key)
         .unwrap_or_else(|| panic!("the sample has no {key}"))
 }
 
-fn strings(value: &JsonVal) -> Vec<String> {
-    value.arr().iter().map(JsonVal::str).collect()
+fn strings(value: &Json) -> Vec<String> {
+    value
+        .as_array()
+        .unwrap_or_default()
+        .iter()
+        .map(Json::text)
+        .collect()
 }
 
 fn kind(name: &str) -> AgentKind {
@@ -38,21 +43,21 @@ fn kind(name: &str) -> AgentKind {
     }
 }
 
-fn token(value: Option<&JsonVal>) -> Option<AgentCompletionToken> {
-    let parts = value?.arr();
+fn token(value: Option<&Json>) -> Option<AgentCompletionToken> {
+    let parts = value?.as_array().unwrap_or_default();
     if parts.is_empty() {
         return None;
     }
-    let kind = if parts[0].str() == "command" {
+    let kind = if parts[0].text() == "command" {
         AgentCompletionKind::Command
     } else {
         AgentCompletionKind::File
     };
     Some(AgentCompletionToken {
         kind,
-        start: parts[1].long() as i32,
-        end: parts[2].long() as i32,
-        query: parts[3].str(),
+        start: parts[1].to_i64().unwrap_or_default() as i32,
+        end: parts[2].to_i64().unwrap_or_default() as i32,
+        query: parts[3].text(),
     })
 }
 
@@ -101,9 +106,9 @@ fn row(command: &AgentCommand) -> Vec<Option<String>> {
 #[test]
 fn tokens() {
     let cases = cases();
-    for sample in at(&cases, "tokens").arr() {
-        let text = at(sample, "text").str();
-        let cursor = at(sample, "cursor").long() as i32;
+    for sample in at(&cases, "tokens").as_array().unwrap_or_default() {
+        let text = at(sample, "text").text();
+        let cursor = at(sample, "cursor").to_i64().unwrap_or_default() as i32;
         assert_eq!(
             token(sample.get("token")),
             AgentCompletion::token(&text, cursor),
@@ -115,21 +120,22 @@ fn tokens() {
 #[test]
 fn commands() {
     let cases = cases();
-    for sample in at(&cases, "commands").arr() {
-        let kind = kind(&at(sample, "agent").str());
+    for sample in at(&cases, "commands").as_array().unwrap_or_default() {
+        let kind = kind(&at(sample, "agent").text());
         let custom: Vec<AgentCommand> = sample
             .get("custom")
-            .map_or(&[][..], JsonVal::arr)
+            .and_then(Json::as_array)
+            .unwrap_or_default()
             .iter()
             .map(|row| {
-                let r = row.arr();
+                let r = row.as_array().unwrap_or_default();
                 AgentCommand {
-                    source: source(&r[2].str()),
-                    ..AgentCommand::new(&r[0].str(), &r[1].str())
+                    source: source(&r[2].text()),
+                    ..AgentCommand::new(&r[0].text(), &r[1].text())
                 }
             })
             .collect();
-        let query = at(sample, "query").str();
+        let query = at(sample, "query").text();
         let items = AgentCompletion::command_items(
             &AgentCompletion::merged(kind, &custom),
             &query,
@@ -137,7 +143,7 @@ fn commands() {
             AgentCompletion::LIMIT,
         );
         let labels: Vec<String> = items.iter().map(|item| item.label.clone()).collect();
-        let name = format!("{} /{query}", at(sample, "agent").str());
+        let name = format!("{} /{query}", at(sample, "agent").text());
         if let Some(all) = sample.get("all") {
             assert_eq!(strings(all), labels, "{name}");
         }
@@ -147,12 +153,12 @@ fn commands() {
             assert_eq!(wanted, got, "{name}");
         }
         if let Some(hints) = sample.get("hints") {
-            for (label, hint) in hints.obj() {
+            for (label, hint) in hints.as_object().unwrap() {
                 let item = items
                     .iter()
                     .find(|item| &item.label == label)
                     .unwrap_or_else(|| panic!("{name}: no {label}"));
-                assert_eq!(Some(hint.str()), item.hint, "{name} {label}");
+                assert_eq!(Some(hint.text()), item.hint, "{name} {label}");
             }
         }
         for item in &items {
@@ -167,17 +173,24 @@ fn commands() {
 #[test]
 fn files() {
     let cases = cases();
-    let pairs = |value: &JsonVal| -> Vec<Vec<String>> { value.arr().iter().map(strings).collect() };
-    for sample in at(&cases, "files").arr() {
-        let kind = kind(&at(sample, "agent").str());
+    let pairs = |value: &Json| -> Vec<Vec<String>> {
+        value
+            .as_array()
+            .unwrap_or_default()
+            .iter()
+            .map(strings)
+            .collect()
+    };
+    for sample in at(&cases, "files").as_array().unwrap_or_default() {
+        let kind = kind(&at(sample, "agent").text());
         let paths = strings(at(sample, "paths"));
-        let query = at(sample, "query").str();
+        let query = at(sample, "query").text();
         let got: Vec<Vec<String>> =
             AgentCompletion::file_items(&paths, &query, kind, AgentCompletion::LIMIT)
                 .into_iter()
                 .map(|item| vec![item.label, item.insert])
                 .collect();
-        let name = format!("{} @{query}", at(sample, "agent").str());
+        let name = format!("{} @{query}", at(sample, "agent").text());
         if let Some(all) = sample.get("all") {
             assert_eq!(pairs(all), got, "{name}");
         }
@@ -192,23 +205,23 @@ fn files() {
 #[test]
 fn apply() {
     let cases = cases();
-    for sample in at(&cases, "apply").arr() {
+    for sample in at(&cases, "apply").as_array().unwrap_or_default() {
         let token = token(sample.get("token")).expect("a token");
-        let insert = at(sample, "insert").str();
+        let insert = at(sample, "insert").text();
         let kind = if token.kind == AgentCompletionKind::Command {
             AgentCompletionItemKind::Command
         } else {
             AgentCompletionItemKind::File
         };
-        let text = at(sample, "text").str();
+        let text = at(sample, "text").text();
         let edit = AgentCompletion::apply(
             &text,
             &token,
             &AgentCompletionItem::new(insert.trim(), "", &insert, kind),
         );
         let wanted = AgentCompletionEdit {
-            text: at(sample, "result").str(),
-            cursor: at(sample, "cursor").long() as i32,
+            text: at(sample, "result").text(),
+            cursor: at(sample, "cursor").to_i64().unwrap_or_default() as i32,
         };
         assert_eq!(wanted, edit, "{text}");
     }
@@ -217,7 +230,7 @@ fn apply() {
 #[test]
 fn patterns() {
     let cases = cases();
-    for pair in at(&cases, "patterns").arr() {
+    for pair in at(&cases, "patterns").as_array().unwrap_or_default() {
         let parts = strings(pair);
         let (query, pattern) = (&parts[0], &parts[1]);
         assert_eq!(*pattern, AgentFileSearch::pattern(query), "{query}");
@@ -227,8 +240,8 @@ fn patterns() {
 #[test]
 fn narrowed() {
     let cases = cases();
-    for sample in at(&cases, "narrowed").arr() {
-        let name = at(sample, "name").str();
+    for sample in at(&cases, "narrowed").as_array().unwrap_or_default() {
+        let name = at(sample, "name").text();
         let paths = strings(at(sample, "paths"));
         let want = at(sample, "narrowed");
         let want = if want.is_null() {
@@ -237,9 +250,9 @@ fn narrowed() {
             Some(strings(want))
         };
         let got = AgentFileSearch::narrowed(
-            &at(sample, "listedFor").str(),
+            &at(sample, "listedFor").text(),
             &paths,
-            &at(sample, "query").str(),
+            &at(sample, "query").text(),
         );
         assert_eq!(want, got, "{name}");
     }
@@ -253,19 +266,19 @@ fn narrowed() {
 #[test]
 fn suggestions() {
     let cases = cases();
-    for sample in at(&cases, "suggestions").arr() {
-        let name = at(sample, "name").str();
+    for sample in at(&cases, "suggestions").as_array().unwrap_or_default() {
+        let name = at(sample, "name").text();
         let input_box = ClaudeInputBox::parse(&strings(at(sample, "screen")).join("\n"));
         let suggestion = sample
             .get("suggestion")
             .filter(|it| !it.is_null())
-            .map(JsonVal::str);
+            .map(Json::text);
         assert_eq!(
             suggestion,
             input_box.as_ref().and_then(|it| it.suggestion.clone()),
             "{name}"
         );
-        let text = sample.get("text").map(JsonVal::str).unwrap_or_default();
+        let text = sample.get("text").map(Json::text).unwrap_or_default();
         assert_eq!(Some(text), input_box.map(|it| it.text), "{name}");
     }
 }
@@ -273,13 +286,16 @@ fn suggestions() {
 #[test]
 fn custom_commands() {
     let cases = cases();
-    for sample in at(&cases, "customCommands").arr() {
-        let home = home(kind(&at(sample, "agent").str()), &at(sample, "home").str());
-        let cwd = sample.get("cwd").map(JsonVal::str);
+    for sample in at(&cases, "customCommands").as_array().unwrap_or_default() {
+        let home = home(
+            kind(&at(sample, "agent").text()),
+            &at(sample, "home").text(),
+        );
+        let cwd = sample.get("cwd").map(Json::text);
         let output = strings(at(sample, "output")).join("\n");
         let got = AgentCommandFiles::parse(&output, &home, cwd.as_deref());
         let wanted = match sample.get("commands") {
-            None | Some(JsonVal::Null) => {
+            None | Some(Json::Null) => {
                 assert_eq!(None, got);
                 continue;
             }
@@ -287,12 +303,14 @@ fn custom_commands() {
         };
         let rows: Vec<Vec<Option<String>>> = got.expect("a list").iter().map(row).collect();
         let expected: Vec<Vec<Option<String>>> = wanted
-            .arr()
+            .as_array()
+            .unwrap_or_default()
             .iter()
             .map(|r| {
-                r.arr()
+                r.as_array()
+                    .unwrap_or_default()
                     .iter()
-                    .map(|v| if v.is_null() { None } else { Some(v.str()) })
+                    .map(|v| if v.is_null() { None } else { Some(v.text()) })
                     .collect()
             })
             .collect();
@@ -311,12 +329,13 @@ fn compiled_lists_match_the_json() {
         ("agy", AgentKind::Agy),
     ] {
         let wanted: Vec<AgentCommand> = at(at(&json, name), "commands")
-            .arr()
+            .as_array()
+            .unwrap_or_default()
             .iter()
             .map(|c| AgentCommand {
-                hint: c.get("hint").map(JsonVal::str),
+                hint: c.get("hint").map(Json::text),
                 aliases: c.get("aliases").map(strings).unwrap_or_default(),
-                ..AgentCommand::new(&at(c, "name").str(), &at(c, "description").str())
+                ..AgentCommand::new(&at(c, "name").text(), &at(c, "description").text())
             })
             .collect();
         assert_eq!(wanted, AgentCompletion::built_in(kind), "{name}");
@@ -401,17 +420,20 @@ fn file_search_parses_to_the_end_marker() {
 fn scripts_match_the_samples() {
     let cases = cases();
     let scripts = at(&cases, "scripts");
-    for sample in at(scripts, "fileSearch").arr() {
+    for sample in at(scripts, "fileSearch").as_array().unwrap_or_default() {
         assert_eq!(
-            at(sample, "command").str(),
-            AgentFileSearch::command(&at(sample, "cwd").str(), &at(sample, "query").str())
+            at(sample, "command").text(),
+            AgentFileSearch::command(&at(sample, "cwd").text(), &at(sample, "query").text())
         );
     }
-    for sample in at(scripts, "commandFiles").arr() {
-        let home = home(kind(&at(sample, "agent").str()), &at(sample, "home").str());
-        let cwd = sample.get("cwd").map(JsonVal::str);
+    for sample in at(scripts, "commandFiles").as_array().unwrap_or_default() {
+        let home = home(
+            kind(&at(sample, "agent").text()),
+            &at(sample, "home").text(),
+        );
+        let cwd = sample.get("cwd").map(Json::text);
         assert_eq!(
-            Some(at(sample, "command").str()),
+            Some(at(sample, "command").text()),
             AgentCommandFiles::list_command(&home, cwd.as_deref())
         );
     }

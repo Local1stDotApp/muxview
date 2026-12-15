@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use indexmap::{IndexMap, IndexSet};
-use muxview_core::json::{Json, JsonVal};
+use muxview_core::json::Json;
 use muxview_core::{
     AgentConversation, AgentConversationAgent, AgentConversationBackground,
     AgentConversationDialog, AgentConversationLive, AgentConversationTarget,
@@ -83,7 +83,7 @@ pub struct OutboxRow {
 }
 
 impl OutboxRow {
-    fn json(&self) -> JsonVal {
+    fn json(&self) -> Json {
         obj! {
             "id" => self.id,
             "nonce" => self.nonce.clone(),
@@ -346,7 +346,7 @@ impl SessionStream {
                 AgentConversationTarget::Session(id) => id,
                 AgentConversationTarget::Terminal(agent) => format!("{AGENT_PREFIX}{agent}"),
             };
-            let data = Json::obj(&[("id", &id)]);
+            let data = obj! { "id" => id }.to_string();
             return Ok(Some(vec![SseEvent::new("moved", data)]));
         }
         if found.following {
@@ -354,7 +354,10 @@ impl SessionStream {
         }
         let mut events = Vec::new();
         if let Some(session) = &found.found {
-            events.push(SseEvent::new("session", Json::obj(&[("id", session)])));
+            events.push(SseEvent::new(
+                "session",
+                obj! { "id" => session }.to_string(),
+            ));
         }
         if found.has_session {
             sent.sent_missing = false;
@@ -369,7 +372,7 @@ impl SessionStream {
                 let rows = self.conversation.rows();
                 views::items(&rows.entries, rows.agent, rows.under_way)
                     .iter()
-                    .map(Json::stringify)
+                    .map(Json::to_string)
                     .collect()
             } else {
                 Vec::new()
@@ -386,16 +389,23 @@ impl SessionStream {
             events.push(event);
         }
         if let Some(text) = &found.take_back {
-            events.push(SseEvent::new("takeBack", Json::obj(&[("text", text)])));
+            events.push(SseEvent::new(
+                "takeBack",
+                obj! { "text" => text }.to_string(),
+            ));
         }
         // After the rows it read, so the page counts its matches in them
         // first.
         if let Some(earlier) = &found.earlier {
-            let data = Json::obj(&[("found", &earlier.found), ("error", &earlier.error)]);
+            let data =
+                obj! { "found" => earlier.found, "error" => earlier.error.as_ref() }.to_string();
             events.push(SseEvent::new("earlier", data));
             // A failed read is the stream's problem too, as any failed look is.
             if let Some(error) = &earlier.error {
-                events.push(SseEvent::new("problem", Json::obj(&[("error", error)])));
+                events.push(SseEvent::new(
+                    "problem",
+                    obj! { "error" => error }.to_string(),
+                ));
             }
         }
         Ok(Some(events))
@@ -419,7 +429,7 @@ impl SessionStream {
             .as_ref()
             .and_then(|transcript| transcript.title.clone())
             .or_else(|| shown.session.as_ref().and_then(AgentSession::display_title));
-        let head = Json::stringify(&obj! {
+        let head = (obj! {
             "title" => title,
             "run" => shown.transcript.as_deref().map(views::run),
             "queued" => shown.queued,
@@ -429,7 +439,8 @@ impl SessionStream {
             "mtime" => shown.session.as_ref().map(|session| session.mtime),
             "outbox" => outbox.iter().map(OutboxRow::json).collect::<Vec<_>>(),
             "rev" => shown.revision,
-        });
+        })
+        .to_string();
         let from = if from_start {
             0
         } else {
@@ -453,8 +464,8 @@ impl SessionStream {
         Some(SseEvent::new("transcript", data))
     }
 
-    fn changed(sent: &mut Sent, payload: JsonVal) -> Option<SseEvent> {
-        let text = Json::stringify(&payload);
+    fn changed(sent: &mut Sent, payload: Json) -> Option<SseEvent> {
+        let text = payload.to_string();
         if sent.sent_live.as_deref() == Some(text.as_str()) {
             return None;
         }
@@ -464,7 +475,7 @@ impl SessionStream {
 }
 
 /// What Herdr shows of the agent, as the page reads it.
-fn live_payload(live: &AgentConversationLive) -> JsonVal {
+fn live_payload(live: &AgentConversationLive) -> Json {
     match live {
         AgentConversationLive::Off => obj! { "herdr" => "off" },
         AgentConversationLive::Unreachable(error) => {
@@ -484,7 +495,7 @@ fn live_payload(live: &AgentConversationLive) -> JsonVal {
 /// The agent as its terminal shows it: the dialog it waits at, with the
 /// keys that answer it, or the working line its log never holds, in parts
 /// so the page can count its time on between looks.
-fn agent_payload(live: &AgentConversationAgent) -> JsonVal {
+fn agent_payload(live: &AgentConversationAgent) -> Json {
     let dialog = live.dialog.as_ref().map(|dialog| match dialog {
         AgentConversationDialog::Side(panel) => obj! {
             "text" => &panel.text,
@@ -512,12 +523,12 @@ fn agent_payload(live: &AgentConversationAgent) -> JsonVal {
     }
 }
 
-fn working_payload(working: &AgentConversationWorking) -> JsonVal {
+fn working_payload(working: &AgentConversationWorking) -> Json {
     let activity = &working.activity;
     // Every step the terminal draws over its line, as long as it draws it:
     // a call that has come back stays there until something follows it, as
     // at the desk.
-    let steps: Vec<JsonVal> = activity
+    let steps: Vec<Json> = activity
         .steps
         .iter()
         .map(|step| obj! { "title" => &step.title, "under" => step.under.clone() })
@@ -538,14 +549,14 @@ fn working_payload(working: &AgentConversationWorking) -> JsonVal {
 
 /// What the agent still runs in the background, for the block under the
 /// conversation.
-fn background_payload(background: &AgentConversationBackground) -> JsonVal {
+fn background_payload(background: &AgentConversationBackground) -> Json {
     match background {
         AgentConversationBackground::Claude {
             agents,
             shells,
             titles,
         } => {
-            let agents: Vec<JsonVal> = agents
+            let agents: Vec<Json> = agents
                 .iter()
                 .map(|agent| {
                     obj! {

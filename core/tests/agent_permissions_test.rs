@@ -19,8 +19,15 @@ fn text(data: &[u8]) -> String {
     String::from_utf8(data.to_vec()).expect("the writer writes UTF-8")
 }
 
-fn strings(value: Option<&JsonVal>) -> Option<Vec<String>> {
-    value.map(|value| value.arr().iter().map(JsonVal::str).collect())
+fn strings(value: Option<&Json>) -> Option<Vec<String>> {
+    value.map(|value| {
+        value
+            .as_array()
+            .unwrap_or_default()
+            .iter()
+            .map(Json::text)
+            .collect()
+    })
 }
 
 fn modes(list: &[Option<&str>]) -> Vec<Option<String>> {
@@ -65,16 +72,16 @@ fn saving_keeps_everything_the_form_does_not_show() {
     };
     let saved = permissions.applying(settings()).unwrap();
     let root = Json::parse(&text(&saved)).unwrap();
-    assert_eq!(Some("opus"), root.get("model").and_then(JsonVal::as_str));
+    assert_eq!(Some("opus"), root.get("model").and_then(Json::as_str));
     assert!(
         root.get("hooks").is_some(),
         "The Herdr hook lives in the same file"
     );
     let block = root.get("permissions").unwrap();
-    assert!(block.as_obj().is_some());
+    assert!(block.as_object().is_some());
     assert_eq!(
         Some("acceptEdits"),
-        block.get("defaultMode").and_then(JsonVal::as_str)
+        block.get("defaultMode").and_then(Json::as_str)
     );
     assert_eq!(
         Some(owned(&[

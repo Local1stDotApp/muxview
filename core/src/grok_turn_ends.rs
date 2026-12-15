@@ -120,32 +120,29 @@ impl GrokTurnEnds {
 
     /// A `turn_completed` line of the updates file.
     pub fn end(line: &str) -> Option<GrokTurnEndsEnd> {
-        let root = Json::parse(line).ok()?.into_obj()?;
-        let params = root.get("params")?.as_obj()?;
-        let update = params.get("update")?.as_obj()?;
-        if update.get("sessionUpdate").and_then(JsonVal::as_str) != Some("turn_completed") {
+        let root = Json::parse(line).ok()?.into_object()?;
+        let params = root.get("params")?.as_object()?;
+        let update = params.get("update")?.as_object()?;
+        if update.get("sessionUpdate").and_then(Json::as_str) != Some("turn_completed") {
             return None;
         }
-        let meta = params.get("_meta").and_then(JsonVal::as_obj);
+        let meta = params.get("_meta").and_then(Json::as_object);
         let at = meta
             .and_then(|meta| meta.get("agentTimestampMs"))
-            .and_then(JsonVal::as_num)
+            .and_then(Json::as_f64)
             .map(|ms| ms as i64)
             .or_else(|| {
                 root.get("timestamp")
-                    .and_then(JsonVal::as_num)
+                    .and_then(Json::as_f64)
                     .map(|seconds| (seconds * 1000.0) as i64)
             });
-        let meta_string = |key: &str| {
-            meta.and_then(|meta| meta.get(key))
-                .and_then(JsonVal::as_str)
-        };
+        let meta_string = |key: &str| meta.and_then(|meta| meta.get(key)).and_then(Json::as_str);
         let (text, failed) = Self::words(
-            update.get("stop_reason").and_then(JsonVal::as_str),
-            update.get("elapsed_ms").and_then(JsonVal::as_num),
+            update.get("stop_reason").and_then(Json::as_str),
+            update.get("elapsed_ms").and_then(Json::as_f64),
             meta_string("cancellationCategory"),
             meta_string("cancelTrigger"),
-            update.get("agent_result").and_then(JsonVal::as_str),
+            update.get("agent_result").and_then(Json::as_str),
         );
         Some(GrokTurnEndsEnd {
             text,

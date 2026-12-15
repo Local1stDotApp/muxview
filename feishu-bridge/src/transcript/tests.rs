@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use muxview_core::{
-    ClaudeTranscriptRules, Json, JsonVal, SessionTranscriptAgent,
-    SessionTranscriptBackgroundTaskKind, SessionTranscriptScanner, TranscriptFold, time,
+    ClaudeTranscriptRules, Json, SessionTranscriptAgent, SessionTranscriptBackgroundTaskKind,
+    SessionTranscriptScanner, TranscriptFold, time,
 };
 use serde_json::{Value, json};
 
@@ -23,7 +23,7 @@ fn clipped(text: &str, limit: usize) -> String {
 }
 
 /// A JSON value as the core reads it.
-fn val(value: &Value) -> JsonVal {
+fn val(value: &Value) -> Json {
     Json::parse(&value.to_string()).expect("JSON")
 }
 

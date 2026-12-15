@@ -150,14 +150,14 @@ fn agents_from_the_list_are_no_tabs_of_ours() {
 
 #[test]
 fn which_agent_a_terminal_runs() {
-    fn foreground(name: &str, argv: &[&str]) -> JsonValObj {
+    fn foreground(name: &str, argv: &[&str]) -> JsonObject {
         IndexMap::from([
-            ("name".to_string(), JsonVal::Str(name.to_string())),
+            ("name".to_string(), Json::String(name.to_string())),
             (
                 "argv".to_string(),
-                JsonVal::Arr(
+                Json::Array(
                     argv.iter()
-                        .map(|word| JsonVal::Str(word.to_string()))
+                        .map(|word| Json::String(word.to_string()))
                         .collect(),
                 ),
             ),

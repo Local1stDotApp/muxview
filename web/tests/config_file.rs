@@ -4,7 +4,7 @@
 mod common;
 
 use common::{fixture_json, temp_dir};
-use muxview_core::json::JsonVal;
+use muxview_core::json::Json;
 use muxview_web::config::{ConfigError, ConfigFile, HostConfig, WebConfig};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -90,7 +90,7 @@ fn a_broken_file_says_what_is_wrong() {
     );
 }
 
-fn text(value: Option<&JsonVal>) -> Option<String> {
+fn text(value: Option<&Json>) -> Option<String> {
     value.and_then(|value| value.as_str()).map(str::to_string)
 }
 
@@ -99,28 +99,28 @@ fn text(value: Option<&JsonVal>) -> Option<String> {
 #[test]
 fn the_golden_configs_read_as_written_down() {
     let rows = fixture_json("configs.json");
-    assert!(rows.arr().len() > 70);
-    for row in rows.arr() {
+    assert!(rows.as_array().unwrap_or_default().len() > 70);
+    for row in rows.as_array().unwrap_or_default() {
         let input = row.get("text").and_then(|t| t.as_str()).unwrap();
         let got = ConfigFile::parse(input);
         match row.get("error").and_then(|e| e.as_str()) {
             Some(error) => assert_eq!(got, Err(ConfigError(error.to_string())), "{input}"),
             None => {
                 let hosts = got.unwrap_or_else(|e| panic!("{input}: {e}"));
-                let expected = row.get("hosts").unwrap().arr();
+                let expected = row.get("hosts").unwrap().as_array().unwrap_or_default();
                 assert_eq!(hosts.len(), expected.len(), "{input}");
                 for (host, want) in hosts.iter().zip(expected) {
                     let actual = HostConfig {
                         id: text(want.get("id")).unwrap(),
                         name: text(want.get("name")).unwrap(),
                         address: text(want.get("address")).unwrap(),
-                        port: want.get("port").unwrap().long() as i32,
+                        port: want.get("port").unwrap().to_i64().unwrap_or_default() as i32,
                         user: text(want.get("user")).unwrap(),
                         private_key: text(want.get("privateKey")),
                         passphrase: text(want.get("passphrase")),
                         password: text(want.get("password")),
                         host_key: text(want.get("hostKey")),
-                        herdr: want.get("herdr").unwrap().bool(),
+                        herdr: want.get("herdr").unwrap().as_bool().unwrap_or_default(),
                     };
                     assert_eq!(host, &actual, "{input}");
                 }

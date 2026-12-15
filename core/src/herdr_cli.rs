@@ -782,7 +782,7 @@ pub struct HerdrReply;
 impl HerdrReply {
     /// The JSON object in the output. A login shell may print a banner first,
     /// so every line is tried. Fails with Herdr's error for an error reply.
-    pub fn json_object(output: &str) -> Result<JsonValObj> {
+    pub fn json_object(output: &str) -> Result<JsonObject> {
         let mut saw_missing = false;
         for raw in AgentText::lines(output, true) {
             let line = AgentText::trim_spaces(raw);
@@ -795,7 +795,7 @@ impl HerdrReply {
             let Some(reply) = parse_object(line) else {
                 continue;
             };
-            if let Some(error) = reply.get("error").and_then(JsonVal::as_obj) {
+            if let Some(error) = reply.get("error").and_then(Json::as_object) {
                 return Err(AgentError::herdr(
                     string(error.get("code")).unwrap_or("error"),
                     string(error.get("message")).unwrap_or(""),
@@ -964,7 +964,7 @@ impl HerdrReply {
         let result = HerdrReply::result(output)?;
         result
             .get("agent")
-            .and_then(JsonVal::as_obj)
+            .and_then(Json::as_object)
             .and_then(HerdrReply::agent_from)
             .ok_or_else(|| AgentError::herdr(HerdrError::NO_REPLY, "no agent in reply"))
     }
@@ -974,7 +974,7 @@ impl HerdrReply {
         let result = HerdrReply::result(output)?;
         result
             .get("root_pane")
-            .and_then(JsonVal::as_obj)
+            .and_then(Json::as_object)
             .and_then(|pane| string(pane.get("pane_id")))
             .map(str::to_string)
             .ok_or_else(|| AgentError::herdr(HerdrError::NO_REPLY, "no pane in reply"))
@@ -995,13 +995,13 @@ impl HerdrReply {
         let reply = HerdrReply::json_object(output).ok()?;
         let info = reply
             .get("result")
-            .and_then(JsonVal::as_obj)?
+            .and_then(Json::as_object)?
             .get("process_info")
-            .and_then(JsonVal::as_obj)?;
-        let shell = info.get("shell_pid").and_then(JsonVal::as_num)?;
+            .and_then(Json::as_object)?;
+        let shell = info.get("shell_pid").and_then(Json::as_f64)?;
         let group = info
             .get("foreground_process_group_id")
-            .and_then(JsonVal::as_num)?;
+            .and_then(Json::as_f64)?;
         Some(group == shell)
     }
 
@@ -1030,18 +1030,18 @@ impl HerdrReply {
         None
     }
 
-    fn result(output: &str) -> Result<JsonValObj> {
+    fn result(output: &str) -> Result<JsonObject> {
         Ok(HerdrReply::json_object(output)?
             .swap_remove("result")
-            .and_then(JsonVal::into_obj)
+            .and_then(Json::into_object)
             .unwrap_or_default())
     }
 
-    fn agent_from(raw: &JsonValObj) -> Option<HerdrAgent> {
+    fn agent_from(raw: &JsonObject) -> Option<HerdrAgent> {
         let pane_id = string(raw.get("pane_id"))?;
         let mut session_id = None;
         let mut session_path = None;
-        let session = raw.get("agent_session").and_then(JsonVal::as_obj);
+        let session = raw.get("agent_session").and_then(Json::as_object);
         if let Some(session) = session
             && let Some(value) = string(session.get("value"))
         {
@@ -1063,10 +1063,7 @@ impl HerdrReply {
             session_id,
             session_path,
             tab_id: string(raw.get("tab_id")).map(str::to_string),
-            focused: raw
-                .get("focused")
-                .and_then(JsonVal::as_bool)
-                .unwrap_or(false),
+            focused: raw.get("focused").and_then(Json::as_bool).unwrap_or(false),
             ..HerdrAgent::new(pane_id)
         })
     }
@@ -1316,23 +1313,23 @@ fn quoted(words: &[String]) -> String {
 
 /// The line as a JSON object; `None` for a line that is not JSON: the codec
 /// fails on whatever it tripped over, and such a line is only a banner.
-fn parse_object(line: &str) -> Option<JsonValObj> {
-    Json::parse(line).ok().and_then(JsonVal::into_obj)
+fn parse_object(line: &str) -> Option<JsonObject> {
+    Json::parse(line).ok().and_then(Json::into_object)
 }
 
 /// A string, and nothing coerced into one.
-fn string(value: Option<&JsonVal>) -> Option<&str> {
-    value.and_then(JsonVal::as_str)
+fn string(value: Option<&Json>) -> Option<&str> {
+    value.and_then(Json::as_str)
 }
 
 /// The array's objects, or none: one element of another type voids the list.
-fn objects(value: Option<&JsonVal>) -> Vec<&JsonValObj> {
-    let Some(items) = value.and_then(JsonVal::as_arr) else {
+fn objects(value: Option<&Json>) -> Vec<&JsonObject> {
+    let Some(items) = value.and_then(Json::as_array) else {
         return Vec::new();
     };
     items
         .iter()
-        .map(JsonVal::as_obj)
+        .map(Json::as_object)
         .collect::<Option<Vec<_>>>()
         .unwrap_or_default()
 }

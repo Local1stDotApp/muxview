@@ -2,7 +2,7 @@
 //! with the page's short field names.
 
 use indexmap::IndexMap;
-use muxview_core::json::{JsonVal, JsonValObj};
+use muxview_core::json::{Json, JsonObject};
 use muxview_core::{
     AgentDialogLayout, AgentDialogLayoutCodeLine, AgentDialogLayoutPart, AgentHome, AgentKind,
     AgentModelName, AgentPath, AgentProject, AgentRestingScreen, AgentSession, AgentSessionScan,
@@ -13,116 +13,20 @@ use muxview_core::{
 
 use crate::config::HostConfig;
 
-/// A value that goes into a JSON object as the page expects it: `None` is
-/// `null`.
-pub trait IntoJson {
-    fn json(self) -> JsonVal;
-}
-
-impl IntoJson for JsonVal {
-    fn json(self) -> JsonVal {
-        self
-    }
-}
-
-impl IntoJson for JsonValObj {
-    fn json(self) -> JsonVal {
-        JsonVal::Obj(self)
-    }
-}
-
-impl IntoJson for Vec<JsonVal> {
-    fn json(self) -> JsonVal {
-        JsonVal::Arr(self)
-    }
-}
-
-impl IntoJson for &str {
-    fn json(self) -> JsonVal {
-        JsonVal::Str(self.to_string())
-    }
-}
-
-impl IntoJson for String {
-    fn json(self) -> JsonVal {
-        JsonVal::Str(self)
-    }
-}
-
-impl IntoJson for &String {
-    fn json(self) -> JsonVal {
-        JsonVal::Str(self.clone())
-    }
-}
-
-impl IntoJson for bool {
-    fn json(self) -> JsonVal {
-        JsonVal::Bool(self)
-    }
-}
-
-impl IntoJson for i32 {
-    fn json(self) -> JsonVal {
-        JsonVal::Num(f64::from(self))
-    }
-}
-
-impl IntoJson for i64 {
-    fn json(self) -> JsonVal {
-        // Every number the server sends fits a double exactly, as it does
-        // in the page's JSON.
-        JsonVal::Num(self as f64)
-    }
-}
-
-impl IntoJson for f64 {
-    fn json(self) -> JsonVal {
-        JsonVal::Num(self)
-    }
-}
-
-impl IntoJson for Vec<String> {
-    fn json(self) -> JsonVal {
-        JsonVal::Arr(self.into_iter().map(JsonVal::Str).collect())
-    }
-}
-
-impl IntoJson for &[&str] {
-    fn json(self) -> JsonVal {
-        JsonVal::Arr(
-            self.iter()
-                .map(|text| JsonVal::Str(text.to_string()))
-                .collect(),
-        )
-    }
-}
-
-impl IntoJson for usize {
-    fn json(self) -> JsonVal {
-        JsonVal::Num(self as f64)
-    }
-}
-
-impl<T: IntoJson> IntoJson for Option<T> {
-    fn json(self) -> JsonVal {
-        self.map_or(JsonVal::Null, IntoJson::json)
-    }
-}
-
 /// A JSON object from `"key" => value` pairs, in order; a key given twice
 /// keeps its first place and its last value, as in a map.
 #[macro_export]
 macro_rules! obj {
     ($($key:expr => $value:expr),* $(,)?) => {{
         #[allow(unused_mut)]
-        let mut map = ::muxview_core::json::JsonValObj::new();
-        $( map.insert(::std::string::String::from($key), $crate::views::IntoJson::json($value)); )*
-        ::muxview_core::json::JsonVal::Obj(map)
+        let mut map = ::muxview_core::json::JsonObject::new();
+        $( map.insert(::std::string::String::from($key), ::muxview_core::json::Json::from($value)); )*
+        ::muxview_core::json::Json::Object(map)
     }};
 }
 
 /// A host as the page lists it.
-pub fn host(config: &HostConfig) -> JsonVal {
+pub fn host(config: &HostConfig) -> Json {
     obj! {
         "id" => &config.id,
         "name" => &config.name,
@@ -131,7 +35,7 @@ pub fn host(config: &HostConfig) -> JsonVal {
 }
 
 /// Where an agent keeps its folder.
-pub fn home(home: &AgentHome) -> JsonVal {
+pub fn home(home: &AgentHome) -> Json {
     obj! {
         "kind" => home.kind.raw_value(),
         "name" => home.kind.display_name(),
@@ -141,7 +45,7 @@ pub fn home(home: &AgentHome) -> JsonVal {
 }
 
 /// A running agent, as Herdr lists it.
-pub fn agent(agent: &HerdrAgent) -> JsonVal {
+pub fn agent(agent: &HerdrAgent) -> Json {
     obj! {
         "id" => agent.id(),
         "kind" => agent.kind().map(AgentKind::raw_value),
@@ -153,11 +57,11 @@ pub fn agent(agent: &HerdrAgent) -> JsonVal {
 }
 
 /// Adds `more`'s fields after `base`'s, as a map union does.
-fn plus(base: JsonVal, more: JsonVal) -> JsonVal {
+fn plus(base: Json, more: Json) -> Json {
     match (base, more) {
-        (JsonVal::Obj(mut base), JsonVal::Obj(more)) => {
+        (Json::Object(mut base), Json::Object(more)) => {
             base.extend(more);
-            JsonVal::Obj(base)
+            Json::Object(base)
         }
         (base, _) => base,
     }
@@ -170,7 +74,7 @@ pub fn session(
     live: Option<&HerdrAgent>,
     projects: &IndexMap<String, String>,
     resting: Option<&AgentRestingScreen>,
-) -> JsonVal {
+) -> Json {
     let project = if session.has_project() {
         projects.get(&session.project_key()).cloned()
     } else {
@@ -189,7 +93,7 @@ pub fn session(
 }
 
 /// A running agent whose log is not listed, by the id the page opens it with.
-pub fn other_agent(id: &str, agent: &HerdrAgent, resting: Option<&AgentRestingScreen>) -> JsonVal {
+pub fn other_agent(id: &str, agent: &HerdrAgent, resting: Option<&AgentRestingScreen>) -> Json {
     let row = obj! {
         "id" => id,
         "title" => agent.session_title(),
@@ -201,9 +105,9 @@ pub fn other_agent(id: &str, agent: &HerdrAgent, resting: Option<&AgentRestingSc
 /// The agent's state on a list row, as the apps word it: a Codex waiting at
 /// a picker Herdr reads as idle shows as waiting, and one that ended its
 /// turn shows how much it still runs in the background.
-pub fn live_row(agent: Option<&HerdrAgent>, resting: Option<&AgentRestingScreen>) -> JsonVal {
+pub fn live_row(agent: Option<&HerdrAgent>, resting: Option<&AgentRestingScreen>) -> Json {
     let Some(agent) = agent else {
-        return obj! { "live" => JsonVal::Null };
+        return obj! { "live" => Json::Null };
     };
     let at_rest = agent.status.accepts_prompt();
     let asking = at_rest && resting.is_some_and(|resting| resting.asking);
@@ -222,8 +126,8 @@ pub fn live_row(agent: Option<&HerdrAgent>, resting: Option<&AgentRestingScreen>
 /// Claude Code's dialog sorted for a native card, as the apps draw it: its
 /// parts in order, its choices and its key hints. A choice is picked by its
 /// `position`, which the keys call turns into the keys the terminal takes.
-pub fn dialog_layout(layout: &AgentDialogLayout) -> JsonVal {
-    let parts: Vec<JsonVal> = layout
+pub fn dialog_layout(layout: &AgentDialogLayout) -> Json {
+    let parts: Vec<Json> = layout
         .parts
         .iter()
         .map(|part| match part {
@@ -251,7 +155,7 @@ pub fn dialog_layout(layout: &AgentDialogLayout) -> JsonVal {
             }
         })
         .collect();
-    let choices: Vec<JsonVal> = layout
+    let choices: Vec<Json> = layout
         .choices
         .iter()
         .map(|choice| {
@@ -275,10 +179,10 @@ pub fn dialog_layout(layout: &AgentDialogLayout) -> JsonVal {
 /// efforts `kind` takes, the efforts by model where they differ (Codex's
 /// and Grok Build's come from the list each keeps, `codex`). The page words
 /// them; a Codex or Grok model carries the name and summary its list gives.
-pub fn start_choices(kind: AgentKind, codex: Option<&CodexModelCatalog>) -> JsonVal {
+pub fn start_choices(kind: AgentKind, codex: Option<&CodexModelCatalog>) -> Json {
     let models = AgentStartOptions::models(kind, codex);
     let listed = kind == AgentKind::Codex || kind == AgentKind::Grok;
-    let rows: Vec<JsonVal> = models
+    let rows: Vec<Json> = models
         .iter()
         .map(|slug| {
             if listed {
@@ -295,10 +199,10 @@ pub fn start_choices(kind: AgentKind, codex: Option<&CodexModelCatalog>) -> Json
             }
         })
         .collect();
-    let mut efforts = JsonValObj::new();
+    let mut efforts = JsonObject::new();
     for model in std::iter::once(None).chain(models.iter().map(|slug| Some(slug.as_str()))) {
         let levels = AgentStartOptions::efforts_for(kind, model, codex);
-        efforts.insert(model.unwrap_or("").to_string(), levels.json());
+        efforts.insert(model.unwrap_or("").to_string(), levels.into());
     }
     obj! {
         "modes" => AgentStartOptions::modes(kind),
@@ -313,7 +217,7 @@ pub const FORM_FOLDERS: usize = 30;
 /// The folders a new session can start in, newest first: the newest 30 the
 /// agent has worked in, and `keep` wherever it comes, for a project New
 /// session was opened from.
-pub fn projects(projects: &[AgentProject], keep: Option<&str>) -> Vec<JsonVal> {
+pub fn projects(projects: &[AgentProject], keep: Option<&str>) -> Vec<Json> {
     let known: Vec<&AgentProject> = projects
         .iter()
         .filter(|project| project.cwd.is_some())
@@ -354,7 +258,7 @@ pub fn project_names(sessions: &[AgentSession]) -> IndexMap<String, String> {
 
 /// A project's row: its name, folder, how many sessions ran there and when
 /// the newest last changed.
-pub fn project(project: &AgentProject) -> JsonVal {
+pub fn project(project: &AgentProject) -> Json {
     obj! {
         "key" => &project.key,
         "name" => &project.name,
@@ -371,7 +275,7 @@ pub fn items(
     entries: &[SessionTranscriptEntry],
     agent: SessionTranscriptAgent,
     under_way: Option<i32>,
-) -> Vec<JsonVal> {
+) -> Vec<Json> {
     let mut items = Vec::new();
     let mut index = 0;
     while index < entries.len() {
@@ -397,53 +301,53 @@ pub fn items(
 }
 
 /// One entry of the conversation.
-pub fn entry(entry: &SessionTranscriptEntry) -> JsonVal {
-    let mut fields = JsonValObj::new();
-    let mut put = |key: &str, value: JsonVal| {
+pub fn entry(entry: &SessionTranscriptEntry) -> Json {
+    let mut fields = JsonObject::new();
+    let mut put = |key: &str, value: Json| {
         fields.insert(key.to_string(), value);
     };
     match &entry.kind {
-        SessionTranscriptEntryKind::User => put("t", "user".json()),
+        SessionTranscriptEntryKind::User => put("t", "user".into()),
         SessionTranscriptEntryKind::Assistant => {
-            put("t", "assistant".json());
-            put("blocks", blocks(&entry.text).json());
+            put("t", "assistant".into());
+            put("blocks", blocks(&entry.text).into());
         }
-        SessionTranscriptEntryKind::Thinking => put("t", "thinking".json()),
-        SessionTranscriptEntryKind::Note => put("t", "note".json()),
+        SessionTranscriptEntryKind::Thinking => put("t", "thinking".into()),
+        SessionTranscriptEntryKind::Note => put("t", "note".into()),
         SessionTranscriptEntryKind::Tool { name } => {
-            put("t", "call".json());
-            put("name", name.json());
+            put("t", "call".into());
+            put("name", name.into());
         }
         SessionTranscriptEntryKind::ToolResult { failed } => {
-            put("t", "result".json());
+            put("t", "result".into());
             if *failed {
-                put("failed", true.json());
+                put("failed", true.into());
             }
         }
         SessionTranscriptEntryKind::Compacted { automatic } => {
-            put("t", "compacted".json());
-            put("automatic", automatic.json());
+            put("t", "compacted".into());
+            put("automatic", (*automatic).into());
         }
         SessionTranscriptEntryKind::Turn { at_millis } => {
-            put("t", "turn".json());
-            if let Some(at) = at_millis {
-                put("at", at.json());
+            put("t", "turn".into());
+            if let Some(at) = *at_millis {
+                put("at", at.into());
             }
         }
     }
-    put("text", entry.text.as_str().json());
+    put("text", entry.text.as_str().into());
     if let Some(mark) = &entry.mark {
-        put("mark", mark.json());
+        put("mark", mark.into());
     }
     if let Some(reply) = &entry.reply {
         if let Some(at) = reply.at_millis {
-            put("at", at.json());
+            put("at", at.into());
         }
         if let Some(model) = &reply.model {
-            put("model", AgentModelName::display(model).json());
+            put("model", AgentModelName::display(model).into());
         }
     }
-    JsonVal::Obj(fields)
+    Json::Object(fields)
 }
 
 /// Claude Code's modes as its footer names them; Claude Code takes
@@ -462,7 +366,7 @@ fn mode_words(mode: &str) -> Option<&'static str> {
 /// What the log says about the run: the model and effort of the latest
 /// answer and the mode, with a line in the words XFiles' apps use
 /// ("Opus 5.5 · Effort: High · Manual").
-pub fn run(transcript: &SessionTranscript) -> JsonVal {
+pub fn run(transcript: &SessionTranscript) -> Json {
     let run = &transcript.run;
     let model_name = run.model.as_deref().map(AgentModelName::display);
     let effort = run.effort.as_deref().map(|effort| {
@@ -490,7 +394,7 @@ pub fn run(transcript: &SessionTranscript) -> JsonVal {
 }
 
 /// The blocks of an answer's Markdown.
-pub fn blocks(text: &str) -> Vec<JsonVal> {
+pub fn blocks(text: &str) -> Vec<Json> {
     MarkdownDocument::parse(text)
         .into_iter()
         .map(|block| match block {
@@ -519,10 +423,10 @@ pub fn blocks(text: &str) -> Vec<JsonVal> {
             MarkdownBlock::Rule => obj! { "b" => "hr" },
             MarkdownBlock::Table { header, rows } => obj! {
                 "b" => "table",
-                "header" => header.iter().map(|cell| runs(cell).json()).collect::<Vec<_>>(),
+                "header" => header.iter().map(|cell| Json::from(runs(cell))).collect::<Vec<_>>(),
                 "rows" => rows
                     .iter()
-                    .map(|row| row.iter().map(|cell| runs(cell).json()).collect::<Vec<_>>().json())
+                    .map(|row| row.iter().map(|cell| Json::from(runs(cell))).collect::<Vec<_>>())
                     .collect::<Vec<_>>(),
             },
         })
@@ -531,12 +435,12 @@ pub fn blocks(text: &str) -> Vec<JsonVal> {
 
 /// Styled runs; a link is kept only where the page may open it (web and
 /// mail).
-pub fn runs(text: &str) -> Vec<JsonVal> {
+pub fn runs(text: &str) -> Vec<Json> {
     MarkdownInline::runs(text)
         .into_iter()
         .map(|run| {
-            let mut fields = JsonValObj::new();
-            fields.insert("text".into(), run.text.json());
+            let mut fields = JsonObject::new();
+            fields.insert("text".into(), run.text.into());
             for (key, on) in [
                 ("s", run.strong),
                 ("e", run.emphasis),
@@ -544,13 +448,13 @@ pub fn runs(text: &str) -> Vec<JsonVal> {
                 ("x", run.strike),
             ] {
                 if on {
-                    fields.insert(key.into(), true.json());
+                    fields.insert(key.into(), true.into());
                 }
             }
             if let Some(link) = run.link.filter(|link| MarkdownInline::is_openable(link)) {
-                fields.insert("href".into(), link.json());
+                fields.insert("href".into(), link.into());
             }
-            JsonVal::Obj(fields)
+            Json::Object(fields)
         })
         .collect()
 }

@@ -39,12 +39,12 @@ fn users(entries: &[SessionTranscriptEntry]) -> Vec<&str> {
         .collect()
 }
 
-fn s(text: &str) -> JsonVal {
-    JsonVal::Str(text.to_string())
+fn s(text: &str) -> Json {
+    Json::String(text.to_string())
 }
 
-fn obj(pairs: Vec<(&str, JsonVal)>) -> JsonVal {
-    JsonVal::Obj(
+fn obj(pairs: Vec<(&str, Json)>) -> Json {
+    Json::Object(
         pairs
             .into_iter()
             .map(|(key, value)| (key.to_string(), value))
@@ -505,17 +505,18 @@ fn codex_shows_what_the_person_typed_not_what_the_apps_add() {
             .iter()
             .map(|text| obj(vec![("type", s("input_text")), ("text", s(text))]))
             .collect();
-        Json::stringify(&obj(vec![
+        obj(vec![
             ("type", s("response_item")),
             (
                 "payload",
                 obj(vec![
                     ("type", s("message")),
                     ("role", s("user")),
-                    ("content", JsonVal::Arr(content)),
+                    ("content", Json::Array(content)),
                 ]),
             ),
-        ]))
+        ])
+        .to_string()
     };
     let log = [
         r#"{"type":"session_meta","payload":{"id":"x","cwd":"/home/dev/harbor"}}"#.to_string(),
@@ -591,7 +592,7 @@ fn a_tool_call_keeps_its_whole_input_and_folds_to_one_line() {
                 ("role", s("assistant")),
                 (
                     "content",
-                    JsonVal::Arr(vec![obj(vec![
+                    Json::Array(vec![obj(vec![
                         ("type", s("tool_use")),
                         ("id", s("t1")),
                         ("name", s("Bash")),
@@ -608,7 +609,7 @@ fn a_tool_call_keeps_its_whole_input_and_folds_to_one_line() {
         ),
     ]);
     let prompt = r#"{"type":"user","message":{"role":"user","content":"go"}}"#;
-    let transcript = parse(&format!("{prompt}\n{}", Json::stringify(&line))).unwrap();
+    let transcript = parse(&format!("{prompt}\n{}", line)).unwrap();
     let call = transcript.entries.last().unwrap().clone();
     // Whole, in its own lines, without the blank lines around it.
     assert_eq!(tool("Bash"), call.kind);
@@ -652,7 +653,7 @@ fn long_output_is_kept_whole_for_its_row_to_open() {
                 ("role", s("user")),
                 (
                     "content",
-                    JsonVal::Arr(vec![obj(vec![
+                    Json::Array(vec![obj(vec![
                         ("type", s("tool_result")),
                         ("content", s(&long)),
                     ])]),
@@ -661,7 +662,7 @@ fn long_output_is_kept_whole_for_its_row_to_open() {
         ),
     ]);
     let prompt = r#"{"type":"user","message":{"role":"user","content":"go"}}"#;
-    let transcript = parse(&format!("{prompt}\n{}", Json::stringify(&line))).unwrap();
+    let transcript = parse(&format!("{prompt}\n{}", line)).unwrap();
     let last = transcript.entries.last().unwrap();
     assert_eq!(result(false), last.kind);
     assert_eq!(long, last.text);
@@ -1099,7 +1100,7 @@ fn a_growing_log_is_read_in_steps() {
 
 // region Samples (spec/transcripts)
 
-fn json(name: &str) -> JsonVal {
+fn json(name: &str) -> Json {
     let path = format!("{}/../spec/transcripts/{name}", env!("CARGO_MANIFEST_DIR"));
     Json::parse(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
@@ -1126,24 +1127,32 @@ fn kind_name(kind: &Kind) -> String {
 #[test]
 fn shared_samples() {
     let cases = json("cases.json");
-    let cases = cases.get("cases").unwrap().arr();
+    let cases = cases.get("cases").unwrap().as_array().unwrap_or_default();
     assert!(!cases.is_empty());
     for sample in cases {
-        let name = sample.get("name").unwrap().str();
+        let name = sample.get("name").unwrap().text();
         let log = sample
             .get("log")
             .unwrap()
-            .arr()
+            .as_array()
+            .unwrap_or_default()
             .iter()
-            .map(Json::stringify)
+            .map(Json::to_string)
             .collect::<Vec<_>>()
             .join("\n");
         let expected: Vec<Vec<String>> = sample
             .get("entries")
             .unwrap()
-            .arr()
+            .as_array()
+            .unwrap_or_default()
             .iter()
-            .map(|pair| pair.arr().iter().map(JsonVal::str).collect())
+            .map(|pair| {
+                pair.as_array()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(Json::text)
+                    .collect()
+            })
             .collect();
         let entries = parse(&log).map(|it| it.entries).unwrap_or_default();
         // A note's mark, the glyph the terminal sets before it, is checked too.
@@ -1166,15 +1175,22 @@ fn compiled_rules_match_the_json() {
     let rules = json("rules.json");
     let claude = rules.get("claudeCode").unwrap();
     let without = claude.get("withoutOrigin").unwrap();
-    let strings = |value: Option<&JsonVal>| -> Vec<String> {
-        value.unwrap().arr().iter().map(JsonVal::str).collect()
-    };
-    let pairs = |value: Option<&JsonVal>| -> Vec<(String, String)> {
+    let strings = |value: Option<&Json>| -> Vec<String> {
         value
             .unwrap()
-            .obj()
+            .as_array()
+            .unwrap_or_default()
             .iter()
-            .map(|(key, value)| (key.clone(), value.str()))
+            .map(Json::text)
+            .collect()
+    };
+    let pairs = |value: Option<&Json>| -> Vec<(String, String)> {
+        value
+            .unwrap()
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(key, value)| (key.clone(), value.text()))
             .collect()
     };
     let owned =

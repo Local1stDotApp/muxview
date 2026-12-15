@@ -15,7 +15,7 @@ use std::fmt;
 use anyhow::{Context, Result, anyhow};
 use muxview_core::{
     AgentError, AgentHost, AgentIdleTabs, AgentKind, AgentLiveState, AgentShell, AgentStartOptions,
-    HerdrAgent, HerdrCLI, HerdrReadSource, HerdrReply, JsonVal, JsonValObj,
+    HerdrAgent, HerdrCLI, HerdrReadSource, HerdrReply, Json, JsonObject,
 };
 
 /// How long a command may take, as the apps allow: a read, a typed
@@ -134,7 +134,7 @@ impl<H: AgentHost + Clone + 'static> Herdr<H> {
     }
 
     /// The reply's JSON object, or Herdr's error.
-    async fn call(&self, command: String, timeout_ms: i64) -> Result<JsonValObj> {
+    async fn call(&self, command: String, timeout_ms: i64) -> Result<JsonObject> {
         HerdrReply::json_object(&self.run(command, timeout_ms).await?).map_err(worded)
     }
 
@@ -167,20 +167,19 @@ impl<H: AgentHost + Clone + 'static> Herdr<H> {
         let reply = self.call(self.cli.workspace_list(), READ_MS).await?;
         let workspaces = reply
             .get("result")
-            .and_then(JsonVal::as_obj)
+            .and_then(Json::as_object)
             .and_then(|result| result.get("workspaces"))
-            .and_then(JsonVal::as_arr)
-            .map(Vec::as_slice)
+            .and_then(Json::as_array)
             .unwrap_or_default();
         Ok(workspaces
             .iter()
-            .filter_map(JsonVal::as_obj)
+            .filter_map(Json::as_object)
             .filter_map(|workspace| {
                 Some(Workspace {
                     id: workspace.get("workspace_id")?.as_str()?.to_string(),
                     label: workspace
                         .get("label")
-                        .and_then(JsonVal::as_str)
+                        .and_then(Json::as_str)
                         .unwrap_or_default()
                         .to_string(),
                 })
@@ -258,11 +257,11 @@ impl<H: AgentHost + Clone + 'static> Herdr<H> {
         let reply = self.call(self.cli.pane_process_info(pane), READ_MS).await?;
         Ok(reply
             .get("result")
-            .and_then(JsonVal::as_obj)
+            .and_then(Json::as_object)
             .and_then(|result| result.get("process_info"))
-            .and_then(JsonVal::as_obj)
+            .and_then(Json::as_object)
             .and_then(|info| info.get("foreground_process_group_id"))
-            .and_then(JsonVal::as_num)
+            .and_then(Json::as_f64)
             .filter(|pid| pid.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(pid))
             .map(|pid| pid as u32))
     }

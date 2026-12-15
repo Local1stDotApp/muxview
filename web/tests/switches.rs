@@ -3,18 +3,23 @@
 
 use std::collections::HashSet;
 
-use muxview_core::json::{Json, JsonVal};
+use muxview_core::json::Json;
 use muxview_core::{
     AgentKind, AgentLiveChoice, AgentLiveLook, AgentLiveStep, AgentStartOptions,
     CodexScreensPicker, CodexScreensPickerRow, HerdrAgent,
 };
 use muxview_web::switching::{Shown, Step, Switches};
 
-fn texts(value: &JsonVal) -> Vec<String> {
-    value.arr().iter().map(JsonVal::str).collect()
+fn texts(value: &Json) -> Vec<String> {
+    value
+        .as_array()
+        .unwrap_or_default()
+        .iter()
+        .map(Json::text)
+        .collect()
 }
 
-fn field<'a>(value: &'a JsonVal, key: &str) -> &'a JsonVal {
+fn field<'a>(value: &'a Json, key: &str) -> &'a Json {
     value
         .get(key)
         .unwrap_or_else(|| panic!("no {key} in {value:?}"))
@@ -69,9 +74,10 @@ fn the_antigravity_cli_saves_its_model_but_never_its_mode() {
     let shown = Switches::look(AgentKind::Agy, Some(&read));
     let saves = field(&shown, "saves");
     let modes: HashSet<bool> = field(saves, "modes")
-        .obj()
+        .as_object()
+        .unwrap()
         .values()
-        .map(JsonVal::is_null)
+        .map(Json::is_null)
         .collect();
     assert_eq!(HashSet::from([true]), modes);
     assert_eq!(
@@ -110,7 +116,7 @@ fn a_codex_step_shows_its_rows_in_codexs_words() {
             r#"{"label":"Low","detail":"Fast responses","marks":[]},"#,
             r#"{"label":"Medium","detail":null,"marks":["(current)","(default)"]}]}"#,
         ),
-        Json::stringify(&Switches::step_json(&shown))
+        Switches::step_json(&shown).to_string()
     );
 }
 
@@ -132,7 +138,7 @@ fn a_grok_step_marks_the_current_row_with_its_own_word() {
             r#"{"token":3,"choice":"effort","rows":[{"label":"Extra High","detail":null,"marks":[]},"#,
             r#"{"label":"High","detail":null,"marks":["(active)"]}]}"#,
         ),
-        Json::stringify(&Switches::step_json(&shown))
+        Switches::step_json(&shown).to_string()
     );
 }
 

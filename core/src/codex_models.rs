@@ -80,29 +80,20 @@ impl CodexModelCatalog {
         Self::sorted(&efforts)
     }
 
-    /// As stored in the app record: a list of objects whose values are
-    /// text, a list of text, a boolean or null, which `Json::stringify` writes.
-    pub fn to_json(&self) -> Vec<IndexMap<String, JsonVal>> {
-        let text = |value: &Option<String>| value.clone().map_or(JsonVal::Null, JsonVal::Str);
-        self.models
-            .iter()
-            .map(|model| {
-                IndexMap::from([
-                    ("slug".to_string(), JsonVal::Str(model.slug.clone())),
-                    (
-                        "displayName".to_string(),
-                        JsonVal::Str(model.display_name.clone()),
-                    ),
-                    ("summary".to_string(), text(&model.summary)),
-                    (
-                        "efforts".to_string(),
-                        JsonVal::Arr(model.efforts.iter().cloned().map(JsonVal::Str).collect()),
-                    ),
-                    ("defaultEffort".to_string(), text(&model.default_effort)),
-                    ("listed".to_string(), JsonVal::Bool(model.listed)),
-                ])
-            })
-            .collect()
+    /// As the apps store it.
+    pub fn to_json(&self) -> Json {
+        let models = self.models.iter().map(|model| {
+            let fields = [
+                ("slug", Json::from(&model.slug)),
+                ("displayName", Json::from(&model.display_name)),
+                ("summary", Json::from(model.summary.as_ref())),
+                ("efforts", Json::from(model.efforts.as_slice())),
+                ("defaultEffort", Json::from(model.default_effort.as_ref())),
+                ("listed", Json::from(model.listed)),
+            ];
+            Json::Object(fields.map(|(key, value)| (key.to_string(), value)).into())
+        });
+        Json::Array(models.collect())
     }
 
     pub fn sorted(efforts: &IndexSet<String>) -> Vec<String> {
@@ -154,11 +145,11 @@ impl CodexModelCatalog {
     /// `None` for a file that is missing or not the list.
     pub fn parse(text: &str) -> Option<CodexModelCatalog> {
         let root = Json::parse(text).ok()?;
-        let root = root.as_obj()?;
-        if let Some(by_id) = root.get("models").and_then(JsonVal::as_obj) {
+        let root = root.as_object()?;
+        if let Some(by_id) = root.get("models").and_then(Json::as_object) {
             return Self::parse_grok(by_id);
         }
-        let items = root.get("models").and_then(JsonVal::as_arr)?;
+        let items = root.get("models").and_then(Json::as_array)?;
         struct Ranked {
             priority: i64,
             order: usize,
@@ -175,9 +166,10 @@ impl CodexModelCatalog {
                 let mut efforts: Vec<String> = Vec::new();
                 for level in item
                     .get("supported_reasoning_levels")
-                    .map_or(&[][..], JsonVal::arr)
+                    .and_then(Json::as_array)
+                    .unwrap_or_default()
                 {
-                    if let Some(effort) = level.get("effort").and_then(JsonVal::as_str)
+                    if let Some(effort) = level.get("effort").and_then(Json::as_str)
                         && !efforts.iter().any(|known| known == effort)
                     {
                         efforts.push(effort.to_string());
@@ -188,7 +180,7 @@ impl CodexModelCatalog {
                     // does.
                     priority: item
                         .get("priority")
-                        .and_then(JsonVal::as_num)
+                        .and_then(Json::as_f64)
                         .map_or(i64::MAX, |priority| priority as i64),
                     order,
                     model: CodexModel {
@@ -198,12 +190,12 @@ impl CodexModelCatalog {
                         efforts,
                         default_effort: item
                             .get("default_reasoning_level")
-                            .and_then(JsonVal::as_str)
+                            .and_then(Json::as_str)
                             .map(str::to_string),
                         // Older lists have no visibility: every model shows.
                         listed: item
                             .get("visibility")
-                            .and_then(JsonVal::as_str)
+                            .and_then(Json::as_str)
                             .is_none_or(|visibility| visibility == "list"),
                     },
                 })
@@ -222,21 +214,26 @@ impl CodexModelCatalog {
     /// shows, its line about it, the efforts `/effort` offers on it and the
     /// one it starts on; a hidden one is not listed. In the file's order,
     /// which `/model` follows.
-    fn parse_grok(by_id: &JsonValObj) -> Option<CodexModelCatalog> {
-        let level = |item: &JsonVal| -> Option<String> {
+    fn parse_grok(by_id: &JsonObject) -> Option<CodexModelCatalog> {
+        let level = |item: &Json| -> Option<String> {
             item.get("value")
-                .and_then(JsonVal::as_str)
-                .or_else(|| item.get("id").and_then(JsonVal::as_str))
+                .and_then(Json::as_str)
+                .or_else(|| item.get("id").and_then(Json::as_str))
                 .map(str::to_string)
         };
         let models: Vec<CodexModel> = by_id
             .iter()
             .filter_map(|(key, value)| {
-                let info = value.get("info").filter(|info| info.as_obj().is_some())?;
-                let levels = info.get("reasoning_efforts").map_or(&[][..], JsonVal::arr);
+                let info = value
+                    .get("info")
+                    .filter(|info| info.as_object().is_some())?;
+                let levels = info
+                    .get("reasoning_efforts")
+                    .and_then(Json::as_array)
+                    .unwrap_or_default();
                 let efforts: Vec<String> = if info
                     .get("supports_reasoning_effort")
-                    .map(|supports| supports.bool_or(true))
+                    .map(|supports| supports.as_bool().unwrap_or(true))
                     == Some(false)
                 {
                     Vec::new()
@@ -251,14 +248,14 @@ impl CodexModelCatalog {
                     efforts: Self::sorted(&efforts.into_iter().collect()),
                     default_effort: levels
                         .iter()
-                        .find(|item| item.get("default").map(JsonVal::bool) == Some(true))
+                        .find(|item| item.get("default").and_then(Json::as_bool) == Some(true))
                         .and_then(level)
                         .or_else(|| {
                             info.get("reasoning_effort")
-                                .and_then(JsonVal::as_str)
+                                .and_then(Json::as_str)
                                 .map(str::to_string)
                         }),
-                    listed: info.get("hidden").map(JsonVal::bool) != Some(true),
+                    listed: info.get("hidden").and_then(Json::as_bool) != Some(true),
                     slug,
                 })
             })
@@ -271,34 +268,37 @@ impl CodexModelCatalog {
     }
 
     /// As [`CodexModelCatalog::to_json`] wrote it.
-    pub fn from_json(value: Option<&JsonVal>) -> Option<CodexModelCatalog> {
-        let items = value.and_then(JsonVal::as_arr)?;
+    pub fn from_json(value: Option<&Json>) -> Option<CodexModelCatalog> {
+        let items = value.and_then(Json::as_array)?;
         let models: Vec<CodexModel> = items
             .iter()
             .filter_map(|item| {
-                let slug = item.get("slug").and_then(JsonVal::as_str)?;
+                let slug = item.get("slug").and_then(Json::as_str)?;
                 Some(CodexModel {
                     slug: slug.to_string(),
                     display_name: item
                         .get("displayName")
-                        .and_then(JsonVal::as_str)
+                        .and_then(Json::as_str)
                         .map_or_else(|| Self::display_name(slug, None), str::to_string),
                     summary: item
                         .get("summary")
-                        .and_then(JsonVal::as_str)
+                        .and_then(Json::as_str)
                         .map(str::to_string),
                     efforts: item
                         .get("efforts")
-                        .map_or(&[][..], JsonVal::arr)
+                        .and_then(Json::as_array)
+                        .unwrap_or_default()
                         .iter()
-                        .filter_map(JsonVal::as_str)
+                        .filter_map(Json::as_str)
                         .map(str::to_string)
                         .collect(),
                     default_effort: item
                         .get("defaultEffort")
-                        .and_then(JsonVal::as_str)
+                        .and_then(Json::as_str)
                         .map(str::to_string),
-                    listed: item.get("listed").is_none_or(|listed| listed.bool_or(true)),
+                    listed: item
+                        .get("listed")
+                        .is_none_or(|listed| listed.as_bool().unwrap_or(true)),
                 })
             })
             .collect();
@@ -310,11 +310,9 @@ impl CodexModelCatalog {
     }
 }
 
-/// `(value as? JsonVal.Str)?.value?.takeIf { it.isNotEmpty() }`.
-fn non_empty(value: Option<&JsonVal>) -> Option<&str> {
-    value
-        .and_then(JsonVal::as_str)
-        .filter(|text| !text.is_empty())
+/// `(value as? Json.Str)?.value?.takeIf { it.isNotEmpty() }`.
+fn non_empty(value: Option<&Json>) -> Option<&str> {
+    value.and_then(Json::as_str).filter(|text| !text.is_empty())
 }
 
 /// The part's first UTF-16 unit uppercased (Locale.ROOT), then the rest. A

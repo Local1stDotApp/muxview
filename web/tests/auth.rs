@@ -118,8 +118,8 @@ fn the_store_is_written_byte_for_byte_as_the_kotlin_server_writes_it() {
     // golden cookies go in through the Kotlin server's own file.
     std::fs::write(&store, fixture("sessions-two")).unwrap();
     let reader = clocked("correct-horse", &store, &clock);
-    let kept = facts.get("kept").unwrap().str();
-    let ended = facts.get("ended").unwrap().str();
+    let kept = facts.get("kept").unwrap().text();
+    let ended = facts.get("ended").unwrap().text();
     assert!(reader.knows(Some(&kept)));
     assert!(reader.knows(Some(&ended)));
     reader.sign_out(Some(&ended));
@@ -153,8 +153,8 @@ fn a_cookie_hashes_to_the_line_the_kotlin_server_wrote() {
     let clock = Arc::new(AtomicI64::new(1_000_000));
     std::fs::write(&store, fixture("sessions-one")).unwrap();
     let auth = clocked("correct-horse", &store, &clock);
-    assert!(auth.knows(Some(&facts.get("kept").unwrap().str())));
-    assert!(!auth.knows(Some(&facts.get("ended").unwrap().str())));
+    assert!(auth.knows(Some(&facts.get("kept").unwrap().text())));
+    assert!(!auth.knows(Some(&facts.get("ended").unwrap().text())));
     // Rewritten after a sign-out that changes nothing: the same bytes.
     auth.sign_out(Some("never-signed-in"));
     assert_eq!(
@@ -171,12 +171,12 @@ fn a_cookie_hashes_to_the_line_the_kotlin_server_wrote() {
 fn the_bearer_header_takes_space_around_the_token() {
     let auth = Auth::new("correct-horse", None);
     let rows = fixture_json("bearers.json");
-    assert_eq!(rows.arr().len(), 18);
-    for row in rows.arr() {
-        let header = row.get("header").unwrap().str();
+    assert_eq!(rows.as_array().unwrap_or_default().len(), 18);
+    for row in rows.as_array().unwrap_or_default() {
+        let header = row.get("header").unwrap().text();
         assert_eq!(
             auth.bearer(Some(&header)),
-            row.get("accepted").unwrap().bool(),
+            row.get("accepted").unwrap().as_bool().unwrap_or_default(),
             "{header:?}"
         );
     }

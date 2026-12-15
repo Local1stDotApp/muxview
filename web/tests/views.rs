@@ -1,7 +1,7 @@
 //! List rows, the conversation's rows, the run's line,
 //! which rows go again, and where Codex's command outputs show.
 
-use muxview_core::json::{Json, JsonVal};
+use muxview_core::json::Json;
 use muxview_core::{
     AgentCommandOutput, AgentConversation, AgentDialogLayout, AgentDialogLayoutChoice,
     AgentDialogLayoutCodeLine, AgentDialogLayoutPart, AgentRestingScreen, HerdrAgent,
@@ -11,8 +11,8 @@ use muxview_core::{
 use muxview_web::streams::first_change;
 use muxview_web::views::{dialog_layout, items, live_row, other_agent, run, runs};
 
-fn json(value: &JsonVal) -> String {
-    Json::stringify(value)
+fn json(value: &Json) -> String {
+    value.to_string()
 }
 
 fn agent(pane: &str, label: &str, status: HerdrAgentStatus) -> HerdrAgent {
@@ -96,16 +96,16 @@ fn entries() -> Vec<SessionTranscriptEntry> {
     ]
 }
 
-fn field(value: &JsonVal, key: &str) -> JsonVal {
-    value.get(key).cloned().unwrap_or(JsonVal::Null)
+fn field(value: &Json, key: &str) -> Json {
+    value.get(key).cloned().unwrap_or(Json::Null)
 }
 
-fn kinds(rows: &[JsonVal]) -> Vec<String> {
-    rows.iter().map(|row| field(row, "t").str()).collect()
+fn kinds(rows: &[Json]) -> Vec<String> {
+    rows.iter().map(|row| field(row, "t").text()).collect()
 }
 
 /// The rows of a Claude Code conversation, with nothing under way.
-fn claude_items(entries: &[SessionTranscriptEntry]) -> Vec<JsonVal> {
+fn claude_items(entries: &[SessionTranscriptEntry]) -> Vec<Json> {
     items(entries, SessionTranscriptAgent::ClaudeCode, None)
 }
 
@@ -119,18 +119,18 @@ fn a_run_of_tool_calls_is_one_row_with_claude_codes_summary() {
     let tools = &items[2];
     assert_eq!(
         "Read 1 file, ran 1 shell command",
-        field(tools, "summary").str()
+        field(tools, "summary").text()
     );
-    assert_eq!(1, field(tools, "failed").long());
+    assert_eq!(1, field(tools, "failed").to_i64().unwrap_or_default());
     let steps = field(tools, "steps");
-    let steps = steps.arr();
+    let steps = steps.as_array().unwrap_or_default();
     assert_eq!(
         ["call", "result", "call", "result"],
         kinds(steps).as_slice()
     );
     // Every step keeps its whole text: nothing is cut on the way.
-    assert_eq!("File does not exist.", field(&steps[3], "text").str());
-    assert_eq!(JsonVal::Bool(true), field(&steps[3], "failed"));
+    assert_eq!("File does not exist.", field(&steps[3], "text").text());
+    assert_eq!(Json::Bool(true), field(&steps[3], "failed"));
     assert!(field(&steps[1], "failed").is_null());
 }
 
@@ -144,14 +144,14 @@ fn one_call_reads_in_its_agents_words() {
     };
     let claude = claude_items(&call("Bash", "git status"));
     assert_eq!(1, claude.len());
-    assert_eq!("Ran 1 shell command", field(&claude[0], "summary").str());
+    assert_eq!("Ran 1 shell command", field(&claude[0], "summary").text());
     // Grok Build heads each call with what it ran; it folds nothing.
     let grok = items(
         &call("Ran", "git status"),
         SessionTranscriptAgent::Grok,
         None,
     );
-    assert_eq!("Ran  git status", field(&grok[0], "summary").str());
+    assert_eq!("Ran  git status", field(&grok[0], "summary").text());
 }
 
 /// The run the agent is still in reads as Claude Code words it meanwhile.
@@ -160,25 +160,25 @@ fn the_run_under_way_reads_as_running() {
     let rows = items(&entries(), SessionTranscriptAgent::ClaudeCode, Some(2));
     assert_eq!(
         "Reading 1 file, running 1 shell command…",
-        field(&rows[2], "summary").str()
+        field(&rows[2], "summary").text()
     );
     let elsewhere = items(&entries(), SessionTranscriptAgent::ClaudeCode, Some(0));
     assert_eq!(
         "Read 1 file, ran 1 shell command",
-        field(&elsewhere[2], "summary").str()
+        field(&elsewhere[2], "summary").text()
     );
 }
 
 #[test]
 fn an_answer_is_sent_as_markdown_blocks_with_its_time_and_model() {
     let answer = claude_items(&entries()).swap_remove(3);
-    assert_eq!(1_000, field(&answer, "at").long());
+    assert_eq!(1_000, field(&answer, "at").to_i64().unwrap_or_default());
     // Named as the header names it.
-    assert_eq!("Opus 5.5", field(&answer, "model").str());
+    assert_eq!("Opus 5.5", field(&answer, "model").text());
     let blocks = field(&answer, "blocks");
-    assert_eq!(1, blocks.arr().len());
-    let runs = field(&blocks.arr()[0], "runs");
-    let runs = runs.arr();
+    assert_eq!(1, blocks.as_array().unwrap_or_default().len());
+    let runs = field(&blocks.as_array().unwrap_or_default()[0], "runs");
+    let runs = runs.as_array().unwrap_or_default();
     assert_eq!(r#"{"text":"Found it.","s":true}"#, json(&runs[0]));
     assert_eq!(
         r#"{"text":"the docs","href":"https://example.com"}"#,
@@ -197,7 +197,7 @@ fn only_web_and_mail_links_can_be_opened() {
     );
     assert_eq!(
         "mailto:sam@example.com",
-        field(runs.last().unwrap(), "href").str()
+        field(runs.last().unwrap(), "href").text()
     );
 }
 
@@ -224,11 +224,11 @@ fn the_run_is_named_the_way_xfiles_apps_name_it() {
     };
     assert_eq!(
         "Opus 5.5 · Effort: High · Manual",
-        label(Some("claude-opus-5-5"), Some("high"), Some("default")).str()
+        label(Some("claude-opus-5-5"), Some("high"), Some("default")).text()
     );
     assert_eq!(
         "gpt-5-codex · Plan",
-        label(Some("gpt-5-codex"), None, Some("plan")).str()
+        label(Some("gpt-5-codex"), None, Some("plan")).text()
     );
     assert!(label(None, None, None).is_null());
 }

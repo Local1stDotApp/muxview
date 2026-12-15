@@ -17,18 +17,19 @@ fn hosts_are_trusted_on_first_sight_and_written_down_as_the_kotlin_server_writes
     let file = temp_dir("known").join("data").join("known_hosts");
     let known = KnownHostsFile::new(&file);
     let steps = fixture_json("known-hosts.json");
-    assert_eq!(steps.arr().len(), 10);
-    for step in steps.arr() {
-        let host = step.get("host").unwrap().str();
-        let port = step.get("port").unwrap().long() as i32;
-        let name = step.get("key").unwrap().str();
+    assert_eq!(steps.as_array().unwrap_or_default().len(), 10);
+    for step in steps.as_array().unwrap_or_default() {
+        let host = step.get("host").unwrap().text();
+        let port = step.get("port").unwrap().to_i64().unwrap_or_default() as i32;
+        let name = step.get("key").unwrap().text();
         let verifier = known.verifier();
         let existing: Vec<String> = step
             .get("existing")
             .unwrap()
-            .arr()
+            .as_array()
+            .unwrap_or_default()
             .iter()
-            .map(|v| v.str())
+            .map(|v| v.text())
             .collect();
         assert_eq!(
             verifier.existing_algorithms(&host, port),
@@ -38,12 +39,12 @@ fn hosts_are_trusted_on_first_sight_and_written_down_as_the_kotlin_server_writes
         let accepted = known.verify(&verifier, &host, port, &key(&name)).unwrap();
         assert_eq!(
             accepted,
-            step.get("accepted").unwrap().bool(),
+            step.get("accepted").unwrap().as_bool().unwrap_or_default(),
             "{host}:{port} {name}"
         );
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
-            step.get("file").unwrap().str(),
+            step.get("file").unwrap().text(),
             "{host}:{port} {name}"
         );
     }
@@ -61,20 +62,21 @@ fn an_edited_file_is_read_and_rewritten_as_sshj_does() {
     let file = temp_dir("known-edited").join("known_hosts");
     std::fs::write(&file, fixture("known-hosts-edited-input")).unwrap();
     let checks = fixture_json("known-hosts-edited.json");
-    assert_eq!(checks.arr().len(), 9);
-    for check in checks.arr() {
-        let host = check.get("host").unwrap().str();
-        let port = check.get("port").unwrap().long() as i32;
-        let name = check.get("key").unwrap().str();
+    assert_eq!(checks.as_array().unwrap_or_default().len(), 9);
+    for check in checks.as_array().unwrap_or_default() {
+        let host = check.get("host").unwrap().text();
+        let port = check.get("port").unwrap().to_i64().unwrap_or_default() as i32;
+        let name = check.get("key").unwrap().text();
         assert!(check.get("error").unwrap().is_null());
         let known = KnownHostsFile::new(&file);
         let verifier = known.verifier();
         let existing: Vec<String> = check
             .get("existing")
             .unwrap()
-            .arr()
+            .as_array()
+            .unwrap_or_default()
             .iter()
-            .map(|v| v.str())
+            .map(|v| v.text())
             .collect();
         assert_eq!(
             verifier.existing_algorithms(&host, port),
@@ -84,12 +86,12 @@ fn an_edited_file_is_read_and_rewritten_as_sshj_does() {
         let accepted = known.verify(&verifier, &host, port, &key(&name)).unwrap();
         assert_eq!(
             accepted,
-            check.get("accepted").unwrap().bool(),
+            check.get("accepted").unwrap().as_bool().unwrap_or_default(),
             "{host}:{port} {name}"
         );
         assert_eq!(
             std::fs::read_to_string(&file).unwrap(),
-            check.get("file").unwrap().str(),
+            check.get("file").unwrap().text(),
             "{host}:{port} {name}"
         );
     }
@@ -134,7 +136,7 @@ fn fingerprints_print_as_ssh_keygen_prints_them() {
     for name in ["ed25519", "rsa", "p256", "p384", "p521", "other"] {
         assert_eq!(
             sha256_fingerprint(&key(name)),
-            prints.get(name).unwrap().str(),
+            prints.get(name).unwrap().text(),
             "{name}"
         );
     }
@@ -146,15 +148,15 @@ fn fingerprints_print_as_ssh_keygen_prints_them() {
 fn pinned_fingerprints_are_read_as_sshj_reads_them() {
     let ed = key("ed25519");
     let rows = fixture_json("fingerprint-verifier.json");
-    assert_eq!(rows.arr().len(), 31);
-    for row in rows.arr() {
-        let input = row.get("input").unwrap().str();
+    assert_eq!(rows.as_array().unwrap_or_default().len(), 31);
+    for row in rows.as_array().unwrap_or_default() {
+        let input = row.get("input").unwrap().text();
         match Fingerprint::parse(&input) {
             Ok(fingerprint) => {
                 assert!(row.get("error").unwrap().is_null(), "{input:?}");
                 assert_eq!(
                     fingerprint.matches(&ed),
-                    row.get("accepts").unwrap().bool(),
+                    row.get("accepts").unwrap().as_bool().unwrap_or_default(),
                     "{input:?}"
                 );
             }
@@ -164,7 +166,7 @@ fn pinned_fingerprints_are_read_as_sshj_reads_them() {
                     row.get("error").unwrap().as_str(),
                     "{input:?}"
                 );
-                assert!(!row.get("accepts").unwrap().bool());
+                assert!(!row.get("accepts").unwrap().as_bool().unwrap_or_default());
             }
         }
     }

@@ -6,7 +6,7 @@
 
 use http::StatusCode;
 use indexmap::{IndexMap, IndexSet};
-use muxview_core::json::{JsonVal, JsonValObj};
+use muxview_core::json::{Json, JsonObject};
 use muxview_core::{
     AgentClaudeSettings, AgentDocumentKind, AgentDocumentSummary, AgentDocuments, AgentError,
     AgentFrontmatterDocument, AgentHome, AgentKind, AgentPath, AgentPermissions, AgentPlugins,
@@ -17,7 +17,6 @@ use crate::api::{Call, WebError, WebResult, WebState, body, denied, handled, io,
 use crate::hosts::Host;
 use crate::http::Reply;
 use crate::ssh::Sftp;
-use crate::views::IntoJson;
 use crate::{obj, views};
 
 /// The agent's files as Setup reads and changes them, over SFTP: what the
@@ -220,7 +219,7 @@ impl SetupViews {
         can_start: bool,
         summary: &AgentSetupSummary,
         codex: Option<&CodexModelCatalog>,
-    ) -> JsonVal {
+    ) -> Json {
         let kind = home.kind;
         let (instructions_path, instructions_shown) = Self::instructions(home, Some(summary));
         // A settings.json that can't be read shows as one that sets nothing,
@@ -248,11 +247,11 @@ impl SetupViews {
                 }
             })
         };
-        let counts: JsonValObj = AgentDocumentKind::ALL
+        let counts: JsonObject = AgentDocumentKind::ALL
             .iter()
-            .map(|it| (it.raw_value().to_string(), summary.count(*it).json()))
+            .map(|it| (it.raw_value().to_string(), summary.count(*it).into()))
             .collect();
-        let plugins: Vec<JsonVal> = installed
+        let plugins: Vec<Json> = installed
             .iter()
             .map(|key| {
                 let (name, marketplace) = AgentPlugins::split(key);
@@ -268,7 +267,7 @@ impl SetupViews {
                 }
             })
             .collect();
-        let codex_plugins: Vec<JsonVal> = summary
+        let codex_plugins: Vec<Json> = summary
             .codex_plugins
             .iter()
             .map(|it| {
@@ -282,7 +281,7 @@ impl SetupViews {
             })
             .collect();
         // The models Codex's `/model` lists, in its words.
-        let models: Vec<JsonVal> = codex
+        let models: Vec<Json> = codex
             .map(CodexModelCatalog::listed)
             .unwrap_or_default()
             .iter()
@@ -329,7 +328,7 @@ impl SetupViews {
         }
     }
 
-    pub fn document(item: &AgentDocumentSummary, home: &AgentHome) -> JsonVal {
+    pub fn document(item: &AgentDocumentSummary, home: &AgentHome) -> Json {
         obj! {
             "path" => &item.path,
             "shown" => Self::shown(&item.path, home),
@@ -372,8 +371,8 @@ impl SetupViews {
 
 /// A list whose missing entries are JSON's nulls, as the offered models'
 /// "the default" is.
-fn optional_texts(texts: Vec<Option<String>>) -> Vec<JsonVal> {
-    texts.into_iter().map(IntoJson::json).collect()
+fn optional_texts(texts: Vec<Option<String>>) -> Vec<Json> {
+    texts.into_iter().map(Json::from).collect()
 }
 
 /// A call the page should not have made, or one the host's files turned
@@ -425,7 +424,7 @@ fn allowed_path(path: Option<&str>, home: &AgentHome) -> WebResult<String> {
 }
 
 /// A string field of the body; none for another kind of value.
-fn text_field(body: Option<&JsonVal>, key: &str) -> Option<String> {
+fn text_field(body: Option<&Json>, key: &str) -> Option<String> {
     body?.get(key)?.as_str().map(str::to_string)
 }
 
@@ -512,11 +511,11 @@ pub async fn documents(state: &WebState, call: &Call) -> Reply {
                         &home,
                     )
                 });
-                let projects: JsonValObj = projects
+                let projects: JsonObject = projects
                     .into_iter()
-                    .map(|(group, name)| (group, JsonVal::Str(name)))
+                    .map(|(group, name)| (group, Json::String(name)))
                     .collect();
-                let items: Vec<JsonVal> = items
+                let items: Vec<Json> = items
                     .iter()
                     .map(|item| SetupViews::document(item, &home))
                     .collect();
@@ -787,7 +786,7 @@ pub async fn save_file(state: &WebState, mut call: Call) -> Reply {
         let read_at = body
             .as_ref()
             .and_then(|body| body.get("readAt"))
-            .and_then(JsonVal::as_num)
+            .and_then(Json::as_f64)
             .map(|at| at as i64);
         io(move || {
             host.files(|files| {
@@ -818,7 +817,7 @@ pub async fn save_setting(state: &WebState, mut call: Call) -> Reply {
     let enabled = body
         .as_ref()
         .and_then(|body| body.get("enabled"))
-        .and_then(JsonVal::as_bool);
+        .and_then(Json::as_bool);
     let setting = call.param("setting");
     let answer = io(move || {
         let kind = home.kind;
@@ -920,7 +919,7 @@ pub async fn save_permissions(state: &WebState, mut call: Call) -> Reply {
             for item in body
                 .as_ref()
                 .and_then(|body| body.get(key))
-                .and_then(JsonVal::as_arr)
+                .and_then(Json::as_array)
                 .into_iter()
                 .flatten()
             {

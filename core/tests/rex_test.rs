@@ -16,10 +16,10 @@ const GONE: &str = r#"xf-rex-error 3 Error: block target "block:01a24b68-0000-70
 const NO_SERVER: &str = r#"xf-rex-error 4 Error: no Rex server is running at /tmp/nowhere.sock, and REX_AUTOSTART=0 turns autostart off "#;
 const OPEN_SCRIPT: &str = r#"local a = rex.args local layout = { block = { flavor = "com.superlogical.terminal.shell", label = a.name, options = { cwd = a.cwd, initial_input = a.input } } } local me = rex.call("server.status", {}) local host = me and me.host_id local list, err = rex.call("session.list", {}) if err ~= nil then error(err, 0) end local sessions = list.sessions or {} for _, s in ipairs(sessions) do local sid = s.session_id local _, aerr = rex.call("session.attach", { session_id = sid }) if aerr == nil then local got = rex.call("session.list_blocks", { session_id = sid }) for _, b in ipairs((got and got.blocks) or {}) do if b.label == a.name and b.creator_name == "com.superlogical.terminal" and (host == nil or b.host_id == nil or b.host_id == host) then return { rex = 1, session = sid, block = b.block_id, window = b.window_id, existing = true } end end rex.call("session.detach", { session_id = sid }) end end local first = sessions[1] if first == nil then local made, cerr = rex.call("session.create", { initial_windows = { { layout = layout, window_label = a.label } } }) if cerr ~= nil then error(cerr, 0) end local w = made.initial_windows[1] return { rex = 1, session = made.session_id, block = w.block_ids[1], window = w.window_id } end local sid = first.session_id local _, aerr = rex.call("session.attach", { session_id = sid }) if aerr ~= nil then error(aerr, 0) end local made, werr = rex.call("session.new_window", { session_id = sid, layout = layout, window_label = a.label, focus = false }) if werr ~= nil then error(werr, 0) end return { rex = 1, session = sid, block = made.block_ids[1], window = made.window_id }"#;
 
-fn obj(json: &str) -> JsonValObj {
+fn obj(json: &str) -> JsonObject {
     Json::parse(json)
         .ok()
-        .and_then(JsonVal::into_obj)
+        .and_then(Json::into_object)
         .expect("a JSON object")
 }
 
@@ -179,7 +179,7 @@ fn which_agent_a_terminal_runs() {
     let records =
         Json::parse(r#"{"records":[{"id":"build","state":"blocked"},{"state":"idle"}]}"#).unwrap();
     assert_eq!(
-        Some(&JsonVal::Str("idle".to_string())),
+        Some(&Json::String("idle".to_string())),
         Rex::root_record(Some(&records)).and_then(|record| record.get("state"))
     );
     let none = Json::parse(r#"{"records":{}}"#).unwrap();
@@ -229,7 +229,7 @@ fn replies() {
         r#"{"block":"block:1","existing":true,"rex":1,"session":"session:1","window":"window:1"}"#,
     )
     .unwrap();
-    assert_eq!(Some(&JsonVal::Bool(true)), opened.get("existing"));
+    assert_eq!(Some(&Json::Bool(true)), opened.get("existing"));
 }
 
 /// One look at the server: Herdr's sessions, core's terminals and Rex's; not

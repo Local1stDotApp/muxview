@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use muxview_core::json::{Json, JsonVal, JsonValObj};
+use muxview_core::json::{Json, JsonObject};
 
 /// One conversation's draft: its text, and when the server took it (ms).
 #[derive(Debug, Clone, PartialEq)]
@@ -50,13 +50,13 @@ impl Drafts {
     }
 
     /// Every draft, as the page reads them: `{key: {text, at}}`.
-    pub fn all(&self) -> JsonVal {
+    pub fn all(&self) -> Json {
         let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        let mut map = JsonValObj::new();
+        let mut map = JsonObject::new();
         for (key, draft) in entries.iter() {
             map.insert(key.clone(), json(draft));
         }
-        JsonVal::Obj(map)
+        Json::Object(map)
     }
 
     pub fn get(&self, key: &str) -> Option<Draft> {
@@ -104,28 +104,28 @@ fn now_millis() -> i64 {
         .unwrap_or(0)
 }
 
-fn json(draft: &Draft) -> JsonVal {
-    let mut map = JsonValObj::new();
-    map.insert("text".into(), JsonVal::Str(draft.text.clone()));
-    map.insert("at".into(), JsonVal::Num(draft.at as f64));
-    JsonVal::Obj(map)
+fn json(draft: &Draft) -> Json {
+    let mut map = JsonObject::new();
+    map.insert("text".into(), Json::String(draft.text.clone()));
+    map.insert("at".into(), Json::Number(draft.at as f64));
+    Json::Object(map)
 }
 
 /// The file: `{"drafts": [{"key", "text", "at"}]}`, oldest first.
 fn stored(entries: &[(String, Draft)]) -> String {
-    let items: Vec<JsonVal> = entries
+    let items: Vec<Json> = entries
         .iter()
         .map(|(key, draft)| {
-            let mut map = JsonValObj::new();
-            map.insert("key".into(), JsonVal::Str(key.clone()));
-            map.insert("text".into(), JsonVal::Str(draft.text.clone()));
-            map.insert("at".into(), JsonVal::Num(draft.at as f64));
-            JsonVal::Obj(map)
+            let mut map = JsonObject::new();
+            map.insert("key".into(), Json::String(key.clone()));
+            map.insert("text".into(), Json::String(draft.text.clone()));
+            map.insert("at".into(), Json::Number(draft.at as f64));
+            Json::Object(map)
         })
         .collect();
-    let mut file = JsonValObj::new();
-    file.insert("drafts".into(), JsonVal::Arr(items));
-    Json::stringify(&JsonVal::Obj(file))
+    let mut file = JsonObject::new();
+    file.insert("drafts".into(), Json::Array(items));
+    Json::Object(file).to_string()
 }
 
 /// What the file holds; none when it is missing or can't be read.
@@ -139,13 +139,13 @@ fn load(path: &PathBuf) -> Vec<(String, Draft)> {
     };
     let mut entries: Vec<(String, Draft)> = value
         .get("drafts")
-        .map(JsonVal::arr)
+        .and_then(Json::as_array)
         .unwrap_or_default()
         .iter()
         .filter_map(|item| {
             let key = item.get("key")?.as_str()?.to_string();
             let text = item.get("text")?.as_str()?.to_string();
-            let at = item.get("at").map(JsonVal::long).unwrap_or(0);
+            let at = item.get("at").and_then(Json::to_i64).unwrap_or_default();
             (!key.is_empty() && !text.trim().is_empty()).then_some((key, Draft { text, at }))
         })
         .collect();
@@ -189,7 +189,7 @@ mod tests {
         );
         drafts.set(&key, "  \n ");
         assert_eq!(drafts.get(&key), None);
-        assert_eq!(drafts.all(), JsonVal::Obj(JsonValObj::new()));
+        assert_eq!(drafts.all(), Json::Object(JsonObject::new()));
     }
 
     #[test]
@@ -250,7 +250,7 @@ mod tests {
         std::fs::write(&path, "{not json").unwrap();
         assert_eq!(
             Drafts::with_clock(Some(path), tick).all(),
-            JsonVal::Obj(JsonValObj::new())
+            Json::Object(JsonObject::new())
         );
     }
 }

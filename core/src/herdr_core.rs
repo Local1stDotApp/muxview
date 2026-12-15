@@ -167,7 +167,7 @@ impl HerdrCore {
 
     /// The JSON object core printed.
     /// Its errors come as `{"error":{"kind":…,"message":…}}`.
-    pub fn json_object(output: &str) -> Result<JsonValObj> {
+    pub fn json_object(output: &str) -> Result<JsonObject> {
         let mut saw_missing = false;
         for raw in AgentText::lines(output, true) {
             let line = AgentText::trim_spaces(raw);
@@ -209,7 +209,7 @@ impl HerdrCore {
         }
     }
 
-    fn error(error: &JsonValObj) -> AgentError {
+    fn error(error: &JsonObject) -> AgentError {
         AgentError::herdr(
             Self::code(string(error.get("kind"))),
             string(error.get("message")).unwrap_or(""),
@@ -249,7 +249,7 @@ impl HerdrCore {
                 if let Some(error) = object_of(reply.get("error")) {
                     return Err(Self::error(error));
                 }
-                if reply.get("terminals").and_then(JsonVal::as_arr).is_none() {
+                if reply.get("terminals").and_then(Json::as_array).is_none() {
                     break;
                 }
                 listed = true;
@@ -289,7 +289,7 @@ impl HerdrCore {
         })
     }
 
-    pub fn agent_from(terminal: &JsonValObj) -> Option<HerdrAgent> {
+    pub fn agent_from(terminal: &JsonObject) -> Option<HerdrAgent> {
         let address = string(terminal.get("address"))?;
         if address.is_empty() || address.contains('/') {
             return None;
@@ -322,7 +322,7 @@ impl HerdrCore {
                 .map(str::to_string),
             process_id: foreground
                 .and_then(|f| f.get("pid"))
-                .and_then(JsonVal::as_num)
+                .and_then(Json::as_f64)
                 .map(|pid| pid as i32),
             ..HerdrAgent::new(address)
         })
@@ -331,7 +331,7 @@ impl HerdrCore {
     /// Which agent a terminal runs: by the name it reports itself under
     /// (`claude-code`, `codex`), or else by the program in front. A terminal
     /// whose agent quit to its shell runs none.
-    pub fn kind(app: Option<&str>, foreground: Option<&JsonValObj>) -> Option<AgentKind> {
+    pub fn kind(app: Option<&str>, foreground: Option<&JsonObject>) -> Option<AgentKind> {
         if let Some(reported) = app.map(str::to_lowercase).filter(|r| !r.is_empty()) {
             if reported.contains("claude") {
                 return Some(AgentKind::Claude);
@@ -385,28 +385,28 @@ fn quoted(words: &[&str]) -> String {
 
 /// The line as a JSON object; `None` for a line that is not JSON, which is
 /// only a banner.
-fn parse_object(line: &str) -> Option<JsonValObj> {
-    Json::parse(line).ok().and_then(JsonVal::into_obj)
+fn parse_object(line: &str) -> Option<JsonObject> {
+    Json::parse(line).ok().and_then(Json::into_object)
 }
 
-fn object_of(value: Option<&JsonVal>) -> Option<&JsonValObj> {
-    value.and_then(JsonVal::as_obj)
+fn object_of(value: Option<&Json>) -> Option<&JsonObject> {
+    value.and_then(Json::as_object)
 }
 
 /// A string and nothing coerced into one.
-fn string(value: Option<&JsonVal>) -> Option<&str> {
-    value.and_then(JsonVal::as_str)
+fn string(value: Option<&Json>) -> Option<&str> {
+    value.and_then(Json::as_str)
 }
 
 /// The strings of an array, or none: one element of another type voids the
 /// list.
-fn strings(value: Option<&JsonVal>) -> Vec<&str> {
-    let Some(items) = value.and_then(JsonVal::as_arr) else {
+fn strings(value: Option<&Json>) -> Vec<&str> {
+    let Some(items) = value.and_then(Json::as_array) else {
         return Vec::new();
     };
     items
         .iter()
-        .map(JsonVal::as_str)
+        .map(Json::as_str)
         .collect::<Option<Vec<_>>>()
         .unwrap_or_default()
 }

@@ -8,7 +8,6 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use indexmap::IndexSet;
-use muxview_core::json::Json;
 use muxview_core::{
     AgentError, AgentHome, AgentHost, AgentHostFiles, AgentKind, AgentRemote, HerdrAgent,
     HerdrAgentStatus, Result,
@@ -305,7 +304,7 @@ fn the_new_session_form_reads_the_newest_log_of_each_folder_it_offers() {
     assert_eq!(12, offered.len());
     assert_eq!(
         r#"{"name":"shop-0","cwd":"/srv/shop-0"}"#,
-        Json::stringify(&offered[0])
+        offered[0].to_string()
     );
 
     // Again, nothing is read. The form once took its folders from the

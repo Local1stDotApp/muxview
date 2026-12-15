@@ -31,15 +31,32 @@ fn each_answer_is_one_line_of_json() {
         assert_eq!(line.matches('\n').count(), 1, "{line}");
     }
     let progress = Json::parse(&lines[1]).unwrap();
-    assert_eq!(progress.get("searched").unwrap().long(), 3);
-    assert_eq!(progress.get("total").unwrap().long(), 8);
-    let hits = progress.get("hits").unwrap().arr();
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].get("id").unwrap().str(), "a1");
-    assert_eq!(hits[0].get("snippet").unwrap().str(), "two\nlines");
-    assert!(Json::parse(&lines[2]).unwrap().get("done").unwrap().bool());
     assert_eq!(
-        Json::parse(&lines[3]).unwrap().get("error").unwrap().str(),
+        progress
+            .get("searched")
+            .unwrap()
+            .to_i64()
+            .unwrap_or_default(),
+        3
+    );
+    assert_eq!(
+        progress.get("total").unwrap().to_i64().unwrap_or_default(),
+        8
+    );
+    let hits = progress.get("hits").unwrap().as_array().unwrap_or_default();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].get("id").unwrap().text(), "a1");
+    assert_eq!(hits[0].get("snippet").unwrap().text(), "two\nlines");
+    assert!(
+        Json::parse(&lines[2])
+            .unwrap()
+            .get("done")
+            .unwrap()
+            .as_bool()
+            .unwrap_or_default()
+    );
+    assert_eq!(
+        Json::parse(&lines[3]).unwrap().get("error").unwrap().text(),
         "No route to host"
     );
 }
@@ -77,8 +94,8 @@ fn a_session_shows_once_with_the_words_of_its_newest_file() {
         .iter()
         .map(|hit| {
             (
-                hit.get("id").unwrap().str(),
-                hit.get("snippet").unwrap().str(),
+                hit.get("id").unwrap().text(),
+                hit.get("snippet").unwrap().text(),
             )
         })
         .collect();

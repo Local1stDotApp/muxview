@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use http::StatusCode;
-use muxview_core::json::JsonVal;
+use muxview_core::json::Json;
 use muxview_core::{
     AgentError, AgentKind, AgentLiveChoice, AgentLiveLook, AgentLiveOutcome, AgentLiveStep,
     AgentLiveSwitch, AgentRemote, AgentStartOptions, ClaudeLiveSettings, ClaudeLiveSwitch,
@@ -80,13 +80,7 @@ impl Switches {
 
     /// Keeps `step` as what the page shows now, and returns it as the page
     /// reads it.
-    pub fn show(
-        &self,
-        host: &Host,
-        agent: &HerdrAgent,
-        step: Step,
-        titles: Vec<String>,
-    ) -> JsonVal {
+    pub fn show(&self, host: &Host, agent: &HerdrAgent, step: Step, titles: Vec<String>) -> Json {
         let token = self.tokens.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
         let shown = Shown {
             token,
@@ -112,7 +106,7 @@ impl Switches {
 
     /// What can be switched in a running session of `kind`, by the names
     /// the apps use.
-    pub fn choices(kind: AgentKind) -> JsonVal {
+    pub fn choices(kind: AgentKind) -> Json {
         match kind {
             AgentKind::Claude => obj! {
                 "modes" => AgentStartOptions::MODES,
@@ -124,7 +118,7 @@ impl Switches {
         }
     }
 
-    pub fn claude(read: &ClaudeLiveSettings) -> JsonVal {
+    pub fn claude(read: &ClaudeLiveSettings) -> Json {
         obj! {
             "mode" => &read.mode,
             "effort" => read.effort.as_deref(),
@@ -132,7 +126,7 @@ impl Switches {
         }
     }
 
-    pub fn codex(read: &CodexScreensFooter) -> JsonVal {
+    pub fn codex(read: &CodexScreensFooter) -> Json {
         obj! {
             "model" => &read.model,
             "effort" => read.effort.as_deref(),
@@ -142,12 +136,12 @@ impl Switches {
 
     /// A Grok Build's or an Antigravity CLI's look, with the file each
     /// switch makes it save in from here: the page asks before one does.
-    pub fn look(kind: AgentKind, read: Option<&AgentLiveLook>) -> JsonVal {
+    pub fn look(kind: AgentKind, read: Option<&AgentLiveLook>) -> Json {
         let mode = read.map(|read| read.mode.as_str());
-        let mut modes = muxview_core::json::JsonValObj::new();
+        let mut modes = muxview_core::json::JsonObject::new();
         for target in kind.live_modes() {
             let saves = kind.live_mode_saves(mode, target);
-            modes.insert(target.to_string(), views::IntoJson::json(saves));
+            modes.insert(target.to_string(), saves.into());
         }
         obj! {
             "mode" => mode,
@@ -162,11 +156,7 @@ impl Switches {
 
     /// What the agent's screen shows the session runs; none while a menu or
     /// a question is up. Blocking.
-    pub fn settings(
-        remote: &AgentRemote,
-        agent: &HerdrAgent,
-        tries: i32,
-    ) -> Result<Option<JsonVal>> {
+    pub fn settings(remote: &AgentRemote, agent: &HerdrAgent, tries: i32) -> Result<Option<Json>> {
         Ok(match agent.kind() {
             Some(AgentKind::Claude) => remote
                 .live_settings(agent, tries)?
@@ -181,10 +171,10 @@ impl Switches {
         })
     }
 
-    pub fn step_json(shown: &Shown) -> JsonVal {
+    pub fn step_json(shown: &Shown) -> Json {
         match &shown.step {
             Step::Codex(step) => {
-                let rows: Vec<JsonVal> = step
+                let rows: Vec<Json> = step
                     .rows
                     .iter()
                     .map(|row| {
@@ -205,7 +195,7 @@ impl Switches {
                 obj! { "token" => shown.token, "title" => &step.title, "rows" => rows }
             }
             Step::Live(step) => {
-                let rows: Vec<JsonVal> = step
+                let rows: Vec<Json> = step
                     .rows
                     .iter()
                     .enumerate()
@@ -218,7 +208,7 @@ impl Switches {
                         };
                         obj! {
                             "label" => label,
-                            "detail" => JsonVal::Null,
+                            "detail" => Json::Null,
                             "marks" => marks.as_slice(),
                         }
                     })
@@ -232,8 +222,8 @@ impl Switches {
         }
     }
 
-    pub fn question(question: &ClaudeScreensQuestion) -> JsonVal {
-        let choices: Vec<JsonVal> = question
+    pub fn question(question: &ClaudeScreensQuestion) -> Json {
+        let choices: Vec<Json> = question
             .choices
             .iter()
             .map(|it| obj! { "key" => &it.key, "label" => &it.label })
@@ -248,7 +238,7 @@ impl Switches {
     /// Claude Code takes Bypass permissions only at start: the options and
     /// the command it would be started again with on `session_id`, with the
     /// effort and model the page shows as the session's.
-    pub fn bypass_restart(session_id: &str, body: Option<&JsonVal>) -> JsonVal {
+    pub fn bypass_restart(session_id: &str, body: Option<&Json>) -> Json {
         let options = Self::restart_options(body);
         let mut words = vec![AgentKind::Claude.binary_name().to_string()];
         words.extend(HerdrCLI::agent_arguments(
@@ -267,8 +257,8 @@ impl Switches {
         }
     }
 
-    pub fn restart_options(body: Option<&JsonVal>) -> AgentStartOptions {
-        let field = |key: &str| body.and_then(|body| body.get(key)).map(JsonVal::str);
+    pub fn restart_options(body: Option<&Json>) -> AgentStartOptions {
+        let field = |key: &str| body.and_then(|body| body.get(key)).map(Json::text);
         AgentStartOptions {
             mode: Some(AgentStartOptions::BYPASS_MODE.to_string()),
             effort: field("effort").filter(|it| AgentStartOptions::EFFORTS.contains(&it.as_str())),
@@ -294,8 +284,8 @@ impl Switches {
         agent: &HerdrAgent,
         what: &str,
         value: &str,
-        body: Option<&JsonVal>,
-    ) -> Result<JsonVal> {
+        body: Option<&Json>,
+    ) -> Result<Json> {
         let remote = &host.remote;
         let kind = agent
             .kind()
@@ -351,7 +341,7 @@ impl Switches {
                     };
                     if picker.rows[row as usize].is_current {
                         remote.close_codex_picker(agent)?;
-                        Ok(obj! { "done" => true, "settings" => JsonVal::Null })
+                        Ok(obj! { "done" => true, "settings" => Json::Null })
                     } else {
                         let step = remote.pick_codex_row(agent, &picker, row)?;
                         self.codex_next(host, agent, step, vec![picker.title.clone()])
@@ -379,7 +369,7 @@ impl Switches {
 
     /// Opens the agent's `/model` (or, for Grok Build and the Antigravity
     /// CLI, `/effort`). Blocking.
-    pub fn open_picker(&self, host: &Host, agent: &HerdrAgent, choice: &str) -> Result<JsonVal> {
+    pub fn open_picker(&self, host: &Host, agent: &HerdrAgent, choice: &str) -> Result<Json> {
         let remote = &host.remote;
         match agent.kind() {
             Some(kind @ AgentKind::Codex) => {
@@ -411,7 +401,7 @@ impl Switches {
         agent: &HerdrAgent,
         token: Option<i32>,
         row: i32,
-    ) -> Result<JsonVal> {
+    ) -> Result<Json> {
         let kind = agent
             .kind()
             .ok_or_else(|| menu_missing(AgentKind::Claude))?;
@@ -470,7 +460,7 @@ impl Switches {
         agent: &HerdrAgent,
         step: CodexPickStep,
         mut titles: Vec<String>,
-    ) -> Result<JsonVal> {
+    ) -> Result<Json> {
         match step {
             CodexPickStep::Done { footer } => Ok(obj! {
                 "done" => true,
@@ -488,7 +478,7 @@ impl Switches {
         }
     }
 
-    fn claude_outcome(outcome: &ClaudeSwitchOutcome) -> JsonVal {
+    fn claude_outcome(outcome: &ClaudeSwitchOutcome) -> Json {
         match outcome {
             ClaudeSwitchOutcome::Done { effort } => {
                 obj! { "done" => true, "effort" => effort.as_deref() }
@@ -599,7 +589,7 @@ pub async fn switch(state: &WebState, mut call: Call) -> Reply {
     let field = |key: &str| {
         body.as_ref()
             .and_then(|body| body.get(key))
-            .map(JsonVal::str)
+            .map(Json::text)
             .unwrap_or_default()
     };
     let (what, value) = (field("what"), field("value"));
@@ -630,7 +620,7 @@ pub async fn answer(state: &WebState, mut call: Call) -> Reply {
     let id = call.param("id");
     let key = body(&mut call)
         .await
-        .and_then(|body| body.get("key").map(JsonVal::str))
+        .and_then(|body| body.get("key").map(Json::text))
         .unwrap_or_default();
     let answer = async {
         let agent = running(&host, home.kind, &id).await?;
@@ -703,7 +693,7 @@ pub async fn picker(state: &WebState, mut call: Call) -> Reply {
     let id = call.param("id");
     let choice = body(&mut call)
         .await
-        .and_then(|body| body.get("choice").map(JsonVal::str))
+        .and_then(|body| body.get("choice").map(Json::text))
         .unwrap_or_default();
     let answer = async {
         let agent = running(&host, home.kind, &id).await?;
@@ -728,7 +718,7 @@ pub async fn pick(state: &WebState, mut call: Call) -> Reply {
     let number = |key: &str| {
         body.as_ref()
             .and_then(|body| body.get(key))
-            .map(|it| it.long_or(-1) as i32)
+            .map(|it| it.to_i64().unwrap_or(-1) as i32)
     };
     let (token, row) = (number("token"), number("row").unwrap_or(-1));
     let answer = async {

@@ -193,14 +193,14 @@ impl CodexPlugin {
     /// `…/plugins/cache/<marketplace>/<plugin>/<version>/.codex-plugin/plugin.json`.
     pub fn from_manifest(manifest: &str, path: &str) -> Option<CodexPlugin> {
         let root = Json::parse(manifest).ok()?;
-        root.as_obj()?;
+        root.as_object()?;
         let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
         if parts.len() < 5 {
             return None;
         }
-        let text = |value: Option<&JsonVal>| -> Option<String> {
+        let text = |value: Option<&Json>| -> Option<String> {
             value
-                .and_then(JsonVal::as_str)
+                .and_then(Json::as_str)
                 .map(str::trim)
                 .filter(|text| !text.is_empty())
                 .map(str::to_string)

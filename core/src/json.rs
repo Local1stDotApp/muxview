@@ -1,796 +1,585 @@
+//! JSON, as the agents' logs and settings hold it and as the clients are
+//! sent it.
+//!
+//! The reader is the core's own for one reason: a CLI can cut a string
+//! between the two halves of an emoji, and its log then holds `"\ud83d"`
+//! alone. serde_json refuses such a line; here the half reads as U+FFFD and
+//! the rest of the line is kept.
+
 use crate::prelude::*;
-use std::collections::BTreeMap;
+use std::fmt::{self, Display, Formatter, Write};
 
-/// A JSON value, as [`Json::parse`] reads it. Each variant holds its one
-/// value directly: `JsonVal::Str(value)` for a string, and `x.as_obj()` for
-/// the members of an object.
+/// A JSON value. `to_string()` writes it as compact JSON.
 #[derive(Debug, Clone, PartialEq)]
-pub enum JsonVal {
-    Obj(IndexMap<String, JsonVal>),
-    Arr(Vec<JsonVal>),
-    Str(String),
-    Num(f64),
-    Bool(bool),
+pub enum Json {
     Null,
+    Bool(bool),
+    Number(f64),
+    String(String),
+    Array(Vec<Json>),
+    Object(JsonObject),
 }
 
-/// The members of a `JsonVal.Obj`, in the order the text has them.
-pub type JsonValObj = IndexMap<String, JsonVal>;
+/// An object's members, in the order the text has them.
+pub type JsonObject = IndexMap<String, Json>;
 
-static NO_MEMBERS: LazyLock<JsonValObj> = LazyLock::new(IndexMap::new);
-
-impl JsonVal {
-    /// `obj()`: the object's members, or none for any other value.
-    pub fn obj(&self) -> &JsonValObj {
-        match self {
-            JsonVal::Obj(map) => map,
-            _ => &NO_MEMBERS,
-        }
-    }
-
-    /// `arr()`: the array's items, or none for any other value.
-    pub fn arr(&self) -> &[JsonVal] {
-        match self {
-            JsonVal::Arr(items) => items,
-            _ => &[],
-        }
-    }
-
-    /// `str()`: a string's value, a number or boolean as text, else "".
-    pub fn str(&self) -> String {
-        self.str_or("")
-    }
-
-    /// `str(default)`: a string's value, a number ("12", "1.5") or boolean
-    /// as text, else `default`.
-    pub fn str_or(&self, default: &str) -> String {
-        match self {
-            JsonVal::Str(value) => value.clone(),
-            JsonVal::Num(value) => Json::number(*value),
-            JsonVal::Bool(value) => value.to_string(),
-            _ => default.to_string(),
-        }
-    }
-
-    /// `long()`: a number (truncated) or a string of digits, else 0.
-    pub fn long(&self) -> i64 {
-        self.long_or(0)
-    }
-
-    /// `long(default)`.
-    pub fn long_or(&self, default: i64) -> i64 {
-        match self {
-            // Toward zero, saturating, NaN → 0, as `as`.
-            JsonVal::Num(value) => *value as i64,
-            JsonVal::Str(value) => value.parse::<i64>().unwrap_or(default),
-            _ => default,
-        }
-    }
-
-    /// `bool()`: a boolean's value, else false.
-    pub fn bool(&self) -> bool {
-        self.bool_or(false)
-    }
-
-    /// `bool(default)`.
-    pub fn bool_or(&self, default: bool) -> bool {
-        match self {
-            JsonVal::Bool(value) => *value,
-            _ => default,
-        }
-    }
-
-    /// `this[key]`: an object's member; null for a missing one or any other
-    /// value.
-    pub fn get(&self, key: &str) -> Option<&JsonVal> {
-        match self {
-            JsonVal::Obj(map) => map.get(key),
-            _ => None,
-        }
-    }
-
-    /// `as? JsonVal.Obj`, its map.
-    pub fn as_obj(&self) -> Option<&JsonValObj> {
-        match self {
-            JsonVal::Obj(map) => Some(map),
-            _ => None,
-        }
-    }
-
-    /// `as? JsonVal.Arr`, its items.
-    pub fn as_arr(&self) -> Option<&Vec<JsonVal>> {
-        match self {
-            JsonVal::Arr(items) => Some(items),
-            _ => None,
-        }
-    }
-
-    /// `(x as? JsonVal.Str)?.value`: only a string; unlike [`JsonVal::str`]
-    /// it gives no text for a number or boolean.
-    pub fn as_str(&self) -> Option<&str> {
-        match self {
-            JsonVal::Str(value) => Some(value),
-            _ => None,
-        }
-    }
-
-    /// `(x as? JsonVal.Num)?.value`.
-    pub fn as_num(&self) -> Option<f64> {
-        match self {
-            JsonVal::Num(value) => Some(*value),
-            _ => None,
-        }
-    }
-
-    /// `(x as? JsonVal.Bool)?.value`.
-    pub fn as_bool(&self) -> Option<bool> {
-        match self {
-            JsonVal::Bool(value) => Some(*value),
-            _ => None,
-        }
-    }
-
-    /// `x is JsonVal.Null`.
-    pub fn is_null(&self) -> bool {
-        matches!(self, JsonVal::Null)
-    }
-
-    /// `as? JsonVal.Obj`, taking the map.
-    pub fn into_obj(self) -> Option<JsonValObj> {
-        match self {
-            JsonVal::Obj(map) => Some(map),
-            _ => None,
-        }
-    }
-
-    /// `as? JsonVal.Arr`, taking the items.
-    pub fn into_arr(self) -> Option<Vec<JsonVal>> {
-        match self {
-            JsonVal::Arr(items) => Some(items),
-            _ => None,
-        }
-    }
-
-    /// `(x as? JsonVal.Str)?.value`, taking the string.
-    pub fn into_str(self) -> Option<String> {
-        match self {
-            JsonVal::Str(value) => Some(value),
-            _ => None,
-        }
-    }
-}
-
-impl From<&str> for JsonVal {
-    fn from(value: &str) -> Self {
-        JsonVal::Str(value.to_string())
-    }
-}
-
-impl From<String> for JsonVal {
-    fn from(value: String) -> Self {
-        JsonVal::Str(value)
-    }
-}
-
-impl From<bool> for JsonVal {
-    fn from(value: bool) -> Self {
-        JsonVal::Bool(value)
-    }
-}
-
-impl From<f64> for JsonVal {
-    fn from(value: f64) -> Self {
-        JsonVal::Num(value)
-    }
-}
-
-impl From<i32> for JsonVal {
-    fn from(value: i32) -> Self {
-        JsonVal::Num(value as f64)
-    }
-}
-
-impl From<i64> for JsonVal {
-    fn from(value: i64) -> Self {
-        JsonVal::Num(value as f64)
-    }
-}
-
-impl From<Vec<JsonVal>> for JsonVal {
-    fn from(items: Vec<JsonVal>) -> Self {
-        JsonVal::Arr(items)
-    }
-}
-
-impl From<JsonValObj> for JsonVal {
-    fn from(map: JsonValObj) -> Self {
-        JsonVal::Obj(map)
-    }
-}
-
-/// A value [`Json::stringify`] can write: JSON values, strings, numbers,
-/// booleans, null (`None`), maps and lists of them.
-pub trait ToJson {
-    fn write_json(&self, out: &mut String);
-}
-
-impl ToJson for JsonVal {
-    fn write_json(&self, out: &mut String) {
-        match self {
-            JsonVal::Obj(map) => map.write_json(out),
-            JsonVal::Arr(items) => items.write_json(out),
-            JsonVal::Str(value) => Json::quote_into(value, out),
-            JsonVal::Num(value) => out.push_str(&Json::number(*value)),
-            JsonVal::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
-            JsonVal::Null => out.push_str("null"),
-        }
-    }
-}
-
-impl ToJson for str {
-    fn write_json(&self, out: &mut String) {
-        Json::quote_into(self, out);
-    }
-}
-
-impl ToJson for String {
-    fn write_json(&self, out: &mut String) {
-        Json::quote_into(self, out);
-    }
-}
-
-impl ToJson for char {
-    fn write_json(&self, out: &mut String) {
-        Json::quote_into(self.encode_utf8(&mut [0; 4]), out);
-    }
-}
-
-impl ToJson for bool {
-    fn write_json(&self, out: &mut String) {
-        out.push_str(if *self { "true" } else { "false" });
-    }
-}
-
-macro_rules! integer_to_json {
-    ($($t:ty),*) => {
-        $(impl ToJson for $t {
-            fn write_json(&self, out: &mut String) {
-                out.push_str(&self.to_string());
-            }
-        })*
-    };
-}
-
-integer_to_json!(i8, i16, i32, i64, isize, u8, u16, u32, u64, usize);
-
-impl ToJson for f64 {
-    fn write_json(&self, out: &mut String) {
-        out.push_str(&Json::number(*self));
-    }
-}
-
-impl ToJson for f32 {
-    fn write_json(&self, out: &mut String) {
-        out.push_str(&Json::number(*self as f64));
-    }
-}
-
-impl<T: ToJson> ToJson for Option<T> {
-    fn write_json(&self, out: &mut String) {
-        match self {
-            Some(value) => value.write_json(out),
-            None => out.push_str("null"),
-        }
-    }
-}
-
-impl<T: ToJson> ToJson for [T] {
-    fn write_json(&self, out: &mut String) {
-        out.push('[');
-        for (k, item) in self.iter().enumerate() {
-            if k > 0 {
-                out.push(',');
-            }
-            item.write_json(out);
-        }
-        out.push(']');
-    }
-}
-
-impl<T: ToJson> ToJson for Vec<T> {
-    fn write_json(&self, out: &mut String) {
-        self.as_slice().write_json(out);
-    }
-}
-
-fn write_members<'a, K: AsRef<str> + 'a, V: ToJson + 'a>(
-    members: impl Iterator<Item = (&'a K, &'a V)>,
-    out: &mut String,
-) {
-    out.push('{');
-    for (k, (key, value)) in members.enumerate() {
-        if k > 0 {
-            out.push(',');
-        }
-        Json::quote_into(key.as_ref(), out);
-        out.push(':');
-        value.write_json(out);
-    }
-    out.push('}');
-}
-
-impl<K: AsRef<str>, V: ToJson> ToJson for IndexMap<K, V> {
-    fn write_json(&self, out: &mut String) {
-        write_members(self.iter(), out);
-    }
-}
-
-/// A map written with its keys sorted.
-impl<K: AsRef<str>, V: ToJson> ToJson for BTreeMap<K, V> {
-    fn write_json(&self, out: &mut String) {
-        write_members(self.iter(), out);
-    }
-}
-
-impl<K: AsRef<str>, V: ToJson, S> ToJson for HashMap<K, V, S> {
-    fn write_json(&self, out: &mut String) {
-        write_members(self.iter(), out);
-    }
-}
-
-impl<T: ToJson + ?Sized> ToJson for &T {
-    fn write_json(&self, out: &mut String) {
-        (**self).write_json(out);
-    }
-}
-
-impl<T: ToJson + ?Sized> ToJson for Box<T> {
-    fn write_json(&self, out: &mut String) {
-        (**self).write_json(out);
-    }
-}
-
-impl<T: ToJson + ?Sized> ToJson for Arc<T> {
-    fn write_json(&self, out: &mut String) {
-        (**self).write_json(out);
-    }
-}
-
-/// Small JSON object/array codec: its own reader and
-/// writer, so every client reads a log the same way.
-pub struct Json;
+/// How deep objects and arrays may nest. Reading one calls itself, and Rust
+/// cannot catch a stack overflow, so the reader stops here first. No real log
+/// nests anywhere near this deep.
+pub(crate) const MAX_DEPTH: usize = 512;
 
 impl Json {
-    /// How deep objects and arrays may nest. A reader that recursed without a
-    /// limit would run the stack out, and Rust cannot catch a stack overflow,
-    /// so the reader stops here first. No real log nests anywhere near this
-    /// deep.
-    pub const MAX_DEPTH: usize = 512;
-
-    /// `parse(text)`: the first JSON value in `text` (`Null` for blank text);
-    /// what follows it is not read. Fails on malformed text.
-    pub fn parse(text: &str) -> Result<JsonVal> {
-        Parser::new(text).parse_value()
+    /// The first value in `text`, `Null` when the text is blank. What follows
+    /// it is not read; [`Json::parse_whole`] refuses it.
+    pub fn parse(text: &str) -> Result<Json> {
+        Parser::new(text).value()
     }
 
-    /// `parseWhole(text)`: like [`Json::parse`], but only a text that is one
-    /// JSON value and nothing more.
-    pub fn parse_whole(text: &str) -> Result<JsonVal> {
-        Parser::new(text).parse_whole()
-    }
-
-    /// `obj(vararg pairs)`: one JSON object; a key given twice keeps its
-    /// first place and its last value.
-    pub fn obj(pairs: &[(&str, &dyn ToJson)]) -> String {
-        let mut map: IndexMap<&str, &dyn ToJson> = IndexMap::new();
-        for (key, value) in pairs {
-            map.insert(*key, *value);
+    /// The one value `text` is, with nothing after it.
+    pub fn parse_whole(text: &str) -> Result<Json> {
+        let mut parser = Parser::new(text);
+        let value = parser.value()?;
+        parser.skip_space();
+        if parser.at < text.len() {
+            return Err(parser.error("more after the value"));
         }
-        Json::stringify(&map)
+        Ok(value)
     }
 
-    /// `stringify(value)`.
-    pub fn stringify<T: ToJson + ?Sized>(value: &T) -> String {
-        let mut out = String::new();
-        value.write_json(&mut out);
-        out
+    /// An object's member; `None` for a missing one and for any other value.
+    pub fn get(&self, key: &str) -> Option<&Json> {
+        self.as_object()?.get(key)
     }
 
-    /// A number as JavaScript writes it, and so as the CLIs show it: whole
-    /// numbers without a fraction ("12"), others in full from a millionth up
-    /// ("1.5", "0.00001") and with an exponent outside that ("1e-7",
-    /// "1e+21").
-    pub(crate) fn number(value: f64) -> String {
-        let whole = value as i64;
-        if value == whole as f64 {
-            whole.to_string()
-        } else {
-            if (1e-6..1e21).contains(&value.abs()) {
-                value.to_string()
-            } else {
-                let short = format!("{value:e}");
-                if value.abs() >= 1.0 {
-                    short.replacen('e', "e+", 1)
-                } else {
-                    short
-                }
-            }
+    pub fn as_object(&self) -> Option<&JsonObject> {
+        match self {
+            Json::Object(members) => Some(members),
+            _ => None,
         }
     }
 
-    fn quote_into(text: &str, out: &mut String) {
-        out.reserve(text.len() + 2);
-        out.push('"');
-        for ch in text.chars() {
-            match ch {
-                '\\' => out.push_str("\\\\"),
-                '"' => out.push_str("\\\""),
-                '\n' => out.push_str("\\n"),
-                '\r' => out.push_str("\\r"),
-                '\t' => out.push_str("\\t"),
-                _ if (ch as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", ch as u32)),
-                _ => out.push(ch),
-            }
+    pub fn as_array(&self) -> Option<&[Json]> {
+        match self {
+            Json::Array(items) => Some(items),
+            _ => None,
         }
-        out.push('"');
+    }
+
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Json::String(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Json::Number(value) => Some(*value),
+            _ => None,
+        }
+    }
+
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            Json::Bool(value) => Some(*value),
+            _ => None,
+        }
+    }
+
+    pub fn is_null(&self) -> bool {
+        *self == Json::Null
+    }
+
+    pub fn into_object(self) -> Option<JsonObject> {
+        match self {
+            Json::Object(members) => Some(members),
+            _ => None,
+        }
+    }
+
+    pub fn into_array(self) -> Option<Vec<Json>> {
+        match self {
+            Json::Array(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    pub fn into_string(self) -> Option<String> {
+        match self {
+            Json::String(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// A string's value, or a number or boolean as text; empty for the rest.
+    /// For a field people may write either way, such as `"port": "22"`.
+    pub fn text(&self) -> String {
+        match self {
+            Json::String(value) => value.clone(),
+            Json::Number(_) | Json::Bool(_) => self.to_string(),
+            _ => String::new(),
+        }
+    }
+
+    /// A number without its fraction, or the one a string spells.
+    pub fn to_i64(&self) -> Option<i64> {
+        match self {
+            Json::Number(value) => Some(*value as i64),
+            Json::String(value) => value.parse().ok(),
+            _ => None,
+        }
     }
 }
 
-/// The parser, over the text's bytes: every token it looks for is
-/// ASCII, so a byte offset always sits on a character boundary there.
+impl From<bool> for Json {
+    fn from(value: bool) -> Json {
+        Json::Bool(value)
+    }
+}
+
+impl From<f64> for Json {
+    fn from(value: f64) -> Json {
+        Json::Number(value)
+    }
+}
+
+impl From<i32> for Json {
+    fn from(value: i32) -> Json {
+        Json::Number(value.into())
+    }
+}
+
+/// Exact up to 2^53, far past any count, size or time the core sends.
+impl From<i64> for Json {
+    fn from(value: i64) -> Json {
+        Json::Number(value as f64)
+    }
+}
+
+impl From<usize> for Json {
+    fn from(value: usize) -> Json {
+        Json::Number(value as f64)
+    }
+}
+
+impl From<&str> for Json {
+    fn from(value: &str) -> Json {
+        Json::String(value.to_string())
+    }
+}
+
+impl From<String> for Json {
+    fn from(value: String) -> Json {
+        Json::String(value)
+    }
+}
+
+impl From<&String> for Json {
+    fn from(value: &String) -> Json {
+        Json::String(value.clone())
+    }
+}
+
+impl From<JsonObject> for Json {
+    fn from(members: JsonObject) -> Json {
+        Json::Object(members)
+    }
+}
+
+impl<T: Into<Json>> From<Vec<T>> for Json {
+    fn from(items: Vec<T>) -> Json {
+        Json::Array(items.into_iter().map(Into::into).collect())
+    }
+}
+
+impl<T: Into<Json> + Clone> From<&[T]> for Json {
+    fn from(items: &[T]) -> Json {
+        Json::Array(items.iter().cloned().map(Into::into).collect())
+    }
+}
+
+/// `None` is `null`.
+impl<T: Into<Json>> From<Option<T>> for Json {
+    fn from(value: Option<T>) -> Json {
+        value.map_or(Json::Null, Into::into)
+    }
+}
+
+impl Display for Json {
+    fn fmt(&self, out: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Json::Null => out.write_str("null"),
+            Json::Bool(value) => write!(out, "{value}"),
+            Json::Number(value) => write_number(*value, out),
+            Json::String(value) => write_quoted(value, out),
+            Json::Array(items) => {
+                out.write_char('[')?;
+                for (index, item) in items.iter().enumerate() {
+                    if index > 0 {
+                        out.write_char(',')?;
+                    }
+                    item.fmt(out)?;
+                }
+                out.write_char(']')
+            }
+            Json::Object(members) => {
+                out.write_char('{')?;
+                for (index, (key, value)) in members.iter().enumerate() {
+                    if index > 0 {
+                        out.write_char(',')?;
+                    }
+                    write_quoted(key, out)?;
+                    out.write_char(':')?;
+                    value.fmt(out)?;
+                }
+                out.write_char('}')
+            }
+        }
+    }
+}
+
+/// A number as JavaScript writes it, so a tool's input reads as its CLI
+/// prints it: `12`, `1.5`, `0.00001`, `1e-7`, `1e+21`.
+fn write_number(value: f64, out: &mut Formatter<'_>) -> fmt::Result {
+    if !value.is_finite() {
+        out.write_str("null")
+    } else if value == 0.0 {
+        out.write_char('0')
+    } else if (1e-6..1e21).contains(&value.abs()) {
+        write!(out, "{value}")
+    } else if value.abs() < 1.0 {
+        write!(out, "{value:e}")
+    } else {
+        out.write_str(&format!("{value:e}").replacen('e', "e+", 1))
+    }
+}
+
+fn write_quoted(text: &str, out: &mut Formatter<'_>) -> fmt::Result {
+    out.write_char('"')?;
+    let mut written = 0;
+    for (at, byte) in text.bytes().enumerate() {
+        if byte >= 0x20 && byte != b'"' && byte != b'\\' {
+            continue;
+        }
+        out.write_str(&text[written..at])?;
+        written = at + 1;
+        match byte {
+            b'"' => out.write_str("\\\"")?,
+            b'\\' => out.write_str("\\\\")?,
+            b'\n' => out.write_str("\\n")?,
+            b'\r' => out.write_str("\\r")?,
+            b'\t' => out.write_str("\\t")?,
+            _ => write!(out, "\\u{byte:04x}")?,
+        }
+    }
+    out.write_str(&text[written..])?;
+    out.write_char('"')
+}
+
 struct Parser<'a> {
-    src: &'a str,
-    bytes: &'a [u8],
-    i: usize,
+    text: &'a str,
+    /// The byte to read next, always at a character's start.
+    at: usize,
     depth: usize,
 }
 
 impl<'a> Parser<'a> {
-    fn new(src: &'a str) -> Self {
+    fn new(text: &'a str) -> Parser<'a> {
         Parser {
-            src,
-            bytes: src.as_bytes(),
-            i: 0,
+            text,
+            at: 0,
             depth: 0,
         }
     }
 
-    /// The position the error message reports, a UTF-16 offset.
-    fn at(&self) -> usize {
-        text::byte_to_utf16(self.src, self.i)
+    fn rest(&self) -> &'a str {
+        &self.text[self.at..]
     }
 
-    fn error(&self, message: String) -> AgentError {
-        AgentError::Other(message)
+    fn error(&self, what: &str) -> AgentError {
+        AgentError::other(format!("JSON: {what} at byte {}", self.at))
     }
 
-    fn char_at(&self, i: usize) -> Option<char> {
-        self.src.get(i..)?.chars().next()
+    fn skip_space(&mut self) {
+        self.at = self.text.len() - self.rest().trim_start().len();
     }
 
-    fn parse_whole(&mut self) -> Result<JsonVal> {
-        let value = self.parse_value()?;
-        self.skip();
-        if self.i != self.bytes.len() {
-            return Err(self.error(format!("JSON has more after the value at {}", self.at())));
+    fn takes(&mut self, token: &str) -> bool {
+        let found = self.rest().starts_with(token);
+        if found {
+            self.at += token.len();
         }
-        Ok(value)
+        found
     }
 
-    fn parse_value(&mut self) -> Result<JsonVal> {
-        self.skip();
-        let Some(&byte) = self.bytes.get(self.i) else {
-            return Ok(JsonVal::Null);
+    /// Reads `token`, after any space.
+    fn expect(&mut self, token: &str) -> Result<()> {
+        self.skip_space();
+        if self.takes(token) {
+            Ok(())
+        } else {
+            Err(self.error(&format!("expected {token}")))
+        }
+    }
+
+    fn value(&mut self) -> Result<Json> {
+        self.skip_space();
+        let Some(&first) = self.rest().as_bytes().first() else {
+            return Ok(Json::Null);
         };
-        match byte {
-            b'{' => self.nested(Self::parse_obj),
-            b'[' => self.nested(Self::parse_arr),
-            b'"' => Ok(JsonVal::Str(self.parse_string()?)),
-            b't' => {
-                self.expect("true")?;
-                Ok(JsonVal::Bool(true))
-            }
-            b'f' => {
-                self.expect("false")?;
-                Ok(JsonVal::Bool(false))
-            }
-            b'n' => {
-                self.expect("null")?;
-                Ok(JsonVal::Null)
-            }
-            b'-' | b'0'..=b'9' => self.parse_number(),
-            _ => {
-                let ch = self.char_at(self.i).unwrap_or('\u{FFFD}');
-                Err(self.error(format!("JSON unexpected '{ch}' at {}", self.at())))
-            }
+        match first {
+            b'{' => self.nested(Self::object),
+            b'[' => self.nested(Self::array),
+            b'"' => self.string().map(Json::String),
+            b't' => self.expect("true").map(|()| Json::Bool(true)),
+            b'f' => self.expect("false").map(|()| Json::Bool(false)),
+            b'n' => self.expect("null").map(|()| Json::Null),
+            b'-' | b'0'..=b'9' => self.number(),
+            _ => Err(self.error("no value")),
         }
     }
 
-    fn nested(&mut self, parse: fn(&mut Self) -> Result<JsonVal>) -> Result<JsonVal> {
-        if self.depth >= Json::MAX_DEPTH {
-            return Err(self.error(format!("JSON nests too deep at {}", self.at())));
+    fn nested(&mut self, read: fn(&mut Self) -> Result<Json>) -> Result<Json> {
+        if self.depth == MAX_DEPTH {
+            return Err(self.error("nested too deep"));
         }
         self.depth += 1;
-        let value = parse(self);
+        let value = read(self);
         self.depth -= 1;
         value
     }
 
-    fn parse_obj(&mut self) -> Result<JsonVal> {
+    fn object(&mut self) -> Result<Json> {
         self.expect("{")?;
-        let mut map = IndexMap::new();
-        self.skip();
-        if self.peek(b'}') {
-            self.i += 1;
-            return Ok(JsonVal::Obj(map));
+        let mut members = JsonObject::new();
+        self.skip_space();
+        if self.takes("}") {
+            return Ok(Json::Object(members));
         }
         loop {
-            self.skip();
-            let key = self.parse_string()?;
-            self.skip();
+            let key = self.string()?;
             self.expect(":")?;
-            self.skip();
-            let value = self.parse_value()?;
-            map.insert(key, value);
-            self.skip();
-            if self.peek(b'}') {
-                self.i += 1;
-                return Ok(JsonVal::Obj(map));
+            let value = self.value()?;
+            members.insert(key, value);
+            self.skip_space();
+            if self.takes("}") {
+                return Ok(Json::Object(members));
             }
             self.expect(",")?;
         }
     }
 
-    fn parse_arr(&mut self) -> Result<JsonVal> {
+    fn array(&mut self) -> Result<Json> {
         self.expect("[")?;
         let mut items = Vec::new();
-        self.skip();
-        if self.peek(b']') {
-            self.i += 1;
-            return Ok(JsonVal::Arr(items));
+        self.skip_space();
+        if self.takes("]") {
+            return Ok(Json::Array(items));
         }
         loop {
-            items.push(self.parse_value()?);
-            self.skip();
-            if self.peek(b']') {
-                self.i += 1;
-                return Ok(JsonVal::Arr(items));
+            items.push(self.value()?);
+            self.skip_space();
+            if self.takes("]") {
+                return Ok(Json::Array(items));
             }
             self.expect(",")?;
         }
     }
 
-    fn parse_string(&mut self) -> Result<String> {
+    fn string(&mut self) -> Result<String> {
         self.expect("\"")?;
         let mut out = String::new();
-        while self.i < self.bytes.len() {
-            let run = self.bytes[self.i..]
-                .iter()
-                .position(|&b| b == b'"' || b == b'\\')
-                .map_or(self.bytes.len(), |n| self.i + n);
-            out.push_str(&self.src[self.i..run]);
-            self.i = run;
-            let Some(&byte) = self.bytes.get(self.i) else {
-                break;
+        loop {
+            let rest = self.rest();
+            let Some(run) = rest.bytes().position(|byte| matches!(byte, b'"' | b'\\')) else {
+                return Err(self.error("unterminated string"));
             };
-            self.i += 1;
-            if byte == b'"' {
+            out.push_str(&rest[..run]);
+            self.at += run + 1;
+            if rest.as_bytes()[run] == b'"' {
                 return Ok(out);
             }
-            let Some(escape) = self.char_at(self.i) else {
-                return Err(self.error("unterminated escape".into()));
+            let Some(escaped) = self.rest().chars().next() else {
+                return Err(self.error("unterminated escape"));
             };
-            self.i += escape.len_utf8();
-            match escape {
-                'b' => out.push('\u{8}'),
-                'f' => out.push('\u{C}'),
-                'n' => out.push('\n'),
-                'r' => out.push('\r'),
-                't' => out.push('\t'),
-                'u' => {
-                    let unit = self.hex_unit()?;
-                    out.push(self.scalar(unit));
-                }
-                // '"', '\\', '/' and any other escaped character stand for
-                // themselves.
-                _ => out.push(escape),
-            }
+            self.at += escaped.len_utf8();
+            out.push(match escaped {
+                'b' => '\u{8}',
+                'f' => '\u{C}',
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                'u' => self.unicode_escape()?,
+                // `"`, `\` and `/`; anything else stands for itself too.
+                _ => escaped,
+            });
         }
-        Err(self.error("unterminated string".into()))
     }
 
-    /// The UTF-16 unit the four characters after `\u` name.
+    /// What follows `\u`. The first half of a surrogate pair takes the second
+    /// from the escape right after it; a half alone is U+FFFD.
+    fn unicode_escape(&mut self) -> Result<char> {
+        let unit = self.hex_unit()?;
+        let after = self.at;
+        if (0xD800..0xDC00).contains(&unit) && self.takes("\\u") {
+            let low = self.hex_unit().unwrap_or_default();
+            if let Some(Ok(pair)) = char::decode_utf16([unit, low]).next() {
+                return Ok(pair);
+            }
+            self.at = after;
+        }
+        Ok(char::from_u32(unit.into()).unwrap_or(char::REPLACEMENT_CHARACTER))
+    }
+
     fn hex_unit(&mut self) -> Result<u16> {
-        let rest = &self.src[self.i..];
-        let end = rest.char_indices().nth(4).map_or(rest.len(), |(at, _)| at);
-        let hex = &rest[..end];
-        if hex.chars().count() < 4 {
-            return Err(self.error(format!("JSON escape cut short at {}", self.at())));
-        }
-        let value =
-            hex_unit(hex).ok_or_else(|| self.error(format!("Not a hex escape: \"{hex}\"")))?;
-        self.i += end;
-        Ok(value)
+        let digits = self.rest().get(..4);
+        let Some(unit) = digits.and_then(hex_unit) else {
+            return Err(self.error("no four hex digits"));
+        };
+        self.at += 4;
+        Ok(unit)
     }
 
-    /// One UTF-16 unit as a character: a high surrogate takes the low one of
-    /// a `\u` escape right after it. A lone surrogate, which a UTF-16 string
-    /// keeps but a Rust one cannot hold, becomes U+FFFD.
-    fn scalar(&mut self, unit: u16) -> char {
-        if (0xD800..0xDC00).contains(&unit) && self.src[self.i..].starts_with("\\u") {
-            let saved = self.i;
-            self.i += 2;
-            match self.hex_unit() {
-                Ok(low) if (0xDC00..0xE000).contains(&low) => {
-                    let code = 0x10000 + ((unit as u32 - 0xD800) << 10) + (low as u32 - 0xDC00);
-                    return char::from_u32(code).unwrap_or('\u{FFFD}');
-                }
-                _ => self.i = saved,
-            }
-        }
-        char::from_u32(unit as u32).unwrap_or('\u{FFFD}')
-    }
-
-    fn parse_number(&mut self) -> Result<JsonVal> {
-        let start = self.i;
-        if self.peek(b'-') {
-            self.i += 1;
-        }
-        self.digits();
-        if self.peek(b'.') {
-            self.i += 1;
-            self.digits();
-        }
-        if self.peek(b'e') || self.peek(b'E') {
-            self.i += 1;
-            if self.peek(b'+') || self.peek(b'-') {
-                self.i += 1;
-            }
-            self.digits();
-        }
-        let text = &self.src[start..self.i];
-        text.parse::<f64>()
-            .map(JsonVal::Num)
-            .map_err(|_| self.error(format!("Not a number: \"{text}\"")))
-    }
-
-    fn digits(&mut self) {
-        while self.bytes.get(self.i).is_some_and(u8::is_ascii_digit) {
-            self.i += 1;
-        }
-    }
-
-    fn skip(&mut self) {
-        while let Some(&byte) = self.bytes.get(self.i) {
-            if byte < 0x80 {
-                if !(byte as char).is_whitespace() {
-                    return;
-                }
-                self.i += 1;
-            } else {
-                match self.char_at(self.i) {
-                    Some(ch) if ch.is_whitespace() => self.i += ch.len_utf8(),
-                    _ => return,
-                }
-            }
-        }
-    }
-
-    fn peek(&self, byte: u8) -> bool {
-        self.bytes.get(self.i) == Some(&byte)
-    }
-
-    fn expect(&mut self, token: &str) -> Result<()> {
-        self.skip();
-        if !self.src[self.i..].starts_with(token) {
-            return Err(self.error(format!("expected {token} at {}", self.at())));
-        }
-        self.i += token.len();
-        Ok(())
+    fn number(&mut self) -> Result<Json> {
+        let rest = self.rest();
+        let length = rest
+            .bytes()
+            .position(|byte| !matches!(byte, b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-'))
+            .unwrap_or(rest.len());
+        let Ok(value) = rest[..length].parse() else {
+            return Err(self.error("no number"));
+        };
+        self.at += length;
+        Ok(Json::Number(value))
     }
 }
 
-/// A `\u` escape's UTF-16 unit, from its four hex digits.
+/// The UTF-16 unit a `\u` escape's four hex digits name.
 pub(crate) fn hex_unit(digits: &str) -> Option<u16> {
-    (digits.len() == 4 && digits.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .then(|| u16::from_str_radix(digits, 16).ok())
-        .flatten()
+    let hex = digits.len() == 4 && digits.bytes().all(|byte| byte.is_ascii_hexdigit());
+    hex.then(|| u16::from_str_radix(digits, 16).ok()).flatten()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn read(text: &str) -> Json {
+        Json::parse_whole(text).unwrap()
+    }
+
     #[test]
-    fn parses_values_in_order() {
-        let value =
-            Json::parse(r#" {"b": [1, 2.5, -3e2], "a": "x", "t": true, "n": null} "#).unwrap();
-        let keys = value.obj().keys().map(String::as_str).collect::<Vec<_>>();
-        assert_eq!(keys, vec!["b", "a", "t", "n"]);
-        assert_eq!(value.get("b").unwrap().arr()[2], JsonVal::Num(-300.0));
-        assert_eq!(value.get("a").unwrap().str(), "x");
-        assert!(value.get("t").unwrap().bool());
-        assert!(value.get("n").unwrap().is_null());
+    fn values_read_in_order() {
+        let value = read(r#" {"b": [1, 2.5, -3e2], "a": "x", "t": true, "n": null} "#);
+        let keys: Vec<&String> = value.as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["b", "a", "t", "n"]);
+        let list = value.get("b").and_then(Json::as_array).unwrap();
+        assert_eq!(list[2], Json::Number(-300.0));
+        assert_eq!(value.get("a").and_then(Json::as_str), Some("x"));
+        assert_eq!(value.get("t").and_then(Json::as_bool), Some(true));
+        assert!(value.get("n").is_some_and(Json::is_null));
         assert_eq!(value.get("missing"), None);
+        assert_eq!(list[0].get("a"), None);
     }
 
     #[test]
-    fn reads_loosely_but_refuses_broken_text() {
-        assert_eq!(Json::parse("").unwrap(), JsonVal::Null);
-        assert_eq!(Json::parse("1 2").unwrap(), JsonVal::Num(1.0));
+    fn a_key_given_twice_keeps_its_place_and_its_last_value() {
+        assert_eq!(
+            read(r#"{"a": 1, "b": 2, "a": 3}"#).to_string(),
+            r#"{"a":3,"b":2}"#
+        );
+    }
+
+    #[test]
+    fn parse_reads_the_first_value_and_parse_whole_the_only_one() {
+        assert_eq!(Json::parse("1 2").unwrap(), Json::Number(1.0));
         assert!(Json::parse_whole("1 2").is_err());
+        assert_eq!(Json::parse("").unwrap(), Json::Null);
+        // A file edited by hand may hold a no-break space.
+        assert_eq!(read("\u{A0}[]\u{3000}"), Json::Array(vec![]));
+    }
+
+    #[test]
+    fn broken_text_is_refused() {
+        for text in [
+            "{",
+            "[1,]",
+            "\"abc",
+            "\"\\",
+            "-",
+            "1e",
+            "{\"a\"}",
+            "{\"a\":}",
+            "tru",
+            "\"\\u12\"",
+            "\"\\u+123\"",
+            "\u{663}",
+            "é",
+        ] {
+            assert!(Json::parse(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn strings_read_their_escapes() {
         assert_eq!(
-            Json::parse_whole("\u{A0}[]\u{3000}").unwrap(),
-            JsonVal::Arr(vec![])
+            read(r#""a\"b\\c\/d\n\t\u00e9\ud83d\ude00\q""#).text(),
+            "a\"b\\c/d\n\té\u{1F600}q"
         );
-        assert!(Json::parse("{").is_err());
-        assert!(Json::parse("[1,]").is_err());
-        assert!(Json::parse("\"abc").is_err());
-        assert!(Json::parse("-").is_err());
-        assert!(Json::parse_whole("1\u{663}").is_err());
-        let duplicate = Json::parse(r#"{"a": 1, "b": 2, "a": 3}"#).unwrap();
-        assert_eq!(duplicate.obj().keys().collect::<Vec<_>>(), vec!["a", "b"]);
-        assert_eq!(duplicate.get("a"), Some(&JsonVal::Num(3.0)));
+        // Half an emoji, where a CLI cut a string: serde_json refuses the line.
+        assert_eq!(read(r#""\ud83dx""#).text(), "\u{FFFD}x");
+        assert_eq!(read(r#""\ud83d\u0041""#).text(), "\u{FFFD}A");
+        assert_eq!(read(r#""\ud83d\n""#).text(), "\u{FFFD}\n");
+        assert_eq!(read(r#""\ude00""#).text(), "\u{FFFD}");
     }
 
     #[test]
-    fn unescapes_strings() {
-        let text = Json::parse(r#""a\"b\\c\/d\n\t\u00e9\ud83d\ude00\q""#).unwrap();
-        assert_eq!(text.str(), "a\"b\\c/d\n\té\u{1F600}q");
-        assert_eq!(Json::parse(r#""\ud83dx""#).unwrap().str(), "\u{FFFD}x");
-        assert!(Json::parse(r#""\u12""#).is_err());
+    fn numbers_read_as_javascript_writes_them() {
+        for (value, text) in [
+            (12.0, "12"),
+            (-0.0, "0"),
+            (1.5, "1.5"),
+            (0.1 + 0.2, "0.30000000000000004"),
+            (1e-5, "0.00001"),
+            (1.5e-7, "1.5e-7"),
+            (1e20, "100000000000000000000"),
+            (1e21, "1e+21"),
+            (-2.5e30, "-2.5e+30"),
+            (f64::NAN, "null"),
+        ] {
+            assert_eq!(Json::Number(value).to_string(), text);
+        }
     }
 
     #[test]
-    fn values_read_as_text_numbers_and_flags() {
-        assert_eq!(JsonVal::Num(12.0).str(), "12");
-        assert_eq!(JsonVal::Num(1.5).str(), "1.5");
-        assert_eq!(JsonVal::Num(1e-5).str(), "0.00001");
-        assert_eq!(JsonVal::Num(1.5e-7).str(), "1.5e-7");
-        assert_eq!(JsonVal::Num(1e20).str(), "100000000000000000000");
-        assert_eq!(JsonVal::Num(-0.0).str(), "0");
-        assert_eq!(JsonVal::Bool(true).str(), "true");
-        assert_eq!(JsonVal::Null.str_or("none"), "none");
-        assert_eq!(JsonVal::Num(-2.9).long(), -2);
-        assert_eq!(JsonVal::Str("42".into()).long(), 42);
-        assert_eq!(JsonVal::Str("x".into()).long_or(7), 7);
-        assert_eq!(JsonVal::Num(f64::NAN).long(), 0);
+    fn fields_written_either_way_read_the_same() {
+        assert_eq!(Json::Number(22.0).text(), "22");
+        assert_eq!(Json::Bool(true).text(), "true");
+        assert_eq!(Json::Null.text(), "");
+        assert_eq!(Json::Number(-2.9).to_i64(), Some(-2));
+        assert_eq!(Json::from("42").to_i64(), Some(42));
+        assert_eq!(Json::from("x").to_i64(), None);
     }
 
     #[test]
-    fn writes_compact_text() {
-        let mut map: IndexMap<String, JsonVal> = IndexMap::new();
-        map.insert("text".into(), "a\"\\\n\r\t\u{1}é".into());
-        map.insert("whole".into(), JsonVal::Num(3.0));
-        map.insert("half".into(), JsonVal::Num(0.5));
-        map.insert(
-            "list".into(),
-            JsonVal::Arr(vec![JsonVal::Null, JsonVal::Bool(false)]),
-        );
+    fn values_write_as_compact_json() {
+        let value = Json::from(JsonObject::from_iter([
+            ("text".to_string(), Json::from("a\"\\\n\r\t\u{1}é")),
+            ("whole".to_string(), 3.into()),
+            ("list".to_string(), vec![None, Some(false)].into()),
+        ]));
         assert_eq!(
-            Json::stringify(&JsonVal::Obj(map)),
-            r#"{"text":"a\"\\\n\r\t\u0001é","whole":3,"half":0.5,"list":[null,false]}"#
+            value.to_string(),
+            r#"{"text":"a\"\\\n\r\t\u0001é","whole":3,"list":[null,false]}"#
         );
-        let none: Option<&str> = None;
-        assert_eq!(
-            Json::obj(&[
-                ("a", &1),
-                ("b", &"x"),
-                ("a", &2.5),
-                ("c", &none),
-                ("d", &vec![1i64, 2])
-            ]),
-            r#"{"a":2.5,"b":"x","c":null,"d":[1,2]}"#
-        );
-        assert_eq!(Json::stringify(&1e21), "1e+21");
-        assert_eq!(Json::stringify(&i64::MAX), "9223372036854775807");
+        assert_eq!(read(&value.to_string()), value);
     }
 
     #[test]
-    fn stops_before_the_stack_runs_out() {
-        let deep = "[".repeat(Json::MAX_DEPTH) + &"]".repeat(Json::MAX_DEPTH);
-        assert!(Json::parse(&deep).is_ok());
-        let deeper = "[".repeat(100_000);
-        assert!(Json::parse(&deeper).is_err());
+    fn nesting_stops_before_the_stack_runs_out() {
+        let nested = |depth| "[".repeat(depth) + &"]".repeat(depth);
+        assert!(Json::parse(&nested(MAX_DEPTH)).is_ok());
+        assert!(Json::parse(&nested(MAX_DEPTH + 1)).is_err());
+        assert!(Json::parse(&"[".repeat(100_000)).is_err());
     }
 }

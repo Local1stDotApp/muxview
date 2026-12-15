@@ -157,7 +157,7 @@ pub struct AgentSettingsJsonNumeral {
 }
 
 /// A value `AgentSettingsJson` reads or writes: an object, an array, a
-/// string, a number, a boolean or null. Named like `JsonVal`'s variants;
+/// string, a number, a boolean or null. Named like `Json`'s variants;
 /// `Num` keeps the number's own spelling.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgentSettingsJsonValue {
@@ -350,7 +350,7 @@ struct SettingsReader {
     at: usize,
     /// How deep the objects and arrays around `at` nest. Recursing
     /// without a limit would run the stack out, and Rust cannot catch a stack
-    /// overflow, so a file nested deeper than `Json::MAX_DEPTH` is refused
+    /// overflow, so a file nested deeper than [`json::MAX_DEPTH`] is refused
     /// instead. No settings file comes near it.
     depth: usize,
 }
@@ -379,7 +379,7 @@ impl SettingsReader {
     }
 
     fn enter(&mut self) -> Result<()> {
-        if self.depth >= Json::MAX_DEPTH {
+        if self.depth >= json::MAX_DEPTH {
             return Err(self.fail());
         }
         self.depth += 1;
