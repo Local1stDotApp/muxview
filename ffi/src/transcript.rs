@@ -10,11 +10,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::{
     GrokTurnEnds, GrokTurnEndsEnd, MarkdownBlock, MarkdownBlockMarker, MarkdownDocument,
-    MarkdownInline, SessionTranscript, SessionTranscriptAgent, SessionTranscriptBackgroundTask,
-    SessionTranscriptBackgroundTaskKind, SessionTranscriptEntry, SessionTranscriptEntryKind,
-    SessionTranscriptEntryReply, SessionTranscriptRun, SessionTranscriptScanner, ToolOutput,
-    ToolOutputSpan, TranscriptFold, TranscriptFoldRow, TranscriptSearch, TranscriptSearchMatch,
-    TranscriptSearchPlace, text,
+    MarkdownInline, SessionTranscript, SessionTranscriptAgent, SessionTranscriptEntry,
+    SessionTranscriptEntryKind, SessionTranscriptEntryReply, SessionTranscriptRun,
+    SessionTranscriptScanner, ToolOutput, ToolOutputSpan, TranscriptFold, TranscriptFoldRow,
+    TranscriptSearch, TranscriptSearchMatch, TranscriptSearchPlace, text,
 };
 
 // region The conversation
@@ -33,19 +32,6 @@ pub struct FfiTranscriptRun {
     pub effort: Option<String>,
     pub permission_mode: Option<String>,
     pub prompt_at_millis: Option<i64>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
-pub enum FfiBackgroundTaskKind {
-    Shell,
-    Agent,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
-pub struct FfiBackgroundTask {
-    pub id: String,
-    pub kind: FfiBackgroundTaskKind,
-    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
@@ -83,9 +69,6 @@ pub struct FfiTranscript {
     pub title: Option<String>,
     pub entries: Vec<FfiEntry>,
     pub run: FfiTranscriptRun,
-    pub queued: Vec<String>,
-    pub taken_back_messages: i32,
-    pub background: Vec<FfiBackgroundTask>,
     pub open_calls: Vec<String>,
 }
 
@@ -129,32 +112,6 @@ impl From<FfiTranscriptRun> for SessionTranscriptRun {
             effort: run.effort,
             permission_mode: run.permission_mode,
             prompt_at_millis: run.prompt_at_millis,
-        }
-    }
-}
-
-impl From<&SessionTranscriptBackgroundTask> for FfiBackgroundTask {
-    fn from(task: &SessionTranscriptBackgroundTask) -> Self {
-        FfiBackgroundTask {
-            id: task.id.clone(),
-            kind: match task.kind {
-                SessionTranscriptBackgroundTaskKind::Shell => FfiBackgroundTaskKind::Shell,
-                SessionTranscriptBackgroundTaskKind::Agent => FfiBackgroundTaskKind::Agent,
-            },
-            title: task.title.clone(),
-        }
-    }
-}
-
-impl From<FfiBackgroundTask> for SessionTranscriptBackgroundTask {
-    fn from(task: FfiBackgroundTask) -> Self {
-        SessionTranscriptBackgroundTask {
-            id: task.id,
-            kind: match task.kind {
-                FfiBackgroundTaskKind::Shell => SessionTranscriptBackgroundTaskKind::Shell,
-                FfiBackgroundTaskKind::Agent => SessionTranscriptBackgroundTaskKind::Agent,
-            },
-            title: task.title,
         }
     }
 }
@@ -236,29 +193,7 @@ impl From<&SessionTranscript> for FfiTranscript {
             title: transcript.title.clone(),
             entries: transcript.entries.iter().map(FfiEntry::from).collect(),
             run: FfiTranscriptRun::from(&transcript.run),
-            queued: transcript.queued.clone(),
-            taken_back_messages: transcript.taken_back_messages,
-            background: transcript
-                .background
-                .iter()
-                .map(FfiBackgroundTask::from)
-                .collect(),
             open_calls: transcript.open_calls.iter().cloned().collect(),
-        }
-    }
-}
-
-impl From<FfiTranscript> for SessionTranscript {
-    fn from(transcript: FfiTranscript) -> Self {
-        SessionTranscript {
-            agent: transcript.agent.into(),
-            title: transcript.title,
-            entries: entries(transcript.entries),
-            run: transcript.run.into(),
-            queued: transcript.queued,
-            taken_back_messages: transcript.taken_back_messages,
-            background: transcript.background.into_iter().map(Into::into).collect(),
-            open_calls: transcript.open_calls.into_iter().collect(),
         }
     }
 }
@@ -376,27 +311,6 @@ impl FfiTranscriptScanner {
 
     pub fn has_conversation(&self) -> bool {
         self.scanner().has_conversation()
-    }
-
-    pub fn title(&self) -> Option<String> {
-        self.scanner().title.clone()
-    }
-
-    pub fn agent(&self) -> Option<FfiTranscriptAgent> {
-        self.scanner().agent.map(Into::into)
-    }
-
-    pub fn run(&self) -> FfiTranscriptRun {
-        FfiTranscriptRun::from(&self.scanner().run)
-    }
-
-    /// The conversation's entries so far.
-    pub fn entries(&self) -> Vec<FfiEntry> {
-        self.scanner()
-            .entries()
-            .iter()
-            .map(FfiEntry::from)
-            .collect()
     }
 }
 

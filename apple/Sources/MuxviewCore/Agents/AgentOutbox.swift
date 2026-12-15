@@ -22,43 +22,20 @@ public struct AgentOutbox: Equatable, Sendable {
     public struct Message: Equatable, Sendable, Identifiable {
         public let id: Int
         public let text: String
-        public fileprivate(set) var state: State
-        /// The person's messages the log had when this one was typed; only a
-        /// later one can be this one.
-        fileprivate var after: Int
-        /// The messages Claude Code had taken back by then. Each one it takes
-        /// back later moves this one's place up by one: a message sent after
-        /// Stop takes the place of the stopped one.
-        fileprivate let takenBack: Int
-        /// Reads in a row that found the agent idle and this message nowhere.
-        fileprivate var misses = 0
+        public let state: State
+
+        public init(id: Int, text: String, state: State) {
+            self.id = id
+            self.text = text
+            self.state = state
+        }
     }
 
-    public private(set) var messages: [Message] = []
-    private var nextId = 1
+    public let messages: [Message]
 
-    public init() {}
+    public init(messages: [Message] = []) {
+        self.messages = messages
+    }
 
     public var isEmpty: Bool { messages.isEmpty }
-}
-
-extension AgentOutbox {
-    /// One message as Muxview's core holds it for a conversation.
-    struct CoreMessage {
-        let id: Int
-        let text: String
-        let state: State
-        let after: Int
-        let takenBack: Int
-        let misses: Int
-    }
-
-    /// The messages on their way as Muxview's core holds them for a
-    /// conversation (`AgentConversation`).
-    init(core messages: [CoreMessage]) {
-        self.messages = messages.map {
-            Message(id: $0.id, text: $0.text, state: $0.state, after: $0.after, takenBack: $0.takenBack, misses: $0.misses)
-        }
-        nextId = (messages.map(\.id).max() ?? 0) + 1
-    }
 }

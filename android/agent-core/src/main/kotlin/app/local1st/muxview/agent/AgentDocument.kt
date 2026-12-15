@@ -2,7 +2,6 @@ package app.local1st.muxview.agent
 
 import app.local1st.muxview.ffi.FfiFrontmatterDocument
 import app.local1st.muxview.ffi.documentItemPath
-import app.local1st.muxview.ffi.documentKindClaudeFolder
 import app.local1st.muxview.ffi.documentKindInfo
 import app.local1st.muxview.ffi.documentsListCommand
 import app.local1st.muxview.ffi.documentsNameProblem
@@ -18,21 +17,8 @@ import app.local1st.muxview.ffi.documentsParseList
  * gives an independent document.
  */
 class AgentFrontmatterDocument private constructor(internal val native: FfiFrontmatterDocument) {
-    constructor(header: List<String>? = null, gap: String = "", body: String = "") :
-        this(FfiFrontmatterDocument(header, gap, body))
-
     /** Reads a file's text. */
-    constructor(text: String) : this(FfiFrontmatterDocument.fromText(text))
-
-    /** The front matter's lines without the fences; null when the file has none. */
-    var header: List<String>?
-        get() = native.header()
-        set(value) = native.setHeader(value)
-
-    /** The blank lines between the front matter and the body. */
-    var gap: String
-        get() = native.gap()
-        set(value) = native.setGap(value)
+    constructor(text: String) : this(FfiFrontmatterDocument(text))
 
     var body: String
         get() = native.body()
@@ -59,40 +45,34 @@ class AgentFrontmatterDocument private constructor(internal val native: FfiFront
 // The kinds of documents
 
 /** Front-matter files under an agent's folder that the Setup tab edits as forms. */
-enum class AgentDocumentKind(val rawValue: String) {
+enum class AgentDocumentKind {
     /** `skills/<name>/SKILL.md` */
-    SKILL("skill"),
+    SKILL,
 
     /** `agents/<name>.md` (Claude Code) */
-    SUBAGENT("subagent"),
+    SUBAGENT,
 
     /** `commands/**/<name>.md` (Claude Code, the older form of a skill) */
-    COMMAND("command"),
+    COMMAND,
 
     /**
      * `projects/<project>/memory/<note>.md` (Claude Code's auto memory);
      * `memories/**/*.md` (the memories Codex writes from past threads)
      */
-    MEMORY("memory"),
+    MEMORY,
 
     /** `rules/**/<name>.md` (Claude Code) */
-    RULE("rule"),
+    RULE,
     ;
-
-    /** Folder under the agent's home. */
-    fun folder(agent: AgentKind): String = documentKindInfo(toFfi(), agent.toFfi()).folder
-
-    /** Folder under Claude Code's home. */
-    val folder: String get() = documentKindClaudeFolder(toFfi())
 
     /**
      * New ones can be made from the app. Commands became skills, and
      * memory notes and rules are Claude Code's to write.
      */
-    val canCreate: Boolean get() = documentKindInfo(toFfi(), AgentKind.CLAUDE.toFfi()).canCreate
+    val canCreate: Boolean get() = documentKindInfo(toFfi()).canCreate
 
     /** The front matter carries the name and the file is named after it. */
-    val namesFile: Boolean get() = documentKindInfo(toFfi(), AgentKind.CLAUDE.toFfi()).namesFile
+    val namesFile: Boolean get() = documentKindInfo(toFfi()).namesFile
 }
 
 /** One document as the lists show it. */
@@ -109,8 +89,6 @@ data class AgentDocumentSummary(
     /** Memory: the project folder the note belongs to. Commands: the namespace. */
     val group: String?,
 ) {
-    val id: String get() = path
-
     /** What the item is on disk: a skill is its folder, the rest their file. */
     val itemPath: String get() = documentItemPath(toFfi())
 }

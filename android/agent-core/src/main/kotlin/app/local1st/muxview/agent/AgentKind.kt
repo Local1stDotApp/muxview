@@ -81,7 +81,6 @@ data class AgentHome(
     val binaryInstalled: Boolean,
 )
 
-/** One `exec` that finds the agents' folders on a server. */
 /** What the agent check found on a server. */
 data class AgentServer(
     /** The agents' folders. */

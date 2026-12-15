@@ -1,12 +1,9 @@
 package app.local1st.muxview.agent
 
-import app.local1st.muxview.json.Json
-import app.local1st.muxview.json.JsonVal
 import app.local1st.muxview.ffi.codexCatalogDisplayName
-import app.local1st.muxview.ffi.codexCatalogEfforts
 import app.local1st.muxview.ffi.codexCatalogFromJson
 
-/** One model Codex offers, as `~/.codex/models_cache.json` describes it. Mirrors `CodexModel` on iOS. */
+/** One model Codex offers, as `~/.codex/models_cache.json` describes it. */
 data class CodexModel(
     /** What `--model` and `config.toml` take (`gpt-6-luna`). */
     val slug: String,
@@ -38,9 +35,6 @@ data class CodexModelCatalog(
 
     fun model(slug: String): CodexModel? = models.firstOrNull { it.slug.equals(slug, ignoreCase = true) }
 
-    /** The efforts [slug] takes; for no model (Codex's default), those any listed model takes. */
-    fun efforts(slug: String?): List<String> = codexCatalogEfforts(toFfi(), slug)
-
     /** As stored in the app record. */
     fun toJson(): List<Map<String, Any?>> = models.map { model ->
         mapOf(
@@ -60,7 +54,7 @@ data class CodexModelCatalog(
          */
         fun displayName(slug: String, catalog: CodexModelCatalog?): String = codexCatalogDisplayName(slug, catalog?.toFfi())
 
-        /** The catalog as [toJson] stored it. */
-        fun fromJson(value: JsonVal?): CodexModelCatalog? = codexCatalogFromJson(value?.let { Json.stringify(it) })?.toCatalog()
+        /** The catalog from the JSON text [toJson] was stored as; null for none. */
+        fun fromJson(text: String?): CodexModelCatalog? = codexCatalogFromJson(text)?.toCatalog()
     }
 }

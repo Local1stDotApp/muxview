@@ -43,7 +43,7 @@ final class AgentsViewController: UITableViewController {
         let remote = AgentRemote(host: model.connection(host))
         self.remote = remote
         looking = Task { [weak self] in
-            let result = await Task.detached { Result { try remote.probe() } }.value
+            let result = await Task.detached { Result { try remote.probeServer().homes } }.value
             guard let self, !Task.isCancelled else { return }
             switch result {
             case .success(let found): show(found)

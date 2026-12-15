@@ -68,8 +68,6 @@ public enum CodexScreens {
             self.enterSavesDefault = enterSavesDefault
         }
 
-        public var current: Int? { codexPickerCurrent(picker: ffi).map(Int.init) }
-
         public func index(of label: String) -> Int? {
             codexPickerIndexOf(picker: ffi, label: label).map(Int.init)
         }

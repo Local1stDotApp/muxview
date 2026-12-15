@@ -3,7 +3,6 @@ package app.local1st.muxview.agent
 import app.local1st.muxview.ffi.agentModelDisplay
 import app.local1st.muxview.ffi.startConstants
 import app.local1st.muxview.ffi.startOptionsCodexPresetLabel
-import app.local1st.muxview.ffi.startOptionsEfforts
 import app.local1st.muxview.ffi.startOptionsEffortsFor
 import app.local1st.muxview.ffi.startOptionsIsEmpty
 import app.local1st.muxview.ffi.startOptionsKnown
@@ -66,8 +65,6 @@ data class AgentStartOptions(
         fun appliesTo(kind: AgentKind): Boolean = true
 
         fun modes(kind: AgentKind): List<String> = startOptionsModes(kind.toFfi())
-
-        fun efforts(kind: AgentKind): List<String> = startOptionsEfforts(kind.toFfi())
 
         /** The models to offer for [kind]; Codex's and Grok's from their list when at hand. */
         fun models(kind: AgentKind, codex: CodexModelCatalog? = null): List<String> =

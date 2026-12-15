@@ -1,14 +1,13 @@
 package app.local1st.muxview.agent
 
-import app.local1st.muxview.ffi.claudeActivityLine
 import app.local1st.muxview.ffi.claudeActivityParenthetical
 import app.local1st.muxview.ffi.claudeIsSideQuestion
 
 /**
  * Claude Code's own screens for changing a running session, read off its
  * terminal: the permission mode in its footer, the `/model` picker, the
- * `/effort` slider, and the question it may ask before a switch. Mirrors
- * `ClaudeScreens` on iOS.
+ * `/effort` slider, and the question it may ask before a switch. Muxview's
+ * Rust core reads them; these are what it finds.
  *
  * XFiles changes a running session the way a person does at the desk, with
  * Claude Code's own keys: Shift+Tab steps through the permission modes, and
@@ -19,30 +18,6 @@ import app.local1st.muxview.ffi.claudeIsSideQuestion
  * Checked against Claude Code 2.1.325 (2026-11-14).
  */
 object ClaudeScreens {
-    // ---- Background work ----
-
-    /**
-     * What Claude Code runs in the background, as its footer and the list
-     * under it show: `· 2 shells ·`, then `⏺ main` and a row per agent
-     * (`◯ general-purpose  Run sleep 120      6s · ↓ 31.2k tokens`).
-     */
-    data class Background(val shells: Int, val agents: List<Agent>) {
-        data class Agent(
-            /** The agent's type, as Claude Code names it (`general-purpose`). */
-            val name: String,
-            /** What it is doing, in its own words; may be empty. */
-            val activity: String,
-            /** How long it has run (`6s`, `33m 25s`). */
-            val elapsed: String?,
-        )
-
-        val count: Int get() = shells + agents.size
-
-        companion object {
-            val NONE = Background(0, emptyList())
-        }
-    }
-
     // ---- Working line ----
 
     /**
@@ -75,13 +50,10 @@ object ClaudeScreens {
         val progress: List<String> = emptyList(),
         /**
          * The steps the terminal draws as under way over the working line,
-         * top first, from a screen read with its colours ([activityFromAnsi]).
+         * top first, from a screen read with its colours.
          */
         val steps: List<Step> = emptyList(),
     ) {
-        /** The line as the terminal shows it, [seconds] later than it was read. */
-        fun line(seconds: Int = 0): String = claudeActivityLine(toFfi(), seconds)
-
         /** `(25m 9s · ↓ 105.6k tokens)`, [seconds] later than it was read. */
         fun parenthetical(seconds: Int = 0): String? = claudeActivityParenthetical(toFfi(), seconds)
     }
@@ -136,18 +108,13 @@ object ClaudeScreens {
      * place it shows. While it is up, the panel takes every key, and a message
      * typed then is lost: Esc goes first (`AgentRemote.prompt`).
      *
-     * Port of the Swift `ClaudeScreens.SideQuestion`; checked against Claude
-     * Code 2.1.329 (2026-11-20).
+     * Checked against Claude Code 2.1.329 (2026-11-20).
      */
     data class SideQuestion(
         /** The panel as the card shows it: the questions, the answer with the terminal's own line breaks undone, and the footer. */
         val text: String,
-        /** The question shown: the last `/btw` line. */
-        val question: String,
         /** The answer the panel shows; empty while it is being worked out. */
         val answer: String,
-        /** The answer runs on past what the panel shows (`↑/↓ to scroll`). */
-        val scrolls: Boolean,
         /** The keys the footer offers, in its order. */
         val keys: List<Key>,
     ) {

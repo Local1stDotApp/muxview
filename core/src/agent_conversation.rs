@@ -259,6 +259,9 @@ struct TakenBack {
 #[derive(Default)]
 struct LookState {
     looks: i32,
+    /// The terminal the last look read.
+    pane: Option<String>,
+    /// What runs in the background was read off that terminal's screen.
     background_looked: bool,
     /// The last look found the conversation's agent; one look without it
     /// holds what was shown, as Herdr leaves a pane out of a list now and
@@ -465,8 +468,9 @@ pub struct AgentConversationAgent {
     /// Whether Herdr's hook would tie this terminal to its log.
     pub offer_hook: bool,
     pub dialog: Option<AgentConversationDialog>,
-    /// The working line its log never holds.
-    pub working: Option<AgentConversationWorking>,
+    /// The working line its log never holds. What the terminal draws under
+    /// a call (its progress) is there only while the log ends in that call.
+    pub working: Option<ClaudeScreensActivity>,
     pub background: Option<AgentConversationBackground>,
     /// Codex's footer at rest: its model, effort and plan mode.
     pub codex_footer: Option<CodexScreensFooter>,
@@ -487,15 +491,6 @@ pub enum AgentConversationDialog {
         keys: Vec<(String, String)>,
         layout: Option<AgentDialogLayout>,
     },
-}
-
-/// The line an agent draws over its box while it works. `ends_in_call`:
-/// the log ends in a call still running, so what the terminal draws under
-/// it (its progress) shows with it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct AgentConversationWorking {
-    pub activity: ClaudeScreensActivity,
-    pub ends_in_call: bool,
 }
 
 /// What the agent still runs in the background.
@@ -1703,10 +1698,21 @@ impl AgentConversation {
     ) -> AgentConversationAgent {
         let kind = self.kind;
         let remote = &self.remote;
+        // Another terminal than before (the session was continued in a new
+        // one): what the last one ran in the background ended with it.
+        let pane = agent.id();
+        if look.pane.as_ref() != Some(&pane) {
+            look.pane = Some(pane);
+            look.background_looked = false;
+            let mut flags = self.flags();
+            flags.claude_background = None;
+            flags.codex_background = 0;
+            flags.codex_background_commands = Vec::new();
+        }
         let mut status = agent.status;
         let mut dialog: Option<String> = None;
         let mut layout: Option<AgentDialogLayout> = None;
-        let mut working: Option<AgentConversationWorking> = None;
+        let mut working: Option<ClaudeScreensActivity> = None;
         let mut side: Option<ClaudeScreensSideQuestion> = None;
         let mut codex_footer: Option<CodexScreensFooter> = None;
         let mut live_look: Option<AgentLiveLook> = None;
@@ -1754,9 +1760,10 @@ impl AgentConversation {
             && kind == AgentKind::Claude
             && (self.watches_side() || self.watches_background(look, ended))
         {
-            look.background_looked = true;
             let shown = remote.screen(&agent).ok();
+            // Nothing while a menu is up: the next look reads it again.
             if let Some(background) = shown.as_deref().and_then(ClaudeScreens::background) {
+                look.background_looked = true;
                 self.flags().claude_background = Some(background);
             }
             if let Some(shown) = &shown {
@@ -1793,20 +1800,20 @@ impl AgentConversation {
                         .as_deref()
                         .and_then(|shown| AgentScreens::activity(kind, shown))
                 });
-            if let Some(activity) = read {
-                let log = lock(&self.outgoing).transcript.clone();
+            if let Some(mut activity) = read {
                 // What the terminal draws under a call still running shows
                 // with it.
-                let ends_in_call =
-                    log.as_ref()
-                        .and_then(|log| log.entries.last())
-                        .is_some_and(|last| {
-                            matches!(last.kind, SessionTranscriptEntryKind::Tool { .. })
-                        });
-                working = Some(AgentConversationWorking {
-                    activity,
-                    ends_in_call,
-                });
+                let in_call = lock(&self.outgoing)
+                    .transcript
+                    .as_ref()
+                    .and_then(|log| log.entries.last())
+                    .is_some_and(|last| {
+                        matches!(last.kind, SessionTranscriptEntryKind::Tool { .. })
+                    });
+                if !in_call {
+                    activity.progress = Vec::new();
+                }
+                working = Some(activity);
             }
             // Only the panel is up: the turn before it ended, and Claude Code
             // waits there as at its prompt.

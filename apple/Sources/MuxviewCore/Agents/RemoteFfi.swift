@@ -129,16 +129,6 @@ extension AgentLiveState {
     }
 }
 
-extension HerdrIntegrationState {
-    init(_ state: MuxviewFFI.HerdrIntegrationState) {
-        self = switch state {
-        case .notInstalled: .notInstalled
-        case .current: .current
-        case .outdated: .outdated
-        }
-    }
-}
-
 extension AgentDialogLayout {
     init(_ layout: MuxviewFFI.AgentDialogLayout) {
         self.init(
@@ -205,20 +195,9 @@ extension ClaudeSwitchOutcome {
     }
 }
 
-extension ClaudeScreens.Background {
-    init(_ background: ClaudeScreensBackground) {
-        self.init(
-            shells: Int(background.shells),
-            agents: background.agents.map {
-                ClaudeScreens.Background.Agent(name: $0.name, activity: $0.activity, elapsed: $0.elapsed)
-            }
-        )
-    }
-}
-
 extension ClaudeLiveSettings {
     init(_ settings: MuxviewFFI.ClaudeLiveSettings) {
-        self.init(mode: settings.mode, effort: settings.effort, background: ClaudeScreens.Background(settings.background))
+        self.init(mode: settings.mode, effort: settings.effort)
     }
 }
 
@@ -250,7 +229,7 @@ extension ClaudeScreens.Activity {
 extension ClaudeScreens.SideQuestion {
     init(_ question: ClaudeScreensSideQuestion) {
         self.init(
-            text: question.text, question: question.question, answer: question.answer, scrolls: question.scrolls,
+            text: question.text, answer: question.answer,
             keys: question.keys.map { ClaudeScreens.SideQuestion.Key(label: $0.label, key: $0.key, action: $0.action) }
         )
     }

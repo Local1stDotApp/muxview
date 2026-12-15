@@ -4,7 +4,7 @@ import app.local1st.muxview.ffi.codexNewSessionStartsFresh
 
 /**
  * A running Codex moving on to a new conversation in the same process and the
- * same Herdr tab, as at the desk. Mirrors `CodexNewSession` on iOS.
+ * same Herdr tab, as at the desk.
  *
  * Codex 0.169 starts one with `/new` ("start a new chat during a
  * conversation"), `/clear` (the same, after clearing the terminal) and `/fork`

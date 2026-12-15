@@ -373,16 +373,6 @@ pub fn start_options_is_empty(options: AgentStartOptions, kind: FfiAgentKind) ->
     options.is_empty(kind.into())
 }
 
-/// The CLI's flags for the options.
-#[uniffi::export]
-pub fn start_options_arguments(
-    options: AgentStartOptions,
-    kind: FfiAgentKind,
-    codex: Option<CodexModelCatalog>,
-) -> Vec<String> {
-    options.arguments(kind.into(), codex.as_ref())
-}
-
 #[uniffi::export]
 pub fn start_options_codex_preset_label(preset: String) -> Option<String> {
     AgentStartOptions::codex_preset_label(&preset)
@@ -391,11 +381,6 @@ pub fn start_options_codex_preset_label(preset: String) -> Option<String> {
 #[uniffi::export]
 pub fn start_options_modes(kind: FfiAgentKind) -> Vec<String> {
     strings(AgentStartOptions::modes(kind.into()))
-}
-
-#[uniffi::export]
-pub fn start_options_efforts(kind: FfiAgentKind) -> Vec<String> {
-    strings(AgentStartOptions::efforts(kind.into()))
 }
 
 #[uniffi::export]
@@ -435,11 +420,6 @@ pub fn codex_model_constants() -> FfiCodexModelConstants {
         file_name: CodexModelCatalog::FILE_NAME.to_string(),
         effort_order: strings(CodexModelCatalog::EFFORT_ORDER),
     }
-}
-
-#[uniffi::export]
-pub fn codex_catalog_efforts(catalog: CodexModelCatalog, slug: Option<String>) -> Vec<String> {
-    catalog.efforts(slug.as_deref())
 }
 
 #[uniffi::export]
@@ -522,20 +502,9 @@ impl std::fmt::Debug for FfiFrontmatterDocument {
 #[uniffi::export]
 impl FfiFrontmatterDocument {
     #[uniffi::constructor]
-    pub fn from_text(text: String) -> Arc<Self> {
+    pub fn new(text: String) -> Arc<Self> {
         Arc::new(FfiFrontmatterDocument {
             document: Mutex::new(AgentFrontmatterDocument::from_text(&text)),
-        })
-    }
-
-    #[uniffi::constructor]
-    pub fn new(header: Option<Vec<String>>, gap: String, body: String) -> Arc<Self> {
-        Arc::new(FfiFrontmatterDocument {
-            document: Mutex::new(AgentFrontmatterDocument::new(
-                header.as_deref(),
-                &gap,
-                &body,
-            )),
         })
     }
 
@@ -543,24 +512,8 @@ impl FfiFrontmatterDocument {
         self.document().text()
     }
 
-    pub fn header(&self) -> Option<Vec<String>> {
-        self.document().header.clone()
-    }
-
-    pub fn gap(&self) -> String {
-        self.document().gap.clone()
-    }
-
     pub fn body(&self) -> String {
         self.document().body.clone()
-    }
-
-    pub fn set_header(&self, header: Option<Vec<String>>) {
-        self.document().header = header;
-    }
-
-    pub fn set_gap(&self, gap: String) {
-        self.document().gap = gap;
     }
 
     pub fn set_body(&self, body: String) {
@@ -582,31 +535,19 @@ impl FfiFrontmatterDocument {
     }
 }
 
-/// What the apps need about a kind of document, for `agent`.
+/// What the apps need about a kind of document.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiDocumentKindInfo {
-    pub raw_value: String,
-    pub folder: String,
     pub can_create: bool,
     pub names_file: bool,
-    pub available: bool,
 }
 
 #[uniffi::export]
-pub fn document_kind_info(kind: AgentDocumentKind, agent: FfiAgentKind) -> FfiDocumentKindInfo {
-    let agent = agent.into();
+pub fn document_kind_info(kind: AgentDocumentKind) -> FfiDocumentKindInfo {
     FfiDocumentKindInfo {
-        raw_value: kind.raw_value().to_string(),
-        folder: kind.folder(agent).to_string(),
         can_create: kind.can_create(),
         names_file: kind.names_file(),
-        available: kind.available(agent),
     }
-}
-
-#[uniffi::export]
-pub fn document_kind_claude_folder(kind: AgentDocumentKind) -> String {
-    kind.claude_folder().to_string()
 }
 
 /// Where a document's item is: a skill's folder, any other's file.

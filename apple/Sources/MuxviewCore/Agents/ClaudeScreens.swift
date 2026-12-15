@@ -13,28 +13,6 @@ import MuxviewFFI
 ///
 /// Checked against Claude Code 2.1.325 (2026-11-14).
 public enum ClaudeScreens {
-    // MARK: - Background work
-
-    /// What Claude Code runs in the background, as its footer and the list
-    /// under it show: `· 2 shells ·`, then `⏺ main` and a row per agent
-    /// (`◯ general-purpose  Run sleep 120      6s · ↓ 31.2k tokens`).
-    public struct Background: Equatable, Sendable {
-        public struct Agent: Equatable, Sendable {
-            /// The agent's type, as Claude Code names it (`general-purpose`).
-            public let name: String
-            /// What it is doing, in its own words; may be empty.
-            public let activity: String
-            /// How long it has run (`6s`, `33m 25s`).
-            public let elapsed: String?
-        }
-
-        public let shells: Int
-        public let agents: [Agent]
-
-        public var count: Int { shells + agents.count }
-        public static let none = Background(shells: 0, agents: [])
-    }
-
     // MARK: - Working line
 
     /// The line Claude Code draws over its input box while it works, which
@@ -56,17 +34,12 @@ public enum ClaudeScreens {
         /// one with them gives `steps` instead.
         public var progress: [String] = []
         /// The steps the terminal draws as under way over the working line,
-        /// top first, from a screen read with its colours (`activity(ansiScreen:)`).
+        /// top first, from a screen read with its colours.
         public var steps: [Step] = []
         /// Codex's way: "1m 05s" and " • " in the parentheses
         /// (`• Working (1m 05s • esc to interrupt)`), and words after them.
         public var codex = false
         public var trailing: String?
-
-        /// The line as the terminal shows it, `seconds` later than it was read.
-        public func line(after seconds: Int = 0) -> String {
-            claudeActivityLine(activity: ffi, seconds: Int32(clamping: seconds))
-        }
 
         /// `(25m 9s · ↓ 105.6k tokens)`, `seconds` later than it was read.
         public func parenthetical(after seconds: Int = 0) -> String? {
@@ -155,12 +128,8 @@ public enum ClaudeScreens {
         /// The panel as the card shows it: the questions, the answer with
         /// the terminal's own line breaks undone, and the footer.
         public let text: String
-        /// The question shown: the last `/btw` line.
-        public let question: String
         /// The answer the panel shows; empty while it is being worked out.
         public let answer: String
-        /// The answer runs on past what the panel shows (`↑/↓ to scroll`).
-        public let scrolls: Bool
         /// The keys the footer offers, in its order.
         public let keys: [Key]
 

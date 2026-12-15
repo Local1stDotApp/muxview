@@ -70,10 +70,6 @@ public final class AgentRemote: @unchecked Sendable {
 
     // MARK: - The server and its sessions
 
-    public func probe() throws -> [AgentHome] {
-        try probeServer().homes
-    }
-
     /// The agents' folders, and whether Rex is installed.
     public func probeServer() throws -> AgentServer {
         AgentServer(try core { try $0.probeServer() })
@@ -87,11 +83,6 @@ public final class AgentRemote: @unchecked Sendable {
         try core {
             try $0.sessions(home: home.ffi, known: known.mapValues(\.ffi), firstPage: Int32(clamping: firstPage))
         }.map(AgentSession.init)
-    }
-
-    /// One session's log, or nil while the agent has not written it yet.
-    public func session(home: AgentHome, id: String) throws -> AgentSession? {
-        try core { try $0.session(home: home.ffi, id: id) }.map(AgentSession.init)
     }
 
     /// Fills in titles for `wanted`, e.g. the rows that scrolled into view.
@@ -142,14 +133,6 @@ public final class AgentRemote: @unchecked Sendable {
         AgentLiveState(try core { try $0.liveState() })
     }
 
-    public func integrationState(_ kind: AgentKind) throws -> HerdrIntegrationState? {
-        try core { try $0.integrationState(kind: kind.ffi) }.map(HerdrIntegrationState.init)
-    }
-
-    public func installIntegration(_ kind: AgentKind) throws {
-        try core { try $0.installIntegration(kind: kind.ffi) }
-    }
-
     // MARK: - A running agent
 
     /// Types a message into a running agent. Throws `agent_blocked` when the
@@ -194,13 +177,6 @@ public final class AgentRemote: @unchecked Sendable {
         try core { try $0.sendKeys(agent: agent.ffi, keys: keys) }
     }
 
-    /// The dialog a blocked agent shows, as its terminal draws it. Codex's
-    /// question tool ("Question 1/1") opens at its question, without the
-    /// message it answers.
-    public func dialog(_ agent: HerdrAgent) throws -> String {
-        try core { try $0.dialog(agent: agent.ffi) }
-    }
-
     public func screen(_ agent: HerdrAgent) throws -> String {
         try core { try $0.screen(agent: agent.ffi) }
     }
@@ -212,13 +188,6 @@ public final class AgentRemote: @unchecked Sendable {
     }
 
     // MARK: - Starting and following sessions
-
-    /// Tells Herdr which session an agent runs, as its hook would; the app
-    /// knows it once it found the log. Herdr's own state, no file changes.
-    /// `startSource` "clear": the pane moved on to this session with a `/new`.
-    public func report(_ agent: HerdrAgent, kind: AgentKind, sessionId: String, startSource: String? = nil) throws {
-        try core { try $0.report(agent: agent.ffi, kind: kind.ffi, sessionId: sessionId, startSource: startSource) }
-    }
 
     /// Closes the tabs XFiles opened whose agents have sat idle past their
     /// prompt cache (see `AgentIdleTabs`), at most every few minutes for a

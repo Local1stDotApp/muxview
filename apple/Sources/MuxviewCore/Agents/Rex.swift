@@ -8,7 +8,7 @@ import MuxviewFFI
 /// what the program reports itself (OSC 7501, `program_status`): Claude
 /// Code, Codex, Grok Build and the Antigravity CLI all report, once the
 /// terminal answers their check. It has no hooks: the session a terminal
-/// runs is read off its process (`AgentProcessSession`), as for herdr-core.
+/// runs is read off its process (by Muxview's core), as for herdr-core.
 ///
 /// Its agents are `HerdrAgent`s of the session `Rex.session`, a name no
 /// Herdr session can have, with the terminal block's ID as their pane. Rex

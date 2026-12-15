@@ -6,13 +6,10 @@ public struct ClaudeLiveSettings: Equatable, Sendable {
     public let mode: String
     /// Nil when Claude Code shows no effort (automatic).
     public let effort: String?
-    /// What runs in the background.
-    public let background: ClaudeScreens.Background
 
-    public init(mode: String, effort: String?, background: ClaudeScreens.Background = .none) {
+    public init(mode: String, effort: String?) {
         self.mode = mode
         self.effort = effort
-        self.background = background
     }
 }
 

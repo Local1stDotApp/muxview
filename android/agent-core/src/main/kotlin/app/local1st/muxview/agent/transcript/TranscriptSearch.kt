@@ -2,7 +2,6 @@ package app.local1st.muxview.agent.transcript
 
 import app.local1st.muxview.ffi.FfiSearchMatch
 import app.local1st.muxview.ffi.FfiSearchPlace
-import app.local1st.muxview.ffi.searchCount
 import app.local1st.muxview.ffi.searchMatches
 import app.local1st.muxview.ffi.searchRanges
 import app.local1st.muxview.ffi.searchStartIndex
@@ -39,9 +38,6 @@ object TranscriptSearch {
     fun text(entry: SessionTranscript.Entry): String = searchText(entry.toFfi())
 
     /** Every match, in reading order. An empty or blank query finds nothing. */
-    fun matches(query: String, transcript: SessionTranscript, outgoing: List<String> = emptyList()): List<Match> =
-        matches(query, transcript.title, transcript.entries, outgoing)
-
     fun matches(
         query: String,
         title: String?,
@@ -51,9 +47,6 @@ object TranscriptSearch {
         if (query.isBlank()) return emptyList()
         return searchMatches(query, title, entries.toFfi(), outgoing).map { Match(it.place.toPlace(), it.occurrence) }
     }
-
-    /** How many times [needle] is in [text]. */
-    fun count(needle: String, text: String): Int = searchCount(needle, text)
 
     /** Where [needle] sits in [text], for highlighting what a row shows: start inclusive, end exclusive. */
     fun ranges(needle: String, text: String): List<IntRange> {

@@ -8,10 +8,8 @@ import app.local1st.muxview.ffi.transcriptStepHeadings
 /**
  * A coding agent's session log (Claude Code, Codex) read as a conversation.
  * These are JSON Lines files, often tens of megabytes, where most bytes are
- * bookkeeping; only the turns are kept, with tool output cut short.
- *
- * Kotlin port of `apple/Sources/MuxviewCore/Transcript/SessionTranscript.swift`; keep the
- * two in step.
+ * bookkeeping; only the turns are kept, with tool output cut short. The reading
+ * is Muxview's Rust core.
  */
 data class SessionTranscript(
     val agent: Agent,
@@ -19,24 +17,6 @@ data class SessionTranscript(
     val entries: List<Entry>,
     /** What the log says about the run itself, as of its last line. */
     val run: Run = Run(),
-    /**
-     * Messages sent while the agent was busy that it holds for later, oldest
-     * first. Claude Code logs them as they arrive and writes them into the
-     * conversation once it reads them.
-     */
-    val queued: List<String> = emptyList(),
-    /**
-     * The person's messages Claude Code took back so far (stopped before an
-     * answer, or rewound), which are no longer in [entries]. A message that
-     * replaces one sits where the taken-back one was.
-     */
-    val takenBackMessages: Int = 0,
-    /**
-     * Background work started and not yet reported back, oldest first. The
-     * log cannot tell a task that died with an earlier process from one that
-     * runs; Claude Code's screen can (`ClaudeScreens.background`).
-     */
-    val background: List<BackgroundTask> = emptyList(),
     /**
      * The calls the log holds without their result, by id: under way, or cut
      * off with the process that made them. Claude Code writes most calls when
@@ -59,15 +39,6 @@ data class SessionTranscript(
          */
         val headsEachStep: Boolean get() = this != CLAUDE_CODE
 
-        /** The app's kind of agent that writes such logs. */
-        val kind: AgentKind
-            get() = when (this) {
-                CLAUDE_CODE -> AgentKind.CLAUDE
-                CODEX -> AgentKind.CODEX
-                GROK -> AgentKind.GROK
-                ANTIGRAVITY -> AgentKind.AGY
-            }
-
         companion object {
             fun of(kind: AgentKind): Agent = when (kind) {
                 AgentKind.CLAUDE -> CLAUDE_CODE
@@ -76,16 +47,6 @@ data class SessionTranscript(
                 AgentKind.AGY -> ANTIGRAVITY
             }
         }
-    }
-
-    /** Work Claude Code started in the background (a shell command, an agent) that has not reported back yet. */
-    data class BackgroundTask(
-        val id: String,
-        val kind: Kind,
-        /** The call's own description ("Run the full test suite"); may be empty. */
-        val title: String,
-    ) {
-        enum class Kind { SHELL, AGENT }
     }
 
     data class Run(

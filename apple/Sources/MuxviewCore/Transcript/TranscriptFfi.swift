@@ -93,11 +93,6 @@ extension SessionTranscript {
             title: transcript.title,
             entries: entries ?? transcript.entries.map(Entry.init),
             run: Run(transcript.run),
-            queued: transcript.queued,
-            takenBackMessages: Int(transcript.takenBackMessages),
-            background: transcript.background.map { task in
-                BackgroundTask(id: task.id, kind: task.kind == .shell ? .shell : .agent, title: task.title)
-            },
             openCalls: Set(transcript.openCalls)
         )
     }

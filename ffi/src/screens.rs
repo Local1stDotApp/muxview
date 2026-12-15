@@ -51,14 +51,6 @@ pub struct ClaudeScreensSideQuestionKey {
     pub action: String,
 }
 
-/// Claude Code's working line in a screen read with its colours.
-/// The working line `seconds` after it was read: the verb and its
-/// parenthesis ("Processing… (2m 5s · ↓ 9.2k tokens)").
-#[uniffi::export]
-pub fn claude_activity_line(activity: ClaudeScreensActivity, seconds: i32) -> String {
-    activity.line(seconds)
-}
-
 /// The working line's parenthesis `seconds` after it was read.
 #[uniffi::export]
 pub fn claude_activity_parenthetical(
@@ -89,12 +81,6 @@ pub fn dialog_choice_keys(choices: Vec<AgentDialogLayoutChoice>, chosen: i32) ->
         .and_then(|at| layout.choices.get(at))
         .map(|choice| layout.keys(choice))
         .unwrap_or_default()
-}
-
-/// The row Codex's picker marks as current.
-#[uniffi::export]
-pub fn codex_picker_current(picker: CodexScreensPicker) -> Option<i32> {
-    picker.current()
 }
 
 /// The row of Codex's picker with `label`, case ignored.

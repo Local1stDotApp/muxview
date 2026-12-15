@@ -2,13 +2,15 @@ import Foundation
 import MuxviewFFI
 
 /// What the core remembers about one server between screens: the sessions
-/// opened from the app, the agents it started, the tabs it closed for sitting
-/// idle. One per server (`of(_:)`), shared by every conversation on it.
+/// opened from the app, the agents it started, and Herdr's word on its hook.
+/// One per server (`of(_:)`), shared by every conversation on it.
 public final class AgentHostMemory: @unchecked Sendable {
+    private let bridge: HostBridge
     let native: FfiAgentHostMemory
 
-    private init(_ native: FfiAgentHostMemory) {
-        self.native = native
+    private init(_ host: any AgentHost) {
+        bridge = HostBridge(host)
+        native = FfiAgentHostMemory(host: bridge)
     }
 
     private static let lock = NSLock()
@@ -19,7 +21,7 @@ public final class AgentHostMemory: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         if let known = servers[host.id] { return known }
-        let made = AgentHostMemory(FfiAgentHostMemory(host: HostBridge(host)))
+        let made = AgentHostMemory(host)
         servers[host.id] = made
         return made
     }
@@ -35,18 +37,10 @@ public final class AgentHostMemory: @unchecked Sendable {
         native.opened(kind: kind.ffi, sessionId: sessionId, agent: agent.ffi)
     }
 
-    /// These sessions' tabs closed after sitting idle: a message resumes each
-    /// in a new tab.
-    public func noteClosedIdle(_ kind: AgentKind, sessions: [String]) {
-        native.noteClosedIdle(kind: kind.ffi, sessions: sessions)
-    }
-
-    public func forgetClosedIdle(_ kind: AgentKind, session: String) {
-        native.forgetClosedIdle(kind: kind.ffi, session: session)
-    }
-
-    public func closedIdle(_ kind: AgentKind, session: String) -> Bool {
-        native.closedIdle(kind: kind.ffi, session: session)
+    /// Runs `herdr integration install` for `kind`: only once the person has
+    /// read what it changes and said yes. Blocks.
+    public func installIntegration(_ kind: AgentKind) throws {
+        try bridge.failure.calling { try native.installIntegration(kind: kind.ffi) }
     }
 }
 
@@ -54,9 +48,9 @@ public final class AgentHostMemory: @unchecked Sendable {
 /// from the end as the agent writes it, what Herdr shows of the agent, and the
 /// messages typed here that the log does not show yet. The following itself
 /// is Muxview's Rust core (`AgentConversation`). The screen holds the loop: it
-/// calls `look()` every `Look.pause` while it shows, stops while it does not,
-/// and lets the conversation go when it goes. Every call blocks; run it off
-/// the main actor.
+/// calls `look()` every couple of seconds while it shows, stops while it does
+/// not, and lets the conversation go when it goes. Every call blocks; run it
+/// off the main actor.
 public final class AgentConversation: @unchecked Sendable {
     /// A session, or a terminal started here whose session is not known yet.
     public enum Target: Equatable, Sendable {
@@ -69,12 +63,11 @@ public final class AgentConversation: @unchecked Sendable {
         /// Herdr keeps no sessions running on this server.
         case off
         /// Herdr couldn't be asked.
-        case unreachable(String)
+        case unreachable
         case notInstalled
-        /// `resumes`: a message resumes the session in a new tab.
-        case notRunning(resumes: Bool)
+        case notRunning
         /// Herdr runs, but no agent there runs this conversation.
-        case running(resumes: Bool)
+        case running
         case agent(Agent)
     }
 
@@ -88,7 +81,8 @@ public final class AgentConversation: @unchecked Sendable {
         /// Whether Herdr's hook would tie this terminal to its log.
         public let offerHook: Bool
         public let dialog: Dialog?
-        public let working: Working?
+        /// The line over the box while the agent works.
+        public let working: ClaudeScreens.Activity?
         public let background: Background?
         public let codexFooter: CodexScreens.Footer?
         public let liveLook: AgentLiveLook?
@@ -102,16 +96,23 @@ public final class AgentConversation: @unchecked Sendable {
         case asked(text: String, keys: [(label: String, key: String)], layout: AgentDialogLayout?)
     }
 
-    /// The line over the box while the agent works; `endsInCall`: the log
-    /// ends in a call still running.
-    public struct Working: Sendable {
-        public let activity: ClaudeScreens.Activity
-        public let endsInCall: Bool
+    /// What the agent still runs in the background, as its screen shows it.
+    public enum Background: Equatable, Sendable {
+        /// Claude Code's agents, and its shell commands: how many, and the
+        /// words its log has for them.
+        case claude(agents: [BackgroundAgent], shells: Int, titles: [String])
+        /// Codex's background terminals: how many, and their commands once a
+        /// `/ps` sent from here named them.
+        case codex(shells: Int, commands: [String]?)
     }
 
-    public enum Background: Sendable {
-        case claude(agents: [ClaudeScreens.Background.Agent], shells: Int, titles: [String])
-        case codex(shells: Int, commands: [String]?)
+    public struct BackgroundAgent: Equatable, Sendable {
+        /// The agent's type, as Claude Code names it (`general-purpose`).
+        public let name: String
+        /// What it is doing, in its own words; may be empty.
+        public let activity: String
+        /// How long it has run (`6s`, `33m 25s`).
+        public let elapsed: String?
     }
 
     /// Earlier text read on a look: whether found, why not, and how many
@@ -149,8 +150,6 @@ public final class AgentConversation: @unchecked Sendable {
         /// A `/new` is being followed; nothing else was looked at.
         public let following: Bool
         public let hasSession: Bool
-        /// Earlier text came in: the rows before the ones shown changed too.
-        public let fromStart: Bool
         /// What Herdr shows of the agent; nil while it holds as last given.
         public let live: Live?
         /// What the agent put back in its own box after a Stop from here.
@@ -167,24 +166,16 @@ public final class AgentConversation: @unchecked Sendable {
         public let queued: [String]
         /// The log goes back further than what was read.
         public let hasEarlier: Bool
-        /// How long to wait before the next look.
-        public let pause: TimeInterval
     }
 
     /// The messages on their way, the line taken back and what commands
     /// printed: what a send changes, between looks.
     public struct Outgoing: Sendable {
         public let outbox: AgentOutbox
-        /// Each message's name here, by outbox id.
-        public let tags: [Int: String]
-        /// Counts the changes to the messages on their way.
-        public let revision: Int
         public let takenBack: TakenBack?
         public let commandOutputs: [CommandOutput]
     }
 
-    public let remote: AgentRemote
-    public let home: AgentHome
     private let bridge: HostBridge
     private let native: FfiAgentConversation
     private let lock = NSLock()
@@ -192,8 +183,6 @@ public final class AgentConversation: @unchecked Sendable {
     private var heldVersion: Int64?
 
     public init(remote: AgentRemote, home: AgentHome, target: Target) {
-        self.remote = remote
-        self.home = home
         bridge = HostBridge(remote.host)
         let ffiTarget: FfiConversationTarget = switch target {
         case .session(let id): .session(id: id)
@@ -205,7 +194,7 @@ public final class AgentConversation: @unchecked Sendable {
     }
 
     /// The log as last read; nil until one was.
-    public private(set) var transcript: SessionTranscript?
+    private var transcript: SessionTranscript?
 
     /// One look; one at a time.
     public func look() throws -> Look {
@@ -220,7 +209,6 @@ public final class AgentConversation: @unchecked Sendable {
             movedTo: found.movedTo.map(Self.target),
             following: found.following,
             hasSession: found.hasSession,
-            fromStart: found.fromStart,
             live: found.live.map(Self.live),
             takeBack: found.takeBack,
             earlier: found.earlier.map { Earlier(found: $0.found, error: $0.error, entries: Int($0.entries)) },
@@ -228,18 +216,11 @@ public final class AgentConversation: @unchecked Sendable {
             logChanged: found.logChanged,
             transcript: transcript,
             session: found.session.map(AgentSession.init),
-            outgoing: Self.outgoing(
-                found.outbox, revision: found.outboxRevision, takenBack: found.takenBack,
-                commandOutputs: found.commandOutputs
-            ),
+            outgoing: Self.outgoing(found.outbox, takenBack: found.takenBack, commandOutputs: found.commandOutputs),
             queued: found.queued,
-            hasEarlier: found.hasEarlier,
-            pause: TimeInterval(found.pauseMs) / 1000
+            hasEarlier: found.hasEarlier
         )
     }
-
-    /// The session shown; nil while a terminal's log is looked for.
-    public var sessionId: String? { native.sessionId() }
 
     /// The conversation's session as the app has it already (from its
     /// list): the first look reads its log at once, without looking it up.
@@ -247,17 +228,17 @@ public final class AgentConversation: @unchecked Sendable {
         native.know(session: session.ffi)
     }
 
-    /// A message typed here, on its way; `tag` names it here. Its outbox id.
+    /// A message typed here, on its way. Its outbox id.
     @discardableResult
-    public func add(_ text: String, tag: String? = nil) -> Int {
-        Int(native.add(text: text, tag: tag).id)
+    public func add(_ text: String) -> Int {
+        Int(native.add(text: text))
     }
 
     /// A message that waits for the agent to reach its prompt: a session's
     /// first message, or one that resumes a session whose tab was closed.
     @discardableResult
-    public func addWaiting(_ text: String, tag: String? = nil) -> Int {
-        Int(native.addWaiting(text: text, tag: tag).id)
+    public func addWaiting(_ text: String) -> Int {
+        Int(native.addWaiting(text: text))
     }
 
     /// Message `id`, which waited, goes to the agent now.
@@ -270,7 +251,7 @@ public final class AgentConversation: @unchecked Sendable {
     /// printed.
     public func outgoing() -> Outgoing {
         let now = native.outbox()
-        return Self.outgoing(now.messages, revision: now.revision, takenBack: now.takenBack, commandOutputs: now.commandOutputs)
+        return Self.outgoing(now.messages, takenBack: now.takenBack, commandOutputs: now.commandOutputs)
     }
 
     /// A message from here reached the agent.
@@ -334,24 +315,18 @@ public final class AgentConversation: @unchecked Sendable {
     }
 
     private static func outgoing(
-        _ messages: [FfiOutboxMessage], revision: Int32, takenBack: FfiTakenBack?, commandOutputs: [MuxviewFFI.AgentCommandOutput]
+        _ messages: [FfiOutboxMessage], takenBack: FfiTakenBack?, commandOutputs: [MuxviewFFI.AgentCommandOutput]
     ) -> Outgoing {
         Outgoing(
-            outbox: AgentOutbox(core: messages.map { message in
-                let state: AgentOutbox.State = switch message.message.state {
+            outbox: AgentOutbox(messages: messages.map { message in
+                let state: AgentOutbox.State = switch message.state {
                 case .waiting: .waiting
                 case .sending: .sending
                 case .sent: .sent
                 case .queued: .queued
                 }
-                return AgentOutbox.CoreMessage(
-                    id: Int(message.message.id), text: message.message.text, state: state,
-                    after: Int(message.message.after), takenBack: Int(message.message.takenBack),
-                    misses: Int(message.message.misses)
-                )
+                return AgentOutbox.Message(id: Int(message.id), text: message.text, state: state)
             }),
-            tags: Dictionary(messages.compactMap { message in message.tag.map { (Int(message.message.id), $0) } }) { _, last in last },
-            revision: Int(revision),
             takenBack: takenBack.map { TakenBack(index: Int($0.index), text: $0.text) },
             commandOutputs: commandOutputs.map { CommandOutput(after: Int($0.after), command: $0.command, text: $0.text) }
         )
@@ -367,10 +342,10 @@ public final class AgentConversation: @unchecked Sendable {
     private static func live(_ live: FfiConversationLive) -> Live {
         switch live {
         case .off: return .off
-        case .unreachable(let reason): return .unreachable(reason)
+        case .unreachable: return .unreachable
         case .notInstalled: return .notInstalled
-        case .notRunning(let resumes): return .notRunning(resumes: resumes)
-        case .running(let resumes): return .running(resumes: resumes)
+        case .notRunning: return .notRunning
+        case .running: return .running
         case .agent(let found):
             let dialog: Dialog? = switch found.dialog {
             case nil: nil
@@ -382,7 +357,7 @@ public final class AgentConversation: @unchecked Sendable {
             case nil: nil
             case .claude(let agents, let shells, let titles):
                 .claude(
-                    agents: agents.map { ClaudeScreens.Background.Agent(name: $0.name, activity: $0.activity, elapsed: $0.elapsed) },
+                    agents: agents.map { BackgroundAgent(name: $0.name, activity: $0.activity, elapsed: $0.elapsed) },
                     shells: Int(shells), titles: titles
                 )
             case .codex(let shells, let commands): .codex(shells: Int(shells), commands: commands)
@@ -393,7 +368,7 @@ public final class AgentConversation: @unchecked Sendable {
                 screen: found.screen,
                 offerHook: found.offerHook,
                 dialog: dialog,
-                working: found.working.map { Working(activity: ClaudeScreens.Activity($0.activity), endsInCall: $0.endsInCall) },
+                working: found.working.map(ClaudeScreens.Activity.init),
                 background: background,
                 codexFooter: found.codexFooter.map(CodexScreens.Footer.init),
                 liveLook: found.liveLook.map(AgentLiveLook.init)

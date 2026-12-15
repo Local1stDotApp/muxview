@@ -5,6 +5,7 @@
 
 mod temp_dir;
 
+use std::collections::HashMap;
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, mpsc};
@@ -627,6 +628,110 @@ fn a_log_found_before_its_first_message_gets_its_folder_once_it_has_one() {
     let session = garden.conversation.shown().session.expect("the session");
     assert_eq!(Some("/home/sam/garden".to_string()), session.cwd);
     assert_eq!(Some("List the beds".to_string()), session.display_title());
+}
+
+/// This computer as a server whose Herdr shows the screens given here, by
+/// pane.
+struct ScreenShell {
+    shell: LocalShell,
+    screens: Mutex<HashMap<String, String>>,
+}
+
+impl ScreenShell {
+    fn show(&self, pane: &str, screen: &[&str]) {
+        self.screens
+            .lock()
+            .expect("the screens")
+            .insert(pane.to_string(), screen.join("\n"));
+    }
+}
+
+impl AgentHost for ScreenShell {
+    fn id(&self) -> String {
+        self.shell.id()
+    }
+
+    fn name(&self) -> String {
+        self.shell.name()
+    }
+
+    fn uses_herdr(&self) -> bool {
+        true
+    }
+
+    fn uses_rex(&self) -> bool {
+        false
+    }
+
+    fn exec(&self, command: &str, timeout_millis: i64) -> Result<Vec<u8>> {
+        let shown = self
+            .screens
+            .lock()
+            .expect("the screens")
+            .iter()
+            .find(|(pane, _)| command.contains("read") && command.contains(pane.as_str()))
+            .map(|(_, screen)| screen.clone().into_bytes());
+        match shown {
+            Some(screen) => Ok(screen),
+            None => self.shell.exec(command, timeout_millis),
+        }
+    }
+
+    fn with_files(&self, block: &mut dyn FnMut(&dyn AgentHostFiles) -> Result<()>) -> Result<()> {
+        self.shell.with_files(block)
+    }
+}
+
+#[test]
+fn a_new_terminal_starts_with_nothing_in_the_background() {
+    let garden = Garden::new(&[&user("Plant the beans"), &assistant("Planted.")]);
+    let host = Arc::new(ScreenShell {
+        shell: LocalShell {
+            home: garden.dir.text().to_string(),
+        },
+        screens: Mutex::new(HashMap::new()),
+    });
+    let remote = AgentRemote::new(host.clone());
+    let conversation = AgentConversation::new(
+        Arc::new(AgentHostMemory::new(remote.clone())),
+        remote,
+        true,
+        AgentHome {
+            kind: AgentKind::Claude,
+            path: format!("{}/.claude", garden.dir.text()),
+            binary_installed: true,
+        },
+        AgentConversationTarget::Session(SESSION.into()),
+    );
+    let shells = |pane: &str| {
+        let mut agent = gardener(HerdrAgentStatus::Idle);
+        agent.pane_id = pane.into();
+        let look = conversation
+            .look(Some(move || {
+                Ok(AgentLiveState::Running {
+                    agents: vec![agent],
+                })
+            }))
+            .expect("a look");
+        match look.live {
+            Some(AgentConversationLive::Agent(live)) => match live.background {
+                Some(AgentConversationBackground::Claude { shells, .. }) => shells,
+                _ => 0,
+            },
+            other => panic!("no agent: {other:?}"),
+        }
+    };
+    let rule = "─".repeat(40);
+    let footer = |words: &str| format!("  ⏵⏵ accept edits on{words}");
+    host.show("w1:p1", &[&rule, "❯ ", &rule, &footer(" · 2 shells")]);
+    assert_eq!(2, shells("w1:p1"));
+    // Continued in another terminal: the commands of the first ended with it,
+    // also while a menu hides the new one's box.
+    host.show("w1:p2", &["Select a model", "❯ 1. Opus", "  2. Sonnet"]);
+    assert_eq!(0, shells("w1:p2"));
+    // The menu is gone: the next look reads what the new one runs.
+    host.show("w1:p2", &[&rule, "❯ ", &rule, &footer(" · 1 shell")]);
+    assert_eq!(1, shells("w1:p2"));
 }
 
 /// This computer as a server, keeping every command it was given.

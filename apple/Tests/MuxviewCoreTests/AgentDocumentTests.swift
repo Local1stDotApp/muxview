@@ -24,30 +24,25 @@ final class AgentDocumentTests: XCTestCase {
         XCTAssertEqual(document.value("allowed-tools"), "Bash(git log:*)")
         XCTAssertNil(document.value("metadata"), "A map is not a single value")
         XCTAssertNil(document.value("license"))
-        XCTAssertEqual(document.gap, "\n")
         XCTAssertEqual(document.body, "# Release notes\n\nList user-visible changes only.", "The form starts at the text")
         XCTAssertEqual(document.text, skill, "Reading and writing back changes nothing")
     }
 
     func testTheBlankLinesAfterTheFrontMatterAreKeptOutOfTheForm() {
         var crlf = AgentFrontmatterDocument(text: "---\r\nname: x\r\n---\r\n\r\nBody\r\n")
-        XCTAssertEqual(crlf.gap, "\r\n")
         XCTAssertEqual(crlf.body, "Body\r\n")
         crlf.body = "New\r\n"
         XCTAssertEqual(crlf.text, "---\r\nname: x\r\n---\r\n\r\nNew\r\n")
 
         let blank = AgentFrontmatterDocument(text: "---\nname: x\n---\n\n")
-        XCTAssertEqual(blank.gap, "\n")
         XCTAssertEqual(blank.body, "")
         XCTAssertEqual(blank.text, "---\nname: x\n---\n\n")
 
         let indented = AgentFrontmatterDocument(text: "---\nname: x\n---\n \t\n    code\n")
-        XCTAssertEqual(indented.gap, " \t\n")
         XCTAssertEqual(indented.body, "    code\n", "A line's own indent stays")
 
         let plain = AgentFrontmatterDocument(text: "\n\nA note.\n")
-        XCTAssertNil(plain.header)
-        XCTAssertEqual(plain.gap, "\n\n")
+        XCTAssertNil(plain.value("name"))
         XCTAssertEqual(plain.body, "A note.\n")
         XCTAssertEqual(plain.text, "\n\nA note.\n")
 
@@ -81,7 +76,7 @@ final class AgentDocumentTests: XCTestCase {
         XCTAssertEqual(document.value("description"), "Use this skill whenever the user wants to do anything with PDFs.\nNot for images.")
         XCTAssertEqual(document.value("license"), "MIT")
         document.set("description", to: "Short")
-        XCTAssertEqual(document.header, ["name: pdf", "description: Short", "license: MIT"])
+        XCTAssertEqual(document.text, "---\nname: pdf\ndescription: Short\nlicense: MIT\n---\nBody")
 
         let literal = AgentFrontmatterDocument(text: "---\ndescription: |\n  one\n  two\nname: x\n---\n")
         XCTAssertEqual(literal.value("description"), "one\ntwo")
@@ -96,13 +91,12 @@ final class AgentDocumentTests: XCTestCase {
 
     func testAFileWithoutFrontMatterGetsOneWhenAKeyIsSet() {
         var document = AgentFrontmatterDocument(text: "Just text\n")
-        XCTAssertNil(document.header)
         XCTAssertNil(document.value("name"))
         document.set("description", to: "Added")
         document.set("name", to: "first")
         XCTAssertEqual(document.text, "---\nname: first\ndescription: Added\n---\nJust text\n")
         // An unclosed fence is text, not front matter.
-        XCTAssertNil(AgentFrontmatterDocument(text: "---\nname: x\nno closing fence").header)
+        XCTAssertNil(AgentFrontmatterDocument(text: "---\nname: x\nno closing fence").value("name"))
     }
 
     func testCRLFFilesStayCRLF() {
@@ -115,7 +109,7 @@ final class AgentDocumentTests: XCTestCase {
     func testRemovingAKeyDropsItsContinuationLines() {
         var document = AgentFrontmatterDocument(text: "---\nname: x\ndescription: >\n  long\n  text\nmodel: opus\n---\n")
         document.set("description", to: nil)
-        XCTAssertEqual(document.header, ["name: x", "model: opus"])
+        XCTAssertEqual(document.text, "---\nname: x\nmodel: opus\n---\n")
     }
 
     // MARK: - Lists

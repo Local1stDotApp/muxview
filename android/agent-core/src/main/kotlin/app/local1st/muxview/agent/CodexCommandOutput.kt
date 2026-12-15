@@ -6,7 +6,7 @@ import app.local1st.muxview.ffi.codexOutputIsCommand
  * What a slash command sent to Codex printed. Codex CLI (0.169) handles
  * `/status`, `/ps`, `/mcp`, `/diff` and the like itself and writes nothing of
  * them to its log, so XFiles reads them off Codex's screen, the way the person
- * would read them at the desk. Mirrors `CodexCommandOutput` on iOS.
+ * would read them at the desk.
  *
  * - Most print a block into the conversation over the input box (`/ps`:
  *   "Background terminals" and a line per command). What is new since the read

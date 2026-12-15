@@ -8,10 +8,7 @@ import app.local1st.muxview.ffi.dialogChoiceKeys
  * It is read from the same screen as the terminal card, and every line of
  * the dialog lands in one part, so the card shows all the terminal does.
  * A dialog that doesn't sort cleanly (no numbered choices, say) has no
- * layout and keeps the terminal card.
- *
- * Port of `apple/Sources/Core/Agents/AgentDialogLayout.swift`. Widths count
- * characters as Swift does, not UTF-16 units.
+ * layout and keeps the terminal card. The sorting is Muxview's Rust core.
  */
 data class AgentDialogLayout(
     val parts: List<Part>,

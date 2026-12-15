@@ -18,7 +18,6 @@ import app.local1st.muxview.ffi.AgentLiveStep as FfiAgentLiveStep
 import app.local1st.muxview.ffi.AgentRestingScreen as FfiAgentRestingScreen
 import app.local1st.muxview.ffi.ClaudeLiveSettings as FfiClaudeLiveSettings
 import app.local1st.muxview.ffi.ClaudeScreensActivity as FfiClaudeScreensActivity
-import app.local1st.muxview.ffi.ClaudeScreensBackground as FfiClaudeScreensBackground
 import app.local1st.muxview.ffi.ClaudeScreensQuestion as FfiClaudeScreensQuestion
 import app.local1st.muxview.ffi.ClaudeScreensSideQuestion as FfiClaudeScreensSideQuestion
 import app.local1st.muxview.ffi.ClaudeSwitchOutcome as FfiClaudeSwitchOutcome
@@ -28,7 +27,6 @@ import app.local1st.muxview.ffi.CodexScreensPicker as FfiCodexScreensPicker
 import app.local1st.muxview.ffi.CodexScreensPickerRow as FfiCodexScreensPickerRow
 import app.local1st.muxview.ffi.HerdrAgent as FfiHerdrAgent
 import app.local1st.muxview.ffi.HerdrAgentStatus as FfiHerdrAgentStatus
-import app.local1st.muxview.ffi.HerdrIntegrationState as FfiHerdrIntegrationState
 
 // The remote's records as they cross to the Rust core and back; the core's
 // own types have the same names there, so they go by these aliases.
@@ -107,7 +105,6 @@ internal fun FfiAgentLiveState.toState(): AgentLiveState = when (this) {
     FfiAgentLiveState.NotInstalled -> AgentLiveState.NotInstalled
 }
 
-internal fun FfiHerdrIntegrationState.toState(): HerdrIntegrationState = HerdrIntegrationState.valueOf(name)
 
 internal fun FfiAgentDialogLayout.toLayout(): AgentDialogLayout = AgentDialogLayout(
     parts = parts.map { it.toPart() },
@@ -152,12 +149,7 @@ internal fun FfiClaudeSwitchOutcome.toOutcome(): ClaudeSwitchOutcome = when (thi
     is FfiClaudeSwitchOutcome.Question -> ClaudeSwitchOutcome.Question(question.toQuestion(), effort)
 }
 
-internal fun FfiClaudeScreensBackground.toBackground() = ClaudeScreens.Background(
-    shells,
-    agents.map { ClaudeScreens.Background.Agent(it.name, it.activity, it.elapsed) },
-)
-
-internal fun FfiClaudeLiveSettings.toSettings() = ClaudeLiveSettings(mode, effort, background.toBackground())
+internal fun FfiClaudeLiveSettings.toSettings() = ClaudeLiveSettings(mode, effort)
 
 internal fun AgentDialogLayout.Choice.toFfi() = FfiAgentDialogLayoutChoice(
     key = key,
@@ -197,9 +189,7 @@ internal fun FfiClaudeScreensActivity.toActivity(): ClaudeScreens.Activity = Cla
 
 internal fun FfiClaudeScreensSideQuestion.toSideQuestion() = ClaudeScreens.SideQuestion(
     text = text,
-    question = question,
     answer = answer,
-    scrolls = scrolls,
     keys = keys.map { ClaudeScreens.SideQuestion.Key(it.label, it.key, it.action) },
 )
 

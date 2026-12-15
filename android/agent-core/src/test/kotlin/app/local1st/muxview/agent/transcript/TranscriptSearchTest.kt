@@ -28,9 +28,12 @@ class TranscriptSearchTest {
         ),
     )
 
+    /** How many times [needle] is in [text]. */
+    private fun count(needle: String, text: String): Int = TranscriptSearch.matches(needle, text, emptyList()).size
+
     @Test
     fun findsEveryPlaceInReadingOrder() {
-        val matches = TranscriptSearch.matches("crash", transcript, outgoing = listOf("Any other crash?"))
+        val matches = TranscriptSearch.matches("crash", transcript.title, transcript.entries, outgoing = listOf("Any other crash?"))
         assertEquals(
             listOf(
                 Place.Title, Place.Entry(0), Place.Entry(1), Place.Entry(2), Place.Entry(2), Place.Entry(3), Place.Entry(4),
@@ -43,22 +46,22 @@ class TranscriptSearchTest {
 
     @Test
     fun ignoresCaseAccentsAndWidth() {
-        assertEquals(3, TranscriptSearch.count("CAFE", "café, Café, ｃａｆｅ"))
-        assertEquals("an accented query finds the plain word", 2, TranscriptSearch.count("Café", "cafe CAFÉ"))
-        assertEquals("a decomposed accent", 1, TranscriptSearch.count("cafe", "café"))
-        assertEquals("the query is trimmed", 1, TranscriptSearch.count("  bash ", "Bash  ls"))
-        assertTrue(TranscriptSearch.matches("   ", transcript).isEmpty())
+        assertEquals(3, count("CAFE", "café, Café, ｃａｆｅ"))
+        assertEquals("an accented query finds the plain word", 2, count("Café", "cafe CAFÉ"))
+        assertEquals("a decomposed accent", 1, count("cafe", "café"))
+        assertEquals("the query is trimmed", 1, count("  bash ", "Bash  ls"))
+        assertTrue(TranscriptSearch.matches("   ", transcript.title, transcript.entries).isEmpty())
     }
 
     @Test
     fun toolCallsAreSearchedByNameAndArgument() {
-        assertEquals(listOf(Place.Entry(1)), TranscriptSearch.matches("bash", transcript).map { it.place })
+        assertEquals(listOf(Place.Entry(1)), TranscriptSearch.matches("bash", transcript.title, transcript.entries).map { it.place })
         assertEquals("Read", TranscriptSearch.text(Entry(Kind.Tool("Read"), "")))
     }
 
     @Test
     fun startsNearWhatIsOnScreenAndWraps() {
-        val matches = TranscriptSearch.matches("crash", transcript)
+        val matches = TranscriptSearch.matches("crash", transcript.title, transcript.entries)
         assertEquals("at the end: the newest", matches.size - 1, TranscriptSearch.startIndex(matches, near = null))
         assertEquals("the last match at or before the place", 4, TranscriptSearch.startIndex(matches, near = Place.Entry(2)))
         assertEquals(0, TranscriptSearch.startIndex(matches, near = Place.Title))
@@ -90,7 +93,6 @@ class TranscriptSearchTest {
             val text = sample["text"]!!.str()
             val ranges = sample["ranges"]!!.arr().map { pair -> pair.arr()[0].long().toInt() until pair.arr()[1].long().toInt() }
             assertEquals(name, ranges, TranscriptSearch.ranges(needle, text))
-            assertEquals(name, ranges.size, TranscriptSearch.count(needle, text))
             assertEquals(name, ranges.size, TranscriptSearch.matches(needle, text, emptyList()).size)
         }
     }

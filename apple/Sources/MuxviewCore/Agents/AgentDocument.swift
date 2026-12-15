@@ -9,27 +9,12 @@ import MuxviewFFI
 public struct AgentFrontmatterDocument: Equatable, Sendable {
     private(set) var native: FfiFrontmatterDocument
 
-    public init(header: [String]? = nil, gap: String = "", body: String = "") {
-        native = FfiFrontmatterDocument(header: header, gap: gap, body: body)
-    }
-
     public init(text: String) {
-        native = FfiFrontmatterDocument.fromText(text: text)
+        native = FfiFrontmatterDocument(text: text)
     }
 
-    /// The lines between the two `---` fences, as written; nil when the file has none.
-    public var header: [String]? {
-        get { native.header() }
-        set { owned().setHeader(header: newValue) }
-    }
-
-    /// The blank lines between the front matter and the text, as written. A
-    /// form shows `body` without them, and they are written back unchanged.
-    public var gap: String {
-        get { native.gap() }
-        set { owned().setGap(gap: newValue) }
-    }
-
+    /// The text after the front matter, without the blank lines between them;
+    /// those are written back unchanged.
     public var body: String {
         get { native.body() }
         set { owned().setBody(body: newValue) }
@@ -73,20 +58,12 @@ public enum AgentDocumentKind: String, CaseIterable, Sendable {
     /// `rules/**/<name>.md` (Claude Code)
     case rule
 
-    /// Folder under the agent's home.
-    public func folder(for agent: AgentKind) -> String { documentKindInfo(kind: ffi, agent: agent.ffi).folder }
-
-    /// Folder under Claude Code's home.
-    public var folder: String { documentKindClaudeFolder(kind: ffi) }
-
     /// New ones can be made from the app. Commands became skills, and
     /// memory notes and rules are Claude Code's to write.
-    public var canCreate: Bool { documentKindInfo(kind: ffi, agent: .claude).canCreate }
+    public var canCreate: Bool { documentKindInfo(kind: ffi).canCreate }
 
     /// The front matter carries the name and the file is named after it.
-    public var namesFile: Bool { documentKindInfo(kind: ffi, agent: .claude).namesFile }
-
-    public func available(for agent: AgentKind) -> Bool { documentKindInfo(kind: ffi, agent: agent.ffi).available }
+    public var namesFile: Bool { documentKindInfo(kind: ffi).namesFile }
 }
 
 /// One document as the lists show it.

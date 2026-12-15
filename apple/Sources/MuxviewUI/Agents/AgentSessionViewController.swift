@@ -12,9 +12,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// The pane this screen was opened on, for an agent Herdr cannot tie to a
     /// session; with its Herdr session, because pane ids repeat across sessions.
     private let openedAgentId: String?
-    /// When the screen opened: a Codex started here is matched to its log
-    /// in its first minute.
-    private let openedUptime = ProcessInfo.processInfo.systemUptime
     /// The log of a Codex started from here, once found in its sessions folder.
     private var discoveredSessionId: String?
     /// A Codex here moved on to a new conversation at this time (`/new`, or
@@ -24,11 +21,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// The conversation a `/new` handed this screen (Claude Code), kept
     /// while Herdr still names the one before it for the pane.
     private let followedSessionId: String?
-    /// What a resting Codex's screen showed on the last look: how many
-    /// commands it runs in the background.
-    private var codexBackground = 0
-    /// The commands Codex's `/ps` last listed, shown while their count holds.
-    private var codexBackgroundCommands: [String] = []
+    /// What the agent still runs in the background, as the last look found it.
+    private var background: AgentConversation.Background?
     /// What slash commands sent from here printed, read off Codex's screen
     /// (Codex keeps none of it in its log): where each goes in the log (the
     /// number of entries it had when the command went), the command, and
@@ -59,7 +53,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private var findingEarlier = false
     /// Text to find once the conversation shows: the session was opened from a search.
     private var findOnOpen: String?
-    private var pollCount = 0
     private var transcriptView: TranscriptView?
     private var dialogText = ""
     /// Claude Code's side-question panel (`/btw`) as last read off its
@@ -70,9 +63,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private var copiedAt: Date?
     /// Claude Code's working line as last read off its screen, and when.
     private var screenWorking: (activity: ClaudeScreens.Activity, at: Date)?
-    /// The conversation ends in a call with no result yet: what the
-    /// terminal draws under it shows with the working line.
-    private var endsInCall = false
     /// The log as last shown: the steps Claude Code's screen draws as under
     /// way are told from calls that have come back by it.
     private var shownLog: SessionTranscript?
@@ -278,16 +268,9 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private let screenHeader = UIStackView()
     private let screenLabel = UILabel()
     private let linkButton = UIButton(configuration: .plain())
-    /// Herdr's session hook on the server, read the first time a bare screen
-    /// shows; nil before that, or when the server does not say.
-    private var integration: HerdrIntegrationState?
-    private var integrationChecked = false
-    private var checkingIntegration = false
+    /// Herdr's session hook would tie this terminal to its log.
+    private var offersHook = false
     private var installingLink = false
-    /// How long before this screen opened a Codex started here may have
-    /// begun its thread: the start waits until it is ready.
-    private static let startSlack: TimeInterval = 120
-
     /// A log written this recently may still be open in a terminal Herdr does
     /// not see (Zellij, tmux, a plain shell), so Continue asks first.
     private static let recentWrite: TimeInterval = 30 * 60
@@ -1290,40 +1273,28 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         updateActivity()
     }
 
-    /// Claude Code's background work, as its screen last showed it, with the
-    /// log's words for the shell commands. The log alone cannot tell work
-    /// that died with an earlier process from work that runs.
+    /// What the agent still runs in the background, as its screen last showed
+    /// it.
     private var backgroundLines: [String]? {
-        if context.kind == .codex {
+        switch background {
+        case nil: return nil
+        case .codex(let shells, let commands)?:
             // Codex's line over its box: "1 background terminal running". Its
             // `/ps` names them; sent from here, its list is read off the screen.
-            guard agent != nil, codexBackground > 0 else { return nil }
-            let count = MuxviewL10n.format("agent_background_shells", codexBackground)
-            guard codexBackgroundCommands.count == codexBackground else {
-                return [count, MuxviewL10n.string("agent_codex_background_hint")]
+            let count = MuxviewL10n.format("agent_background_shells", shells)
+            guard let commands else { return [count, MuxviewL10n.string("agent_codex_background_hint")] }
+            return [count + " · " + commands.joined(separator: ", ")]
+        case .claude(let agents, let shells, let titles)?:
+            var lines = agents.map { agent in
+                [agent.name, agent.activity.isEmpty ? nil : agent.activity, agent.elapsed]
+                    .compactMap { $0 }.joined(separator: " · ")
             }
-            return [count + " · " + codexBackgroundCommands.joined(separator: ", ")]
+            if shells > 0 {
+                let count = MuxviewL10n.format("agent_background_shells", shells)
+                lines.append(titles.isEmpty ? count : count + " · " + titles.joined(separator: ", "))
+            }
+            return lines
         }
-        guard agent != nil, context.kind == .claude,
-              let work = footer?.background, work.count > 0
-        else { return nil }
-        var lines = work.agents.map { agent in
-            [agent.name, agent.activity.isEmpty ? nil : agent.activity, agent.elapsed]
-                .compactMap { $0 }.joined(separator: " · ")
-        }
-        if work.shells > 0 {
-            let titles = (logTranscript?.background ?? []).filter { $0.kind == .shell && !$0.title.isEmpty }.map(\.title)
-            let count = MuxviewL10n.format("agent_background_shells", work.shells)
-            lines.append(titles.isEmpty ? count : count + " · " + titles.joined(separator: ", "))
-        }
-        return lines
-    }
-
-    /// Whether Claude Code's screen is read on the polls: the log says work
-    /// went to the background, or the screen still showed some.
-    private var watchesBackground: Bool {
-        guard agent != nil, context.kind == .claude else { return false }
-        return !(logTranscript?.background.isEmpty ?? true) || (footer?.background.count ?? 0) > 0
     }
 
     /// Reads Claude Code's screen again after a switch: a new model comes
@@ -2230,7 +2201,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             let later = Int(Date().timeIntervalSince(shown.at))
             return .init(
                 label: shown.activity.verb, detail: shown.activity.parenthetical(after: later),
-                separator: " ", notes: shown.activity.notes, progress: endsInCall ? shown.activity.progress : [],
+                separator: " ", notes: shown.activity.notes, progress: shown.activity.progress,
                 // Every step the terminal draws over its line, as long as it
                 // draws it: a call that has come back stays there until
                 // something follows it, as at the desk.
@@ -2260,41 +2231,12 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     }
 
     /// The label shows whenever the page mirrors the terminal. The way to the
-    /// whole conversation shows only where Herdr's hook is missing, and the
-    /// hook state is read the first time it could matter.
+    /// whole conversation shows only where Herdr's hook would give it.
     private func updateScreenHeader() {
-        let bare = transcriptView == nil && !mirror.isHidden
-        screenHeader.isHidden = !bare
-        // A Codex started here is being matched to its log, and read once
-        // found; the hook is no answer to that, so it is not offered for the
-        // first minute.
-        let matching = context.kind == .codex && openedAgentId != nil
-            && ProcessInfo.processInfo.systemUptime - openedUptime < 60
-        // Grok Build and the Antigravity CLI are tied to their logs through
-        // their processes (`AgentProcessSession`); no hook is offered for them,
-        // nor in herdr-core or Rex, which have no hooks.
-        let hooked = (context.kind == .claude || context.kind == .codex) && agent?.knownByProcess != true
-        let offer = bare && agent != nil && !matching && hooked && (integration == .notInstalled || integration == .outdated)
-        linkButton.isHidden = !offer
+        screenHeader.isHidden = transcriptView != nil || mirror.isHidden
+        linkButton.isHidden = !offersHook
         linkButton.isEnabled = !installingLink
         linkButton.configuration?.showsActivityIndicator = installingLink
-        if bare, agent != nil, hooked, !integrationChecked, !checkingIntegration {
-            checkIntegration()
-        }
-    }
-
-    private func checkIntegration() {
-        guard let remote = context.remote else { return }
-        checkingIntegration = true
-        let kind = context.kind
-        Task { [weak self] in
-            let state = try? await BlockingWork.run(priority: .utility) { try remote.integrationState(kind) }
-            guard let self else { return }
-            self.checkingIntegration = false
-            self.integrationChecked = true
-            self.integration = state
-            self.updateScreenHeader()
-        }
     }
 
     /// The card in the system's own controls, or as the terminal draws it.
@@ -2410,8 +2352,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             ], at: at)
         }
         return SessionTranscript(
-            agent: read.agent, title: read.title, entries: entries, run: read.run, queued: read.queued,
-            takenBackMessages: read.takenBackMessages, background: read.background, openCalls: read.openCalls
+            agent: read.agent, title: read.title, entries: entries, run: read.run, openCalls: read.openCalls
         )
     }
 
@@ -2435,13 +2376,11 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         }
         return SessionTranscript(
             agent: read.agent, title: read.title, entries: Array(read.entries.dropLast()),
-            run: read.run, queued: read.queued, takenBackMessages: read.takenBackMessages,
-            background: read.background, openCalls: read.openCalls
+            run: read.run, openCalls: read.openCalls
         )
     }
 
     private func show(_ transcript: SessionTranscript, prepended: Int = 0) {
-        if case .tool = transcript.entries.last?.kind { endsInCall = true } else { endsInCall = false }
         shownLog = transcript
         placeholder.isHidden = true
         mirror.isHidden = true
@@ -2562,7 +2501,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             return
         }
         polling = true
-        pollCount += 1
         let lookedAt = Date()
         Task { [weak self] in
             let result: Result<AgentConversation.Look, Error>
@@ -2666,9 +2604,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             earlierAnswer = nil
             answer(earlier)
         }
-        if watchesBackground, pollCount % 2 == 0, agent?.status != .blocked {
-            refreshFooter(tries: 1)
-        }
         updateBottom()
     }
 
@@ -2714,26 +2649,18 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             answerQueued = false
         }
         if let working = live.working {
-            screenWorking = (working.activity, Date())
+            screenWorking = (working, Date())
         } else if found.status != .working {
             screenWorking = nil
         }
         // A new conversation's screen (Codex's welcome) shows until its log comes.
         screenText = live.screen ?? ""
-        if kind == .codex {
-            // Codex's line over its box, and the commands its `/ps` named.
-            if case .codex(let shells, let commands)? = live.background {
-                codexBackground = shells
-                codexBackgroundCommands = commands ?? []
-            } else {
-                codexBackground = 0
-                codexBackgroundCommands = []
-            }
-            if let footer = live.codexFooter {
-                // Noted once two looks agree: Codex redraws it in steps after a Plan mode change.
-                if footer == lookedCodexFooter, footer != codexFresh { noteCodexFooter(footer) }
-                lookedCodexFooter = footer
-            }
+        background = live.background
+        offersHook = live.offerHook
+        if let footer = live.codexFooter {
+            // Noted once two looks agree: Codex redraws it in steps after a Plan mode change.
+            if footer == lookedCodexFooter, footer != codexFresh { noteCodexFooter(footer) }
+            lookedCodexFooter = footer
         }
         if changed {
             updateTitle()
@@ -2745,7 +2672,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             // Opened on a running Codex: its footer names the model as Codex does.
             refreshCodexFooter()
         } else if changed, found.status.acceptsPrompt, kind == .claude {
-            // A turn ended: Claude Code says what it left running ("2 shells still running").
+            // A turn ended: the mode may have been changed at the desk meanwhile.
             refreshFooter(tries: 1)
         }
         if let seen = live.liveLook, !switching {
@@ -2765,7 +2692,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         sideQuestion = nil
         screenText = ""
         screenWorking = nil
-        codexBackground = 0
+        background = nil
+        offersHook = false
         if let landed = answerLandedAt, lookedAt > landed {
             answerLandedAt = nil
             answerQueued = false
@@ -3285,7 +3213,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
                     let memory = AgentHostMemory.of(remote.host)
                     memory.noteStarted(started.id)
                     memory.opened(self.context.kind, sessionId: session.id, agent: started)
-                    memory.forgetClosedIdle(self.context.kind, session: session.id)
                 }
                 self.context.forgetClosedIdle(session: session.id)
                 self.updateMenu()
@@ -3327,7 +3254,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         Task { [weak self] in
             var failure: Error?
             do {
-                try await BlockingWork.run(priority: .userInitiated) { try remote.installIntegration(kind) }
+                try await BlockingWork.run(priority: .userInitiated) { try AgentHostMemory.of(remote.host).installIntegration(kind) }
             } catch {
                 failure = error
             }
@@ -3336,7 +3263,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             if let failure {
                 self.report(failure)
             } else {
-                self.integration = .current
+                self.offersHook = false
                 let done = UIAlertController(title: nil, message: MuxviewL10n.string("agent_link_done"), preferredStyle: .alert)
                 done.addAction(UIAlertAction(title: MuxviewL10n.string("agent_ok"), style: .default))
                 done.view.accessibilityIdentifier = "agent-link-done"
@@ -3625,24 +3552,6 @@ private final class AgentTerminalStatusViewController: UIViewController, UIPopov
 
     func adaptivePresentationStyle(for controller: UIPresentationController, traitCollection: UITraitCollection) -> UIModalPresentationStyle {
         .none
-    }
-}
-
-/// Set on the main actor, read by work in the background.
-private final class AgentStopFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stopped = false
-
-    func stop() {
-        lock.lock()
-        stopped = true
-        lock.unlock()
-    }
-
-    var isStopped: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return stopped
     }
 }
 #endif

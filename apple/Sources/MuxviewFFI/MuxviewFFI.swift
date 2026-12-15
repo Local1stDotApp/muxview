@@ -664,15 +664,15 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
 public protocol FfiAgentConversationProtocol: AnyObject, Sendable {
     
     /**
-     * A message typed in the app, on its way; `tag` names it in the app.
+     * A message typed in the app, on its way; gives its id.
      */
-    func add(text: String, tag: String?)  -> FfiAdded
+    func add(text: String)  -> Int32
     
     /**
      * A message that waits for the agent to reach its prompt (a session's
      * first message, or one that resumes a session whose tab was closed).
      */
-    func addWaiting(text: String, tag: String?)  -> FfiAdded
+    func addWaiting(text: String)  -> Int32
     
     /**
      * Codex began a new thread in the same process: looks follow the
@@ -716,11 +716,6 @@ public protocol FfiAgentConversationProtocol: AnyObject, Sendable {
     func outbox()  -> FfiOutboxNow
     
     /**
-     * How long to wait before the next look.
-     */
-    func pauseMs()  -> Int64
-    
-    /**
      * Reads what one of Codex's own slash commands printed, off its screen,
      * once it settles; blocks while it does. False when nothing came.
      */
@@ -735,11 +730,6 @@ public protocol FfiAgentConversationProtocol: AnyObject, Sendable {
      * Message `id` reached the agent.
      */
     func sent(id: Int32) 
-    
-    /**
-     * The session shown, or null while a terminal's log is looked for.
-     */
-    func sessionId()  -> String?
     
     /**
      * The app drives the agent's own pickers, or no longer.
@@ -839,15 +829,14 @@ public convenience init(memory: FfiAgentHostMemory, host: FfiAgentHost, home: Ff
 
     
     /**
-     * A message typed in the app, on its way; `tag` names it in the app.
+     * A message typed in the app, on its way; gives its id.
      */
-open func add(text: String, tag: String?) -> FfiAdded  {
-    return try!  FfiConverterTypeFfiAdded_lift(try! rustCall() {
+open func add(text: String) -> Int32  {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_method_ffiagentconversation_add(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(text),
-        FfiConverterOptionString.lower(tag),uniffiCallStatus
+        FfiConverterString.lower(text),uniffiCallStatus
     )
 })
 }
@@ -856,13 +845,12 @@ open func add(text: String, tag: String?) -> FfiAdded  {
      * A message that waits for the agent to reach its prompt (a session's
      * first message, or one that resumes a session whose tab was closed).
      */
-open func addWaiting(text: String, tag: String?) -> FfiAdded  {
-    return try!  FfiConverterTypeFfiAdded_lift(try! rustCall() {
+open func addWaiting(text: String) -> Int32  {
+    return try!  FfiConverterInt32.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_method_ffiagentconversation_add_waiting(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(text),
-        FfiConverterOptionString.lower(tag),uniffiCallStatus
+        FfiConverterString.lower(text),uniffiCallStatus
     )
 })
 }
@@ -963,18 +951,6 @@ open func outbox() -> FfiOutboxNow  {
 }
     
     /**
-     * How long to wait before the next look.
-     */
-open func pauseMs() -> Int64  {
-    return try!  FfiConverterInt64.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffiagentconversation_pause_ms(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
      * Reads what one of Codex's own slash commands printed, off its screen,
      * once it settles; blocks while it does. False when nothing came.
      */
@@ -1014,18 +990,6 @@ open func sent(id: Int32)  {try! rustCall() {
         FfiConverterInt32.lower(id),uniffiCallStatus
     )
 }
-}
-    
-    /**
-     * The session shown, or null while a terminal's log is looked for.
-     */
-open func sessionId() -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffiagentconversation_session_id(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
 }
     
     /**
@@ -1526,20 +1490,16 @@ public func FfiConverterTypeFfiAgentHost_lift(_ handle: UInt64) throws -> FfiAge
 
 /**
  * What the core remembers about one server between conversations and
- * screens: the sessions opened from the app, the agents it started, the
- * tabs it closed for sitting idle. One per server, kept by the app.
+ * screens: the sessions opened from the app, the agents it started, and
+ * Herdr's word on its hook. One per server, kept by the app.
  */
 public protocol FfiAgentHostMemoryProtocol: AnyObject, Sendable {
     
-    func closedIdle(kind: FfiAgentKind, session: String)  -> Bool
-    
-    func forgetClosedIdle(kind: FfiAgentKind, session: String) 
-    
     /**
-     * The tabs of these sessions closed after sitting idle past the
-     * prompt cache: a message resumes each in a new tab.
+     * Runs `herdr integration install` for `kind`: only once the person has
+     * read what it changes and said yes. Blocking.
      */
-    func noteClosedIdle(kind: FfiAgentKind, sessions: [String]) 
+    func installIntegration(kind: FfiAgentKind) throws 
     
     /**
      * An agent the app started a moment ago (its first minute counts).
@@ -1555,8 +1515,8 @@ public protocol FfiAgentHostMemoryProtocol: AnyObject, Sendable {
 }
 /**
  * What the core remembers about one server between conversations and
- * screens: the sessions opened from the app, the agents it started, the
- * tabs it closed for sitting idle. One per server, kept by the app.
+ * screens: the sessions opened from the app, the agents it started, and
+ * Herdr's word on its hook. One per server, kept by the app.
  */
 open class FfiAgentHostMemory: FfiAgentHostMemoryProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1620,37 +1580,15 @@ public convenience init(host: FfiAgentHost) {
     
 
     
-open func closedIdle(kind: FfiAgentKind, session: String) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffiagenthostmemory_closed_idle(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiAgentKind_lower(kind),
-        FfiConverterString.lower(session),uniffiCallStatus
-    )
-})
-}
-    
-open func forgetClosedIdle(kind: FfiAgentKind, session: String)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffiagenthostmemory_forget_closed_idle(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiAgentKind_lower(kind),
-        FfiConverterString.lower(session),uniffiCallStatus
-    )
-}
-}
-    
     /**
-     * The tabs of these sessions closed after sitting idle past the
-     * prompt cache: a message resumes each in a new tab.
+     * Runs `herdr integration install` for `kind`: only once the person has
+     * read what it changes and said yes. Blocking.
      */
-open func noteClosedIdle(kind: FfiAgentKind, sessions: [String])  {try! rustCall() {
+open func installIntegration(kind: FfiAgentKind)throws   {try rustCallWithError(FfiConverterTypeFfiError_lift) {
         uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffiagenthostmemory_note_closed_idle(
+    uniffi_muxview_ffi_fn_method_ffiagenthostmemory_install_integration(
             self.uniffiCloneHandle(),
-        FfiConverterTypeFfiAgentKind_lower(kind),
-        FfiConverterSequenceString.lower(sessions),uniffiCallStatus
+        FfiConverterTypeFfiAgentKind_lower(kind),uniffiCallStatus
     )
 }
 }
@@ -1752,17 +1690,11 @@ public protocol FfiAgentRemoteProtocol: AnyObject, Sendable {
     
     func completionFiles(cwd: String, query: String) throws  -> [String]
     
-    func dialog(agent: HerdrAgent) throws  -> String
-    
     func focus(agent: HerdrAgent) throws 
     
     func followClears(home: FfiAgentHome, agents: [HerdrAgent], force: Bool, nowMs: Int64)  -> [HerdrAgent]
     
     func inputBox(agent: HerdrAgent) throws  -> ClaudeInputBox?
-    
-    func installIntegration(kind: FfiAgentKind) throws 
-    
-    func integrationState(kind: FfiAgentKind) throws  -> HerdrIntegrationState?
     
     func liveLook(agent: HerdrAgent, tries: Int32) throws  -> AgentLiveLook?
     
@@ -1792,8 +1724,6 @@ public protocol FfiAgentRemoteProtocol: AnyObject, Sendable {
      */
     func readRecent(agent: HerdrAgent, lines: Int32) throws  -> String
     
-    func report(agent: HerdrAgent, kind: FfiAgentKind, sessionId: String, startSource: String?) throws 
-    
     func restart(agent: HerdrAgent, sessionId: String, options: AgentStartOptions, label: String) throws  -> HerdrAgent
     
     /**
@@ -1814,8 +1744,6 @@ public protocol FfiAgentRemoteProtocol: AnyObject, Sendable {
     func screen(agent: HerdrAgent) throws  -> String
     
     func sendKeys(agent: HerdrAgent, keys: [String]) throws 
-    
-    func session(home: FfiAgentHome, id: String) throws  -> FfiAgentSession?
     
     func sessionAfterNew(agent: HerdrAgent, oldSessionId: String) throws  -> String?
     
@@ -2005,16 +1933,6 @@ open func completionFiles(cwd: String, query: String)throws  -> [String]  {
 })
 }
     
-open func dialog(agent: HerdrAgent)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffiagentremote_dialog(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeHerdrAgent_lower(agent),uniffiCallStatus
-    )
-})
-}
-    
 open func focus(agent: HerdrAgent)throws   {try rustCallWithError(FfiConverterTypeFfiError_lift) {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_method_ffiagentremote_focus(
@@ -2043,25 +1961,6 @@ open func inputBox(agent: HerdrAgent)throws  -> ClaudeInputBox?  {
     uniffi_muxview_ffi_fn_method_ffiagentremote_input_box(
             self.uniffiCloneHandle(),
         FfiConverterTypeHerdrAgent_lower(agent),uniffiCallStatus
-    )
-})
-}
-    
-open func installIntegration(kind: FfiAgentKind)throws   {try rustCallWithError(FfiConverterTypeFfiError_lift) {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffiagentremote_install_integration(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiAgentKind_lower(kind),uniffiCallStatus
-    )
-}
-}
-    
-open func integrationState(kind: FfiAgentKind)throws  -> HerdrIntegrationState?  {
-    return try  FfiConverterOptionTypeHerdrIntegrationState.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffiagentremote_integration_state(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiAgentKind_lower(kind),uniffiCallStatus
     )
 })
 }
@@ -2201,18 +2100,6 @@ open func readRecent(agent: HerdrAgent, lines: Int32)throws  -> String  {
 })
 }
     
-open func report(agent: HerdrAgent, kind: FfiAgentKind, sessionId: String, startSource: String?)throws   {try rustCallWithError(FfiConverterTypeFfiError_lift) {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffiagentremote_report(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeHerdrAgent_lower(agent),
-        FfiConverterTypeFfiAgentKind_lower(kind),
-        FfiConverterString.lower(sessionId),
-        FfiConverterOptionString.lower(startSource),uniffiCallStatus
-    )
-}
-}
-    
 open func restart(agent: HerdrAgent, sessionId: String, options: AgentStartOptions, label: String)throws  -> HerdrAgent  {
     return try  FfiConverterTypeHerdrAgent_lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
         uniffiCallStatus in
@@ -2285,17 +2172,6 @@ open func sendKeys(agent: HerdrAgent, keys: [String])throws   {try rustCallWithE
         FfiConverterSequenceString.lower(keys),uniffiCallStatus
     )
 }
-}
-    
-open func session(home: FfiAgentHome, id: String)throws  -> FfiAgentSession?  {
-    return try  FfiConverterOptionTypeFfiAgentSession.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffiagentremote_session(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeFfiAgentHome_lower(home),
-        FfiConverterString.lower(id),uniffiCallStatus
-    )
-})
 }
     
 open func sessionAfterNew(agent: HerdrAgent, oldSessionId: String)throws  -> String?  {
@@ -2691,17 +2567,9 @@ public protocol FfiFrontmatterDocumentProtocol: AnyObject, Sendable {
     
     func copy()  -> FfiFrontmatterDocument
     
-    func gap()  -> String
-    
-    func header()  -> [String]?
-    
     func set(key: String, value: String?) 
     
     func setBody(body: String) 
-    
-    func setGap(gap: String) 
-    
-    func setHeader(header: [String]?) 
     
     func text()  -> String
     
@@ -2752,14 +2620,12 @@ open class FfiFrontmatterDocument: FfiFrontmatterDocumentProtocol, @unchecked Se
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_muxview_ffi_fn_clone_ffifrontmatterdocument(self.handle, $0) }
     }
-public convenience init(header: [String]?, gap: String, body: String) {
+public convenience init(text: String) {
     let handle =
         try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_constructor_ffifrontmatterdocument_new(
-        FfiConverterOptionSequenceString.lower(header),
-        FfiConverterString.lower(gap),
-        FfiConverterString.lower(body),uniffiCallStatus
+        FfiConverterString.lower(text),uniffiCallStatus
     )
 }
     self.init(unsafeFromHandle: handle)
@@ -2774,15 +2640,6 @@ public convenience init(header: [String]?, gap: String, body: String) {
         try! rustCall { uniffi_muxview_ffi_fn_free_ffifrontmatterdocument(handle, $0) }
     }
 
-    
-public static func fromText(text: String) -> FfiFrontmatterDocument  {
-    return try!  FfiConverterTypeFfiFrontmatterDocument_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_constructor_ffifrontmatterdocument_from_text(
-        FfiConverterString.lower(text),uniffiCallStatus
-    )
-})
-}
     
 
     
@@ -2804,24 +2661,6 @@ open func copy() -> FfiFrontmatterDocument  {
 })
 }
     
-open func gap() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_gap(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-open func header() -> [String]?  {
-    return try!  FfiConverterOptionSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_header(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
 open func set(key: String, value: String?)  {try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_set(
@@ -2837,24 +2676,6 @@ open func setBody(body: String)  {try! rustCall() {
     uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_set_body(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(body),uniffiCallStatus
-    )
-}
-}
-    
-open func setGap(gap: String)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_set_gap(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(gap),uniffiCallStatus
-    )
-}
-}
-    
-open func setHeader(header: [String]?)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffifrontmatterdocument_set_header(
-            self.uniffiCloneHandle(),
-        FfiConverterOptionSequenceString.lower(header),uniffiCallStatus
     )
 }
 }
@@ -2970,8 +2791,6 @@ public func FfiConverterTypeFfiFrontmatterDocument_lift(_ handle: UInt64) throws
  */
 public protocol FfiTranscriptScannerProtocol: AnyObject, Sendable {
     
-    func agent()  -> FfiTranscriptAgent?
-    
     /**
      * An independent scanner in the same state, for the Android app's
      * `copy()`: that one leaves out whether the Codex turn under way began
@@ -2985,11 +2804,6 @@ public protocol FfiTranscriptScannerProtocol: AnyObject, Sendable {
      */
     func duplicate()  -> FfiTranscriptScanner
     
-    /**
-     * The conversation's entries so far.
-     */
-    func entries()  -> [FfiEntry]
-    
     func feed(chunk: Data) 
     
     /**
@@ -3000,14 +2814,10 @@ public protocol FfiTranscriptScannerProtocol: AnyObject, Sendable {
     
     func hasConversation()  -> Bool
     
-    func run()  -> FfiTranscriptRun
-    
     /**
      * What `finish` would give now, while a half-written last line waits.
      */
     func snapshot(turnEnds: [FfiGrokPromptEnds]?, fromInside: Bool)  -> FfiTranscript?
-    
-    func title()  -> String?
     
 }
 /**
@@ -3076,15 +2886,6 @@ public convenience init() {
     
 
     
-open func agent() -> FfiTranscriptAgent?  {
-    return try!  FfiConverterOptionTypeFfiTranscriptAgent.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_agent(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
     /**
      * An independent scanner in the same state, for the Android app's
      * `copy()`: that one leaves out whether the Codex turn under way began
@@ -3107,18 +2908,6 @@ open func duplicate() -> FfiTranscriptScanner  {
     return try!  FfiConverterTypeFfiTranscriptScanner_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_method_ffitranscriptscanner_duplicate(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * The conversation's entries so far.
-     */
-open func entries() -> [FfiEntry]  {
-    return try!  FfiConverterSequenceTypeFfiEntry.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_entries(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -3157,15 +2946,6 @@ open func hasConversation() -> Bool  {
 })
 }
     
-open func run() -> FfiTranscriptRun  {
-    return try!  FfiConverterTypeFfiTranscriptRun_lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_run(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
     /**
      * What `finish` would give now, while a half-written last line waits.
      */
@@ -3176,15 +2956,6 @@ open func snapshot(turnEnds: [FfiGrokPromptEnds]?, fromInside: Bool) -> FfiTrans
             self.uniffiCloneHandle(),
         FfiConverterOptionSequenceTypeFfiGrokPromptEnds.lower(turnEnds),
         FfiConverterBool.lower(fromInside),uniffiCallStatus
-    )
-})
-}
-    
-open func title() -> String?  {
-    return try!  FfiConverterOptionString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_method_ffitranscriptscanner_title(
-            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
@@ -4108,76 +3879,6 @@ public func FfiConverterTypeAgentLiveStep_lift(_ buf: RustBuffer) throws -> Agen
 }
 
 
-public struct AgentOutboxMessage: Equatable, Hashable {
-    public let id: Int32
-    public let text: String
-    public let state: AgentOutboxState
-    public let after: Int32
-    public let takenBack: Int32
-    public let misses: Int32
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(id: Int32, text: String, state: AgentOutboxState, after: Int32, takenBack: Int32, misses: Int32) {
-        self.id = id
-        self.text = text
-        self.state = state
-        self.after = after
-        self.takenBack = takenBack
-        self.misses = misses
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension AgentOutboxMessage: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeAgentOutboxMessage: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentOutboxMessage {
-        return
-            try AgentOutboxMessage(
-                id: FfiConverterInt32.read(from: &buf), 
-                text: FfiConverterString.read(from: &buf), 
-                state: FfiConverterTypeAgentOutboxState.read(from: &buf), 
-                after: FfiConverterInt32.read(from: &buf), 
-                takenBack: FfiConverterInt32.read(from: &buf), 
-                misses: FfiConverterInt32.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: AgentOutboxMessage, into buf: inout [UInt8]) {
-        FfiConverterInt32.write(value.id, into: &buf)
-        FfiConverterString.write(value.text, into: &buf)
-        FfiConverterTypeAgentOutboxState.write(value.state, into: &buf)
-        FfiConverterInt32.write(value.after, into: &buf)
-        FfiConverterInt32.write(value.takenBack, into: &buf)
-        FfiConverterInt32.write(value.misses, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeAgentOutboxMessage_lift(_ buf: RustBuffer) throws -> AgentOutboxMessage {
-    return try FfiConverterTypeAgentOutboxMessage.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeAgentOutboxMessage_lower(_ value: AgentOutboxMessage) -> RustBuffer {
-    return FfiConverterTypeAgentOutboxMessage.lower(value)
-}
-
-
 public struct AgentPermissions: Equatable, Hashable {
     public let mode: String?
     public let allow: [String]
@@ -4471,14 +4172,12 @@ public func FfiConverterTypeClaudeInputBox_lift(_ buf: RustBuffer) throws -> Cla
 public struct ClaudeLiveSettings: Equatable, Hashable {
     public let mode: String
     public let effort: String?
-    public let background: ClaudeScreensBackground
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(mode: String, effort: String?, background: ClaudeScreensBackground) {
+    public init(mode: String, effort: String?) {
         self.mode = mode
         self.effort = effort
-        self.background = background
     }
 
     
@@ -4498,15 +4197,13 @@ public struct FfiConverterTypeClaudeLiveSettings: FfiConverterRustBuffer {
         return
             try ClaudeLiveSettings(
                 mode: FfiConverterString.read(from: &buf), 
-                effort: FfiConverterOptionString.read(from: &buf), 
-                background: FfiConverterTypeClaudeScreensBackground.read(from: &buf)
+                effort: FfiConverterOptionString.read(from: &buf)
         )
     }
 
     public static func write(_ value: ClaudeLiveSettings, into buf: inout [UInt8]) {
         FfiConverterString.write(value.mode, into: &buf)
         FfiConverterOptionString.write(value.effort, into: &buf)
-        FfiConverterTypeClaudeScreensBackground.write(value.background, into: &buf)
     }
 }
 
@@ -4601,60 +4298,6 @@ public func FfiConverterTypeClaudeScreensActivity_lift(_ buf: RustBuffer) throws
 #endif
 @Sendable public func FfiConverterTypeClaudeScreensActivity_lower(_ value: ClaudeScreensActivity) -> RustBuffer {
     return FfiConverterTypeClaudeScreensActivity.lower(value)
-}
-
-
-public struct ClaudeScreensBackground: Equatable, Hashable {
-    public let shells: Int32
-    public let agents: [ClaudeScreensBackgroundAgent]
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(shells: Int32, agents: [ClaudeScreensBackgroundAgent]) {
-        self.shells = shells
-        self.agents = agents
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension ClaudeScreensBackground: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeClaudeScreensBackground: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ClaudeScreensBackground {
-        return
-            try ClaudeScreensBackground(
-                shells: FfiConverterInt32.read(from: &buf), 
-                agents: FfiConverterSequenceTypeClaudeScreensBackgroundAgent.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: ClaudeScreensBackground, into buf: inout [UInt8]) {
-        FfiConverterInt32.write(value.shells, into: &buf)
-        FfiConverterSequenceTypeClaudeScreensBackgroundAgent.write(value.agents, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeClaudeScreensBackground_lift(_ buf: RustBuffer) throws -> ClaudeScreensBackground {
-    return try FfiConverterTypeClaudeScreensBackground.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeClaudeScreensBackground_lower(_ value: ClaudeScreensBackground) -> RustBuffer {
-    return FfiConverterTypeClaudeScreensBackground.lower(value)
 }
 
 
@@ -5387,63 +5030,6 @@ public func FfiConverterTypeCodexScreensPickerRow_lift(_ buf: RustBuffer) throws
 
 
 /**
- * A message the app added: its id, and the outbox's revision with it.
- */
-public struct FfiAdded: Equatable, Hashable {
-    public let id: Int32
-    public let revision: Int32
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(id: Int32, revision: Int32) {
-        self.id = id
-        self.revision = revision
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension FfiAdded: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFfiAdded: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiAdded {
-        return
-            try FfiAdded(
-                id: FfiConverterInt32.read(from: &buf), 
-                revision: FfiConverterInt32.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FfiAdded, into buf: inout [UInt8]) {
-        FfiConverterInt32.write(value.id, into: &buf)
-        FfiConverterInt32.write(value.revision, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFfiAdded_lift(_ buf: RustBuffer) throws -> FfiAdded {
-    return try FfiConverterTypeFfiAdded.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeFfiAdded_lower(_ value: FfiAdded) -> RustBuffer {
-    return FfiConverterTypeFfiAdded.lower(value)
-}
-
-
-/**
  * Where an agent lives on one server.
  */
 public struct FfiAgentHome: Equatable, Hashable {
@@ -5767,64 +5353,6 @@ public func FfiConverterTypeFfiAttachmentConstants_lift(_ buf: RustBuffer) throw
 }
 
 
-public struct FfiBackgroundTask: Equatable, Hashable {
-    public let id: String
-    public let kind: FfiBackgroundTaskKind
-    public let title: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(id: String, kind: FfiBackgroundTaskKind, title: String) {
-        self.id = id
-        self.kind = kind
-        self.title = title
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension FfiBackgroundTask: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFfiBackgroundTask: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiBackgroundTask {
-        return
-            try FfiBackgroundTask(
-                id: FfiConverterString.read(from: &buf), 
-                kind: FfiConverterTypeFfiBackgroundTaskKind.read(from: &buf), 
-                title: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FfiBackgroundTask, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterTypeFfiBackgroundTaskKind.write(value.kind, into: &buf)
-        FfiConverterString.write(value.title, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFfiBackgroundTask_lift(_ buf: RustBuffer) throws -> FfiBackgroundTask {
-    return try FfiConverterTypeFfiBackgroundTask.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeFfiBackgroundTask_lower(_ value: FfiBackgroundTask) -> RustBuffer {
-    return FfiConverterTypeFfiBackgroundTask.lower(value)
-}
-
-
 /**
  * The fields of Claude Code's `settings.json` the apps show.
  */
@@ -6085,7 +5613,7 @@ public struct FfiConversationAgent: Equatable, Hashable {
      */
     public let offerHook: Bool
     public let dialog: FfiConversationDialog?
-    public let working: FfiConversationWorking?
+    public let working: ClaudeScreensActivity?
     public let background: FfiConversationBackground?
     public let codexFooter: CodexScreensFooter?
     public let liveLook: AgentLiveLook?
@@ -6098,7 +5626,7 @@ public struct FfiConversationAgent: Equatable, Hashable {
          */screen: String?, 
         /**
          * Whether Herdr's hook would tie this terminal to its log.
-         */offerHook: Bool, dialog: FfiConversationDialog?, working: FfiConversationWorking?, background: FfiConversationBackground?, codexFooter: CodexScreensFooter?, liveLook: AgentLiveLook?) {
+         */offerHook: Bool, dialog: FfiConversationDialog?, working: ClaudeScreensActivity?, background: FfiConversationBackground?, codexFooter: CodexScreensFooter?, liveLook: AgentLiveLook?) {
         self.agent = agent
         self.status = status
         self.screen = screen
@@ -6131,7 +5659,7 @@ public struct FfiConverterTypeFfiConversationAgent: FfiConverterRustBuffer {
                 screen: FfiConverterOptionString.read(from: &buf), 
                 offerHook: FfiConverterBool.read(from: &buf), 
                 dialog: FfiConverterOptionTypeFfiConversationDialog.read(from: &buf), 
-                working: FfiConverterOptionTypeFfiConversationWorking.read(from: &buf), 
+                working: FfiConverterOptionTypeClaudeScreensActivity.read(from: &buf), 
                 background: FfiConverterOptionTypeFfiConversationBackground.read(from: &buf), 
                 codexFooter: FfiConverterOptionTypeCodexScreensFooter.read(from: &buf), 
                 liveLook: FfiConverterOptionTypeAgentLiveLook.read(from: &buf)
@@ -6144,7 +5672,7 @@ public struct FfiConverterTypeFfiConversationAgent: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.screen, into: &buf)
         FfiConverterBool.write(value.offerHook, into: &buf)
         FfiConverterOptionTypeFfiConversationDialog.write(value.dialog, into: &buf)
-        FfiConverterOptionTypeFfiConversationWorking.write(value.working, into: &buf)
+        FfiConverterOptionTypeClaudeScreensActivity.write(value.working, into: &buf)
         FfiConverterOptionTypeFfiConversationBackground.write(value.background, into: &buf)
         FfiConverterOptionTypeCodexScreensFooter.write(value.codexFooter, into: &buf)
         FfiConverterOptionTypeAgentLiveLook.write(value.liveLook, into: &buf)
@@ -6249,10 +5777,6 @@ public struct FfiConversationLook: Equatable, Hashable {
     public let following: Bool
     public let hasSession: Bool
     /**
-     * Earlier text came in: the rows before the ones shown changed too.
-     */
-    public let fromStart: Bool
-    /**
      * What Herdr shows of the agent; null while it holds as last given.
      */
     public let live: FfiConversationLive?
@@ -6279,10 +5803,6 @@ public struct FfiConversationLook: Equatable, Hashable {
     public let session: FfiAgentSession?
     public let outbox: [FfiOutboxMessage]
     /**
-     * Counts the changes to the messages on their way.
-     */
-    public let outboxRevision: Int32
-    /**
      * Messages queued at the desk, without those sent from the app.
      */
     public let queued: [String]
@@ -6292,10 +5812,6 @@ public struct FfiConversationLook: Equatable, Hashable {
     public let hasEarlier: Bool
     public let commandOutputs: [AgentCommandOutput]
     public let takenBack: FfiTakenBack?
-    /**
-     * How long to wait before the next look.
-     */
-    public let pauseMs: Int64
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -6309,9 +5825,6 @@ public struct FfiConversationLook: Equatable, Hashable {
         /**
          * A `/new` is being followed; nothing else was looked at.
          */following: Bool, hasSession: Bool, 
-        /**
-         * Earlier text came in: the rows before the ones shown changed too.
-         */fromStart: Bool, 
         /**
          * What Herdr shows of the agent; null while it holds as last given.
          */live: FfiConversationLive?, 
@@ -6330,22 +5843,15 @@ public struct FfiConversationLook: Equatable, Hashable {
          * What the app holds after this look: its next `have`.
          */version: Int64, session: FfiAgentSession?, outbox: [FfiOutboxMessage], 
         /**
-         * Counts the changes to the messages on their way.
-         */outboxRevision: Int32, 
-        /**
          * Messages queued at the desk, without those sent from the app.
          */queued: [String], 
         /**
          * The log goes back further than what was read.
-         */hasEarlier: Bool, commandOutputs: [AgentCommandOutput], takenBack: FfiTakenBack?, 
-        /**
-         * How long to wait before the next look.
-         */pauseMs: Int64) {
+         */hasEarlier: Bool, commandOutputs: [AgentCommandOutput], takenBack: FfiTakenBack?) {
         self.found = found
         self.movedTo = movedTo
         self.following = following
         self.hasSession = hasSession
-        self.fromStart = fromStart
         self.live = live
         self.takeBack = takeBack
         self.earlier = earlier
@@ -6355,12 +5861,10 @@ public struct FfiConversationLook: Equatable, Hashable {
         self.version = version
         self.session = session
         self.outbox = outbox
-        self.outboxRevision = outboxRevision
         self.queued = queued
         self.hasEarlier = hasEarlier
         self.commandOutputs = commandOutputs
         self.takenBack = takenBack
-        self.pauseMs = pauseMs
     }
 
     
@@ -6383,7 +5887,6 @@ public struct FfiConverterTypeFfiConversationLook: FfiConverterRustBuffer {
                 movedTo: FfiConverterOptionTypeFfiConversationTarget.read(from: &buf), 
                 following: FfiConverterBool.read(from: &buf), 
                 hasSession: FfiConverterBool.read(from: &buf), 
-                fromStart: FfiConverterBool.read(from: &buf), 
                 live: FfiConverterOptionTypeFfiConversationLive.read(from: &buf), 
                 takeBack: FfiConverterOptionString.read(from: &buf), 
                 earlier: FfiConverterOptionTypeFfiConversationEarlier.read(from: &buf), 
@@ -6393,12 +5896,10 @@ public struct FfiConverterTypeFfiConversationLook: FfiConverterRustBuffer {
                 version: FfiConverterInt64.read(from: &buf), 
                 session: FfiConverterOptionTypeFfiAgentSession.read(from: &buf), 
                 outbox: FfiConverterSequenceTypeFfiOutboxMessage.read(from: &buf), 
-                outboxRevision: FfiConverterInt32.read(from: &buf), 
                 queued: FfiConverterSequenceString.read(from: &buf), 
                 hasEarlier: FfiConverterBool.read(from: &buf), 
                 commandOutputs: FfiConverterSequenceTypeAgentCommandOutput.read(from: &buf), 
-                takenBack: FfiConverterOptionTypeFfiTakenBack.read(from: &buf), 
-                pauseMs: FfiConverterInt64.read(from: &buf)
+                takenBack: FfiConverterOptionTypeFfiTakenBack.read(from: &buf)
         )
     }
 
@@ -6407,7 +5908,6 @@ public struct FfiConverterTypeFfiConversationLook: FfiConverterRustBuffer {
         FfiConverterOptionTypeFfiConversationTarget.write(value.movedTo, into: &buf)
         FfiConverterBool.write(value.following, into: &buf)
         FfiConverterBool.write(value.hasSession, into: &buf)
-        FfiConverterBool.write(value.fromStart, into: &buf)
         FfiConverterOptionTypeFfiConversationLive.write(value.live, into: &buf)
         FfiConverterOptionString.write(value.takeBack, into: &buf)
         FfiConverterOptionTypeFfiConversationEarlier.write(value.earlier, into: &buf)
@@ -6417,12 +5917,10 @@ public struct FfiConverterTypeFfiConversationLook: FfiConverterRustBuffer {
         FfiConverterInt64.write(value.version, into: &buf)
         FfiConverterOptionTypeFfiAgentSession.write(value.session, into: &buf)
         FfiConverterSequenceTypeFfiOutboxMessage.write(value.outbox, into: &buf)
-        FfiConverterInt32.write(value.outboxRevision, into: &buf)
         FfiConverterSequenceString.write(value.queued, into: &buf)
         FfiConverterBool.write(value.hasEarlier, into: &buf)
         FfiConverterSequenceTypeAgentCommandOutput.write(value.commandOutputs, into: &buf)
         FfiConverterOptionTypeFfiTakenBack.write(value.takenBack, into: &buf)
-        FfiConverterInt64.write(value.pauseMs, into: &buf)
     }
 }
 
@@ -6439,64 +5937,6 @@ public func FfiConverterTypeFfiConversationLook_lift(_ buf: RustBuffer) throws -
 #endif
 @Sendable public func FfiConverterTypeFfiConversationLook_lower(_ value: FfiConversationLook) -> RustBuffer {
     return FfiConverterTypeFfiConversationLook.lower(value)
-}
-
-
-/**
- * The line over the box while the agent works; `ends_in_call`: the log ends
- * in a call still running.
- */
-public struct FfiConversationWorking: Equatable, Hashable {
-    public let activity: ClaudeScreensActivity
-    public let endsInCall: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(activity: ClaudeScreensActivity, endsInCall: Bool) {
-        self.activity = activity
-        self.endsInCall = endsInCall
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension FfiConversationWorking: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFfiConversationWorking: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiConversationWorking {
-        return
-            try FfiConversationWorking(
-                activity: FfiConverterTypeClaudeScreensActivity.read(from: &buf), 
-                endsInCall: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: FfiConversationWorking, into buf: inout [UInt8]) {
-        FfiConverterTypeClaudeScreensActivity.write(value.activity, into: &buf)
-        FfiConverterBool.write(value.endsInCall, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFfiConversationWorking_lift(_ buf: RustBuffer) throws -> FfiConversationWorking {
-    return try FfiConverterTypeFfiConversationWorking.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeFfiConversationWorking_lower(_ value: FfiConversationWorking) -> RustBuffer {
-    return FfiConverterTypeFfiConversationWorking.lower(value)
 }
 
 
@@ -6612,23 +6052,17 @@ public func FfiConverterTypeFfiDocumentCount_lift(_ buf: RustBuffer) throws -> F
 
 
 /**
- * What the apps need about a kind of document, for `agent`.
+ * What the apps need about a kind of document.
  */
 public struct FfiDocumentKindInfo: Equatable, Hashable {
-    public let rawValue: String
-    public let folder: String
     public let canCreate: Bool
     public let namesFile: Bool
-    public let available: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(rawValue: String, folder: String, canCreate: Bool, namesFile: Bool, available: Bool) {
-        self.rawValue = rawValue
-        self.folder = folder
+    public init(canCreate: Bool, namesFile: Bool) {
         self.canCreate = canCreate
         self.namesFile = namesFile
-        self.available = available
     }
 
     
@@ -6647,20 +6081,14 @@ public struct FfiConverterTypeFfiDocumentKindInfo: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiDocumentKindInfo {
         return
             try FfiDocumentKindInfo(
-                rawValue: FfiConverterString.read(from: &buf), 
-                folder: FfiConverterString.read(from: &buf), 
                 canCreate: FfiConverterBool.read(from: &buf), 
-                namesFile: FfiConverterBool.read(from: &buf), 
-                available: FfiConverterBool.read(from: &buf)
+                namesFile: FfiConverterBool.read(from: &buf)
         )
     }
 
     public static func write(_ value: FfiDocumentKindInfo, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.rawValue, into: &buf)
-        FfiConverterString.write(value.folder, into: &buf)
         FfiConverterBool.write(value.canCreate, into: &buf)
         FfiConverterBool.write(value.namesFile, into: &buf)
-        FfiConverterBool.write(value.available, into: &buf)
     }
 }
 
@@ -7415,17 +6843,19 @@ public func FfiConverterTypeFfiLiveSwitchInfo_lift(_ buf: RustBuffer) throws -> 
 
 
 /**
- * A message on its way, with its name in the app.
+ * A message on its way.
  */
 public struct FfiOutboxMessage: Equatable, Hashable {
-    public let message: AgentOutboxMessage
-    public let tag: String?
+    public let id: Int32
+    public let text: String
+    public let state: AgentOutboxState
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(message: AgentOutboxMessage, tag: String?) {
-        self.message = message
-        self.tag = tag
+    public init(id: Int32, text: String, state: AgentOutboxState) {
+        self.id = id
+        self.text = text
+        self.state = state
     }
 
     
@@ -7444,14 +6874,16 @@ public struct FfiConverterTypeFfiOutboxMessage: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiOutboxMessage {
         return
             try FfiOutboxMessage(
-                message: FfiConverterTypeAgentOutboxMessage.read(from: &buf), 
-                tag: FfiConverterOptionString.read(from: &buf)
+                id: FfiConverterInt32.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                state: FfiConverterTypeAgentOutboxState.read(from: &buf)
         )
     }
 
     public static func write(_ value: FfiOutboxMessage, into buf: inout [UInt8]) {
-        FfiConverterTypeAgentOutboxMessage.write(value.message, into: &buf)
-        FfiConverterOptionString.write(value.tag, into: &buf)
+        FfiConverterInt32.write(value.id, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterTypeAgentOutboxState.write(value.state, into: &buf)
     }
 }
 
@@ -7477,15 +6909,13 @@ public func FfiConverterTypeFfiOutboxMessage_lift(_ buf: RustBuffer) throws -> F
  */
 public struct FfiOutboxNow: Equatable, Hashable {
     public let messages: [FfiOutboxMessage]
-    public let revision: Int32
     public let takenBack: FfiTakenBack?
     public let commandOutputs: [AgentCommandOutput]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(messages: [FfiOutboxMessage], revision: Int32, takenBack: FfiTakenBack?, commandOutputs: [AgentCommandOutput]) {
+    public init(messages: [FfiOutboxMessage], takenBack: FfiTakenBack?, commandOutputs: [AgentCommandOutput]) {
         self.messages = messages
-        self.revision = revision
         self.takenBack = takenBack
         self.commandOutputs = commandOutputs
     }
@@ -7507,7 +6937,6 @@ public struct FfiConverterTypeFfiOutboxNow: FfiConverterRustBuffer {
         return
             try FfiOutboxNow(
                 messages: FfiConverterSequenceTypeFfiOutboxMessage.read(from: &buf), 
-                revision: FfiConverterInt32.read(from: &buf), 
                 takenBack: FfiConverterOptionTypeFfiTakenBack.read(from: &buf), 
                 commandOutputs: FfiConverterSequenceTypeAgentCommandOutput.read(from: &buf)
         )
@@ -7515,7 +6944,6 @@ public struct FfiConverterTypeFfiOutboxNow: FfiConverterRustBuffer {
 
     public static func write(_ value: FfiOutboxNow, into buf: inout [UInt8]) {
         FfiConverterSequenceTypeFfiOutboxMessage.write(value.messages, into: &buf)
-        FfiConverterInt32.write(value.revision, into: &buf)
         FfiConverterOptionTypeFfiTakenBack.write(value.takenBack, into: &buf)
         FfiConverterSequenceTypeAgentCommandOutput.write(value.commandOutputs, into: &buf)
     }
@@ -8117,21 +7545,15 @@ public struct FfiTranscript: Equatable, Hashable {
     public let title: String?
     public let entries: [FfiEntry]
     public let run: FfiTranscriptRun
-    public let queued: [String]
-    public let takenBackMessages: Int32
-    public let background: [FfiBackgroundTask]
     public let openCalls: [String]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(agent: FfiTranscriptAgent, title: String?, entries: [FfiEntry], run: FfiTranscriptRun, queued: [String], takenBackMessages: Int32, background: [FfiBackgroundTask], openCalls: [String]) {
+    public init(agent: FfiTranscriptAgent, title: String?, entries: [FfiEntry], run: FfiTranscriptRun, openCalls: [String]) {
         self.agent = agent
         self.title = title
         self.entries = entries
         self.run = run
-        self.queued = queued
-        self.takenBackMessages = takenBackMessages
-        self.background = background
         self.openCalls = openCalls
     }
 
@@ -8155,9 +7577,6 @@ public struct FfiConverterTypeFfiTranscript: FfiConverterRustBuffer {
                 title: FfiConverterOptionString.read(from: &buf), 
                 entries: FfiConverterSequenceTypeFfiEntry.read(from: &buf), 
                 run: FfiConverterTypeFfiTranscriptRun.read(from: &buf), 
-                queued: FfiConverterSequenceString.read(from: &buf), 
-                takenBackMessages: FfiConverterInt32.read(from: &buf), 
-                background: FfiConverterSequenceTypeFfiBackgroundTask.read(from: &buf), 
                 openCalls: FfiConverterSequenceString.read(from: &buf)
         )
     }
@@ -8167,9 +7586,6 @@ public struct FfiConverterTypeFfiTranscript: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.title, into: &buf)
         FfiConverterSequenceTypeFfiEntry.write(value.entries, into: &buf)
         FfiConverterTypeFfiTranscriptRun.write(value.run, into: &buf)
-        FfiConverterSequenceString.write(value.queued, into: &buf)
-        FfiConverterInt32.write(value.takenBackMessages, into: &buf)
-        FfiConverterSequenceTypeFfiBackgroundTask.write(value.background, into: &buf)
         FfiConverterSequenceString.write(value.openCalls, into: &buf)
     }
 }
@@ -9497,72 +8913,6 @@ public func FfiConverterTypeFfiAgentKind_lift(_ buf: RustBuffer) throws -> FfiAg
 
 
 
-public enum FfiBackgroundTaskKind: Equatable, Hashable {
-    
-    case shell
-    case agent
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension FfiBackgroundTaskKind: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeFfiBackgroundTaskKind: FfiConverterRustBuffer {
-    typealias SwiftType = FfiBackgroundTaskKind
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiBackgroundTaskKind {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .shell
-        
-        case 2: return .agent
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: FfiBackgroundTaskKind, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .shell:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .agent:
-            writeInt(&buf, Int32(2))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeFfiBackgroundTaskKind_lift(_ buf: RustBuffer) throws -> FfiBackgroundTaskKind {
-    return try FfiConverterTypeFfiBackgroundTaskKind.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeFfiBackgroundTaskKind_lower(_ value: FfiBackgroundTaskKind) -> RustBuffer {
-    return FfiConverterTypeFfiBackgroundTaskKind.lower(value)
-}
-
-
-
-
 public enum FfiConversationBackground: Equatable, Hashable {
     
     case claude(agents: [ClaudeScreensBackgroundAgent], shells: Int32, titles: [String]
@@ -9731,19 +9081,13 @@ public enum FfiConversationLive: Equatable, Hashable {
     /**
      * Herdr couldn't be asked.
      */
-    case unreachable(reason: String
-    )
+    case unreachable
     case notInstalled
-    /**
-     * `resumes`: a message resumes the session in a new tab.
-     */
-    case notRunning(resumes: Bool
-    )
+    case notRunning
     /**
      * Herdr runs, but no agent there runs this conversation.
      */
-    case running(resumes: Bool
-    )
+    case running
     case agent(agent: FfiConversationAgent
     )
 
@@ -9769,16 +9113,13 @@ public struct FfiConverterTypeFfiConversationLive: FfiConverterRustBuffer {
         
         case 1: return .off
         
-        case 2: return .unreachable(reason: try FfiConverterString.read(from: &buf)
-        )
+        case 2: return .unreachable
         
         case 3: return .notInstalled
         
-        case 4: return .notRunning(resumes: try FfiConverterBool.read(from: &buf)
-        )
+        case 4: return .notRunning
         
-        case 5: return .running(resumes: try FfiConverterBool.read(from: &buf)
-        )
+        case 5: return .running
         
         case 6: return .agent(agent: try FfiConverterTypeFfiConversationAgent.read(from: &buf)
         )
@@ -9795,24 +9136,21 @@ public struct FfiConverterTypeFfiConversationLive: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case let .unreachable(reason):
+        case .unreachable:
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(reason, into: &buf)
-            
+        
         
         case .notInstalled:
             writeInt(&buf, Int32(3))
         
         
-        case let .notRunning(resumes):
+        case .notRunning:
             writeInt(&buf, Int32(4))
-            FfiConverterBool.write(resumes, into: &buf)
-            
         
-        case let .running(resumes):
+        
+        case .running:
             writeInt(&buf, Int32(5))
-            FfiConverterBool.write(resumes, into: &buf)
-            
+        
         
         case let .agent(agent):
             writeInt(&buf, Int32(6))
@@ -10728,79 +10066,6 @@ public func FfiConverterTypeHerdrAgentStatus_lift(_ buf: RustBuffer) throws -> H
 }
 
 
-
-
-public enum HerdrIntegrationState: Equatable, Hashable {
-    
-    case notInstalled
-    case current
-    case outdated
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension HerdrIntegrationState: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeHerdrIntegrationState: FfiConverterRustBuffer {
-    typealias SwiftType = HerdrIntegrationState
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HerdrIntegrationState {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .notInstalled
-        
-        case 2: return .current
-        
-        case 3: return .outdated
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: HerdrIntegrationState, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .notInstalled:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .current:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .outdated:
-            writeInt(&buf, Int32(3))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeHerdrIntegrationState_lift(_ buf: RustBuffer) throws -> HerdrIntegrationState {
-    return try FfiConverterTypeHerdrIntegrationState.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeHerdrIntegrationState_lower(_ value: HerdrIntegrationState) -> RustBuffer {
-    return FfiConverterTypeHerdrIntegrationState.lower(value)
-}
-
-
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -11068,6 +10333,30 @@ fileprivate struct FfiConverterOptionTypeClaudeLiveSettings: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeClaudeScreensActivity: FfiConverterRustBuffer {
+    typealias SwiftType = ClaudeScreensActivity?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeClaudeScreensActivity.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeClaudeScreensActivity.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCodexModelCatalog: FfiConverterRustBuffer {
     typealias SwiftType = CodexModelCatalog?
 
@@ -11156,30 +10445,6 @@ fileprivate struct FfiConverterOptionTypeFfiConversationEarlier: FfiConverterRus
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeFfiConversationEarlier.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypeFfiConversationWorking: FfiConverterRustBuffer {
-    typealias SwiftType = FfiConversationWorking?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeFfiConversationWorking.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeFfiConversationWorking.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -11444,54 +10709,6 @@ fileprivate struct FfiConverterOptionTypeFfiSearchPlace: FfiConverterRustBuffer 
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeFfiSearchPlace.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypeFfiTranscriptAgent: FfiConverterRustBuffer {
-    typealias SwiftType = FfiTranscriptAgent?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeFfiTranscriptAgent.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeFfiTranscriptAgent.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterOptionTypeHerdrIntegrationState: FfiConverterRustBuffer {
-    typealias SwiftType = HerdrIntegrationState?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeHerdrIntegrationState.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeHerdrIntegrationState.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -12039,31 +11256,6 @@ fileprivate struct FfiConverterSequenceTypeFfiAgentSession: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFfiAgentSession.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeFfiBackgroundTask: FfiConverterRustBuffer {
-    typealias SwiftType = [FfiBackgroundTask]
-
-    public static func write(_ value: [FfiBackgroundTask], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeFfiBackgroundTask.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiBackgroundTask] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [FfiBackgroundTask]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeFfiBackgroundTask.read(from: &buf))
         }
         return seq
     }
@@ -12823,20 +12015,6 @@ public func sessionsLive(sessions: [FfiLiveMatchRow], agents: [HerdrAgent], kind
 })
 }
 /**
- * Claude Code's working line in a screen read with its colours.
- * The working line `seconds` after it was read: the verb and its
- * parenthesis ("Processing… (2m 5s · ↓ 9.2k tokens)").
- */
-public func claudeActivityLine(activity: ClaudeScreensActivity, seconds: Int32) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_func_claude_activity_line(
-        FfiConverterTypeClaudeScreensActivity_lower(activity),
-        FfiConverterInt32.lower(seconds),uniffiCallStatus
-    )
-})
-}
-/**
  * The working line's parenthesis `seconds` after it was read.
  */
 public func claudeActivityParenthetical(activity: ClaudeScreensActivity, seconds: Int32) -> String?  {
@@ -12887,17 +12065,6 @@ public func codexOutputIsCommand(text: String) -> Bool  {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_func_codex_output_is_command(
         FfiConverterString.lower(text),uniffiCallStatus
-    )
-})
-}
-/**
- * The row Codex's picker marks as current.
- */
-public func codexPickerCurrent(picker: CodexScreensPicker) -> Int32?  {
-    return try!  FfiConverterOptionInt32.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_func_codex_picker_current(
-        FfiConverterTypeCodexScreensPicker_lower(picker),uniffiCallStatus
     )
 })
 }
@@ -13203,15 +12370,6 @@ public func codexCatalogDisplayName(slug: String, catalog: CodexModelCatalog?) -
     )
 })
 }
-public func codexCatalogEfforts(catalog: CodexModelCatalog, slug: String?) -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_func_codex_catalog_efforts(
-        FfiConverterTypeCodexModelCatalog_lower(catalog),
-        FfiConverterOptionString.lower(slug),uniffiCallStatus
-    )
-})
-}
 /**
  * The catalog the apps saved as JSON (`codex_catalog_to_json`).
  */
@@ -13282,20 +12440,11 @@ public func documentItemPath(summary: AgentDocumentSummary) -> String  {
     )
 })
 }
-public func documentKindClaudeFolder(kind: AgentDocumentKind) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_func_document_kind_claude_folder(
-        FfiConverterTypeAgentDocumentKind_lower(kind),uniffiCallStatus
-    )
-})
-}
-public func documentKindInfo(kind: AgentDocumentKind, agent: FfiAgentKind) -> FfiDocumentKindInfo  {
+public func documentKindInfo(kind: AgentDocumentKind) -> FfiDocumentKindInfo  {
     return try!  FfiConverterTypeFfiDocumentKindInfo_lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_func_document_kind_info(
-        FfiConverterTypeAgentDocumentKind_lower(kind),
-        FfiConverterTypeFfiAgentKind_lower(agent),uniffiCallStatus
+        FfiConverterTypeAgentDocumentKind_lower(kind),uniffiCallStatus
     )
 })
 }
@@ -13462,32 +12611,11 @@ public func startConstants() -> FfiStartConstants  {
     )
 })
 }
-/**
- * The CLI's flags for the options.
- */
-public func startOptionsArguments(options: AgentStartOptions, kind: FfiAgentKind, codex: CodexModelCatalog?) -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_func_start_options_arguments(
-        FfiConverterTypeAgentStartOptions_lower(options),
-        FfiConverterTypeFfiAgentKind_lower(kind),
-        FfiConverterOptionTypeCodexModelCatalog.lower(codex),uniffiCallStatus
-    )
-})
-}
 public func startOptionsCodexPresetLabel(preset: String) -> String?  {
     return try!  FfiConverterOptionString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_func_start_options_codex_preset_label(
         FfiConverterString.lower(preset),uniffiCallStatus
-    )
-})
-}
-public func startOptionsEfforts(kind: FfiAgentKind) -> [String]  {
-    return try!  FfiConverterSequenceString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_muxview_ffi_fn_func_start_options_efforts(
-        FfiConverterTypeFfiAgentKind_lower(kind),uniffiCallStatus
     )
 })
 }
@@ -13870,9 +12998,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_sessions_live() != 15513) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_func_claude_activity_line() != 45682) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_muxview_ffi_checksum_func_claude_activity_parenthetical() != 60724) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13886,9 +13011,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_func_codex_output_is_command() != 55733) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_func_codex_picker_current() != 15031) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_func_codex_picker_index_of() != 35997) {
@@ -13969,9 +13091,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_codex_catalog_display_name() != 7637) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_func_codex_catalog_efforts() != 56037) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_muxview_ffi_checksum_func_codex_catalog_from_json() != 37593) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13993,10 +13112,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_document_item_path() != 5307) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_func_document_kind_claude_folder() != 8271) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_func_document_kind_info() != 29561) {
+    if (uniffi_muxview_ffi_checksum_func_document_kind_info() != 32713) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_func_documents_list_command() != 7619) {
@@ -14044,13 +13160,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_start_constants() != 1832) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_func_start_options_arguments() != 60312) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_muxview_ffi_checksum_func_start_options_codex_preset_label() != 49632) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_func_start_options_efforts() != 26949) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_func_start_options_efforts_for() != 58408) {
@@ -14134,10 +13244,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_transcript_step_headings() != 48876) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_add() != 46847) {
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_add() != 40619) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_add_waiting() != 2956) {
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_add_waiting() != 19427) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_follow_fresh_thread() != 42207) {
@@ -14161,9 +13271,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_outbox() != 48021) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_pause_ms() != 57747) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_command_output() != 9360) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14171,9 +13278,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_sent() != 43066) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_session_id() != 26565) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_set_switching() != 59395) {
@@ -14194,13 +13298,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_want_earlier() != 7101) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_closed_idle() != 29517) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_forget_closed_idle() != 23225) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_note_closed_idle() != 14779) {
+    if (uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_install_integration() != 34448) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagenthostmemory_note_started() != 9120) {
@@ -14251,9 +13349,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_completion_files() != 34284) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffiagentremote_dialog() != 51517) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_focus() != 15750) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14261,12 +13356,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_input_box() != 44013) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_method_ffiagentremote_install_integration() != 59605) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_method_ffiagentremote_integration_state() != 38371) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_live_look() != 57722) {
@@ -14305,9 +13394,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_read_recent() != 26705) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffiagentremote_report() != 53873) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_restart() != 43412) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14324,9 +13410,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_send_keys() != 64574) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_method_ffiagentremote_session() != 39010) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_session_after_new() != 42062) {
@@ -14368,22 +13451,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_copy() != 7002) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_gap() != 50789) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_header() != 11054) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_set() != 35586) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_set_body() != 17521) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_set_gap() != 33015) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_set_header() != 49253) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_text() != 10648) {
@@ -14392,16 +13463,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffifrontmatterdocument_value() != 41817) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_agent() != 1921) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy() != 53559) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_duplicate() != 6222) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_entries() != 14497) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_feed() != 26375) {
@@ -14413,13 +13478,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_has_conversation() != 28218) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_run() != 7616) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_snapshot() != 45444) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_title() != 10867) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_constructor_ffiagentconversation_new() != 35865) {
@@ -14431,10 +13490,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_constructor_ffiagentremote_new() != 5586) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_constructor_ffifrontmatterdocument_from_text() != 38241) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_muxview_ffi_checksum_constructor_ffifrontmatterdocument_new() != 64247) {
+    if (uniffi_muxview_ffi_checksum_constructor_ffifrontmatterdocument_new() != 43474) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_constructor_ffitranscriptscanner_new() != 7682) {

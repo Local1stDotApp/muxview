@@ -116,42 +116,10 @@ public struct SessionTranscript: Equatable, Sendable {
         }
     }
 
-    /// Work Claude Code started in the background (a shell command, an
-    /// agent) that has not reported back yet.
-    public struct BackgroundTask: Equatable, Sendable {
-        public enum Kind: Equatable, Sendable {
-            case shell
-            case agent
-        }
-
-        public let id: String
-        public let kind: Kind
-        /// The call's own description ("Run the full test suite"); may be empty.
-        public let title: String
-
-        public init(id: String, kind: Kind, title: String) {
-            self.id = id
-            self.kind = kind
-            self.title = title
-        }
-    }
-
     public let agent: Agent
     public let title: String?
     public let entries: [Entry]
     public let run: Run
-    /// Messages sent while the agent was busy that it holds for later, oldest
-    /// first. Claude Code logs them as they arrive and writes them into the
-    /// conversation once it reads them.
-    public let queued: [String]
-    /// The person's messages Claude Code took back so far (stopped before
-    /// an answer, or rewound), which are no longer in `entries`. A message
-    /// that replaces one sits where the taken-back one was.
-    public let takenBackMessages: Int
-    /// Background work started and not yet reported back, oldest first. The
-    /// log cannot tell a task that died with an earlier process from one
-    /// that runs; Claude Code's screen can (`ClaudeScreens.background`).
-    public let background: [BackgroundTask]
     /// The calls the log holds without their result, by id: under way, or
     /// cut off with the process that made them. Claude Code writes most
     /// calls when they end, with their result (2.1.333), and some as they
@@ -159,17 +127,11 @@ public struct SessionTranscript: Equatable, Sendable {
     /// is done (`toolsUnderWay`).
     public let openCalls: Set<String>
 
-    public init(
-        agent: Agent, title: String?, entries: [Entry], run: Run = Run(), queued: [String] = [],
-        takenBackMessages: Int = 0, background: [BackgroundTask] = [], openCalls: Set<String> = []
-    ) {
+    public init(agent: Agent, title: String?, entries: [Entry], run: Run = Run(), openCalls: Set<String> = []) {
         self.agent = agent
         self.title = title
         self.entries = entries
         self.run = run
-        self.queued = queued
-        self.takenBackMessages = takenBackMessages
-        self.background = background
         self.openCalls = openCalls
     }
 
@@ -276,12 +238,6 @@ public struct SessionTranscriptScanner {
     private var native = FfiTranscriptScanner()
 
     public init() {}
-
-    /// The conversation's entries so far.
-    public var entries: [SessionTranscript.Entry] { native.entries().map(SessionTranscript.Entry.init) }
-    public var title: String? { native.title() }
-    public var agent: SessionTranscript.Agent? { native.agent().map(SessionTranscript.Agent.init) }
-    public var run: SessionTranscript.Run { SessionTranscript.Run(native.run()) }
 
     public var hasConversation: Bool { native.hasConversation() }
 

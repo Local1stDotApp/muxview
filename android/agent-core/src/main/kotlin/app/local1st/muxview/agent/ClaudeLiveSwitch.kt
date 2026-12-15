@@ -7,8 +7,6 @@ data class ClaudeLiveSettings(
     val mode: String,
     /** Null when Claude Code shows no effort (automatic). */
     val effort: String?,
-    /** What runs in the background. */
-    val background: ClaudeScreens.Background = ClaudeScreens.Background.NONE,
 )
 
 /**
@@ -32,8 +30,7 @@ sealed interface ClaudeSwitchOutcome {
  * Changing a running Claude Code session from the phone, with the keys a
  * person uses at the desk (see [ClaudeScreens]). Nothing is written: the
  * pickers' `s` key applies a pick to this session only, and Shift+Tab never
- * saves. Every call blocks; run it on `Dispatchers.IO`. Mirrors the
- * `AgentRemote` extension in `ClaudeLiveSwitch.swift` on iOS.
+ * saves. Every call blocks; run it on `Dispatchers.IO`.
  *
  * Errors are [HerdrError]s with these codes, or Herdr's own; the screen puts
  * them in words.

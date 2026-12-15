@@ -19,10 +19,6 @@ final class GrokAgyTests: XCTestCase {
         XCTAssertEqual(AgentKind.agy.instructionsPath(home: agy.path), "/home/dev/.gemini/GEMINI.md")
         XCTAssertEqual(AgentKind.grok.settingsFileName, "config.toml")
         XCTAssertEqual(AgentKind.agy.settingsFileName, "settings.json")
-        XCTAssertTrue(AgentDocumentKind.subagent.available(for: .grok))
-        XCTAssertTrue(AgentDocumentKind.rule.available(for: .grok))
-        XCTAssertFalse(AgentDocumentKind.memory.available(for: .grok))
-        XCTAssertFalse(AgentDocumentKind.subagent.available(for: .agy))
     }
 
     // MARK: - Logs

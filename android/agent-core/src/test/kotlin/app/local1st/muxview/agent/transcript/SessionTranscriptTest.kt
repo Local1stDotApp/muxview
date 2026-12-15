@@ -45,7 +45,6 @@ class SessionTranscriptTest {
             """{"type":"queue-operation","operation":"enqueue","timestamp":"2026-10-22T04:28:53.400Z","sessionId":"s","content":"<task-notification>\nBackground job done\n</task-notification>"}""",
         )
         val queuedNow = SessionTranscript.parse(start.joinToString("\n"))!!
-        assertEquals(listOf("Also run the tests", "<task-notification>\nBackground job done\n</task-notification>"), queuedNow.queued)
         assertEquals(listOf("Fix the build"), queuedNow.entries.filter { it.kind == Kind.User }.map { it.text })
 
         val read = start + listOf(
@@ -61,17 +60,10 @@ class SessionTranscriptTest {
             """{"type":"user","message":{"role":"user","content":"And push it"}}""",
         )
         val transcript = SessionTranscript.parse(read.joinToString("\n"))!!
-        assertEquals(emptyList<String>(), transcript.queued)
         assertEquals(
             listOf("Fix the build", "Also run the tests", "And push it"),
             transcript.entries.filter { it.kind == Kind.User }.map { it.text },
         )
-
-        // Taking the queue back to edit it empties it.
-        val popped = SessionTranscript.parse(
-            (start + """{"type":"queue-operation","operation":"popAll","sessionId":"s","content":"Also run the tests"}""").joinToString("\n"),
-        )!!
-        assertEquals(emptyList<String>(), popped.queued)
     }
 
     @Test

@@ -7,16 +7,16 @@ import app.local1st.muxview.ffi.herdrConstants
 import app.local1st.muxview.ffi.herdrSanitizeSessionName
 
 /** What Herdr says an agent is doing. */
-enum class HerdrAgentStatus(val rawValue: String) {
-    IDLE("idle"),
-    WORKING("working"),
+enum class HerdrAgentStatus {
+    IDLE,
+    WORKING,
 
     /** Waiting at an approval or question dialog. */
-    BLOCKED("blocked"),
+    BLOCKED,
 
     /** Finished a turn nobody has looked at yet. */
-    DONE("done"),
-    UNKNOWN("unknown"),
+    DONE,
+    UNKNOWN,
     ;
 
     /** The agent is at its prompt and takes a message. */
@@ -94,9 +94,6 @@ data class HerdrAgent(
     /** The same agent in another state: a Codex waiting at a picker Herdr reads as idle is shown as waiting. */
     fun withStatus(status: HerdrAgentStatus): HerdrAgent = copy(status = status)
 
-    /** What `herdr agent …` commands take: the name when there is one. */
-    val target: String get() = name ?: paneId
-
     val kind: AgentKind? get() = agent?.let(AgentKind::fromRawValue)
 
     /**
@@ -123,12 +120,6 @@ class HerdrError(val code: String, override val message: String) : Exception(mes
     }
 }
 
-enum class HerdrIntegrationState {
-    NOT_INSTALLED,
-    CURRENT,
-    OUTDATED,
-}
-
 /**
  * One Herdr session on a server: the one a plain `herdr` at the desk uses, or
  * another an agent runs in. Muxview's Rust core builds and runs Herdr's
@@ -145,15 +136,14 @@ class HerdrCLI(session: String = HERDR_DEFAULT_SESSION) {
 
     companion object {
         /**
-         * `SshTerminalRecovery.defaultSessionName` on iOS: the session tmux and
-         * Zellij attach unless the location names another. Not Herdr's.
+         * The session tmux and Zellij attach unless the location names another.
+         * Not Herdr's.
          */
         val DEFAULT_SESSION_NAME: String get() = herdrCoreConstants.defaultSessionName
 
         /**
-         * The session a plain `herdr` attaches (`HerdrCLI.defaultSession` on
-         * iOS). XFiles uses it too, so the desk, the phone and the agent apps
-         * all see the same workspaces and agents.
+         * The session a plain `herdr` attaches. XFiles uses it too, so the desk,
+         * the phone and the agent apps all see the same workspaces and agents.
          */
         val HERDR_DEFAULT_SESSION: String get() = herdrCoreConstants.herdrDefaultSession
 
@@ -170,10 +160,8 @@ class HerdrCLI(session: String = HERDR_DEFAULT_SESSION) {
         ): List<String> = herdrAgentArguments(kind.toFfi(), resume, options.toFfi(), newSessionId)
 
         /**
-         * `HerdrCLI.sanitizeSessionName` on iOS
-         * (`apple/Sources/MuxviewCore/Agents/HerdrCLI.swift`): lowercase
-         * letters, digits, `-` and `_` only, so the name is safe unquoted in a
-         * shell command.
+         * Lowercase letters, digits, `-` and `_` only, so the name is safe
+         * unquoted in a shell command.
          */
         fun sanitizeSessionName(raw: String, fallback: String = "session", maxLength: Int = 32): String =
             herdrSanitizeSessionName(raw, fallback, maxLength)

@@ -176,7 +176,6 @@ import app.local1st.muxview.agent.HerdrAgent
 import app.local1st.muxview.agent.HerdrCLI
 import app.local1st.muxview.agent.HerdrAgentStatus
 import app.local1st.muxview.agent.HerdrError
-import app.local1st.muxview.agent.HerdrIntegrationState
 import app.local1st.muxview.agent.transcript.SessionTranscript
 import app.local1st.muxview.agent.transcript.TranscriptSearch
 import app.local1st.muxview.agent.transcript.ToolOutput
@@ -308,11 +307,7 @@ internal fun AgentSessionScreen(
     val awaitingNew = newConversationAtMs
     var session by remember { mutableStateOf(initialSession) }
     var agent by remember { mutableStateOf(initialAgent) }
-    // With its Herdr session: pane ids repeat across sessions.
-    val openedAgentId = remember { initialAgent?.id }
-    // When the screen opened, to look for a new Codex log no older than that,
-    // and the log of a Codex started from here once found in its sessions folder.
-    val openedUptime = remember { android.os.SystemClock.elapsedRealtime() }
+    // The log of a Codex started from here, once found in its sessions folder.
     var discoveredId by remember { mutableStateOf<String?>(null) }
     // When a message was last sent from here.
     var lastSentAt by remember { mutableStateOf<Long?>(null) }
@@ -322,12 +317,8 @@ internal fun AgentSessionScreen(
     // the agent's screen is mirrored, and a sent message shows there.
     val readsLog = (session?.id ?: agent?.sessionId?.lowercase()?.takeIf { it != cleared } ?: followedId ?: discoveredId) != null ||
         awaitingNew != null
-    // What a resting Codex's screen showed on the last look: how many commands
-    // it runs in the background, and whether it waits at a picker Herdr reads as
-    // idle (shown as its question).
-    var codexBackground by remember { mutableIntStateOf(0) }
-    // The commands Codex's `/ps` last listed, shown while their count holds.
-    var codexBackgroundCommands by remember { mutableStateOf(emptyList<String>()) }
+    // What the agent still runs in the background, as the last look found it.
+    var background by remember { mutableStateOf<AgentConversation.Background?>(null) }
     // What slash commands sent from here printed, read off Codex's screen
     // (Codex keeps none of it in its log): where each goes in the log (the
     // number of entries it had when the command went), the command, and its
@@ -342,7 +333,7 @@ internal fun AgentSessionScreen(
     // given, then the agent at work.
     val initialFirstId = remember {
         if (startedWith != null && (initialSession?.id ?: initialAgent?.sessionId) != null) {
-            conversation.addWaiting(startedWith).first
+            conversation.addWaiting(startedWith)
         } else {
             null
         }
@@ -519,10 +510,8 @@ internal fun AgentSessionScreen(
     val earlierWaiters = remember { ArrayList<() -> Unit>() }
     // Text to find once the conversation shows: the session was opened from a search.
     var findOnOpen by remember { mutableStateOf(find) }
-    // Herdr's session hook on the server, read the first time a bare screen shows;
-    // null before that, or when the server does not say.
-    var integration by remember { mutableStateOf<HerdrIntegrationState?>(null) }
-    var integrationChecked by remember { mutableStateOf(false) }
+    // Herdr's session hook would tie this terminal to its log.
+    var offersHook by remember { mutableStateOf(false) }
     var installingLink by remember { mutableStateOf(false) }
     var askingLink by remember { mutableStateOf(false) }
     var linkDone by remember { mutableStateOf(false) }
@@ -605,17 +594,12 @@ internal fun AgentSessionScreen(
         screenText = live.screen.orEmpty()
         val working = live.working
         if (working != null) {
-            screenWorking = working.activity to System.currentTimeMillis()
+            screenWorking = working to System.currentTimeMillis()
         } else if (live.status != HerdrAgentStatus.WORKING) {
             screenWorking = null
         }
-        if (context.kind == AgentKind.CODEX) {
-            // Codex's line over its box, and the commands its `/ps` named; none
-            // once its background terminals end.
-            val background = live.background as? AgentConversation.Background.Codex
-            codexBackground = background?.shells ?: 0
-            codexBackgroundCommands = background?.commands.orEmpty()
-        }
+        background = live.background
+        offersHook = live.offerHook
         live.codexFooter?.let { read ->
             // Noted once two looks agree: Codex redraws it in steps after a Plan mode change.
             val run = transcript?.run
@@ -637,7 +621,8 @@ internal fun AgentSessionScreen(
         sideQuestion = null
         screenText = ""
         screenWorking = null
-        codexBackground = 0
+        background = null
+        offersHook = false
         if (answerLanded && lookedAt > answerLandedAt) {
             answerLanded = false
             answerQueued = false
@@ -698,8 +683,8 @@ internal fun AgentSessionScreen(
                 showNoAgent(lookedAt)
             }
             // Herdr couldn't be asked: what shows stays.
-            is AgentConversation.Live.Unreachable -> Unit
-            AgentConversation.Live.Off, is AgentConversation.Live.NotRunning, is AgentConversation.Live.Running -> {
+            AgentConversation.Live.Unreachable -> Unit
+            AgentConversation.Live.Off, AgentConversation.Live.NotRunning, AgentConversation.Live.Running -> {
                 context.herdrMissing = false
                 showNoAgent(lookedAt)
             }
@@ -754,28 +739,25 @@ internal fun AgentSessionScreen(
     // A reader at the end stays at the end as the reply arrives, as a sent
     // message shows, and as the working line comes and goes: title, rows,
     // sent messages, working line, end. Not while Find shows a match.
-    // Under it, what Claude Code still runs in the background, as its screen
-    // last showed it, with the log's words for the shell commands. The log
-    // alone cannot tell work that died with an earlier process from work that runs.
-    val backgroundLines: List<String>? = run {
-        if (context.kind == AgentKind.CODEX) {
+    // Under it, what the agent still runs in the background, as its screen last showed it.
+    val backgroundLines: List<String>? = when (val work = background) {
+        null -> null
+        is AgentConversation.Background.Codex -> {
             // Codex's line over its box: "1 background terminal running". Its
             // `/ps` names them; sent from here, its list is read off the screen.
-            if (agent == null || codexBackground == 0) return@run null
-            val count = resources.getString(R.string.agent_background_shells, codexBackground)
-            if (codexBackgroundCommands.size != codexBackground) {
-                return@run listOf(count, resources.getString(R.string.agent_codex_background_hint))
-            }
-            return@run listOf(count + " · " + codexBackgroundCommands.joinToString(", "))
+            val count = resources.getString(R.string.agent_background_shells, work.shells)
+            work.commands?.let { listOf(count + " · " + it.joinToString(", ")) }
+                ?: listOf(count, resources.getString(R.string.agent_codex_background_hint))
         }
-        val work = footer?.background?.takeIf { it.count > 0 }
-        if (agent == null || context.kind != AgentKind.CLAUDE || work == null) return@run null
-        val lines = work.agents.map { listOfNotNull(it.name, it.activity.takeIf(String::isNotEmpty), it.elapsed).joinToString(" · ") }
-        if (work.shells == 0) return@run lines
-        val titles = transcript?.background.orEmpty()
-            .filter { it.kind == SessionTranscript.BackgroundTask.Kind.SHELL && it.title.isNotEmpty() }.map { it.title }
-        val count = resources.getString(R.string.agent_background_shells, work.shells)
-        lines + (if (titles.isEmpty()) count else count + " · " + titles.joinToString(", "))
+        is AgentConversation.Background.Claude -> {
+            val lines = work.agents.map { listOfNotNull(it.name, it.activity.takeIf(String::isNotEmpty), it.elapsed).joinToString(" · ") }
+            val count = resources.getString(R.string.agent_background_shells, work.shells)
+            when {
+                work.shells == 0 -> lines
+                work.titles.isEmpty() -> lines + count
+                else -> lines + (count + " · " + work.titles.joinToString(", "))
+            }
+        }
     }
     // The working line and the background block come after the sent messages.
     LaunchedEffect(entries.size, outgoing.size, workingNow, backgroundLines?.size) {
@@ -917,7 +899,6 @@ internal fun AgentSessionScreen(
                 val memory = AgentHostMemory.of(context.remote.host)
                 memory.noteStarted(started.id)
                 memory.opened(context.kind, known.id, started)
-                memory.forgetClosedIdle(context.kind, known.id)
                 context.forgetClosedIdle(known.id)
                 // A tab was just opened: a good moment to close the idle ones.
                 scope.launch(Dispatchers.IO) { context.closeIdleTabs(setOf(started.id, known.id), force = true) }
@@ -933,7 +914,7 @@ internal fun AgentSessionScreen(
         val text = message.trim()
         if (text.isEmpty()) return
         completion.dropSuggestion()
-        val id = if (readsLog) conversation.addWaiting(text).first else null
+        val id = if (readsLog) conversation.addWaiting(text) else null
         syncOutgoing()
         firstMessageId = id
         firstMessage = text
@@ -981,7 +962,7 @@ internal fun AgentSessionScreen(
         // field stays free for the next one.
         // A message Claude Code took back stays out until this one is in the log;
         // a command whose output was being read gives way to it.
-        val id = if (readsLog) conversation.add(text).first else null
+        val id = if (readsLog) conversation.add(text) else null
         if (id != null) lastSentAt = System.currentTimeMillis()
         syncOutgoing()
         setMessage("")
@@ -1118,13 +1099,6 @@ internal fun AgentSessionScreen(
         }
     }
 
-    // Whether Claude Code's screen is read on the polls: the log says work went
-    // to the background, or the screen still showed some.
-    fun watchesBackground(): Boolean {
-        if (agent == null || context.kind != AgentKind.CLAUDE) return false
-        return !transcript?.background.isNullOrEmpty() || (footer?.background?.count ?: 0) > 0
-    }
-
     // ---- A running Codex: its footer ----
 
     // Codex's footer as last read, while no answer in the log has come since.
@@ -1196,8 +1170,8 @@ internal fun AgentSessionScreen(
             // Opened on a running Codex: its footer names the model as Codex does.
             refreshCodexFooter()
         }
-        if (live == null || context.kind != AgentKind.CLAUDE || live.status == HerdrAgentStatus.BLOCKED) return@LaunchedEffect
-        if (ended || (polls % 2 == 0 && watchesBackground())) readFooter(periodic = true)
+        // The mode may have been changed at the desk while the turn ran.
+        if (ended && live != null && context.kind == AgentKind.CLAUDE) readFooter(periodic = true)
     }
 
     // A Claude Code that came up (opened, continued, restarted) may run in another mode
@@ -2042,11 +2016,9 @@ internal fun AgentSessionScreen(
         null
     } else if (shownWorking != null) {
         val (line, readAt) = shownWorking
-        // What the terminal draws under a call still running shows with it.
-        val endsInCall = transcript?.entries?.lastOrNull()?.kind is SessionTranscript.Entry.Kind.Tool
         Activity(
             line.verb, line.parenthetical(((now - readAt) / 1000).toInt()), separator = " ", notes = line.notes,
-            progress = if (endsInCall) line.progress else emptyList(),
+            progress = line.progress,
             // Every step the terminal draws over its line, as long as it draws it: a call that
             // has come back stays there until something follows it, as at the desk.
             steps = line.steps, spinner = context.kind,
@@ -2069,18 +2041,6 @@ internal fun AgentSessionScreen(
     val cardText = side?.text ?: dialogText
     val canContinue = agent == null && session?.cwd != null && context.canStart
     val resumes = resumesOnSend()
-
-    // The hook state is read the first time it could matter: a bare screen of a running agent.
-    val bareScreen = transcript?.entries.isNullOrEmpty() && screenText.isNotEmpty() && agent != null
-    LaunchedEffect(bareScreen) {
-        // herdr-core and Rex have no hooks to ask about.
-        if (bareScreen && !integrationChecked && agent?.knownByProcess != true) {
-            integration = withContext(Dispatchers.IO) {
-                runCatching { context.remote.integrationState(context.kind) }.getOrNull()
-            }
-            integrationChecked = true
-        }
-    }
 
     if (askingLink) {
         // The whole conversation needs Herdr's hook, which changes the agent's own
@@ -2107,11 +2067,11 @@ internal fun AgentSessionScreen(
                         installingLink = true
                         scope.launch {
                             val failure = withContext(Dispatchers.IO) {
-                                runCatching { context.remote.installIntegration(context.kind) }.exceptionOrNull()
+                                runCatching { AgentHostMemory.of(context.remote.host).installIntegration(context.kind) }.exceptionOrNull()
                             }
                             installingLink = false
                             if (failure == null) {
-                                integration = HerdrIntegrationState.CURRENT
+                                offersHook = false
                                 linkDone = true
                             } else {
                                 error = failure.message
@@ -2838,17 +2798,7 @@ internal fun AgentSessionScreen(
                 // already shows the part of it that matters.
                 screenText.isNotEmpty() && !(blocked && dialogText.isNotEmpty()) -> Column(Modifier.fillMaxSize().padding(top = top)) {
                     ScreenHeader(
-                        // A Codex started here is being matched to its log, and read once
-                        // found; the hook is no answer to that, so it is not offered for
-                        // the first minute.
-                        // Grok Build and the Antigravity CLI are tied to their logs through
-                        // their processes (Muxview's core reads it off them); no hook is offered for them,
-                        // nor in herdr-core or Rex, which have no hooks.
-                        offer = agent != null && !(context.kind == AgentKind.CODEX && openedAgentId != null &&
-                            android.os.SystemClock.elapsedRealtime() - openedUptime < 60_000) &&
-                            (context.kind == AgentKind.CLAUDE || context.kind == AgentKind.CODEX) && agent?.knownByProcess != true &&
-                            (integration == HerdrIntegrationState.NOT_INSTALLED ||
-                            integration == HerdrIntegrationState.OUTDATED),
+                        offer = offersHook,
                         installing = installingLink,
                         onOffer = { askingLink = true },
                     )

@@ -67,8 +67,6 @@ class AgentRemote(val host: AgentHost) {
 
     // ---- The server and its sessions ----
 
-    fun probe(): List<AgentHome> = probeServer().homes
-
     /** The agents' folders, and whether Rex is installed. */
     fun probeServer(): AgentServer = core { it.probeServer() }.toServer()
 
@@ -80,9 +78,6 @@ class AgentRemote(val host: AgentHost) {
      */
     fun sessions(home: AgentHome, known: Map<String, AgentSession> = emptyMap(), firstPage: Int = 20): List<AgentSession> =
         core { remote -> remote.sessions(home.toFfi(), known.mapValues { it.value.toFfi() }, firstPage) }.map { it.toSession() }
-
-    /** One session's log, or null while the agent has not written it yet. */
-    fun session(home: AgentHome, id: String): AgentSession? = core { it.session(home.toFfi(), id) }?.toSession()
 
     /** Fills in titles for [wanted], e.g. the rows that scrolled into view. */
     fun withDetails(sessions: List<AgentSession>, wanted: List<AgentSession>): List<AgentSession> =
@@ -97,12 +92,6 @@ class AgentRemote(val host: AgentHost) {
 
     /** The models Codex or Grok Build lists in `/model`, from the list it keeps in its folder; null where it has not fetched one. */
     fun codexModels(home: AgentHome): CodexModelCatalog? = core { it.codexModels(home.toFfi()) }?.toCatalog()
-
-    fun integrationState(kind: AgentKind): HerdrIntegrationState? = core { it.integrationState(kind.toFfi()) }?.toState()
-
-    fun installIntegration(kind: AgentKind) {
-        core { it.installIntegration(kind.toFfi()) }
-    }
 
     /**
      * Uploads files for a message and returns their paths, in order: to `/tmp`,
@@ -170,13 +159,6 @@ class AgentRemote(val host: AgentHost) {
         core { it.sendKeys(agent.toFfi(), keys) }
     }
 
-    /**
-     * The dialog a blocked agent shows, as its terminal draws it. Codex's
-     * question tool ("Question 1/1") opens at its question, without the message
-     * it answers.
-     */
-    fun dialog(agent: HerdrAgent): String = core { it.dialog(agent.toFfi()) }
-
     fun screen(agent: HerdrAgent): String = core { it.screen(agent.toFfi()) }
 
     /**
@@ -203,14 +185,6 @@ class AgentRemote(val host: AgentHost) {
         prompt: String? = null,
         options: AgentStartOptions = AgentStartOptions(),
     ): HerdrAgent = core { it.start(kind.toFfi(), cwd, label, resume, prompt, options.toFfi()) }.toAgent()
-
-    /**
-     * Tells Herdr which session an agent runs, as its hook would; the app
-     * knows it once it found the log. Herdr's own state, no file changes.
-     */
-    fun report(agent: HerdrAgent, kind: AgentKind, sessionId: String, startSource: String? = null) {
-        core { it.report(agent.toFfi(), kind.toFfi(), sessionId, startSource) }
-    }
 
     /**
      * Closes the tabs XFiles opened whose agents have sat idle past their

@@ -56,9 +56,6 @@ final class CodexGapsTests: XCTestCase {
 
     func testCodexMemoriesAsDocuments() {
         let home = AgentHome(kind: .codex, path: "/home/dev/.codex", binaryInstalled: true)
-        XCTAssertTrue(AgentDocumentKind.memory.available(for: .codex))
-        XCTAssertEqual(AgentDocumentKind.memory.folder(for: .codex), "memories")
-        XCTAssertEqual(AgentDocumentKind.memory.folder(for: .claude), "projects")
         let command = AgentDocuments.listCommand(kind: .memory, home: home)
         XCTAssertTrue(command.contains("/home/dev/.codex/memories"))
         let root = "/home/dev/.codex/memories"

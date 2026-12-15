@@ -4,8 +4,7 @@ import MuxviewFFI
 /// Completion in the message box, as the CLIs complete what is typed into
 /// their own: `/` at the start of a message offers the agent's commands, and
 /// `@` before a word offers files and folders in the session's folder.
-/// Mirrors `AgentCompletion` on Android; spec/completion/cases.json holds the
-/// samples both run.
+/// Muxview's Rust core does it; spec/completion/cases.json holds its samples.
 ///
 /// The CLI's own box is never typed into to ask it: the person's half-typed
 /// words would show at the desk, and every key would cost a round trip. The

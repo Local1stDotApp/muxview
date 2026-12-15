@@ -2,8 +2,6 @@ package app.local1st.muxview.agent.transcript
 
 import app.local1st.muxview.agent.AgentLogReader
 import app.local1st.muxview.agent.HerdrError
-import app.local1st.muxview.ffi.FfiBackgroundTask
-import app.local1st.muxview.ffi.FfiBackgroundTaskKind
 import app.local1st.muxview.ffi.FfiEntry
 import app.local1st.muxview.ffi.FfiEntryKind
 import app.local1st.muxview.ffi.FfiEntryReply
@@ -31,15 +29,6 @@ internal fun FfiTranscriptAgent.toAgent(): SessionTranscript.Agent = when (this)
 
 internal fun FfiTranscriptRun.toRun(): SessionTranscript.Run =
     SessionTranscript.Run(model, effort, permissionMode, promptAtMillis)
-
-private fun FfiBackgroundTask.toTask(): SessionTranscript.BackgroundTask = SessionTranscript.BackgroundTask(
-    id = id,
-    kind = when (kind) {
-        FfiBackgroundTaskKind.SHELL -> SessionTranscript.BackgroundTask.Kind.SHELL
-        FfiBackgroundTaskKind.AGENT -> SessionTranscript.BackgroundTask.Kind.AGENT
-    },
-    title = title,
-)
 
 internal fun SessionTranscript.Entry.toFfi(): FfiEntry = FfiEntry(
     kind = when (val kind = kind) {
@@ -84,9 +73,6 @@ internal fun FfiTranscript.toTranscript(entries: List<SessionTranscript.Entry> =
         title = title,
         entries = entries,
         run = run.toRun(),
-        queued = queued,
-        takenBackMessages = takenBackMessages,
-        background = background.map { it.toTask() },
         openCalls = openCalls.toCollection(LinkedHashSet()),
     )
 

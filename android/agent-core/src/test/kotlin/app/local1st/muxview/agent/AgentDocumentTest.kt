@@ -31,7 +31,6 @@ class AgentDocumentTest {
         assertEquals("Bash(git log:*)", document.value("allowed-tools"))
         assertNull("A map is not a single value", document.value("metadata"))
         assertNull(document.value("license"))
-        assertEquals("\n", document.gap)
         assertEquals("The form starts at the text", "# Release notes\n\nList user-visible changes only.", document.body)
         assertEquals("Reading and writing back changes nothing", skill, document.text)
     }
@@ -39,23 +38,19 @@ class AgentDocumentTest {
     @Test
     fun theBlankLinesAfterTheFrontMatterAreKeptOutOfTheForm() {
         val crlf = AgentFrontmatterDocument(text = "---\r\nname: x\r\n---\r\n\r\nBody\r\n")
-        assertEquals("\r\n", crlf.gap)
         assertEquals("Body\r\n", crlf.body)
         crlf.body = "New\r\n"
         assertEquals("---\r\nname: x\r\n---\r\n\r\nNew\r\n", crlf.text)
 
         val blank = AgentFrontmatterDocument(text = "---\nname: x\n---\n\n")
-        assertEquals("\n", blank.gap)
         assertEquals("", blank.body)
         assertEquals("---\nname: x\n---\n\n", blank.text)
 
         val indented = AgentFrontmatterDocument(text = "---\nname: x\n---\n \t\n    code\n")
-        assertEquals(" \t\n", indented.gap)
         assertEquals("A line's own indent stays", "    code\n", indented.body)
 
         val plain = AgentFrontmatterDocument(text = "\n\nA note.\n")
-        assertNull(plain.header)
-        assertEquals("\n\n", plain.gap)
+        assertNull(plain.value("name"))
         assertEquals("A note.\n", plain.body)
         assertEquals("\n\nA note.\n", plain.text)
 
@@ -91,7 +86,7 @@ class AgentDocumentTest {
         assertEquals("Use this skill whenever the user wants to do anything with PDFs.\nNot for images.", document.value("description"))
         assertEquals("MIT", document.value("license"))
         document.set("description", "Short")
-        assertEquals(listOf("name: pdf", "description: Short", "license: MIT"), document.header)
+        assertEquals("---\nname: pdf\ndescription: Short\nlicense: MIT\n---\nBody", document.text)
 
         val literal = AgentFrontmatterDocument(text = "---\ndescription: |\n  one\n  two\nname: x\n---\n")
         assertEquals("one\ntwo", literal.value("description"))
@@ -107,13 +102,12 @@ class AgentDocumentTest {
     @Test
     fun aFileWithoutFrontMatterGetsOneWhenAKeyIsSet() {
         val document = AgentFrontmatterDocument(text = "Just text\n")
-        assertNull(document.header)
         assertNull(document.value("name"))
         document.set("description", "Added")
         document.set("name", "first")
         assertEquals("---\nname: first\ndescription: Added\n---\nJust text\n", document.text)
         // An unclosed fence is text, not front matter.
-        assertNull(AgentFrontmatterDocument(text = "---\nname: x\nno closing fence").header)
+        assertNull(AgentFrontmatterDocument(text = "---\nname: x\nno closing fence").value("name"))
     }
 
     @Test
@@ -128,7 +122,7 @@ class AgentDocumentTest {
     fun removingAKeyDropsItsContinuationLines() {
         val document = AgentFrontmatterDocument(text = "---\nname: x\ndescription: >\n  long\n  text\nmodel: opus\n---\n")
         document.set("description", null)
-        assertEquals(listOf("name: x", "model: opus"), document.header)
+        assertEquals("---\nname: x\nmodel: opus\n---\n", document.text)
     }
 
     // Lists

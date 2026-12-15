@@ -368,7 +368,7 @@ private fun AgentsScreen(
         if (!networkAnswered) return@LaunchedEffect
         state = withContext(Dispatchers.IO) {
             try {
-                AgentsState.Found(remote.probe())
+                AgentsState.Found(remote.probeServer().homes)
             } catch (key: UnknownHostKey) {
                 AgentsState.Untrusted(key)
             } catch (error: Exception) {

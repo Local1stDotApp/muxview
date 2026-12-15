@@ -8,23 +8,6 @@ pub struct ClaudeLiveSettings {
     pub mode: String,
     /// `None` when Claude Code shows no effort (automatic).
     pub effort: Option<String>,
-    /// What runs in the background.
-    pub background: ClaudeScreensBackground,
-}
-
-impl ClaudeLiveSettings {
-    /// Settings with no background running
-    /// (`ClaudeScreens.Background.NONE`).
-    pub fn new(mode: &str, effort: Option<&str>) -> Self {
-        ClaudeLiveSettings {
-            mode: mode.to_string(),
-            effort: effort.map(str::to_string),
-            background: ClaudeScreensBackground {
-                shells: 0,
-                agents: Vec::new(),
-            },
-        }
-    }
 }
 
 /// How a switch through one of Claude Code's pickers ended. `effort` is what
@@ -103,8 +86,6 @@ impl AgentRemote {
             live_mode(screen).map(|mode| ClaudeLiveSettings {
                 mode,
                 effort: ClaudeScreens::effort_indicator(screen),
-                background: ClaudeScreens::background(screen)
-                    .unwrap_or(ClaudeScreensBackground::NONE),
             })
         })
     }

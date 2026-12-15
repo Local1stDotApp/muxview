@@ -31,8 +31,6 @@ public struct AgentStartOptions: Codable, Equatable, Sendable {
     public static let bypassMode = constants.bypassMode
     /// `claude --effort` levels, lowest first.
     public static let efforts = constants.efforts
-    /// `claude --model` aliases, the ones the Model setting offers.
-    public static let models = constants.models
 
     /// Codex's permission presets, as its `/permissions` lists them: Ask for
     /// approval, Approve for me, Full Access, Read Only.
@@ -55,8 +53,6 @@ public struct AgentStartOptions: Codable, Equatable, Sendable {
     public static func applies(to kind: AgentKind) -> Bool { true }
 
     public static func modes(for kind: AgentKind) -> [String] { startOptionsModes(kind: kind.ffi) }
-
-    public static func efforts(for kind: AgentKind) -> [String] { startOptionsEfforts(kind: kind.ffi) }
 
     /// Codex's and Grok Build's models come from the list each keeps
     /// (`CodexModelCatalog`, passed as `codex` for either); without it, none
@@ -81,12 +77,6 @@ public struct AgentStartOptions: Codable, Equatable, Sendable {
     }
 
     public func isEmpty(for kind: AgentKind) -> Bool { startOptionsIsEmpty(options: ffi, kind: kind.ffi) }
-
-    /// What goes on the agent's command line ahead of its own arguments.
-    /// Claude Code takes "default" for Manual, as older versions do.
-    public func arguments(for kind: AgentKind, codex: CodexModelCatalog? = nil) -> [String] {
-        startOptionsArguments(options: ffi, kind: kind.ffi, codex: codex?.ffi)
-    }
 }
 
 /// A model id from a session log, as people say it: `claude-opus-5-5` is

@@ -46,12 +46,6 @@ public struct CodexModelCatalog: Codable, Equatable, Sendable {
         models.first { $0.slug.caseInsensitiveCompare(slug) == .orderedSame }
     }
 
-    /// The efforts `slug` takes; for no model (Codex's default), those any
-    /// listed model takes.
-    public func efforts(for slug: String?) -> [String] {
-        codexCatalogEfforts(catalog: ffi, slug: slug)
-    }
-
     /// The model's name as Codex shows it; a slug the list lacks is named
     /// the way Codex names its models (`gpt-5.6-terra` → `GPT-5.6-Terra`).
     public static func displayName(_ slug: String, in catalog: CodexModelCatalog?) -> String {

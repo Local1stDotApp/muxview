@@ -10,9 +10,8 @@ use indexmap::{IndexMap, IndexSet};
 use muxview_core::json::Json;
 use muxview_core::{
     AgentConversation, AgentConversationAgent, AgentConversationBackground,
-    AgentConversationDialog, AgentConversationLive, AgentConversationTarget,
-    AgentConversationWorking, AgentHome, AgentKind, AgentLiveState, AgentSession, HerdrAgent,
-    Result, time,
+    AgentConversationDialog, AgentConversationLive, AgentConversationTarget, AgentHome, AgentKind,
+    AgentLiveState, AgentSession, ClaudeScreensActivity, HerdrAgent, Result, time,
 };
 use tokio::sync::Notify;
 
@@ -523,8 +522,7 @@ fn agent_payload(live: &AgentConversationAgent) -> Json {
     }
 }
 
-fn working_payload(working: &AgentConversationWorking) -> Json {
-    let activity = &working.activity;
+fn working_payload(activity: &ClaudeScreensActivity) -> Json {
     // Every step the terminal draws over its line, as long as it draws it:
     // a call that has come back stays there until something follows it, as
     // at the desk.
@@ -541,8 +539,7 @@ fn working_payload(working: &AgentConversationWorking) -> Json {
         "codex" => activity.codex,
         "trailing" => activity.trailing.clone(),
         "notes" => activity.notes.clone(),
-        // What the terminal draws under a call still running shows with it.
-        "progress" => if working.ends_in_call { activity.progress.clone() } else { Vec::new() },
+        "progress" => activity.progress.clone(),
         "steps" => steps,
     }
 }

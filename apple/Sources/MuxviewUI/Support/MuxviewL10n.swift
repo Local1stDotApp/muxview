@@ -27,10 +27,6 @@ enum MuxviewL10n {
         String(format: string(key), locale: .autoupdatingCurrent, arguments: args)
     }
 
-    static func format(_ key: String, locale: Locale, _ args: CVarArg...) -> String {
-        String(format: string(key, locale: locale), locale: locale, arguments: args)
-    }
-
     static func plural(_ key: String, count: Int, locale: Locale = .autoupdatingCurrent) -> String {
         String(format: string(key, locale: locale), locale: locale, count)
     }

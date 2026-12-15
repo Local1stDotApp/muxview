@@ -107,7 +107,6 @@ final class SessionTranscriptTests: XCTestCase {
             #"{"type":"queue-operation","operation":"enqueue","timestamp":"2026-10-22T04:28:53.400Z","sessionId":"s","content":"<task-notification>\nBackground job done\n</task-notification>"}"#,
         ]
         let queuedNow = try XCTUnwrap(SessionTranscript.parse(start.joined(separator: "\n")))
-        XCTAssertEqual(queuedNow.queued, ["Also run the tests", "<task-notification>\nBackground job done\n</task-notification>"])
         XCTAssertEqual(queuedNow.entries.filter { $0.kind == .user }.map(\.text), ["Fix the build"])
 
         let read = start + [
@@ -123,16 +122,9 @@ final class SessionTranscriptTests: XCTestCase {
             #"{"type":"user","message":{"role":"user","content":"And push it"}}"#,
         ]
         let transcript = try XCTUnwrap(SessionTranscript.parse(read.joined(separator: "\n")))
-        XCTAssertEqual(transcript.queued, [])
         XCTAssertEqual(transcript.entries.filter { $0.kind == .user }.map(\.text), [
             "Fix the build", "Also run the tests", "And push it",
         ])
-
-        // Taking the queue back to edit it empties it.
-        let popped = try XCTUnwrap(SessionTranscript.parse((start + [
-            #"{"type":"queue-operation","operation":"popAll","sessionId":"s","content":"Also run the tests"}"#,
-        ]).joined(separator: "\n")))
-        XCTAssertEqual(popped.queued, [])
     }
 
     func testClaudeCodeRunSaysModelEffortModeAndTurnStart() throws {

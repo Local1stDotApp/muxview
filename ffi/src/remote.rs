@@ -12,10 +12,10 @@ use muxview_core::{
     AgentDialogLayoutPart, AgentError, AgentHost, AgentHostFiles, AgentLiveChoice, AgentLiveLook,
     AgentLiveMatch, AgentLiveMatchRow, AgentLiveOutcome, AgentLiveState, AgentLiveStep,
     AgentLiveSummary, AgentRemote, AgentRestingScreen, AgentServer, AgentSession, AgentSessionScan,
-    AgentStartOptions, ClaudeInputBox, ClaudeLiveSettings, ClaudeScreensBackground,
-    ClaudeScreensBackgroundAgent, ClaudeScreensQuestion, ClaudeScreensQuestionChoice,
-    ClaudeSwitchOutcome, CodexModelCatalog, CodexPickStep, CodexScreensFooter, CodexScreensPicker,
-    CodexScreensPickerRow, HerdrAgent, HerdrAgentStatus, HerdrIntegrationState,
+    AgentStartOptions, ClaudeInputBox, ClaudeLiveSettings, ClaudeScreensBackgroundAgent,
+    ClaudeScreensQuestion, ClaudeScreensQuestionChoice, ClaudeSwitchOutcome, CodexModelCatalog,
+    CodexPickStep, CodexScreensFooter, CodexScreensPicker, CodexScreensPickerRow, HerdrAgent,
+    HerdrAgentStatus,
 };
 
 use crate::FfiAgentKind;
@@ -121,13 +121,6 @@ pub enum AgentLiveState {
     NotInstalled,
 }
 
-#[uniffi::remote(Enum)]
-pub enum HerdrIntegrationState {
-    NotInstalled,
-    Current,
-    Outdated,
-}
-
 #[uniffi::remote(Record)]
 pub struct ClaudeInputBox {
     pub text: String,
@@ -207,12 +200,6 @@ pub enum ClaudeSwitchOutcome {
 }
 
 #[uniffi::remote(Record)]
-pub struct ClaudeScreensBackground {
-    pub shells: i32,
-    pub agents: Vec<ClaudeScreensBackgroundAgent>,
-}
-
-#[uniffi::remote(Record)]
 pub struct ClaudeScreensBackgroundAgent {
     pub name: String,
     pub activity: String,
@@ -223,7 +210,6 @@ pub struct ClaudeScreensBackgroundAgent {
 pub struct ClaudeLiveSettings {
     pub mode: String,
     pub effort: Option<String>,
-    pub background: ClaudeScreensBackground,
 }
 
 #[uniffi::remote(Record)]
@@ -514,10 +500,6 @@ impl FfiAgentRemote {
         )?))
     }
 
-    pub fn session(&self, home: FfiAgentHome, id: String) -> FfiResult<Option<FfiAgentSession>> {
-        Ok(self.remote.session(&home.into(), &id)?.map(Into::into))
-    }
-
     /// `sessions` with the details of `wanted` read.
     pub fn with_details(
         &self,
@@ -544,17 +526,6 @@ impl FfiAgentRemote {
 
     pub fn codex_models(&self, home: FfiAgentHome) -> FfiResult<Option<CodexModelCatalog>> {
         Ok(self.remote.codex_models(&home.into())?)
-    }
-
-    pub fn integration_state(
-        &self,
-        kind: FfiAgentKind,
-    ) -> FfiResult<Option<HerdrIntegrationState>> {
-        Ok(self.remote.integration_state(kind.into())?)
-    }
-
-    pub fn install_integration(&self, kind: FfiAgentKind) -> FfiResult<()> {
-        Ok(self.remote.install_integration(kind.into())?)
     }
 
     // A running agent
@@ -589,10 +560,6 @@ impl FfiAgentRemote {
 
     pub fn send_keys(&self, agent: HerdrAgent, keys: Vec<String>) -> FfiResult<()> {
         Ok(self.remote.send_keys(&agent, &keys)?)
-    }
-
-    pub fn dialog(&self, agent: HerdrAgent) -> FfiResult<String> {
-        Ok(self.remote.dialog(&agent)?)
     }
 
     /// `lines` of the agent's history and its screen; Herdr's TUI and Rex
@@ -661,18 +628,6 @@ impl FfiAgentRemote {
             &excluding,
             born_within_seconds,
         )?)
-    }
-
-    pub fn report(
-        &self,
-        agent: HerdrAgent,
-        kind: FfiAgentKind,
-        session_id: String,
-        start_source: Option<String>,
-    ) -> FfiResult<()> {
-        Ok(self
-            .remote
-            .report(&agent, kind.into(), &session_id, start_source.as_deref())?)
     }
 
     pub fn close_idle_tabs(

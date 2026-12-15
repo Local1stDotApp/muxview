@@ -5,9 +5,8 @@ import app.local1st.muxview.ffi.herdrCoreAttachSession
 
 /**
  * herdr-core (`hc`), Herdr's terminal runtime: the terminals of the Herdr
- * desktop app, and of `hc run` at the desk (herdr-core 0.1.23). The Swift
- * original is `apple/Sources/MuxviewCore/Agents/HerdrCore.swift`; the commands are
- * byte for byte alike.
+ * desktop app, and of `hc run` at the desk (herdr-core 0.1.23). Muxview's Rust
+ * core drives it.
  *
  * Core knows an agent by what the agent itself reports (OSC 7501: Claude
  * Code, Codex, Grok Build and the Antigravity CLI all do, once the terminal

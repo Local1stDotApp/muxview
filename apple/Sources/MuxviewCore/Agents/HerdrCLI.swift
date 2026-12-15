@@ -69,9 +69,6 @@ public struct HerdrAgent: Equatable, Sendable, Identifiable {
         self.processId = processId
     }
 
-    /// What `herdr agent …` commands take: the name when there is one.
-    public var target: String { name ?? paneId }
-
     /// A terminal of herdr-core rather than a pane of Herdr's TUI.
     public var isCore: Bool { session == HerdrCore.session }
 
@@ -144,12 +141,6 @@ public struct HerdrError: Error, Equatable, Sendable, LocalizedError {
     /// Claude Code's input box kept text XFiles could not clear, so the
     /// message was not typed after it.
     public static let inputNotEmpty = "input_not_empty"
-}
-
-public enum HerdrIntegrationState: Equatable, Sendable {
-    case notInstalled
-    case current
-    case outdated
 }
 
 /// One Herdr session on a server: the one a plain `herdr` at the desk uses, or

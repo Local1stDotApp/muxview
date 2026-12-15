@@ -7,7 +7,7 @@ import MuxviewFFI
 /// Core knows an agent by what the agent itself reports (OSC 7501: Claude
 /// Code, Codex, Grok Build and the Antigravity CLI all do, once the terminal
 /// answers their check), not by reading its screen, and it has no hooks: the
-/// session a terminal runs is read off its process (`AgentProcessSession`).
+/// session a terminal runs is read off its process (by Muxview's core).
 ///
 /// Its agents are `HerdrAgent`s of the session `HerdrCore.session`, a name no
 /// Herdr session can have, with the terminal's address (`t7`) as their pane.

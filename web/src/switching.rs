@@ -122,7 +122,6 @@ impl Switches {
         obj! {
             "mode" => &read.mode,
             "effort" => read.effort.as_deref(),
-            "background" => read.background.count(),
         }
     }
 

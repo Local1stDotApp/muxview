@@ -15,10 +15,7 @@ import app.local1st.muxview.ffi.toolOutputPreviewLines
  */
 object ToolOutput {
     /** Where a stretch of the output starts and ends, in UTF-16 units. */
-    data class Span(val start: Int, val end: Int) {
-        val length: Int get() = end - start
-        operator fun contains(at: Int): Boolean = at in start until end
-    }
+    data class Span(val start: Int, val end: Int)
 
     /** Lines a folded output shows; a failure shows a little more. */
     fun previewLines(failed: Boolean): Int = toolOutputPreviewLines(failed)

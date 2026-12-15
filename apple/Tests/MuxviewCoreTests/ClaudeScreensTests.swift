@@ -79,7 +79,7 @@ final class SessionTranscriptBackgroundTests: XCTestCase {
         String(decoding: try! JSONSerialization.data(withJSONObject: object), as: UTF8.self)
     }
 
-    func testBackgroundWorkOpensAndReportsBack() throws {
+    func testBackgroundWorkReportsBackInItsOwnWords() throws {
         let lines = [
             line(["type": "user", "uuid": "u1", "parentUuid": NSNull(), "message": ["role": "user", "content": "Run the tests and check the docs"]]),
             line(["type": "assistant", "uuid": "a1", "message": ["role": "assistant", "model": "claude-opus-5-5", "content": [
@@ -92,12 +92,6 @@ final class SessionTranscriptBackgroundTests: XCTestCase {
             line(["type": "user", "uuid": "r2", "toolUseResult": ["isAsync": true, "status": "async_launched", "agentId": "ag1", "description": "Check the docs"],
                   "message": ["role": "user", "content": [["type": "tool_result", "tool_use_id": "toolu_2", "content": "Async agent launched successfully."]]]]),
         ]
-        let started = try XCTUnwrap(SessionTranscript.parse(lines.joined(separator: "\n")))
-        XCTAssertEqual(started.background, [
-            .init(id: "bk1", kind: .shell, title: "Run the tests"),
-            .init(id: "ag1", kind: .agent, title: "Check the docs"),
-        ])
-
         let notice = "<task-notification>\n<task-id>bk1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<status>completed</status>\n<summary>Background command \"Run the tests\" completed (exit code 0)</summary>\n</task-notification>"
         let reported = lines + [
             line(["type": "user", "uuid": "n1", "parentUuid": "r2", "origin": ["kind": "task-notification"], "message": ["role": "user", "content": notice]]),
@@ -105,7 +99,6 @@ final class SessionTranscriptBackgroundTests: XCTestCase {
                   "prompt": "<task-notification>\n<task-id>ag1</task-id>\n<status>completed</status>\n<summary>Agent \"Check the docs\" finished</summary>\n</task-notification>"]]),
         ]
         let done = try XCTUnwrap(SessionTranscript.parse(reported.joined(separator: "\n")))
-        XCTAssertEqual(done.background, [])
         // Claude Code's own words, between the turns; not the person's message.
         XCTAssertEqual(done.entries.suffix(2).map(\.kind), [.note, .note])
         XCTAssertEqual(done.entries.suffix(2).map(\.text), [

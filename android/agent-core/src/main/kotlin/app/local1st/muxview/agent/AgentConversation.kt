@@ -16,29 +16,30 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What the core remembers about one server between screens: the sessions
- * opened from the app, the agents it started, the tabs it closed for sitting
- * idle. One per server ([of]), shared by every conversation on it.
+ * opened from the app, the agents it started, and Herdr's word on its hook.
+ * One per server ([of]), shared by every conversation on it.
  */
-class AgentHostMemory private constructor(internal val native: FfiAgentHostMemory) {
+class AgentHostMemory private constructor(host: AgentHost) {
+    private val failure = HostFailure()
+    internal val native = FfiAgentHostMemory(HostBridge(host, failure))
+
     /** An agent the app started a moment ago. */
     fun noteStarted(agentId: String) = native.noteStarted(agentId)
 
     /** The app opened [sessionId] in [agent]'s pane: until Herdr names that session there, the pane is it. */
     fun opened(kind: AgentKind, sessionId: String, agent: HerdrAgent) = native.opened(kind.toFfi(), sessionId, agent.toFfi())
 
-    /** These sessions' tabs closed after sitting idle: a message resumes each in a new tab. */
-    fun noteClosedIdle(kind: AgentKind, sessions: List<String>) = native.noteClosedIdle(kind.toFfi(), sessions)
-
-    fun forgetClosedIdle(kind: AgentKind, session: String) = native.forgetClosedIdle(kind.toFfi(), session)
-
-    fun closedIdle(kind: AgentKind, session: String): Boolean = native.closedIdle(kind.toFfi(), session)
+    /**
+     * Runs `herdr integration install` for [kind]: only once the person has
+     * read what it changes and said yes. Blocks.
+     */
+    fun installIntegration(kind: AgentKind) = failure.calling { native.installIntegration(kind.toFfi()) }
 
     companion object {
         private val servers = ConcurrentHashMap<String, AgentHostMemory>()
 
         /** The memory of [host]'s server, the same for every screen on it. */
-        fun of(host: AgentHost): AgentHostMemory =
-            servers.getOrPut(host.id) { AgentHostMemory(FfiAgentHostMemory(HostBridge(host, HostFailure()))) }
+        fun of(host: AgentHost): AgentHostMemory = servers.getOrPut(host.id) { AgentHostMemory(host) }
     }
 }
 
@@ -47,11 +48,11 @@ class AgentHostMemory private constructor(internal val native: FfiAgentHostMemor
  * from the end as the agent writes it, what Herdr shows of the agent, and the
  * messages typed here that the log does not show yet. The following itself is
  * Muxview's Rust core (`AgentConversation`). The screen holds the loop: it
- * calls [look] every [Look.pauseMs] while it shows, stops while it does not,
- * and [close]s the conversation when it goes. Every call blocks; run it on
- * `Dispatchers.IO`.
+ * calls [look] every couple of seconds while it shows, stops while it does
+ * not, and [close]s the conversation when it goes. Every call blocks; run it
+ * on `Dispatchers.IO`.
  */
-class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Target) : AutoCloseable {
+class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : AutoCloseable {
     /** A session, or a terminal started here whose session is not known yet. */
     sealed interface Target {
         data class Session(val id: String) : Target
@@ -65,15 +66,14 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
         data object Off : Live
 
         /** Herdr couldn't be asked. */
-        data class Unreachable(val reason: String) : Live
+        data object Unreachable : Live
 
         data object NotInstalled : Live
 
-        /** [resumes]: a message resumes the session in a new tab. */
-        data class NotRunning(val resumes: Boolean) : Live
+        data object NotRunning : Live
 
         /** Herdr runs, but no agent there runs this conversation. */
-        data class Running(val resumes: Boolean) : Live
+        data object Running : Live
 
         data class Agent(
             val agent: HerdrAgent,
@@ -84,7 +84,8 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
             /** Whether Herdr's hook would tie this terminal to its log. */
             val offerHook: Boolean,
             val dialog: Dialog?,
-            val working: Working?,
+            /** The line over the box while the agent works. */
+            val working: ClaudeScreens.Activity?,
             val background: Background?,
             val codexFooter: CodexScreens.Footer?,
             val liveLook: AgentLiveLook?,
@@ -99,12 +100,21 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
         data class Asked(val text: String, val keys: List<Pair<String, String>>, val layout: AgentDialogLayout?) : Dialog
     }
 
-    /** The line over the box while the agent works; [endsInCall]: the log ends in a call still running. */
-    data class Working(val activity: ClaudeScreens.Activity, val endsInCall: Boolean)
-
+    /** What the agent still runs in the background, as its screen shows it. */
     sealed interface Background {
-        data class Claude(val agents: List<ClaudeScreens.Background.Agent>, val shells: Int, val titles: List<String>) : Background
+        /** Claude Code's agents, and its shell commands: how many, and the words its log has for them. */
+        data class Claude(val agents: List<Agent>, val shells: Int, val titles: List<String>) : Background {
+            data class Agent(
+                /** The agent's type, as Claude Code names it (`general-purpose`). */
+                val name: String,
+                /** What it is doing, in its own words; may be empty. */
+                val activity: String,
+                /** How long it has run (`6s`, `33m 25s`). */
+                val elapsed: String?,
+            )
+        }
 
+        /** Codex's background terminals: how many, and their commands once a `/ps` sent from here named them. */
         data class Codex(val shells: Int, val commands: List<String>?) : Background
     }
 
@@ -125,8 +135,6 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
         /** A `/new` is being followed; nothing else was looked at. */
         val following: Boolean,
         val hasSession: Boolean,
-        /** Earlier text came in: the rows before the ones shown changed too. */
-        val fromStart: Boolean,
         /** What Herdr shows of the agent; null while it holds as last given. */
         val live: Live?,
         /** What the agent put back in its own box after a Stop from here. */
@@ -139,18 +147,12 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
         val transcript: SessionTranscript?,
         val session: AgentSession?,
         val outbox: AgentOutbox,
-        /** Each message on its way's name here, by outbox id. */
-        val outboxTags: Map<Int, String>,
-        /** Counts the changes to the messages on their way. */
-        val outboxRevision: Int,
         /** Messages queued at the desk, without those sent from here. */
         val queued: List<String>,
         /** The log goes back further than what was read. */
         val hasEarlier: Boolean,
         val commandOutputs: List<CommandOutput>,
         val takenBack: TakenBack?,
-        /** How long to wait before the next look. */
-        val pauseMs: Long,
     )
 
     private val failure = HostFailure()
@@ -167,9 +169,7 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
     private var heldVersion: Long? = null
 
     /** The log as last read; null until one was. */
-    @Volatile
-    var transcript: SessionTranscript? = null
-        private set
+    private var transcript: SessionTranscript? = null
 
     /** One look; one at a time. */
     @Synchronized
@@ -183,7 +183,6 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
             movedTo = found.movedTo?.let(::target),
             following = found.following,
             hasSession = found.hasSession,
-            fromStart = found.fromStart,
             live = found.live?.let(::live),
             takeBack = found.takeBack,
             earlier = found.earlier?.let { Earlier(it.found, it.error, it.entries) },
@@ -192,34 +191,24 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
             transcript = transcript,
             session = found.session?.toSession(),
             outbox = outbox(found.outbox),
-            outboxTags = found.outbox.mapNotNull { message -> message.tag?.let { message.message.id to it } }.toMap(),
-            outboxRevision = found.outboxRevision,
             queued = found.queued,
             hasEarlier = found.hasEarlier,
             commandOutputs = found.commandOutputs.map { CommandOutput(it.after, it.command, it.text) },
             takenBack = found.takenBack?.let { TakenBack(it.index, it.text) },
-            pauseMs = found.pauseMs,
         )
     }
-
-    /** How long to wait before the next look. */
-    val pauseMs: Long get() = native.pauseMs()
-
-    /** The session shown; null while a terminal's log is looked for. */
-    val sessionId: String? get() = native.sessionId()
 
     /** The conversation's session as the app has it already (from its list): the first look reads its log at once. */
     fun know(session: AgentSession) = native.know(session.toFfi())
 
-    /** A message typed here, on its way; [tag] names it here. Its outbox id, and the revision with it. */
-    fun add(text: String, tag: String? = null): Pair<Int, Int> = native.add(text, tag).let { it.id to it.revision }
+    /** A message typed here, on its way. Its outbox id. */
+    fun add(text: String): Int = native.add(text)
 
     /**
      * A message that waits for the agent to reach its prompt: a session's
      * first message, or one that resumes a session whose tab was closed.
      */
-    fun addWaiting(text: String, tag: String? = null): Pair<Int, Int> =
-        native.addWaiting(text, tag).let { it.id to it.revision }
+    fun addWaiting(text: String): Int = native.addWaiting(text)
 
     /** Message [id], which waited, goes to the agent now. */
     fun sending(id: Int) = native.sending(id)
@@ -230,8 +219,6 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
     /** The messages on their way now, the line taken back and what commands printed: what a send changes, between looks. */
     data class Outgoing(
         val outbox: AgentOutbox,
-        val tags: Map<Int, String>,
-        val revision: Int,
         val takenBack: TakenBack?,
         val commandOutputs: List<CommandOutput>,
     )
@@ -239,8 +226,6 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
     fun outgoing(): Outgoing = native.outbox().let { now ->
         Outgoing(
             outbox(now.messages),
-            now.messages.mapNotNull { message -> message.tag?.let { message.message.id to it } }.toMap(),
-            now.revision,
             now.takenBack?.let { TakenBack(it.index, it.text) },
             now.commandOutputs.map { CommandOutput(it.after, it.command, it.text) },
         )
@@ -301,16 +286,7 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
     }
 
     private fun outbox(messages: List<FfiOutboxMessage>) = AgentOutbox(
-        messages = messages.map {
-            AgentOutbox.Message(
-                it.message.id,
-                it.message.text,
-                AgentOutbox.State.valueOf(it.message.state.name),
-                it.message.after,
-                it.message.takenBack,
-                it.message.misses,
-            )
-        },
+        messages.map { AgentOutbox.Message(it.id, it.text, AgentOutbox.State.valueOf(it.state.name)) },
     )
 
     private fun target(target: FfiConversationTarget): Target = when (target) {
@@ -320,10 +296,10 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
 
     private fun live(live: FfiConversationLive): Live = when (live) {
         FfiConversationLive.Off -> Live.Off
-        is FfiConversationLive.Unreachable -> Live.Unreachable(live.reason)
+        FfiConversationLive.Unreachable -> Live.Unreachable
         FfiConversationLive.NotInstalled -> Live.NotInstalled
-        is FfiConversationLive.NotRunning -> Live.NotRunning(live.resumes)
-        is FfiConversationLive.Running -> Live.Running(live.resumes)
+        FfiConversationLive.NotRunning -> Live.NotRunning
+        FfiConversationLive.Running -> Live.Running
         is FfiConversationLive.Agent -> live.agent.let { found ->
             Live.Agent(
                 agent = found.agent.toAgent(),
@@ -339,11 +315,11 @@ class AgentConversation(val remote: AgentRemote, val home: AgentHome, target: Ta
                         dialog.layout?.toLayout(),
                     )
                 },
-                working = found.working?.let { Working(it.activity.toActivity(), it.endsInCall) },
+                working = found.working?.toActivity(),
                 background = when (val background = found.background) {
                     null -> null
                     is FfiConversationBackground.Claude -> Background.Claude(
-                        background.agents.map { ClaudeScreens.Background.Agent(it.name, it.activity, it.elapsed) },
+                        background.agents.map { Background.Claude.Agent(it.name, it.activity, it.elapsed) },
                         background.shells,
                         background.titles,
                     )

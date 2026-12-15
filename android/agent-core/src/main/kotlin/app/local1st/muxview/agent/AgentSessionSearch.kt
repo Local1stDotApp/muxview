@@ -21,9 +21,8 @@ import app.local1st.muxview.ffi.sessionSearchVerify
  * thread index, which the list has already read.
  *
  * Logs are searched newest first in batches ([batches]), so recent sessions
- * show while older ones are still being read. Mirrors `AgentSessionSearch` in
- * `apple/Sources/MuxviewCore/Agents/AgentSessionSearch.swift`; the script is the
- * same byte for byte.
+ * show while older ones are still being read. The script and the reading of
+ * its answer are Muxview's Rust core.
  */
 object AgentSessionSearch {
     data class Hit(

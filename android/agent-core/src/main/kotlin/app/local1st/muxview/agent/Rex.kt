@@ -2,9 +2,7 @@ package app.local1st.muxview.agent
 
 /**
  * Rex, Superlogical's terminal and its server (`rex`, 1.0.1): the terminals
- * of Rex for Mac and of `rex` on any machine. The Swift original is
- * `apple/Sources/MuxviewCore/Agents/Rex.swift`; the commands are byte for
- * byte alike.
+ * of Rex for Mac and of `rex` on any machine. Muxview's Rust core drives it.
  *
  * Rex knows the program in each terminal by its process (`process`) and by
  * what the program reports itself (OSC 7501, `program_status`): Claude Code,

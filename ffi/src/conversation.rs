@@ -28,8 +28,8 @@ type FfiResult<T> = std::result::Result<T, FfiError>;
 // region What a server remembers
 
 /// What the core remembers about one server between conversations and
-/// screens: the sessions opened from the app, the agents it started, the
-/// tabs it closed for sitting idle. One per server, kept by the app.
+/// screens: the sessions opened from the app, the agents it started, and
+/// Herdr's word on its hook. One per server, kept by the app.
 #[derive(uniffi::Object)]
 pub struct FfiAgentHostMemory {
     memory: Arc<AgentHostMemory>,
@@ -55,18 +55,10 @@ impl FfiAgentHostMemory {
         self.memory.opened(kind.into(), &session_id, &agent);
     }
 
-    /// The tabs of these sessions closed after sitting idle past the
-    /// prompt cache: a message resumes each in a new tab.
-    pub fn note_closed_idle(&self, kind: FfiAgentKind, sessions: Vec<String>) {
-        self.memory.note_closed_idle(kind.into(), &sessions);
-    }
-
-    pub fn forget_closed_idle(&self, kind: FfiAgentKind, session: String) {
-        self.memory.forget_closed_idle(kind.into(), &session);
-    }
-
-    pub fn closed_idle(&self, kind: FfiAgentKind, session: String) -> bool {
-        self.memory.closed_idle(kind.into(), &session)
+    /// Runs `herdr integration install` for `kind`: only once the person has
+    /// read what it changes and said yes. Blocking.
+    pub fn install_integration(&self, kind: FfiAgentKind) -> FfiResult<()> {
+        Ok(self.memory.install_integration(kind.into())?)
     }
 }
 
@@ -114,18 +106,11 @@ pub enum FfiConversationLive {
     /// Herdr keeps no sessions running on this server.
     Off,
     /// Herdr couldn't be asked.
-    Unreachable {
-        reason: String,
-    },
+    Unreachable,
     NotInstalled,
-    /// `resumes`: a message resumes the session in a new tab.
-    NotRunning {
-        resumes: bool,
-    },
+    NotRunning,
     /// Herdr runs, but no agent there runs this conversation.
-    Running {
-        resumes: bool,
-    },
+    Running,
     Agent {
         agent: FfiConversationAgent,
     },
@@ -141,7 +126,7 @@ pub struct FfiConversationAgent {
     /// Whether Herdr's hook would tie this terminal to its log.
     pub offer_hook: bool,
     pub dialog: Option<FfiConversationDialog>,
-    pub working: Option<FfiConversationWorking>,
+    pub working: Option<ClaudeScreensActivity>,
     pub background: Option<FfiConversationBackground>,
     pub codex_footer: Option<CodexScreensFooter>,
     pub live_look: Option<AgentLiveLook>,
@@ -158,14 +143,6 @@ pub enum FfiConversationDialog {
         keys: Vec<FfiDialogKey>,
         layout: Option<AgentDialogLayout>,
     },
-}
-
-/// The line over the box while the agent works; `ends_in_call`: the log ends
-/// in a call still running.
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct FfiConversationWorking {
-    pub activity: ClaudeScreensActivity,
-    pub ends_in_call: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
@@ -198,27 +175,29 @@ pub enum AgentOutboxState {
 }
 
 #[uniffi::remote(Record)]
-pub struct AgentOutboxMessage {
-    pub id: i32,
-    pub text: String,
-    pub state: AgentOutboxState,
-    pub after: i32,
-    pub taken_back: i32,
-    pub misses: i32,
-}
-
-#[uniffi::remote(Record)]
 pub struct AgentCommandOutput {
     pub after: i32,
     pub command: String,
     pub text: String,
 }
 
-/// A message on its way, with its name in the app.
+/// A message on its way.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiOutboxMessage {
-    pub message: AgentOutboxMessage,
-    pub tag: Option<String>,
+    pub id: i32,
+    pub text: String,
+    pub state: AgentOutboxState,
+}
+
+fn outbox(shown: Vec<(AgentOutboxMessage, Option<String>)>) -> Vec<FfiOutboxMessage> {
+    shown
+        .into_iter()
+        .map(|(message, _)| FfiOutboxMessage {
+            id: message.id,
+            text: message.text,
+            state: message.state,
+        })
+        .collect()
 }
 
 /// The line the agent took back after a Stop: where it sits in the log.
@@ -233,7 +212,6 @@ pub struct FfiTakenBack {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiOutboxNow {
     pub messages: Vec<FfiOutboxMessage>,
-    pub revision: i32,
     pub taken_back: Option<FfiTakenBack>,
     pub command_outputs: Vec<AgentCommandOutput>,
 }
@@ -248,8 +226,6 @@ pub struct FfiConversationLook {
     /// A `/new` is being followed; nothing else was looked at.
     pub following: bool,
     pub has_session: bool,
-    /// Earlier text came in: the rows before the ones shown changed too.
-    pub from_start: bool,
     /// What Herdr shows of the agent; null while it holds as last given.
     pub live: Option<FfiConversationLive>,
     /// What the agent put back in its own box after a Stop from the app.
@@ -266,27 +242,21 @@ pub struct FfiConversationLook {
     pub version: i64,
     pub session: Option<FfiAgentSession>,
     pub outbox: Vec<FfiOutboxMessage>,
-    /// Counts the changes to the messages on their way.
-    pub outbox_revision: i32,
     /// Messages queued at the desk, without those sent from the app.
     pub queued: Vec<String>,
     /// The log goes back further than what was read.
     pub has_earlier: bool,
     pub command_outputs: Vec<AgentCommandOutput>,
     pub taken_back: Option<FfiTakenBack>,
-    /// How long to wait before the next look.
-    pub pause_ms: i64,
 }
 
 fn live(live: AgentConversationLive) -> FfiConversationLive {
     match live {
         AgentConversationLive::Off => FfiConversationLive::Off,
-        AgentConversationLive::Unreachable(reason) => FfiConversationLive::Unreachable { reason },
+        AgentConversationLive::Unreachable(_) => FfiConversationLive::Unreachable,
         AgentConversationLive::NotInstalled => FfiConversationLive::NotInstalled,
-        AgentConversationLive::NotRunning { resumes } => {
-            FfiConversationLive::NotRunning { resumes }
-        }
-        AgentConversationLive::Running { resumes } => FfiConversationLive::Running { resumes },
+        AgentConversationLive::NotRunning { .. } => FfiConversationLive::NotRunning,
+        AgentConversationLive::Running { .. } => FfiConversationLive::Running,
         AgentConversationLive::Agent(agent) => FfiConversationLive::Agent {
             agent: FfiConversationAgent {
                 agent: agent.agent,
@@ -306,10 +276,7 @@ fn live(live: AgentConversationLive) -> FfiConversationLive {
                         }
                     }
                 }),
-                working: agent.working.map(|working| FfiConversationWorking {
-                    activity: working.activity,
-                    ends_in_call: working.ends_in_call,
-                }),
+                working: agent.working,
                 background: agent.background.map(|background| match background {
                     AgentConversationBackground::Claude {
                         agents,
@@ -349,13 +316,6 @@ pub struct FfiAgentConversation {
     uses_herdr: bool,
     sender: TranscriptSender,
     shown: Mutex<Shown>,
-}
-
-/// A message the app added: its id, and the outbox's revision with it.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct FfiAdded {
-    pub id: i32,
-    pub revision: i32,
 }
 
 impl FfiAgentConversation {
@@ -425,7 +385,6 @@ impl FfiAgentConversation {
             moved_to: found.moved_to.map(Into::into),
             following: found.following,
             has_session: found.has_session,
-            from_start: found.from_start,
             live: found.live.map(live),
             take_back: found.take_back,
             earlier: found.earlier.map(|earlier| FfiConversationEarlier {
@@ -438,12 +397,7 @@ impl FfiAgentConversation {
             change,
             version,
             session: shown.session.map(Into::into),
-            outbox: shown
-                .outbox
-                .into_iter()
-                .map(|(message, tag)| FfiOutboxMessage { message, tag })
-                .collect(),
-            outbox_revision: shown.revision,
+            outbox: outbox(shown.outbox),
             queued: shown.queued,
             has_earlier: shown.has_earlier,
             command_outputs: self.conversation.command_outputs(),
@@ -451,18 +405,7 @@ impl FfiAgentConversation {
                 .conversation
                 .taken_back()
                 .map(|(index, text)| FfiTakenBack { index, text }),
-            pause_ms: self.conversation.pause().as_millis() as i64,
         })
-    }
-
-    /// How long to wait before the next look.
-    pub fn pause_ms(&self) -> i64 {
-        self.conversation.pause().as_millis() as i64
-    }
-
-    /// The session shown, or null while a terminal's log is looked for.
-    pub fn session_id(&self) -> Option<String> {
-        self.conversation.session_id()
     }
 
     /// The conversation's session as the app has it already (from its
@@ -471,17 +414,15 @@ impl FfiAgentConversation {
         self.conversation.know(session.into());
     }
 
-    /// A message typed in the app, on its way; `tag` names it in the app.
-    pub fn add(&self, text: String, tag: Option<String>) -> FfiAdded {
-        let (id, revision) = self.conversation.add(&text, tag.as_deref());
-        FfiAdded { id, revision }
+    /// A message typed in the app, on its way; gives its id.
+    pub fn add(&self, text: String) -> i32 {
+        self.conversation.add(&text, None).0
     }
 
     /// A message that waits for the agent to reach its prompt (a session's
     /// first message, or one that resumes a session whose tab was closed).
-    pub fn add_waiting(&self, text: String, tag: Option<String>) -> FfiAdded {
-        let (id, revision) = self.conversation.add_waiting(&text, tag.as_deref());
-        FfiAdded { id, revision }
+    pub fn add_waiting(&self, text: String) -> i32 {
+        self.conversation.add_waiting(&text, None).0
     }
 
     /// Message `id`, which waited, goes to the agent now.
@@ -499,12 +440,7 @@ impl FfiAgentConversation {
     pub fn outbox(&self) -> FfiOutboxNow {
         let shown = self.conversation.shown();
         FfiOutboxNow {
-            messages: shown
-                .outbox
-                .into_iter()
-                .map(|(message, tag)| FfiOutboxMessage { message, tag })
-                .collect(),
-            revision: shown.revision,
+            messages: outbox(shown.outbox),
             taken_back: self
                 .conversation
                 .taken_back()

@@ -11,10 +11,7 @@ data class AgentSession(
     val agent: AgentKind,
     /** Absolute path of the log on the server; for a session kept in several files, the newest one. */
     val path: String,
-    /**
-     * When the log last changed, in seconds since 1970 as `stat` prints them
-     * (a `Date` in the Swift original, which holds the same number).
-     */
+    /** When the log last changed, in seconds since 1970 as `stat` prints them. */
     val mtime: Double,
     val size: Long,
     /**
@@ -65,9 +62,7 @@ data class AgentProject(
     val cwd: String?,
     val name: String,
     val sessions: List<AgentSession>,
-) {
-    val id: String get() = key
-}
+)
 
 /** What a list makes of the sessions the core found. */
 object AgentSessionScan {
@@ -109,8 +104,8 @@ object AgentLiveMatch {
 }
 
 /**
- * The few `NSString` path methods the Swift original leans on, `/` only, as on
- * a server. Like them, the results have no doubled or trailing slashes.
+ * Paths on a server: `/` only, whatever this device uses. The results have no
+ * doubled or trailing slashes.
  */
 object AgentPath {
     fun lastComponent(path: String): String {
