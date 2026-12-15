@@ -344,34 +344,6 @@ fn projects_group_by_folder_and_take_the_name_from_the_working_folder() {
     assert_eq!(projects[1].cwd, None);
 }
 
-#[test]
-fn detail_candidates_cover_every_project() {
-    let sessions: Vec<AgentSession> = (0..100)
-        .map(|index| {
-            let folder = if index < 70 {
-                "busy".to_string()
-            } else {
-                format!("p{index}")
-            };
-            AgentSession::new(
-                format!("s{index}"),
-                AgentKind::Claude,
-                format!("/h/.claude/projects/{folder}/s{index}.jsonl"),
-                (1000 - index) as f64,
-                1,
-            )
-        })
-        .collect();
-    let picked = AgentSessionScan::detail_candidates(&sessions, 60, 80);
-    assert_eq!(picked.len(), 80);
-    assert_eq!(
-        picked[..60].iter().map(|s| &s.id).collect::<Vec<_>>(),
-        sessions[..60].iter().map(|s| &s.id).collect::<Vec<_>>()
-    );
-    // Past the newest 60: one per project not seen yet, not more of "busy".
-    assert!(!picked[60..].iter().any(|s| s.folder().ends_with("/busy")));
-}
-
 // Live
 
 #[test]

@@ -464,25 +464,6 @@ impl CodexScreensPicker {
             .map(|index| index as i32)
     }
 
-    /// Whether the title holds `words` (given in lowercase), case ignored.
-    fn title_holds(&self, words: &str) -> bool {
-        self.title.to_lowercase().contains(words)
-    }
-
-    /// `/model`'s first step: the models.
-    pub fn is_model_list(&self) -> bool {
-        self.title_holds("model and effort")
-    }
-
-    /// A model's reasoning levels; "More reasoning…" opens the higher ones.
-    pub fn is_reasoning(&self) -> bool {
-        self.title_holds("reasoning level") || self.title_holds("advanced reasoning")
-    }
-
-    pub fn is_permissions(&self) -> bool {
-        self.title_holds("permissions")
-    }
-
     /// The model whose levels a reasoning step lists ("… for GPT-6-Luna").
     pub fn reasoning_model(&self) -> Option<String> {
         // ASCII lowercasing keeps the byte offsets.

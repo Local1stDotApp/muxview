@@ -6,8 +6,8 @@
 
 use muxview_core::{
     AgentDialogLayout, AgentDialogLayoutChoice, AgentKind, AgentLive, AgentLiveLook, AgentLiveStep,
-    AgentLiveSwitch, AgentProcessSession, AgentScreens, AgentSessionSearch, AgentSessionSearchHit,
-    ClaudeInputBox, ClaudeLiveSwitch, ClaudeScreens, ClaudeScreensActivity,
+    AgentLiveSwitch, AgentProcessSession, AgentScreenText, AgentScreens, AgentSessionSearch,
+    AgentSessionSearchHit, ClaudeInputBox, ClaudeLiveSwitch, ClaudeScreens, ClaudeScreensActivity,
     ClaudeScreensSideQuestion, ClaudeScreensSideQuestionKey, ClaudeScreensStep, CodexCommandOutput,
     CodexNewSession, CodexScreensPicker, HerdrCLI, HerdrCore,
 };
@@ -66,6 +66,13 @@ pub fn claude_activity_parenthetical(
     seconds: i32,
 ) -> Option<String> {
     activity.parenthetical(seconds)
+}
+
+/// The line a dialog opens on when it is taller than its card: where its
+/// question starts, above the first choice. `None` without a numbered choice.
+#[uniffi::export]
+pub fn dialog_question_line(dialog: String) -> Option<i32> {
+    AgentScreenText::question_line(&dialog)
 }
 
 /// The keys the button of `choices[chosen]` sends: its digit, or the arrows

@@ -857,6 +857,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_dialog_choice_keys(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_func_dialog_question_line(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_func_herdr_agent_arguments(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_herdr_constants(
@@ -1636,6 +1638,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_dialog_choice_keys(`choices`: RustBuffer.ByValue,`chosen`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_dialog_question_line(`dialog`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_herdr_agent_arguments(`kind`: RustBuffer.ByValue,`resume`: RustBuffer.ByValue,`options`: RustBuffer.ByValue,`newSessionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_herdr_constants(uniffi_out_err: Pointer, 
@@ -2059,6 +2063,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_dialog_choice_keys() and 0xFFFF) != 14710) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_muxview_ffi_checksum_func_dialog_question_line() and 0xFFFF) != 29036) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_muxview_ffi_checksum_func_herdr_agent_arguments() and 0xFFFF) != 60247) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2314,7 +2321,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_search_matches() and 0xFFFF) != 34485) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_search_ranges() and 0xFFFF) != 38946) {
+    if ((lib.uniffi_muxview_ffi_checksum_func_search_ranges() and 0xFFFF) != 12545) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_search_start_index() and 0xFFFF) != 35315) {
@@ -2674,10 +2681,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_agent() and 0xFFFF) != 1921) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy() and 0xFFFF) != 60989) {
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy() and 0xFFFF) != 53559) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_duplicate() and 0xFFFF) != 7724) {
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_duplicate() and 0xFFFF) != 6222) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_entries() and 0xFFFF) != 14497) {
@@ -6823,15 +6830,15 @@ public interface FfiTranscriptScannerInterface {
     fun `agent`(): FfiTranscriptAgent?
     
     /**
-     * An independent scanner in the same state, as Kotlin's `copy()` makes
-     * it: that one leaves out whether the Codex turn under way began with
-     * the person's message.
+     * An independent scanner in the same state, for the Android app's
+     * `copy()`: that one leaves out whether the Codex turn under way began
+     * with the person's message.
      */
     fun `copy`(): FfiTranscriptScanner
     
     /**
-     * An independent scanner in exactly the same state, as a copy of
-     * Swift's scanner (a value) is.
+     * An independent scanner in exactly the same state, for the iOS
+     * app, whose scanner is a value that is copied on write.
      */
     fun `duplicate`(): FfiTranscriptScanner
     
@@ -7001,9 +7008,9 @@ open class FfiTranscriptScanner: Disposable, AutoCloseable, FfiTranscriptScanner
 
     
     /**
-     * An independent scanner in the same state, as Kotlin's `copy()` makes
-     * it: that one leaves out whether the Codex turn under way began with
-     * the person's message.
+     * An independent scanner in the same state, for the Android app's
+     * `copy()`: that one leaves out whether the Codex turn under way began
+     * with the person's message.
      */override fun `copy`(): FfiTranscriptScanner {
             return FfiConverterTypeFfiTranscriptScanner.lift(
     callWithHandle {
@@ -7019,8 +7026,8 @@ open class FfiTranscriptScanner: Disposable, AutoCloseable, FfiTranscriptScanner
 
     
     /**
-     * An independent scanner in exactly the same state, as a copy of
-     * Swift's scanner (a value) is.
+     * An independent scanner in exactly the same state, for the iOS
+     * app, whose scanner is a value that is copied on write.
      */override fun `duplicate`(): FfiTranscriptScanner {
             return FfiConverterTypeFfiTranscriptScanner.lift(
     callWithHandle {
@@ -12805,7 +12812,7 @@ sealed class FfiException: kotlin.Exception() {
     
     /**
      * A transport that failed, a timeout, a file that could not be read or
-     * written (Kotlin's `IOException`).
+     * written (an I/O error).
      */
     class Io(
         
@@ -16371,6 +16378,21 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
 
         /**
+         * The line a dialog opens on when it is taller than its card: where its
+         * question starts, above the first choice. `None` without a numbered choice.
+         */ fun `dialogQuestionLine`(`dialog`: kotlin.String): kotlin.Int? {
+            return FfiConverterOptionalInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_dialog_question_line(
+    
+        
+        FfiConverterString.lower(`dialog`),_status)
+}
+    )
+    }
+    
+
+        /**
          * The agent's own arguments for a start through Herdr.
          */ fun `herdrAgentArguments`(`kind`: FfiAgentKind, `resume`: kotlin.String?, `options`: AgentStartOptions, `newSessionId`: kotlin.String?): List<kotlin.String> {
             return FfiConverterSequenceString.lift(
@@ -17571,7 +17593,7 @@ public object FfiConverterMapStringTypeFfiAgentSession: FfiConverterRustBuffer<M
     
 
         /**
-         * Where `needle` is found in `text`, as Find on iOS finds it.
+         * Where `needle` is found in `text`, as Find finds it.
          */ fun `searchRanges`(`needle`: kotlin.String, `text`: kotlin.String): List<FfiRange> {
             return FfiConverterSequenceTypeFfiRange.lift(
     uniffiRustCall() { _status ->

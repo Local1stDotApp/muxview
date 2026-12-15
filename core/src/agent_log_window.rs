@@ -339,14 +339,6 @@ impl AgentLogReader {
         state.end.is_some() && (state.start_part > 0 || state.start_offset > 0)
     }
 
-    /// The bytes of the read part, as the server sent them after filtering.
-    pub fn loaded_bytes(&self) -> i32 {
-        self.state()
-            .chunks
-            .iter()
-            .fold(0i32, |sum, chunk| sum.wrapping_add(chunk.len() as i32))
-    }
-
     /// Reads what the agent appended since the last call, through the
     /// session's files (oldest first, see `AgentSession::parts`). The first
     /// call reads the newest file's end.

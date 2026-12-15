@@ -209,11 +209,6 @@ impl AgentStartOptions {
         .map(str::to_string)
     }
 
-    /// Every agent XFiles starts takes them.
-    pub fn applies_to(_kind: AgentKind) -> bool {
-        true
-    }
-
     pub fn modes(kind: AgentKind) -> &'static [&'static str] {
         match kind {
             AgentKind::Claude => Self::MODES,

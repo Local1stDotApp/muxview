@@ -64,12 +64,6 @@ fn agents_from_the_list() {
         None, desk.session_id,
         "Rex keeps no sessions; the process says (AgentProcessSession)"
     );
-    assert_eq!(
-        None,
-        desk.terminal_session(),
-        "no terminal attaches to a Rex block"
-    );
-    assert!(!desk.can_open_terminal());
 
     assert!(
         Rex::agents(r#"{"blocks":{},"rex":1}"#).unwrap().is_empty(),

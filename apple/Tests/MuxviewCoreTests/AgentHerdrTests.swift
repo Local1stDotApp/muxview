@@ -18,42 +18,6 @@ final class AgentHerdrTests: XCTestCase {
         XCTAssertEqual(HerdrCLI(session: "").session, "default", "Herdr's own default session, the desk's")
     }
 
-    /// Codex 0.169's approval: no rule above it, and › marks the choice.
-    func testCodexApprovalShowsFromItsLastLineWithItsKeys() {
-        let screen = [
-            "  >_ OpenAI Codex (v0.169.0)",
-            "     ~",
-            "",
-            "  To get started, describe a task or try one of these commands:",
-            "",
-            "  /init - create an AGENTS.md file with instructions for Codex",
-            "",
-            "› Run curl -sI https://example.com and tell me only the HTTP status line.",
-            "",
-            "• I’ll run the requested HEAD request and return only its status line.",
-            "",
-            "• Running curl -sI https://example.com",
-            "",
-            "  Would you like to run the following command?",
-            "",
-            "  Environment: local",
-            "",
-            "  Reason: May I run the requested curl HEAD request outside the sandbox to access example.com?",
-            "",
-            "  $ curl -sI https://example.com",
-            "",
-            "› 1. Yes, proceed (y)",
-            "  2. Yes, and don't ask again for commands that start with `curl -sI https://example.com` (p)",
-            "  3. No, and tell Codex what to do differently (esc)",
-            "",
-            "  Press enter to confirm or esc to cancel"
-        ].joined(separator: "\n")
-        let dialog = AgentScreenText.dialog(fromScreen: screen)
-        XCTAssertTrue(dialog.hasPrefix("• Running curl -sI https://example.com"), dialog)
-        XCTAssertFalse(dialog.contains("OpenAI Codex"), dialog)
-        XCTAssertEqual(AgentScreenText.choiceKeys(in: dialog), ["1", "2", "3"])
-    }
-
     func testALongDialogOpensAtItsQuestion() {
         // Claude Code's overwrite question under its diff; the dashed
         // separator above the question became a blank line.
@@ -104,61 +68,4 @@ final class AgentHerdrTests: XCTestCase {
 
     """
 
-    func testDialogIsWhatFollowsTheLastRule() {
-        let dialog = AgentScreenText.dialog(fromScreen: writeDialog)
-        XCTAssertTrue(dialog.hasPrefix(" Create file"))
-        XCTAssertTrue(dialog.contains("Do you want to create hello.txt?"))
-        XCTAssertTrue(dialog.hasSuffix("Esc to cancel · Tab to amend"))
-        XCTAssertFalse(dialog.contains("Claude Code v2.1.322"))
-        XCTAssertEqual(AgentScreenText.choiceKeys(in: dialog), ["1", "2", "3"])
-    }
-
-    func testDialogWithoutNumbersOffersNoDigitKeys() {
-        let trust = """
-        ───────────────────────────────────────────────────────────────────────
-         Accessing workspace:
-
-         /home/dev/code/xfiles
-
-         ❯ No, exit
-           Yes, I trust this folder
-
-         Enter to confirm · Esc to cancel
-        """
-        let dialog = AgentScreenText.dialog(fromScreen: trust)
-        XCTAssertTrue(dialog.contains("Yes, I trust this folder"))
-        XCTAssertEqual(AgentScreenText.choiceKeys(in: dialog), [])
-    }
-
-    func testLongDialogKeepsItsEnd() {
-        let lines = (1...60).map { "line \($0)" }.joined(separator: "\n")
-        let dialog = AgentScreenText.dialog(fromScreen: lines, maxLines: 10)
-        XCTAssertEqual(dialog.split(separator: "\n").count, 10)
-        XCTAssertTrue(dialog.hasSuffix("line 60"))
-    }
-
-    /// The file-creation question as Claude Code 2.1 draws it: a dashed box around the new file's text.
-    func testDashedSeparatorsInsideADialogAreLeftOut() {
-        let dashes = String(repeating: "╌", count: 119)
-        let screen = [
-            "❯ Create a file named hello.txt",
-            String(repeating: "─", count: 119),
-            " Create file",
-            " hello.txt",
-            dashes,
-            "  1 hi",
-            dashes,
-            " Do you want to create hello.txt?",
-            " ❯ 1. Yes",
-            "   2. Yes, and switch to accept edits",
-            "   3. No",
-            "",
-            " Esc to cancel · Tab to amend",
-        ].joined(separator: "\n")
-        let dialog = AgentScreenText.dialog(fromScreen: screen)
-        XCTAssertFalse(dialog.contains("╌"))
-        XCTAssertTrue(dialog.contains("  1 hi"))
-        XCTAssertTrue(dialog.hasPrefix(" Create file\n hello.txt\n\n  1 hi\n\n Do you want to create hello.txt?"), dialog)
-        XCTAssertEqual(AgentScreenText.choiceKeys(in: dialog), ["1", "2", "3"])
-    }
 }

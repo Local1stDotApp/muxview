@@ -334,26 +334,6 @@ impl AgentRemote {
         }
     }
 
-    /// What each Claude Code runs in the background, by agent id, from one
-    /// read of the bottom of their screens. An agent whose screen shows no
-    /// input box (a dialog is up) is left out. Without Herdr
-    /// (`!host.uses_herdr()`) there are none.
-    pub fn backgrounds(
-        &self,
-        agents: &[HerdrAgent],
-    ) -> Result<IndexMap<String, ClaudeScreensBackground>> {
-        if !self.host.uses_herdr() || agents.is_empty() {
-            return Ok(IndexMap::new());
-        }
-        let screens = HerdrReply::screen_bottoms(
-            &self.run(&HerdrCLI::screen_bottoms(agents, 24, false), 15)?,
-        );
-        Ok(screens
-            .iter()
-            .filter_map(|(id, screen)| ClaudeScreens::background(screen).map(|it| (id.clone(), it)))
-            .collect())
-    }
-
     /// What the screens of agents that ended their turn say, in one `exec`,
     /// by agent id: how much each runs in the background, and whether a Codex
     /// waits at a picker Herdr reads as idle. A list shows these.

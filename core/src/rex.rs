@@ -12,7 +12,7 @@ use crate::prelude::*;
 /// Its agents are `HerdrAgent`s of the session `SESSION`, a name no Herdr
 /// session can have, with the terminal block's ID as their pane. Rex has no
 /// command that shows a block in a terminal from outside, so a Rex agent has
-/// no terminal to open (`HerdrAgent::can_open_terminal`).
+/// no terminal to open.
 pub struct Rex;
 
 /// `BLOCK_FUNCTION`, the Lua function the block scripts start with:

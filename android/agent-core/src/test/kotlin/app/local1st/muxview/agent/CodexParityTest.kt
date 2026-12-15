@@ -96,7 +96,6 @@ class CodexParityTest {
         assertTrue(dialog.startsWith("  Implement this plan?"))
         assertTrue(dialog.endsWith("enter select · esc back"))
         assertFalse("the plan stays in the conversation", dialog.contains("hello.sh"))
-        assertEquals(listOf("1", "2", "3"), AgentScreenText.choiceKeys(dialog))
         assertTrue(CodexNewSession.startsFresh(dialog, "2"))
         assertFalse(CodexNewSession.startsFresh(dialog, "1"))
         assertFalse(CodexNewSession.startsFresh(dialog, "3"))
@@ -144,7 +143,6 @@ class CodexParityTest {
         val dialog = CodexScreens.dialog(question)!!
         assertTrue(dialog.startsWith("  Question 1/1 (1 unanswered)\n  Should the hello-world script be Python or Bash?"))
         assertFalse("the person's own message is not part of it", dialog.contains("I want a tiny plan"))
-        assertEquals(listOf("1", "2", "3"), AgentScreenText.choiceKeys(dialog))
     }
 
     @Test

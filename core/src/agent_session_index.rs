@@ -453,29 +453,6 @@ impl AgentSessionScan {
         }
     }
 
-    /// The logs worth a second look: the newest ones, plus the newest of each
-    /// project so every project learns its working folder. The usual counts
-    /// are 60 and 160.
-    pub fn detail_candidates(
-        sessions: &[AgentSession],
-        newest: i32,
-        limit: i32,
-    ) -> Vec<AgentSession> {
-        let newest = newest.max(0) as usize;
-        let mut picked: Vec<AgentSession> = sessions.iter().take(newest).cloned().collect();
-        let mut seen_projects: HashSet<String> =
-            picked.iter().map(AgentSession::project_key).collect();
-        for session in sessions.iter().skip(newest) {
-            if picked.len() as i64 >= limit as i64 {
-                continue;
-            }
-            if seen_projects.insert(session.project_key()) {
-                picked.push(session.clone());
-            }
-        }
-        picked
-    }
-
     /// Pulls the title, the last prompt and the working folder out of each
     /// log with `grep`, so the server reads the files and sends back a line.
     ///

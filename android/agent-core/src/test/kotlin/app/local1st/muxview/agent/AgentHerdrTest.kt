@@ -71,56 +71,6 @@ class AgentHerdrTest {
         assertEquals("gpt-5-codex", AgentModelName.display("gpt-5-codex"))
     }
 
-    /** Port of `testAQuestionWithARuleInsideItsChoicesKeepsThemAll`, from a real Claude Code 2.1.323 screen. */
-    @Test
-    fun aQuestionWithARuleInsideItsChoicesKeepsThemAll() {
-        val rule = "─".repeat(73)
-        val screen = listOf(
-            "⏺ Neither logo is shown in the app today, so I'm checking the other sources",
-            "  for Claude Code's logo next. · summary",
-            rule,
-            " ☐ Logo source",
-            "",
-            "│ There's no logo in ~/.claude or ~/.codex. Where should the Claude Code",
-            "│ and Codex rows get their logos? (Every option keeps today's generic",
-            "│ icons as the fallback.)",
-            "",
-            "❯ 1. Server first, then web (Recommended)",
-            "     Read from the server (Codex from ChatGPT.app, Claude from",
-            "     Claude.app); if missing, download and cache claude.ai's icon for",
-            "     Claude. Nothing bundled. Claude Code shows its logo on any server;",
-            "     Codex only on Macs with the ChatGPT app.",
-            "  2. Only from the server",
-            "     Use a logo only if that server has one, never go online. On this Mac",
-            "     only Codex would change (via ChatGPT.app); Claude Code stays",
-            "     generic, and CLI-only Linux servers likely show neither.",
-            "  3. Bundle both logos",
-            "     Always correct and works offline, but puts their trademarked artwork",
-            "     in the app (on Android, in GPL :app-common), which you wanted to",
-            "     avoid.",
-            "  4. Keep generic icons",
-            "     Don't change anything.",
-            "  5. Type something.",
-            rule,
-            "  6. Chat about this",
-            "",
-            "Enter to select · ↑/↓ to navigate · Esc to cancel",
-        ).joinToString("\n")
-        val dialog = AgentScreenText.dialog(fromScreen = screen)
-        assertTrue(dialog, dialog.startsWith(" ☐ Logo source"))
-        assertTrue(dialog.contains("Where should the Claude Code"))
-        assertTrue(dialog.contains("❯ 1. Server first, then web (Recommended)"))
-        assertTrue(dialog.contains("  6. Chat about this"))
-        assertFalse("the rule inside the list is left out", dialog.contains("─"))
-        assertFalse(dialog.contains("checking the other sources"))
-        assertEquals(listOf("1", "2", "3", "4", "5", "6"), AgentScreenText.choiceKeys(dialog))
-
-        val cut = screen.split("\n").drop(4).joinToString("\n")
-        val partial = AgentScreenText.dialog(cut)
-        assertTrue(partial, partial.contains("❯ 1. Server first"))
-        assertTrue(partial.endsWith("Esc to cancel"))
-    }
-
     @Test
     fun sessionNameIsSanitized() {
         assertEquals(false, HerdrCLI(session = "x; rm -rf ~").session.contains(";"))
@@ -132,43 +82,6 @@ class AgentHerdrTest {
         assertEquals("a".repeat(31) + "-", HerdrCLI(session = "a".repeat(31) + "--b").session)
         assertEquals("日本語セッション", HerdrCLI(session = "日本語 セッション").session)
         assertEquals(HerdrCLI(session = "XFiles"), HerdrCLI(session = "xfiles"))
-    }
-
-    /** Codex 0.169's approval: no rule above it, and › marks the choice. */
-    @Test
-    fun codexApprovalShowsFromItsLastLineWithItsKeys() {
-        val screen = listOf(
-            "  >_ OpenAI Codex (v0.169.0)",
-            "     ~",
-            "",
-            "  To get started, describe a task or try one of these commands:",
-            "",
-            "  /init - create an AGENTS.md file with instructions for Codex",
-            "",
-            "› Run curl -sI https://example.com and tell me only the HTTP status line.",
-            "",
-            "• I’ll run the requested HEAD request and return only its status line.",
-            "",
-            "• Running curl -sI https://example.com",
-            "",
-            "  Would you like to run the following command?",
-            "",
-            "  Environment: local",
-            "",
-            "  Reason: May I run the requested curl HEAD request outside the sandbox to access example.com?",
-            "",
-            "  \$ curl -sI https://example.com",
-            "",
-            "› 1. Yes, proceed (y)",
-            "  2. Yes, and don't ask again for commands that start with `curl -sI https://example.com` (p)",
-            "  3. No, and tell Codex what to do differently (esc)",
-            "",
-            "  Press enter to confirm or esc to cancel",
-        ).joinToString("\n")
-        val dialog = AgentScreenText.dialog(fromScreen = screen)
-        assertTrue(dialog, dialog.startsWith("• Running curl -sI https://example.com"))
-        assertFalse(dialog, dialog.contains("OpenAI Codex"))
-        assertEquals(listOf("1", "2", "3"), AgentScreenText.choiceKeys(dialog))
     }
 
     @Test
@@ -225,42 +138,6 @@ class AgentHerdrTest {
     ).joinToString("\n")
 
     @Test
-    fun dialogIsWhatFollowsTheLastRule() {
-        val dialog = AgentScreenText.dialog(fromScreen = writeDialog)
-        assertTrue(dialog.startsWith(" Create file"))
-        assertTrue(dialog.contains("Do you want to create hello.txt?"))
-        assertTrue(dialog.endsWith("Esc to cancel · Tab to amend"))
-        assertFalse(dialog.contains("Claude Code v2.1.322"))
-        assertEquals(listOf("1", "2", "3"), AgentScreenText.choiceKeys(dialog))
-    }
-
-    @Test
-    fun dialogWithoutNumbersOffersNoDigitKeys() {
-        val trust = listOf(
-            "─".repeat(71),
-            " Accessing workspace:",
-            "",
-            " /home/dev/code/xfiles",
-            "",
-            " ❯ No, exit",
-            "   Yes, I trust this folder",
-            "",
-            " Enter to confirm · Esc to cancel",
-        ).joinToString("\n")
-        val dialog = AgentScreenText.dialog(fromScreen = trust)
-        assertTrue(dialog.contains("Yes, I trust this folder"))
-        assertEquals(emptyList<String>(), AgentScreenText.choiceKeys(dialog))
-    }
-
-    @Test
-    fun longDialogKeepsItsEnd() {
-        val lines = (1..60).joinToString("\n") { "line $it" }
-        val dialog = AgentScreenText.dialog(fromScreen = lines, maxLines = 10)
-        assertEquals(10, dialog.split("\n").size)
-        assertTrue(dialog.endsWith("line 60"))
-    }
-
-    @Test
     fun aPaneTitleThatIsOnlyTheCommandIsNotASessionTitle() {
         assertNull(HerdrAgent(paneId = "w1:p1", agent = "claude", title = "claude").sessionTitle)
         assertNull(HerdrAgent(paneId = "w1:p1", agent = "claude", title = "Claude Code").sessionTitle)
@@ -273,41 +150,7 @@ class AgentHerdrTest {
         )
     }
 
-    /** The file-creation question as Claude Code 2.1 draws it: a dashed box around the new file's text. */
-    @Test
-    fun dashedSeparatorsInsideADialogAreLeftOut() {
-        val dashes = "╌".repeat(119)
-        val screen = listOf(
-            "❯ Create a file named hello.txt",
-            "─".repeat(119),
-            " Create file",
-            " hello.txt",
-            dashes,
-            "  1 hi",
-            dashes,
-            " Do you want to create hello.txt?",
-            " ❯ 1. Yes",
-            "   2. Yes, and switch to accept edits",
-            "   3. No",
-            "",
-            " Esc to cancel · Tab to amend",
-        ).joinToString("\n")
-        val dialog = AgentScreenText.dialog(fromScreen = screen)
-        assertFalse(dialog.contains("╌"))
-        assertTrue(dialog.contains("  1 hi"))
-        assertTrue(dialog, dialog.startsWith(" Create file\n hello.txt\n\n  1 hi\n\n Do you want to create hello.txt?"))
-        assertEquals(listOf("1", "2", "3"), AgentScreenText.choiceKeys(dialog))
-    }
-
     // Kotlin only: text handling Swift gets from Foundation
-
-    @Test
-    fun aScreenWithWindowsLineEndsAndNoBreakSpacesReadsTheSame() {
-        // CRLF is one line break, and a terminal's no-break space is trailing space too.
-        assertEquals("a\nb\n\nc", AgentScreenText.dialog(fromScreen = "a\r\nb\r\n\r\n\r\nc   \t\r\n"))
-        // A rule shorter than 20 marks is text, not the start of a dialog.
-        assertEquals("─".repeat(19) + "\nshort rule above", AgentScreenText.dialog(fromScreen = "─".repeat(19) + "\nshort rule above"))
-    }
 
     private companion object {
         const val LOGIN =

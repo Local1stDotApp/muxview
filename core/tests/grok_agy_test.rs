@@ -355,16 +355,6 @@ fn grok_log_keeps_the_conversation() {
     );
 }
 
-/// Grok, like Codex and the Antigravity CLI, heads each tool call on a line
-/// of its own; Claude Code folds a run into one line.
-#[test]
-fn step_agents_head_each_call() {
-    assert!(!SessionTranscriptAgent::ClaudeCode.heads_each_step());
-    assert!(SessionTranscriptAgent::Codex.heads_each_step());
-    assert!(SessionTranscriptAgent::Grok.heads_each_step());
-    assert!(SessionTranscriptAgent::Antigravity.heads_each_step());
-}
-
 /// The headings half of what each call of the step agents shows.
 #[test]
 fn step_agents_head_each_call_in_their_headings() {

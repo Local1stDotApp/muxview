@@ -1,5 +1,6 @@
 package app.local1st.muxview.agent
 
+import app.local1st.muxview.ffi.dialogQuestionLine
 import app.local1st.muxview.ffi.herdrAgentArguments
 import app.local1st.muxview.ffi.herdrConstants
 import app.local1st.muxview.ffi.herdrSanitizeSessionName
@@ -197,116 +198,11 @@ class HerdrCLI(session: String = HERDR_DEFAULT_SESSION) {
 /** The part of an agent's screen that asks the person something. */
 object AgentScreenText {
     /**
-     * The dialog a blocked agent is waiting on: what follows the last
-     * full-width rule on its screen, the same region Herdr reads to decide
-     * the agent is blocked. Falls back to the last lines of the screen.
-     * Claude Code's questions draw a rule inside their list of choices
-     * ("6. Chat about this" sits under one), so a list that goes on below a
-     * rule starts at the rule above it.
-     */
-    fun dialog(fromScreen: String, maxLines: Int = 40): String {
-        // Dashed separators inside the dialog (around a diff, say) wrap into
-        // several lines of dots on a phone; the text reads fine without them.
-        val lines = dialogLines(fromScreen).map { if (isSeparator(it)) "" else it }
-        // Blank runs waste a phone screen; keep one.
-        var kept = ArrayList<String>()
-        for (line in lines) {
-            if (line.isEmpty() && (kept.lastOrNull()?.isEmpty() ?: true)) continue
-            kept.add(line)
-        }
-        if (kept.size > maxLines) kept = ArrayList(kept.takeLast(maxLines))
-        return kept.joinToString("\n")
-    }
-
-    /**
-     * The dialog's lines as the screen has them, separators included, for
-     * [dialog] and [AgentDialogLayout].
-     */
-    internal fun dialogLines(fromScreen: String): List<String> = dialogRegion(fromScreen).lines
-
-    /**
-     * The dialog's lines, and whether they start under a rule: false when the
-     * dialog's top has scrolled off the screen.
-     */
-    internal class DialogRegion(val lines: List<String>, val afterRule: Boolean)
-
-    internal fun dialogRegion(fromScreen: String): DialogRegion {
-        var lines = AgentText.lines(fromScreen, omitEmpty = false).map { it.trimEnd(AgentText::isWhitespace) }
-        lines = lines.dropLastWhile { it.isEmpty() }
-        var rule = lines.indexOfLast(::isRule)
-        while (rule >= 0) {
-            val next = lines.subList(rule + 1, lines.size).firstOrNull { AgentText.trimSpaces(it).isNotEmpty() } ?: break
-            val number = choiceNumber(next) ?: break
-            if (number <= 1) break
-            // No rule above: the screen's last lines, as with no rule at all.
-            rule = lines.subList(0, rule).indexOfLast(::isRule)
-        }
-        if (rule < 0) {
-            // Codex draws no rule above its question; it starts at Codex's own
-            // last line ("• Running curl …"), not at the top of the screen.
-            val first = lines.indexOfFirst { choiceNumber(it) == 1 }
-            if (first > 0) rule = lines.subList(0, first).indexOfLast { AgentText.trimSpaces(it).startsWith("• ") } - 1
-            if (rule < -1) rule = -1
-        }
-        var afterRule = false
-        if (rule >= 0 && rule < lines.size - 1) {
-            afterRule = isRule(lines[rule])
-            lines = lines.subList(rule + 1, lines.size)
-        }
-        return DialogRegion(lines, afterRule)
-    }
-
-    /** Digits the dialog offers as numbered choices (`❯ 1. Yes`, `2. No`). */
-    fun choiceKeys(dialog: String): List<String> {
-        val keys = ArrayList<String>()
-        for (raw in AgentText.lines(dialog)) {
-            val number = choiceNumber(raw) ?: continue
-            if (number >= 10) continue
-            val key = number.toString()
-            if (key !in keys) keys.add(key)
-        }
-        return keys
-    }
-
-    /**
      * The line a dialog opens on when it is taller than its card: where its
      * question starts, above the first choice (`❯ 1. Yes`). An edit's
      * question sits under the whole diff; read from the top, the question and
      * its choices were out of sight. Up to four lines of the question show;
      * null when there is no numbered choice.
      */
-    fun questionLine(dialog: String): Int? {
-        val lines = dialog.split("\n")
-        val first = lines.indexOfFirst { choiceNumber(it) == 1 }
-        if (first < 0) return null
-        fun blank(index: Int) = AgentText.trimSpaces(lines[index]).isEmpty()
-        val last = (first - 1 downTo 0).firstOrNull { !blank(it) } ?: return first
-        var start = last
-        while (start > 0 && !blank(start - 1) && last - (start - 1) < 4) start -= 1
-        return start
-    }
-
-    /** The number of a choice line (`❯ 2. No`, `  6. Chat about this`). */
-    private fun choiceNumber(raw: String): Int? {
-        var line = AgentText.trimSpaces(raw)
-        // Claude Code marks the selected choice with ❯, Codex with ›.
-        if (line.startsWith("❯") || line.startsWith("›") || line.startsWith(">")) {
-            line = AgentText.trimSpaces(line.substring(1))
-        }
-        val digits = line.takeWhile { it in '0'..'9' }
-        if (digits.isEmpty() || line.getOrNull(digits.length) != '.') return null
-        return digits.toIntOrNull()
-    }
-
-    private fun isRule(line: String): Boolean {
-        val trimmed = AgentText.trimSpaces(line)
-        return trimmed.length >= 20 && trimmed.all { it == '─' }
-    }
-
-    private val separatorMarks: Set<Char> = setOf('╌', '╍', '┄', '┅', '┈', '┉', '─', '━', '═', '-', '·')
-
-    private fun isSeparator(line: String): Boolean {
-        val trimmed = AgentText.trimSpaces(line)
-        return trimmed.length >= 20 && trimmed.all { it in separatorMarks }
-    }
+    fun questionLine(dialog: String): Int? = dialogQuestionLine(dialog)
 }

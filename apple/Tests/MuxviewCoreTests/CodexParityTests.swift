@@ -89,7 +89,6 @@ final class CodexParityTests: XCTestCase {
         XCTAssertTrue(dialog.hasPrefix("  Implement this plan?"))
         XCTAssertTrue(dialog.hasSuffix("enter select · esc back"))
         XCTAssertFalse(dialog.contains("hello.sh"), "the plan stays in the conversation")
-        XCTAssertEqual(AgentScreenText.choiceKeys(in: dialog), ["1", "2", "3"])
         XCTAssertTrue(CodexNewSession.startsFresh(dialog: dialog, key: "2"))
         XCTAssertFalse(CodexNewSession.startsFresh(dialog: dialog, key: "1"))
         XCTAssertFalse(CodexNewSession.startsFresh(dialog: dialog, key: "3"))
@@ -103,7 +102,6 @@ final class CodexParityTests: XCTestCase {
         let dialog = try XCTUnwrap(CodexScreens.dialog(screen: Self.question))
         XCTAssertTrue(dialog.hasPrefix("  Question 1/1 (1 unanswered)\n  Should the hello-world script be Python or Bash?"))
         XCTAssertFalse(dialog.contains("I want a tiny plan"), "the person's own message is not part of it")
-        XCTAssertEqual(AgentScreenText.choiceKeys(in: dialog), ["1", "2", "3"])
     }
 
     /// Codex 0.173's folder trust question, as `herdr agent read` printed it.

@@ -309,7 +309,6 @@ fn empty_box_shows_its_hint_in_dim_text() {
 #[test]
 fn model_list_then_reasoning_levels() {
     let models = CodexScreens::picker(&model_list()).unwrap();
-    assert!(models.is_model_list());
     assert_eq!(
         vec!["GPT-6-Luna", "GPT-5.6-Terra", "GPT-5.6-Luna"],
         labels(&models)
@@ -320,7 +319,6 @@ fn model_list_then_reasoning_levels() {
     assert!(!models.enter_saves_default, "Enter goes on to the levels");
 
     let levels = CodexScreens::picker(&reasoning()).unwrap();
-    assert!(levels.is_reasoning());
     assert_eq!(Some("GPT-6-Luna".to_string()), levels.reasoning_model());
     assert_eq!(
         vec!["Low", "Medium", "High", "Extra high", "More reasoning…"],
@@ -355,7 +353,6 @@ fn model_list_then_reasoning_levels() {
     assert!(!on_more.enter_saves_default);
 
     let more = CodexScreens::picker(&advanced()).unwrap();
-    assert!(more.is_reasoning());
     assert_eq!(vec!["Max"], labels(&more));
     assert_eq!(IndexMap::from([(0, "max".to_string())]), more.levels());
     assert!(more.offers_session_only);
@@ -369,7 +366,6 @@ fn model_list_then_reasoning_levels() {
 #[test]
 fn permission_presets_with_wrapped_details() {
     let picker = CodexScreens::picker(&permissions()).unwrap();
-    assert!(picker.is_permissions());
     assert_eq!(
         vec![
             "Ask for approval",
@@ -414,7 +410,6 @@ fn full_access_question_drawn_over_the_conversation() {
         "{}",
         question.title
     );
-    assert!(!question.is_permissions());
     assert_eq!(
         None,
         CodexScreens::footer(&full_access_question()),

@@ -199,116 +199,12 @@ public struct HerdrCLI: Sendable, Equatable {
 
 /// The part of an agent's screen that asks the person something.
 public enum AgentScreenText {
-    /// The dialog a blocked agent is waiting on: what follows the last
-    /// full-width rule on its screen, the same region Herdr reads to decide
-    /// the agent is blocked. Falls back to the last lines of the screen.
-    /// Claude Code's questions draw a rule inside their list of choices
-    /// ("6. Chat about this" sits under one), so a list that goes on below a
-    /// rule starts at the rule above it.
-    public static func dialog(fromScreen text: String, maxLines: Int = 40) -> String {
-        // Dashed separators inside the dialog (around a diff, say) wrap into
-        // several lines of dots on a phone; the text reads fine without them.
-        let lines = dialogLines(fromScreen: text).map { isSeparator($0) ? "" : $0 }
-        // Blank runs waste a phone screen; keep one.
-        var kept: [String] = []
-        for line in lines where !(line.isEmpty && (kept.last?.isEmpty ?? true)) {
-            kept.append(line)
-        }
-        if kept.count > maxLines { kept = Array(kept.suffix(maxLines)) }
-        return kept.joined(separator: "\n")
-    }
-
-    /// The dialog's lines as the screen has them, separators included, for
-    /// `dialog(fromScreen:)` and `AgentDialogLayout`.
-    static func dialogLines(fromScreen text: String) -> [String] {
-        dialogRegion(fromScreen: text).lines
-    }
-
-    /// The dialog's lines, and whether they start under a rule: false when
-    /// the dialog's top has scrolled off the screen.
-    static func dialogRegion(fromScreen text: String) -> (lines: [String], afterRule: Bool) {
-        var lines = text
-            .split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-            .map { trimTrailing(String($0)) }
-        while let last = lines.last, last.isEmpty { lines.removeLast() }
-        var start = lines.lastIndex(where: isRule)
-        while let rule = start,
-              let next = lines[(rule + 1)...].first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }),
-              let number = choiceNumber(next), number > 1 {
-            // No rule above: the screen's last lines, as with no rule at all.
-            start = lines[..<rule].lastIndex(where: isRule)
-        }
-        if start == nil, let first = lines.firstIndex(where: { choiceNumber($0) == 1 }),
-           let said = lines[..<first].lastIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("• ") }) {
-            // Codex draws no rule above its question; it starts at Codex's own
-            // last line ("• Running curl …"), not at the top of the screen.
-            start = said - 1
-        }
-        var afterRule = false
-        if let rule = start, rule < lines.count - 1 {
-            // -1: Codex's own line is the screen's first, so every line stays.
-            afterRule = rule >= 0 && isRule(lines[rule])
-            lines = Array(lines[(rule + 1)...])
-        }
-        return (lines, afterRule)
-    }
-
-    /// Digits the dialog offers as numbered choices (`❯ 1. Yes`, `2. No`).
-    public static func choiceKeys(in dialog: String) -> [String] {
-        var keys: [String] = []
-        for raw in dialog.split(whereSeparator: \.isNewline) {
-            guard let number = choiceNumber(String(raw)), number < 10, !keys.contains(String(number)) else { continue }
-            keys.append(String(number))
-        }
-        return keys
-    }
-
     /// The line a dialog opens on when it is taller than its card: where its
     /// question starts, above the first choice (`❯ 1. Yes`). An edit's
     /// question sits under the whole diff; read from the top, the question
     /// and its choices were out of sight. Up to four lines of the question
     /// show; nil when there is no numbered choice.
     public static func questionLine(in dialog: String) -> Int? {
-        let lines = dialog.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
-        guard let first = lines.firstIndex(where: { choiceNumber($0) == 1 }) else { return nil }
-        func blank(_ index: Int) -> Bool { lines[index].trimmingCharacters(in: .whitespaces).isEmpty }
-        guard let last = lines[..<first].indices.last(where: { !blank($0) }) else { return first }
-        var start = last
-        while start > 0, !blank(start - 1), last - (start - 1) < 4 { start -= 1 }
-        return start
-    }
-
-    /// The number of a choice line (`❯ 2. No`, `  6. Chat about this`).
-    private static func choiceNumber(_ raw: String) -> Int? {
-        var line = raw.trimmingCharacters(in: .whitespaces)
-        // Claude Code marks the selected choice with ❯, Codex with ›.
-        if line.hasPrefix("❯") || line.hasPrefix("›") || line.hasPrefix(">") {
-            line = line.dropFirst().trimmingCharacters(in: .whitespaces)
-        }
-        let digits = line.prefix { $0.isASCII && $0.isNumber }
-        guard !digits.isEmpty, line.dropFirst(digits.count).hasPrefix(".") else { return nil }
-        return Int(digits)
-    }
-
-    private static func isRule(_ line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        return trimmed.count >= 20 && trimmed.allSatisfy { $0 == "─" }
-    }
-
-    private static let separatorMarks: Set<Character> = ["╌", "╍", "┄", "┅", "┈", "┉", "─", "━", "═", "-", "·"]
-
-    private static func isSeparator(_ line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        return trimmed.count >= 20 && trimmed.allSatisfy(separatorMarks.contains)
-    }
-
-    private static func trimTrailing(_ line: String) -> String {
-        var end = line.endIndex
-        while end > line.startIndex {
-            let before = line.index(before: end)
-            guard line[before].isWhitespace else { break }
-            end = before
-        }
-        return String(line[..<end])
+        dialogQuestionLine(dialog: dialog).map(Int.init)
     }
 }

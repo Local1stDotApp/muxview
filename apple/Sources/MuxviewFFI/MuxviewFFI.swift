@@ -3090,15 +3090,15 @@ public protocol FfiTranscriptScannerProtocol: AnyObject, Sendable {
     func agent()  -> FfiTranscriptAgent?
     
     /**
-     * An independent scanner in the same state, as Kotlin's `copy()` makes
-     * it: that one leaves out whether the Codex turn under way began with
-     * the person's message.
+     * An independent scanner in the same state, for the Android app's
+     * `copy()`: that one leaves out whether the Codex turn under way began
+     * with the person's message.
      */
     func copy()  -> FfiTranscriptScanner
     
     /**
-     * An independent scanner in exactly the same state, as a copy of
-     * Swift's scanner (a value) is.
+     * An independent scanner in exactly the same state, for the iOS
+     * app, whose scanner is a value that is copied on write.
      */
     func duplicate()  -> FfiTranscriptScanner
     
@@ -3203,9 +3203,9 @@ open func agent() -> FfiTranscriptAgent?  {
 }
     
     /**
-     * An independent scanner in the same state, as Kotlin's `copy()` makes
-     * it: that one leaves out whether the Codex turn under way began with
-     * the person's message.
+     * An independent scanner in the same state, for the Android app's
+     * `copy()`: that one leaves out whether the Codex turn under way began
+     * with the person's message.
      */
 open func copy() -> FfiTranscriptScanner  {
     return try!  FfiConverterTypeFfiTranscriptScanner_lift(try! rustCall() {
@@ -3217,8 +3217,8 @@ open func copy() -> FfiTranscriptScanner  {
 }
     
     /**
-     * An independent scanner in exactly the same state, as a copy of
-     * Swift's scanner (a value) is.
+     * An independent scanner in exactly the same state, for the iOS
+     * app, whose scanner is a value that is copied on write.
      */
 open func duplicate() -> FfiTranscriptScanner  {
     return try!  FfiConverterTypeFfiTranscriptScanner_lift(try! rustCall() {
@@ -10196,7 +10196,7 @@ enum FfiError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     )
     /**
      * A transport that failed, a timeout, a file that could not be read or
-     * written (Kotlin's `IOException`).
+     * written (an I/O error).
      */
     case Io(reason: String
     )
@@ -13135,6 +13135,18 @@ public func dialogChoiceKeys(choices: [AgentDialogLayoutChoice], chosen: Int32) 
 })
 }
 /**
+ * The line a dialog opens on when it is taller than its card: where its
+ * question starts, above the first choice. `None` without a numbered choice.
+ */
+public func dialogQuestionLine(dialog: String) -> Int32?  {
+    return try!  FfiConverterOptionInt32.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_dialog_question_line(
+        FfiConverterString.lower(dialog),uniffiCallStatus
+    )
+})
+}
+/**
  * The agent's own arguments for a start through Herdr.
  */
 public func herdrAgentArguments(kind: FfiAgentKind, resume: String?, options: AgentStartOptions, newSessionId: String?) -> [String]  {
@@ -14075,7 +14087,7 @@ public func searchMatches(query: String, title: String?, entries: [FfiEntry], ou
 })
 }
 /**
- * Where `needle` is found in `text`, as Find on iOS finds it.
+ * Where `needle` is found in `text`, as Find finds it.
  */
 public func searchRanges(needle: String, text: String) -> [FfiRange]  {
     return try!  FfiConverterSequenceTypeFfiRange.lift(try! rustCall() {
@@ -14452,6 +14464,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_dialog_choice_keys() != 14710) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_muxview_ffi_checksum_func_dialog_question_line() != 29036) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_muxview_ffi_checksum_func_herdr_agent_arguments() != 60247) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14707,7 +14722,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_search_matches() != 34485) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_func_search_ranges() != 38946) {
+    if (uniffi_muxview_ffi_checksum_func_search_ranges() != 12545) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_func_search_start_index() != 35315) {
@@ -15067,10 +15082,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_agent() != 1921) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy() != 60989) {
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_copy() != 53559) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_duplicate() != 7724) {
+    if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_duplicate() != 6222) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffitranscriptscanner_entries() != 14497) {

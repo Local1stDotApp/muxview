@@ -27,9 +27,8 @@ pub struct SessionTranscript {
     /// runs; Claude Code's screen can (`ClaudeScreens::background`).
     pub background: Vec<SessionTranscriptBackgroundTask>,
     /// The calls the log holds without their result, by id: under way, or cut
-    /// off with the process that made them. What Claude Code's screen draws
-    /// as under way is told from a call that has come back by this
-    /// (`ClaudeScreens::unlogged`).
+    /// off with the process that made them. They tell a run of steps still
+    /// going from one that is done (`TranscriptFold::run_under_way`).
     pub open_calls: IndexSet<String>,
 }
 
@@ -68,13 +67,6 @@ pub enum SessionTranscriptAgent {
 
 impl SessionTranscriptAgent {
     pub const ALL: [Self; 4] = [Self::ClaudeCode, Self::Codex, Self::Grok, Self::Antigravity];
-
-    /// Its screen heads each tool call on a line of its own (Codex's "• Ran
-    /// git status", Grok Build's "◈ Ran …", the Antigravity CLI's "● Ran (ls
-    /// -la)"), where Claude Code folds a run into one line.
-    pub fn heads_each_step(self) -> bool {
-        self != Self::ClaudeCode
-    }
 
     /// The app's kind of agent that writes such logs.
     pub fn kind(self) -> AgentKind {

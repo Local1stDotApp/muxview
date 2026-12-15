@@ -131,7 +131,6 @@ fn agents_from_the_list_and_each_record() {
         None, desk.session_id,
         "core keeps no sessions; the process says (AgentProcessSession)"
     );
-    assert_eq!(Some("@hc/t1".to_string()), desk.terminal_session());
 
     // Another `hc` is not core.
     herdr_error(HerdrCore::agents("hc: command not found"));

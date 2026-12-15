@@ -121,12 +121,6 @@ impl HerdrAgent {
         !self.is_core()
     }
 
-    /// Whether a terminal can show it: one attaches to its Herdr session or its
-    /// core terminal. Rex has no command that does.
-    pub fn can_open_terminal(&self) -> bool {
-        !self.is_rex()
-    }
-
     pub fn runtime(&self) -> Option<TerminalRuntime> {
         if self.is_core() {
             Some(TerminalRuntime::Core)
@@ -134,19 +128,6 @@ impl HerdrAgent {
             Some(TerminalRuntime::Rex)
         } else {
             None
-        }
-    }
-
-    /// What the SSH terminal attaches to show this agent: its Herdr session,
-    /// or its core terminal (`HerdrCore::attach_session`); nothing for a Rex
-    /// terminal.
-    pub fn terminal_session(&self) -> Option<String> {
-        if self.is_core() {
-            Some(HerdrCore::attach_session(&self.pane_id))
-        } else if self.is_rex() {
-            None
-        } else {
-            self.session.clone()
         }
     }
 
