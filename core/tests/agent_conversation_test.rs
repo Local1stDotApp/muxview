@@ -659,6 +659,8 @@ struct ScreenShell {
     screens: Mutex<HashMap<String, String>>,
     /// How often a screen was read: each one is a round trip to the server.
     reads: Mutex<i32>,
+    /// The session each pane's process says it runs.
+    processes: Mutex<HashMap<String, String>>,
 }
 
 impl ScreenShell {
@@ -669,6 +671,7 @@ impl ScreenShell {
             },
             screens: Mutex::new(HashMap::new()),
             reads: Mutex::new(0),
+            processes: Mutex::new(HashMap::new()),
         })
     }
 
@@ -702,6 +705,14 @@ impl AgentHost for ScreenShell {
     }
 
     fn exec(&self, command: &str, timeout_millis: i64) -> Result<Vec<u8>> {
+        if command.contains("process-info") {
+            let processes = self.processes.lock().expect("the processes");
+            let records = processes.iter().map(|(pane, session)| {
+                format!(r#"xf-rec {pane} {{"pid":1,"sessionId":"{session}","kind":"interactive"}}"#)
+                    + "\n"
+            });
+            return Ok((records.collect::<String>() + "xf-done\n").into_bytes());
+        }
         let shown = self
             .screens
             .lock()
@@ -757,6 +768,42 @@ fn a_new_terminal_starts_with_nothing_in_the_background() {
     // The menu is gone: the next look reads what the new one runs.
     host.show("w1:p2", &[&rule, "❯ ", &rule, &footer(" · 1 shell")]);
     assert_eq!(1, shells("w1:p2"));
+}
+
+/// Claude Code ends a log with its `cost-state` as it leaves the session, and
+/// writes to it again only with the next message: a session taken up again in
+/// its pane (`/exit`, then `claude --resume`) runs there all the same.
+#[test]
+fn a_session_taken_up_again_in_its_pane_runs_there() {
+    let left = r#"{"type":"cost-state","sessionId":"s","costState":{}}"#;
+    let garden = Garden::new(&[&user("Plant the beans"), ANSWER, left]);
+    let live = |processes: &[(&str, &str)]| {
+        let host = ScreenShell::new(garden.dir.text());
+        for (pane, session) in processes {
+            let mut running = host.processes.lock().expect("the processes");
+            running.insert(pane.to_string(), session.to_string());
+        }
+        let look = garden.on(host).look(Some(move || {
+            Ok(AgentLiveState::Running {
+                agents: vec![gardener(IDLE)],
+            })
+        }));
+        look.expect("a look").live
+    };
+    // The pane's process says nothing: it may run any session.
+    assert!(matches!(
+        live(&[]),
+        Some(AgentConversationLive::Running { .. })
+    ));
+    assert!(matches!(
+        live(&[("w1:p1", SESSION)]),
+        Some(AgentConversationLive::Agent(_))
+    ));
+    // It took up another one.
+    assert!(matches!(
+        live(&[("w1:p1", "7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c01")]),
+        Some(AgentConversationLive::Running { .. })
+    ));
 }
 
 /// What the session runs, by a look that finds its agent in `status`.

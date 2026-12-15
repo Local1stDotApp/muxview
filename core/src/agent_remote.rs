@@ -240,7 +240,7 @@ impl AgentRemote {
         // changes; a `/new` is followed as it is without the hook. A Claude
         // Code, a Grok Build or an Antigravity CLI is asked again now and
         // then: Herdr does not follow their own `/new` without the hook.
-        let due: Vec<&HerdrAgent> = agents
+        let due: Vec<HerdrAgent> = agents
             .iter()
             .filter(|agent| {
                 let Some(kind) = agent.kind() else {
@@ -251,45 +251,9 @@ impl AgentRemote {
                     && (!agent.known_by_process() || agent.process_id.is_some())
                     && ProcessSessionClock::shared().claim(&connection, &agent.id(), now)
             })
-            .collect();
-        if due.is_empty() {
-            return agents;
-        }
-        let panes: Vec<HerdrAgent> = due
-            .iter()
-            .copied()
-            .filter(|agent| !agent.known_by_process())
             .cloned()
             .collect();
-        let processes: Vec<AgentProcessSessionProcess> = due
-            .iter()
-            .filter_map(|agent| {
-                let kind = agent.kind()?;
-                let pid = agent.process_id?;
-                agent
-                    .known_by_process()
-                    .then(|| AgentProcessSessionProcess {
-                        id: agent.id(),
-                        kind,
-                        pid,
-                    })
-            })
-            .collect();
-        let mut found: HashMap<String, String> = HashMap::new();
-        if !panes.is_empty()
-            && let Ok(output) = self.run(&AgentProcessSession::herdr_command(&panes), 15)
-        {
-            for (id, session) in AgentProcessSession::parse(&output) {
-                found.entry(id).or_insert(session);
-            }
-        }
-        if !processes.is_empty()
-            && let Ok(output) = self.run(&AgentProcessSession::pid_command(&processes), 15)
-        {
-            for (id, session) in AgentProcessSession::parse(&output) {
-                found.entry(id).or_insert(session);
-            }
-        }
+        let found = self.process_sessions(&due);
         if found.is_empty() {
             return agents;
         }
@@ -330,6 +294,41 @@ impl AgentRemote {
                 agent.running(id)
             })
             .collect()
+    }
+
+    /// The session each of `agents` runs by its process's word
+    /// (`AgentProcessSession`), by agent id.
+    fn process_sessions(&self, agents: &[HerdrAgent]) -> HashMap<String, String> {
+        let (processes, panes): (Vec<HerdrAgent>, Vec<HerdrAgent>) = agents
+            .iter()
+            .cloned()
+            .partition(HerdrAgent::known_by_process);
+        let processes: Vec<AgentProcessSessionProcess> = processes
+            .iter()
+            .filter_map(|agent| {
+                Some(AgentProcessSessionProcess {
+                    id: agent.id(),
+                    kind: agent.kind()?,
+                    pid: agent.process_id?,
+                })
+            })
+            .collect();
+        let mut commands = Vec::new();
+        if !panes.is_empty() {
+            commands.push(AgentProcessSession::herdr_command(&panes));
+        }
+        if !processes.is_empty() {
+            commands.push(AgentProcessSession::pid_command(&processes));
+        }
+        let mut found: HashMap<String, String> = HashMap::new();
+        for command in commands {
+            if let Ok(output) = self.run(&command, 15) {
+                for (id, session) in AgentProcessSession::parse(&output) {
+                    found.entry(id).or_insert(session);
+                }
+            }
+        }
+        found
     }
 
     /// After a `/new` typed from the phone into a Grok Build or an
@@ -1302,8 +1301,10 @@ impl AgentRemote {
 
     /// The panes whose logs end in one Claude Code has left
     /// (`AgentIdleTabs::stranded`), by agent id: the session each took up,
-    /// where its title tells (Herdr is told, and the move remembered), else
-    /// None, remembered until Herdr names another session.
+    /// where its process or its title tells (Herdr is told, and the move
+    /// remembered), else None, remembered until Herdr names another session.
+    /// The process may name the very session that was left: one taken up again
+    /// in its pane writes to its log only with the next message.
     fn resolve_stranded(
         &self,
         agents: &[HerdrAgent],
@@ -1315,10 +1316,24 @@ impl AgentRemote {
         if stranded.is_empty() {
             return IndexMap::new();
         }
+        let panes: Vec<HerdrAgent> = stranded.iter().map(|(agent, _)| agent.clone()).collect();
+        let by_process = self.process_sessions(&panes);
+        let mut picks: IndexMap<String, String> = IndexMap::new();
+        for (agent, end) in &stranded {
+            let Some(id) = by_process.get(&agent.id()) else {
+                continue;
+            };
+            // Another pane already running that session keeps it.
+            if *id == end.id.to_lowercase() || !claimed.contains(id) {
+                picks.insert(agent.id(), id.clone());
+            }
+        }
         // Only a pane whose title says something can be matched.
         let ends: Vec<String> = stranded
             .iter()
-            .filter(|(agent, _)| agent.session_title().is_some())
+            .filter(|(agent, _)| {
+                !picks.contains_key(&agent.id()) && agent.session_title().is_some()
+            })
             .map(|(_, end)| end.id.clone())
             .collect();
         let candidates = if ends.is_empty() {
@@ -1329,7 +1344,9 @@ impl AgentRemote {
                 .and_then(|output| AgentIdleTabs::parse_resumable(&output))
                 .unwrap_or_default()
         };
-        let picks = AgentIdleTabs::resumed(&stranded, &candidates, &claimed);
+        for (id, session) in AgentIdleTabs::resumed(&stranded, &candidates, &claimed) {
+            picks.entry(id).or_insert(session);
+        }
         let connection = self.host.id();
         let mut found: IndexMap<String, Option<String>> = IndexMap::new();
         for (agent, _) in &stranded {
