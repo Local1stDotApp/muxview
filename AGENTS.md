@@ -14,16 +14,17 @@ the clients may and may not do.
 
 | Folder | What |
 | --- | --- |
-| `spec/transcripts/` | Rules for telling a person's words from text the CLI inserted (`rules.json`), samples every reader runs (`cases.json`), the generator for the compiled readers, and a drift check against real logs. |
+| `spec/transcripts/` | Rules for telling a person's words from text the CLI inserted (`rules.json`), log samples and what the screen shows for them (`cases.json`, run by the tests of `core/`, the Kotlin and Swift libraries and the Feishu bridge), the generator for the core's compiled lists, and a drift check against real logs. |
 | `fixtures/agent-host/` | A throwaway SSH host: Herdr, herdr-core or Rex, made-up sessions for all four agents (`seed.py`), stand-in CLIs (`claude`, `standin`). |
 | `feishu-bridge/` | Rust. Claude Code sessions in Herdr, driven from Feishu / Lark topics. Runs on the Herdr host. |
-| `core/` | Rust, the `muxview-core` crate: a one-to-one port of `android/agent-core` with its tests (same type names, nested types flattened, snake_case functions). Reaches a server only through the `AgentHost` trait. The web server is built on it. |
-| `android/agent-core/` | Kotlin on the plain JVM, package `app.local1st.muxview.agent`: finds the agents on a server, reads their logs, drives them through Herdr, herdr-core or Rex. Reaches a server only through `AgentHost`, which each client implements. |
+| `core/` | Rust, the `muxview-core` crate every client is built on: finds the agents on a server, reads their logs, follows a conversation, and drives the agents through Herdr, herdr-core or Rex. Reaches a server only through the `AgentHost` trait. |
+| `ffi/` | Rust, the bridge that gives the core to Kotlin and Swift, made with UniFFI. `ffi/generate.sh` writes both bindings (the package `app.local1st.muxview.ffi` in `android/agent-core/`, and `apple/Sources/MuxviewFFI/`). |
+| `android/agent-core/` | Kotlin on the plain JVM, package `app.local1st.muxview.agent`: the core in Kotlin's own types, and what only an app can do. On Android it loads the Rust library `android/agent-native/` builds. Reaches a server only through `AgentHost`, which each client implements. |
 | `android/agent-ui/` | The agent app's Compose screens, package `app.local1st.muxview.ui`, entry point `AgentApp`. Reaches the app around it only through `AgentAppHost` (memory, files, and the optional file browser, terminal, Herdr guide and rating moments). `Chrome*.kt` are copies of XFiles' floating bars; keep them in step. |
 | `android/agent-ssh/` | Plain JVM: `SshHost`, an `AgentHost` over one sshj connection, with host keys pinned, asked about (`UnknownHostKey`) or kept in a `known_hosts` file. The example uses it. |
 | `android/example/` | A minimal Android app around `agent-ui`: add a host, trust its key, open an agent. |
 | `spec/l10n/` | The screens' strings in 18 languages (`strings.json`, iOS format specifiers) and the generator that writes them for each platform. |
-| `apple/Sources/MuxviewCore/` | Swift, the `MuxviewCore` library of `Package.swift` (at the repository's root; used from a checkout, after `apple/Scripts/build-ffi.sh` builds the Rust core it links): the same work as `agent-core`, for iOS. Reaches a server only through `AgentHost`. Words its failures in English with a code; a client puts them in its own language. |
+| `apple/Sources/MuxviewCore/` | Swift, the `MuxviewCore` library of `Package.swift` (at the repository's root; used from a checkout, after `apple/Scripts/build-ffi.sh` builds the Rust core it links): the same as `agent-core`, for iOS. Reaches a server only through `AgentHost`. Words its failures in English with a code; a client puts them in its own language. |
 | `apple/Sources/MuxviewUI/` | Swift, the `MuxviewUI` library: the agent app's UIKit screens, entry point `AgentApp.viewController(home:host:)`. Reaches the app around it only through `AgentAppHost` (memory, files, and the optional file browser, file opener, terminal, keep-sessions setting and rating moments). `Support/VisualTokens.swift`, `Support/FloatingGlassChrome.swift` and `Attachments/AgentPasteboard.swift` are copies of XFiles' code; keep them in step. Its files are empty outside iOS. |
 | `apple/Example/` | A minimal iOS app around `MuxviewUI`: add a host, trust its key, open an agent. SSH over Apple's SwiftNIO SSH; its own XcodeGen project, with a UI test that walks it against the fixture. |
 | `web/` | The web client: a Rust server (hyper, russh) built on `core/` (its Rex side is not checked yet), with an SSH `AgentHost`, and one TypeScript page in `web/ui`. Ships as a Docker image (`web/Dockerfile`, built from the repository's root). |
@@ -78,9 +79,9 @@ PORT=2251 NAME=agent-host-rex fixtures/agent-host/start.sh --mux rex   # the sam
   host names, people or tokens: before Muxview went public, its tests still
   held session ids copied from a real machine.
 - When a CLI changes what it writes or draws, add a case to
-  `spec/transcripts/cases.json` and fix every reader, not only one. To see
-  what a CLI draws for a log, resume a made-up log in a throwaway
-  `CLAUDE_CONFIG_DIR` or `CODEX_HOME` and read the pane.
+  `spec/transcripts/cases.json` and fix the core, which reads for every
+  client. To see what a CLI draws for a log, resume a made-up log in a
+  throwaway `CLAUDE_CONFIG_DIR` or `CODEX_HOME` and read the pane.
 - Commit subjects are sentence-case imperatives with no type prefix; sign off
   with `git commit -s`.
 - The Android modules also build inside an app's own Gradle build under the

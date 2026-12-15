@@ -1,8 +1,8 @@
-// Muxview's agent core: finds the agents on a server, reads their logs and
-// drives them through Herdr, in plain Kotlin on the JVM. No Android, no UI and
-// no network library: a client reaches its servers through AgentHost. Part of
-// it is the Rust core (ffi/ at the repository's root), which the generated
-// bindings in app.local1st.muxview.ffi call through JNA.
+// Muxview's agent core in Kotlin's own types, plain Kotlin on the JVM: the
+// work is done by the Rust core (core/ at the repository's root), which the
+// generated bindings in app.local1st.muxview.ffi call through JNA and ffi/. No
+// Android, no UI and no network library: a client reaches its servers through
+// AgentHost.
 import java.io.File
 import javax.inject.Inject
 

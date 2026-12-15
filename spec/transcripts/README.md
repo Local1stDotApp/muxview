@@ -11,7 +11,11 @@ origin is hidden. A new kind of inserted text therefore needs no rule.
 Lines without an origin (older logs, slash commands, command output,
 interrupts) go through a short set of lists.
 
-Codex is read with `CodexUserText` (in `SessionTranscript.swift` / `.kt`).
+Claude Code also logs what `/model` and `/effort` set, in words of its own.
+The clients take from those lines which model and effort a session runs, so
+the words such a line opens with are listed here too.
+
+Codex is read with `CodexUserText` (in `core/src/transcript/session_transcript.rs`).
 Its own record of what the person sent (`UserMessage` items) still holds
 Codex Desktop's file list and question answers, so it would need the same
 rules; on 937 real messages from one Codex Desktop install the current
@@ -23,7 +27,7 @@ blocks Codex sends in the person's name that the `codex` lists in
 | --- | --- |
 | `rules.json` | The lists, and the upstream parser files they were last checked against. |
 | `generate.py` | Writes the Rust form (`core/src/transcript/claude_transcript_rules.rs`) of `rules.json`, which the core compiles. `--check` only reports. |
-| `cases.json` | Log samples and what the screen shows for them. Both apps' unit tests run every case (`SessionTranscriptTests.testSharedSamples`, `SessionTranscriptTest.sharedSamples`); the Feishu bridge runs the Claude Code ones (`cargo test transcript` in `feishu-bridge`). Each entry is `[kind, text]`; a note adds a third element, the mark the terminal sets before it (`⎿` under the line before, `●`, `◯`/`✔`/`✘`, `›`, `※`, Codex's `■`, `•`, `⚠`), so every reader sets it off the same way. |
+| `cases.json` | Log samples and what the screen shows for them. The core's tests run every case (`shared_samples`), and the Kotlin and Swift libraries' tests run them again through `ffi/` (`SessionTranscriptTest.sharedSamples`, `SessionTranscriptTests.testSharedSamples`); the Feishu bridge's run the Claude Code ones. Each entry is `[kind, text]`; a note adds a third element, the mark the terminal sets before it (`⎿` under the line before, `●`, `◯`/`✔`/`✘`, `›`, `※`, Codex's `■`, `•`, `⚠`), so every reader sets it off the same way. |
 | `drift-check.py` | Reads real logs and the upstream parsers and lists what the rules don't know. Read-only; prints counts and tag names, never message text (`--refs` adds file:line). |
 
 ## When the drift check reports something
@@ -44,16 +48,16 @@ spec/transcripts/drift-check.py --codex /tmp/codex-copy/sessions --refs
    - a tag inside a person's message: `removedTags` if the CLI added it for
      the model, `unwrappedTags` if it wraps what the person sent;
    - a line without an origin: the matching `withoutOrigin` list;
+   - a pick in `/model` or `/effort` in new words: its opening words in
+     `modelOutputs` or `effortOutputs`;
    - Codex context: check whether `CodexUserText` already hides it (a block
      made only of snake_case tags is hidden); fix it there if not, then add
      the shape to `contextTags`, `contextHeadings` or `itemPrefixes`;
    - upstream commits: read the diff, carry over anything that applies,
      then set `reviewed` to the commit you read.
 2. Add a case to `cases.json` for each new shape, with made-up words.
-3. Run `spec/transcripts/generate.py`, then the unit tests of every reader
-   (Swift `SessionTranscriptTests`, Kotlin `SessionTranscriptTest`, the
-   bridge's `cargo test transcript`). Each suite also checks that its
-   compiled lists match `rules.json`.
+3. Run `spec/transcripts/generate.py`, then `cargo test --workspace`, which
+   also checks that the compiled lists match `rules.json`.
 
 Upstream parsers watched (all MIT or Apache-2.0; logic is ported, no code
 is copied): `agentclientprotocol/claude-agent-acp` (`src/message-filters.ts`),

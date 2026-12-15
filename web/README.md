@@ -379,9 +379,9 @@ cargo test --workspace                        # the server and the agent core: R
 docker build -f Dockerfile -t muxview-web ..      # the image; its build context is the repository's root
 ```
 
-The server is built with the agent core in [`../core`](../core), a Rust
-port of the Android client's core. To try it without an account, start
-the [fixture host](../fixtures/agent-host) and point a hosts file at it:
+The server is built on the agent core in [`../core`](../core), as the
+Android and iOS clients are. To try it without an account, start the
+[fixture host](../fixtures/agent-host) and point a hosts file at it:
 
 ```json
 {"hosts": [{"id": "fixture", "name": "Fixture", "address": "127.0.0.1", "port": 2223, "user": "xfiles", "password": "xfiles"}]}
