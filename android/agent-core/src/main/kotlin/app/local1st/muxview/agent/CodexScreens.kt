@@ -47,9 +47,6 @@ object CodexScreens {
         return Footer(model = words.joinToString(" "), effort = effort, plan = plan)
     }
 
-    /** Whether Codex's input box holds nothing typed, from a screen read with `--format ansi`. Null when the box is not on screen. */
-    fun inputIsEmpty(ansiScreen: String): Boolean? = inputBox(ansiScreen)?.isEmpty
-
     /**
      * Codex's input box, from a screen read with `--format ansi`; null when the
      * box is not free (a picker or a question is up).
@@ -262,26 +259,6 @@ object CodexScreens {
 
         fun indexOf(label: String): Int? = rows.indexOfFirst { it.label.equals(label, ignoreCase = true) }.takeIf { it >= 0 }
 
-        /** `/model`'s first step: the models. */
-        val isModelList: Boolean get() = title.contains("model and effort", ignoreCase = true)
-
-        /** A model's reasoning levels; "More reasoning…" opens the higher ones. */
-        val isReasoning: Boolean
-            get() = title.contains("reasoning level", ignoreCase = true) || title.contains("advanced reasoning", ignoreCase = true)
-
-        val isPermissions: Boolean get() = title.contains("permissions", ignoreCase = true)
-
-        /** The model whose levels a reasoning step lists ("… for GPT-6-Luna"). */
-        val reasoningModel: String?
-            get() {
-                val at = title.indexOf(" for ", ignoreCase = true)
-                if (at < 0) return null
-                return title.substring(at + " for ".length).trim().ifEmpty { null }
-            }
-
-        /** The row that opens the higher levels ("More reasoning…"). */
-        val moreRow: Int? get() = rows.indexOfFirst { it.label.startsWith("More reasoning") }.takeIf { it >= 0 }
-
         /** Each level row's `model_reasoning_effort` value, by row index. */
         val levels: Map<Int, String>
             get() = rows.withIndex().mapNotNull { (index, row) -> effortValue(row.label)?.let { index to it } }.toMap()
@@ -416,18 +393,6 @@ object CodexScreens {
             index--
         }
         return null
-    }
-
-    /**
-     * A Codex list whose numbered choices take no digits: 0.17x's folder
-     * trust question ("Folder access … Trust this folder?") ignores them, and
-     * its keys line offers only `enter continue · esc back`; the arrows move
-     * between its choices. Its plan picker (`enter select`), approvals and
-     * questions do take digits. Mirrors iOS.
-     */
-    fun picksWithArrows(dialog: String): Boolean = AgentText.lines(dialog).any { line ->
-        val words = AgentText.trimSpaces(line)
-        words.startsWith("enter continue") && words.contains("esc")
     }
 
     private fun isKeysLine(line: String): Boolean {

@@ -1,6 +1,5 @@
 package app.local1st.muxview.agent
 
-import app.local1st.muxview.ffi.codexOutputBackgroundCommands
 import app.local1st.muxview.ffi.codexOutputIsCommand
 
 /**
@@ -30,38 +29,6 @@ object CodexCommandOutput {
      */
     fun isCommand(text: String): Boolean = codexOutputIsCommand(text)
 
-    /**
-     * What came into the conversation between two reads of it
-     * ([CodexScreens.conversation]), without the command's own echo. The
-     * conversation only grows at its end, while a read of its last lines starts
-     * further down each time: [after] is [before] less some lines at the top,
-     * plus what is new. Null when the reads do not line up that way or nothing
-     * is new.
-     */
-    fun printed(before: List<String>, after: List<String>, command: String): String? {
-        newLinesStart(before, after)?.let { return cleaned(after.subList(it, after.size), command) }
-        // The end of the conversation changed too (a line Codex redrew): what
-        // follows the command's echo, where Codex writes one.
-        val typed = command.trim()
-        val echo = after.indexOfLast { it.trim() == typed }
-        if (echo < 0) return null
-        return cleaned(after.subList(echo + 1, after.size), command)
-    }
-
-    internal fun newLinesStart(before: List<String>, after: List<String>): Int? {
-        // Blank lines at the end of `before` may fill up later; compare without them.
-        var end = before.size
-        while (end > 0 && before[end - 1].isEmpty()) end--
-        if (end == 0) return null
-        val old = before.subList(0, end)
-        for (dropped in old.indices) {
-            val kept = old.subList(dropped, old.size)
-            if (kept.size > after.size) continue
-            if (after.subList(0, kept.size) == kept) return kept.size
-        }
-        return null
-    }
-
     /** The lines as the output to show: no blank lines around it, no echo of the command, no indent they all share. */
     internal fun cleaned(raw: List<String>, command: String): String? {
         var lines = raw
@@ -81,9 +48,6 @@ object CodexCommandOutput {
         if (out.size > LINE_LIMIT) out = out.take(LINE_LIMIT) + "…"
         return out.joinToString("\n")
     }
-
-    /** The commands `/ps` lists ("Background terminals", then `• sleep 240` per command); empty when none run, null for other output. */
-    fun backgroundCommands(output: String): List<String>? = codexOutputBackgroundCommands(output)
 
     // ---- Full-screen views ----
 
@@ -136,6 +100,4 @@ object CodexCommandOutput {
         return read + page
     }
 
-    /** The text of a whole view, as read page by page. */
-    fun viewText(lines: List<String>): String? = cleaned(lines, "")
 }

@@ -2,7 +2,6 @@ package app.local1st.muxview.agent
 
 import app.local1st.muxview.json.Json
 import app.local1st.muxview.json.JsonVal
-import app.local1st.muxview.ffi.codexCatalogCommandLines
 import app.local1st.muxview.ffi.codexCatalogDisplayName
 import app.local1st.muxview.ffi.codexCatalogEfforts
 import app.local1st.muxview.ffi.codexCatalogFromJson
@@ -59,8 +58,6 @@ data class CodexModelCatalog(
     companion object {
         private val constants by lazy { codexModelConstants() }
 
-        val FILE_NAME: String get() = constants.fileName
-
         /** Every `model_reasoning_effort` value Codex knows, lowest first. */
         val EFFORT_ORDER: List<String> get() = constants.effortOrder
 
@@ -69,9 +66,6 @@ data class CodexModelCatalog(
          * way Codex names its models (`gpt-5.6-terra` → `GPT-5.6-Terra`).
          */
         fun displayName(slug: String, catalog: CodexModelCatalog?): String = codexCatalogDisplayName(slug, catalog?.toFfi())
-
-        /** Reads the file with gzip on the way ([AgentRemote.runPacked]): most of its bytes are the instructions Codex sends each model. */
-        fun commandLines(home: AgentHome): List<String> = codexCatalogCommandLines(home.toFfi())
 
         /** The catalog in the models cache's text; null when it holds no model. */
         fun parse(text: String): CodexModelCatalog? = codexCatalogParse(text)?.toCatalog()

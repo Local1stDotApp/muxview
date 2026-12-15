@@ -125,14 +125,6 @@ object HerdrCore {
         ),
     )
 
-    /**
-     * What is typed into the shell to start the agent, as Herdr types it into a pane: the command
-     * bare, as a person types it (an alias of the person's for it applies in both), the arguments
-     * quoted.
-     */
-    fun commandLine(kind: AgentKind, arguments: List<String>): String =
-        (listOf(kind.binaryName) + arguments.map { AgentShell.quote(it) }).joinToString(" ")
-
     /** `@hc/t7`: the SSH terminal attaches to core terminal `t7`. */
     fun attachSession(address: String): String = herdrCoreAttachSession(address)
 

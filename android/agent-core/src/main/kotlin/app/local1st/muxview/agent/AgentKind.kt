@@ -335,25 +335,6 @@ internal object AgentText {
 
     fun hasPrefix(text: String, prefix: String): Boolean = prefixEnd(text, prefix) >= 0
 
-    /** Swift's `hasSuffix`. */
-    fun hasSuffix(text: String, suffix: String): Boolean {
-        if (suffix.isEmpty()) return true
-        if (text.endsWith(suffix)) return isBoundary(text, text.length - suffix.length)
-        if (text.isEmpty()) return false
-        if (text.last().code < 0x80 && suffix.last().code < 0x80 && text.last() != suffix.last()) return false
-        if (isAscii(text) && isAscii(suffix)) return false
-        val a = bounds(text)
-        val b = bounds(suffix)
-        val count = b.size - 1
-        val total = a.size - 1
-        if (count > total) return false
-        for (k in 0 until count) {
-            val at = total - count + k
-            if (!same(text.substring(a[at], a[at + 1]), suffix.substring(b[k], b[k + 1]))) return false
-        }
-        return true
-    }
-
     /** Swift's `range(of:)` and `contains(_:)` for a non-empty string: whole characters only. */
     fun indexOf(text: String, needle: String): Int {
         require(needle.isNotEmpty())
@@ -415,41 +396,6 @@ internal object AgentText {
     }
 
 
-    /** Swift's `drop(while:)` on the characters `ch`. */
-    fun dropLeading(text: String, ch: Char): String {
-        val bounds = bounds(text)
-        var k = 0
-        while (k < bounds.size - 1 && isCharacter(text, bounds[k], bounds[k + 1], ch)) k += 1
-        return text.substring(bounds[k])
-    }
-
-    /** How many characters at the start are a space or a tab, each on its own. */
-    fun indentCount(text: String): Int {
-        var count = 0
-        while (count < text.length && (text[count] == '\t' || text[count] == ' ') && isBoundary(text, count + 1)) count += 1
-        return count
-    }
-
-    /**
-     * Swift's `UInt32(text, radix: 16)` then `Unicode.Scalar(_:)`: an
-     * optional sign and ASCII hex digits, a code point that is not a surrogate.
-     */
-    fun scalar(hex: String): Int? {
-        val negative = hex.startsWith("-")
-        var index = if (negative || hex.startsWith("+")) 1 else 0
-        if (index == hex.length) return null
-        var value = 0L
-        while (index < hex.length) {
-            val digit = Character.digit(hex[index], 16)
-            if (digit < 0 || hex[index].code >= 0x80) return null
-            value = value * 16 + digit
-            if (value > 0xFFFF_FFFFL) return null
-            index += 1
-        }
-        if (negative && value != 0L) return null
-        return if (value < 0xD800 || value in 0xE000..0x10FFFF) value.toInt() else null
-    }
-
     /** Swift's `Int(text)`: an optional sign and ASCII digits, nothing else. */
     fun integer(text: String): Long? {
         val start = if (text.startsWith("+") || text.startsWith("-")) 1 else 0
@@ -486,7 +432,4 @@ internal object AgentText {
         return if (start == BreakIterator.DONE) "" else text.substring(0, start)
     }
 
-    /** One ASCII letter or digit, as Swift's `isASCII && (isLetter || isNumber)`. */
-    fun isAsciiAlphanumeric(character: String): Boolean =
-        character.length == 1 && (character[0] in 'a'..'z' || character[0] in 'A'..'Z' || character[0] in '0'..'9')
 }

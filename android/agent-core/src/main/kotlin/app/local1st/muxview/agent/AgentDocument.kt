@@ -135,9 +135,6 @@ object AgentDocuments {
 
     val DONE_MARKER: String get() = constants.doneMarker
 
-    /** Front matter and a few lines of text per file are enough for a list. */
-    internal val HEAD_BYTES: Int get() = constants.headBytes
-
     /** Prints, per file, its path, its front matter and its first three non-blank lines. */
     fun listCommand(kind: AgentDocumentKind, home: AgentHome): String = documentsListCommand(kind.toFfi(), home.toFfi())
 

@@ -152,30 +152,6 @@ object AgentSessionScan {
         )
     }
 
-    /**
-     * Looks for one session's log, e.g. one that started a moment ago.
-     * Prints the same lines as [listCommand]; for Codex, one per file.
-     */
-    fun findCommand(home: AgentHome, sessionId: String): String {
-        val id = AgentText.characters(sessionId)
-            .filter { AgentText.isAsciiAlphanumeric(it) || it == "-" }
-            .joinToString("")
-        val glob = home.kind.sessionDirGlob
-        val files = when (home.kind) {
-            AgentKind.CLAUDE -> "$glob$id.jsonl"
-            AgentKind.CODEX -> "${glob}rollout-*-$id.jsonl ${glob}rollout-*-${id}_*.jsonl"
-            AgentKind.GROK -> "sessions/*/$id/${home.kind.sessionFileGlob}"
-            AgentKind.AGY -> "brain/$id/.system_generated/logs/${home.kind.sessionFileGlob}"
-        }
-        return AgentShell.posix(
-            listOf(
-                "cd ${AgentShell.quote(home.path)} 2>/dev/null || { echo $DONE_MARKER; exit 0; }",
-                $$"""if stat -c %Y . >/dev/null 2>&1; then stat -c "xf-s %Y %s %n" $${files} 2>/dev/null; else stat -f "xf-s %m %z %N" $${files} 2>/dev/null; fi""",
-                "echo $DONE_MARKER",
-            ),
-        )
-    }
-
     /** Newest first, one entry per session. Null when the listing did not finish. */
     fun parseList(output: String, home: AgentHome): List<AgentSession>? {
         val sessions = ArrayList<AgentSession>()
@@ -309,108 +285,8 @@ object AgentSessionScan {
         return if (stem.startsWith("rollout-")) tail.lowercase(Locale.ROOT) else null
     }
 
-    /**
-     * The logs worth a second look: the newest ones, plus the newest of each
-     * project so every project learns its working folder.
-     */
-    fun detailCandidates(sessions: List<AgentSession>, newest: Int = 60, limit: Int = 160): List<AgentSession> {
-        val picked = ArrayList(sessions.take(newest))
-        val seenProjects = picked.mapTo(HashSet()) { it.projectKey }
-        for (session in sessions.drop(newest)) {
-            if (picked.size >= limit) continue
-            if (seenProjects.add(session.projectKey)) picked.add(session)
-        }
-        return picked
-    }
-
-    /**
-     * Pulls the title, the last prompt and the working folder out of each
-     * log with `grep`, so the server reads the files and sends back a line.
-     *
-     * The agent writes the title and the last prompt again after every turn,
-     * so they are looked for in the end of the file only: a full pass over
-     * 40 logs (670 MB) took 16 s with BSD grep, the tails about one.
-     * The working folder is in the first lines, and `-m 1` stops there.
-     */
-    fun detailCommand(paths: List<String>, kind: AgentKind = AgentKind.CLAUDE): String {
-        val files = paths.joinToString(" ", transform = AgentShell::quote)
-        val string = """"(\\.|[^"\\])*""""
-        val title = when (kind) {
-            AgentKind.GROK, AgentKind.AGY -> return outsideLogDetailCommand(files, kind)
-            // Claude Code repeats its title and the last prompt after each turn.
-            // One pass per key: after a few short turns the last lines are all
-            // prompts, and a shared `tail` would drop the title.
-            AgentKind.CLAUDE ->
-                $$"""; tail -c $${TAIL_BYTES} "$f" 2>/dev/null | LC_ALL=C grep -E -o '"aiTitle": ?$${string}' | tail -n 1 | cut -c1-600""" +
-                    $$"""; tail -c $${TAIL_BYTES} "$f" 2>/dev/null | LC_ALL=C grep -E -o '"lastPrompt": ?$${string}' | tail -n 1 | cut -c1-600"""
-            // Codex keeps its titles outside the log (see [codexIndexCommand]);
-            // this is for a thread it has not named. The first thing typed is
-            // near the top, as `user_message` in older logs and as a
-            // `UserMessage` item in newer ones; the lines before it hold the
-            // model's instructions. Codex's apps put attached files or review
-            // guidelines above the request, so that part goes before `cut`.
-            AgentKind.CODEX -> {
-                val legacy = """user_message",("client_id":"[^"]*",)?"message""""
-                val item = """UserMessage",("[A-Za-z_]+":"[^"]*",)*"content":\[\{"type":"text","text""""
-                $$"""; head -n $${CODEX_HEAD_LINES} "$f" 2>/dev/null | LC_ALL=C grep -E -o -m 1 '"type":"($${legacy}|$${item}): ?$${string}'""" +
-                    $$""" | sed -E -e 's/^.*"(message|text)": ?"/"firstPrompt":"/' -e 's/^"firstPrompt":".*## My request( for Codex)?:( |\\n)*/"firstPrompt":"/' | cut -c1-600"""
-            }
-        }
-        return AgentShell.login(
-            listOf(
-                $$"""for f in $${files}; do echo "xf-f $f"""" +
-                    title +
-                    $$"""; LC_ALL=C grep -E -o -m 1 '"cwd": ?$${string}' "$f" 2>/dev/null | cut -c1-1200""" +
-                    "; done",
-                "echo $DONE_MARKER",
-            ),
-        )
-    }
-
-    /**
-     * Grok keeps a session's title and working folder in `summary.json`
-     * beside its log; the first thing typed is the first `<user_query>` in
-     * the log, after the context Grok sends ahead of it.
-     *
-     * The Antigravity CLI keeps a conversation's title in
-     * `annotations/<id>.pbtxt` (`title:"…"`), and its working folder only in
-     * the conversation's SQLite database, as a protobuf record: the
-     * conversation's id, then the folder's `file://` URI as a string field
-     * (tag `:`, a length, the URI). The record is found with `grep -a` and
-     * sent as hex (`xf-ws`), so no `sqlite3` is needed on the server; before
-     * SQLite folds its journal in, the record is in the `-wal` file.
-     *
-     * Plain `sh`: only `grep`, `sed`, `od` and parameter expansion.
-     */
-    private fun outsideLogDetailCommand(files: String, kind: AgentKind): String {
-        val string = """"(\\.|[^"\\])*""""
-        val body = if (kind == AgentKind.GROK) {
-            $$"""d=${f%/*}""" +
-                $$"""; LC_ALL=C grep -E -o -m 1 '"session_summary": ?$${string}' "$d/summary.json" 2>/dev/null | head -n 1 | sed -E 's/^"session_summary": ?/"aiTitle":/' | cut -c1-600""" +
-                $$"""; LC_ALL=C grep -E -o -m 1 '"cwd": ?$${string}' "$d/summary.json" 2>/dev/null | head -n 1 | cut -c1-1200""" +
-                $$"""; LC_ALL=C grep -E -o -m 1 '"text": ?"<user_query>(\\.|[^"\\])*"' "$f" 2>/dev/null | head -n 1 | sed -E 's/^"text": ?"<user_query>(\\n)?/"firstPrompt":"/' | cut -c1-600"""
-        } else {
-            $$"""h=${f%/brain/*}; i=${f%/.system_generated/*}; i=${i##*/}""" +
-                $$"""; head -c 2000 "$h/annotations/$i.pbtxt" 2>/dev/null | sed -n 's/^title: *"/xf-title "/p' | head -n 1 | cut -c1-600; echo""" +
-                $$"""; LC_ALL=C grep -E -o -m 1 '"content": ?"<USER_REQUEST>(\\.|[^"\\])*"' "$f" 2>/dev/null | head -n 1 | sed -E 's/^"content": ?"<USER_REQUEST>(\\n)?/"firstPrompt":"/' | cut -c1-600""" +
-                $$"""; for x in "$h/conversations/$i.db" "$h/conversations/$i.db-wal"; do w=$(LC_ALL=C grep -a -o -m 1 "$i:..*" "$x" 2>/dev/null | head -c $${WORKSPACE_BYTES} | od -An -tx1 | tr -d ' \n'); [ -n "$w" ] && { echo "xf-ws $w"; break; }; done"""
-        }
-        return AgentShell.posix(
-            listOf(
-                $$"""for f in $${files}; do echo "xf-f $f"; $${body}; done""",
-                "echo $DONE_MARKER",
-            ),
-        )
-    }
-
     /** The id, the tag, two length bytes and a URI up to 1 KB. */
     internal const val WORKSPACE_BYTES = 36 + 1 + 2 + 1024
-
-    /** Codex's own scanner looks this far for the first prompt. */
-    internal const val CODEX_HEAD_LINES = 210
-
-    /** On 60 real logs a 64 KB tail found every title a 2 MB tail found. */
-    internal const val TAIL_BYTES = 256 * 1024
 
     data class Detail(
         val title: String? = null,
@@ -418,63 +294,6 @@ object AgentSessionScan {
         val firstPrompt: String? = null,
         val cwd: String? = null,
     )
-
-    /**
-     * Details by log path. Without the end marker the last log's lines may
-     * be missing, so that log is left for another read.
-     */
-    fun parseDetails(output: String): Map<String, Detail> {
-        val details = LinkedHashMap<String, Detail>()
-        var current: String? = null
-        var complete = false
-        for (raw in AgentText.lines(output)) {
-            val line = raw.trim('\r')
-            if (line == DONE_MARKER) {
-                complete = true
-                continue
-            }
-            if (line.startsWith("xf-f ")) {
-                val path = line.substring("xf-f ".length)
-                current = path
-                details[path] = Detail()
-                continue
-            }
-            val path = current ?: continue
-            val detail = details[path] ?: continue
-            if (line.startsWith("xf-title ")) {
-                // The Antigravity CLI's title, a protobuf text-format string.
-                AgyRecords.textFormatString(line.substring("xf-title ".length))?.let { details[path] = detail.copy(title = it) }
-                continue
-            }
-            if (line.startsWith("xf-ws ")) {
-                if (detail.cwd == null) {
-                    AgyRecords.workspace(line.substring("xf-ws ".length), path)?.let { details[path] = detail.copy(cwd = it) }
-                }
-                continue
-            }
-            details[path] = jsonValue(line, "aiTitle")?.let { detail.copy(title = it) }
-                ?: jsonValue(line, "lastPrompt")?.let { detail.copy(lastPrompt = it) }
-                ?: jsonValue(line, "firstPrompt")?.let { detail.copy(firstPrompt = requestOnly(it)) }
-                // One log line can name the folder more than once; the first is the session's.
-                ?: jsonValue(line, "cwd")?.takeIf { detail.cwd == null }?.let { detail.copy(cwd = it) }
-                ?: detail
-        }
-        if (!complete) current?.let { details.remove(it) }
-        return details
-    }
-
-    /**
-     * A first prompt Grok or the Antigravity CLI wrapped in a tag, without
-     * the closing tag and what followed it (the CLI's notes for the model).
-     */
-    internal fun requestOnly(value: String): String {
-        var text = value
-        for (tag in listOf("</user_query>", "</USER_REQUEST>")) {
-            val end = text.indexOf(tag)
-            if (end >= 0) text = text.substring(0, end)
-        }
-        return text.trim()
-    }
 
     /** Details are keyed by the file they were read from, [AgentSession.detailPath]. */
     fun apply(details: Map<String, Detail>, to: List<AgentSession>): List<AgentSession> = to.map { session ->
@@ -486,28 +305,6 @@ object AgentSessionScan {
             firstPrompt = detail.firstPrompt?.takeIf { it.isNotEmpty() } ?: session.firstPrompt,
             cwd = detail.cwd?.takeIf { it.isNotEmpty() } ?: session.cwd,
         )
-    }
-
-    /**
-     * Takes over what an earlier read found in logs that have not changed
-     * since, so reading the list again asks the server only about the rest.
-     */
-    fun carry(known: Map<String, AgentSession>, into: List<AgentSession>): List<AgentSession> {
-        if (known.isEmpty()) return into
-        return into.map { session ->
-            val old = known[session.path]
-            if (old == null || !old.detailsLoaded || old.mtime != session.mtime || old.size != session.size) {
-                return@map session
-            }
-            session.copy(
-                // A Codex title is not in the log; Codex's index is read every time.
-                title = if (session.agent != AgentKind.CODEX) old.title else session.title,
-                lastPrompt = old.lastPrompt,
-                firstPrompt = old.firstPrompt,
-                cwd = old.cwd,
-                detailsLoaded = true,
-            )
-        }
     }
 
     // Codex's own records
@@ -531,48 +328,7 @@ object AgentSessionScan {
         val names: Map<String, String> = emptyMap(),
     )
 
-    /**
-     * The thread index gains a line each time Codex names a thread; its
-     * newest lines are enough for the sessions a list shows.
-     */
-    internal const val CODEX_NAME_LINES = 4000
     internal const val NAMES_MARKER = "xf-names"
-
-    /**
-     * The whole index in one `exec`. `head` labels each log's line with
-     * `==> path <==`, and the extra `/dev/null` keeps the label when `find`
-     * hands it a single log.
-     */
-    fun codexIndexCommand(home: AgentHome): String {
-        val string = """"(\\.|[^"\\])*""""
-        return AgentShell.posix(
-            listOf(
-                "cd ${AgentShell.quote(home.path)} 2>/dev/null || { echo $DONE_MARKER; exit 0; }",
-                $$"""find sessions -type f -name 'rollout-*.jsonl' -exec head -n 1 /dev/null {} + 2>/dev/null | LC_ALL=C grep -E -o '^==> .* <==$|"cwd": ?$${string}|"source": ?\{"subagent"' | cut -c1-1200""",
-                "echo $NAMES_MARKER",
-                "tail -n $CODEX_NAME_LINES session_index.jsonl 2>/dev/null | cut -c1-1000",
-                "echo $DONE_MARKER",
-            ),
-        )
-    }
-
-    /**
-     * First lines of the Codex logs changed in the last [minutes], in the
-     * format of [codexIndexCommand] without its names. Finds the log of a
-     * Codex started a moment ago: it takes no session id at start, and
-     * without Herdr's hook nothing reports one.
-     */
-    fun codexRecentCommand(home: AgentHome, minutes: Int): String {
-        val string = """"(\\.|[^"\\])*""""
-        return AgentShell.posix(
-            listOf(
-                "cd ${AgentShell.quote(home.path)} 2>/dev/null || { echo $DONE_MARKER; exit 0; }",
-                $$"""echo "xf-now $(date +%s)"""",
-                $$"""find sessions -type f -name 'rollout-*.jsonl' -mmin -$${maxOf(1, minutes)} -exec head -n 1 /dev/null {} + 2>/dev/null | LC_ALL=C grep -E -o '^==> .* <==$|"cwd": ?$${string}|"source": ?\{"subagent"' | cut -c1-1200""",
-                "echo $DONE_MARKER",
-            ),
-        )
-    }
 
     /**
      * The session a Codex started a moment ago in [cwd] writes: the newest
@@ -593,74 +349,6 @@ object AgentSessionScan {
             val born = CodexNewSession.startTime(id)
             if (bornAfter != null && born != null && born < bornAfter) null else name to id
         }.maxByOrNull { it.first }?.second
-    }
-
-    /** The server time [codexRecentCommand] printed first (`xf-now <seconds>`). */
-    fun serverNow(output: String): Double? =
-        AgentText.lines(output).firstOrNull { it.startsWith("xf-now ") }?.removePrefix("xf-now ")?.trim()?.toDoubleOrNull()
-
-    /**
-     * The name Codex gave one thread, e.g. one that started a moment ago.
-     * Prints the same lines as the names part of [codexIndexCommand].
-     */
-    fun codexNameCommand(home: AgentHome, sessionId: String): String {
-        val id = AgentText.characters(sessionId)
-            .filter { AgentText.isAsciiAlphanumeric(it) || it == "-" }
-            .joinToString("")
-        return AgentShell.posix(
-            listOf(
-                "cd ${AgentShell.quote(home.path)} 2>/dev/null || { echo $DONE_MARKER; exit 0; }",
-                "echo $NAMES_MARKER",
-                "grep -F ${AgentShell.quote("\"$id\"")} session_index.jsonl 2>/dev/null | tail -n 1 | cut -c1-1000",
-                "echo $DONE_MARKER",
-            ),
-        )
-    }
-
-    /** Null when the output did not reach the end marker. */
-    fun parseCodexIndex(output: String): CodexIndex? {
-        val cwd = LinkedHashMap<String, String>()
-        val subagents = LinkedHashSet<String>()
-        val names = LinkedHashMap<String, String>()
-        var current: String? = null
-        var inNames = false
-        var complete = false
-        for (raw in AgentText.lines(output)) {
-            val line = raw.trim('\r')
-            if (line == DONE_MARKER) {
-                complete = true
-                continue
-            }
-            if (line == NAMES_MARKER) {
-                inNames = true
-                continue
-            }
-            if (inNames) {
-                // `{"id":…,"thread_name":…,"updated_at":…}`; a later line renames.
-                val obj = try {
-                    Json.parse(line) as? JsonVal.Obj
-                } catch (_: Exception) {
-                    null
-                } ?: continue
-                val id = (obj["id"] as? JsonVal.Str)?.value?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: continue
-                val name = (obj["thread_name"] as? JsonVal.Str)?.value?.trim(AgentText::isSpaceOrNewline) ?: ""
-                if (name.isEmpty()) names.remove(id) else names[id] = name
-                continue
-            }
-            if (line.startsWith("==> ") && line.endsWith(" <==") && line.length > 8) {
-                val path = line.substring(4, line.length - 4)
-                current = if (path == "/dev/null") null else path
-                continue
-            }
-            val path = current ?: continue
-            if (line.startsWith("\"source\"")) {
-                subagents.add(path)
-            } else if (!cwd.containsKey(path)) {
-                // The session's own folder comes first in its record.
-                jsonValue(line, "cwd")?.takeIf { it.isNotEmpty() }?.let { cwd[path] = it }
-            }
-        }
-        return if (complete) CodexIndex(cwd = cwd, subagents = subagents, names = names) else null
     }
 
     /**

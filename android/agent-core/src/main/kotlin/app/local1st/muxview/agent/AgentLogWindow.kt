@@ -10,9 +10,7 @@ import app.local1st.muxview.ffi.FfiLogReader
 import app.local1st.muxview.ffi.FfiLogRunner
 import app.local1st.muxview.ffi.FfiTranscriptChange
 import app.local1st.muxview.ffi.logReaderConstants
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.util.zip.GZIPInputStream
 
 /**
  * Reads a stretch of a session log on the server and sends back only whole
@@ -90,37 +88,6 @@ object AgentLogRange {
                 $$""" [ "$keep" -gt 0 ] && part $((s0 + skip)) $keep | $$filter;""" +
                 " fi",
         )
-    }
-
-    /**
-     * Where the newest line before [before] that holds [query] begins, for
-     * Find: `xf-at <offset>`, or `xf-none`. Request dumps do not count; they
-     * repeat the whole conversation. The text is looked for as the log spells
-     * it, without regard to the case of ASCII letters when it has some
-     * ([AgentSessionSearch]). awk counts the bytes: BusyBox grep has no `-b`.
-     */
-    fun findScript(path: String, before: Long, query: String): List<String> {
-        val trimmed = query.trim()
-        val literal = AgentSessionSearch.jsonEscaped(trimmed)
-        val fold = if (AgentSessionSearch.ignoresCase(trimmed)) "1" else "0"
-        // A thought's signature and Codex's encrypted reasoning are base64,
-        // which holds short words by chance; the match must be in the words.
-        val program = $$"""BEGIN { pos = 0; q = ENVIRON["XFQ"]; if (fold) q = tolower(q) } { line = fold ? tolower($0) : $0 } """ +
-            $$"""index(line, "\"signature\":\"") || index(line, "\"encrypted_content\":\"") { gsub(/"(signature|encrypted_content)":"[^"]*"/, "", line) } """ +
-            $$"""index(line, q) && $${AgentSessionSearch.shownLines} { at = pos } { pos += length($0) + 1 } """ +
-            $$"""END { if (at != "") print "xf-at " at; else print "xf-none" }"""
-        return listOf(
-            "f=${AgentShell.quote(path)}; XFQ=${AgentShell.quote(literal)}; export XFQ",
-            $$"""LC_ALL=C head -c $${maxOf(0L, before)} "$f" 2>/dev/null | LC_ALL=C awk -v fold=$$fold $${AgentShell.quote(program)}""",
-        )
-    }
-
-    /** The offset [findScript] printed; null for none. Throws on another reply. */
-    internal fun parseFind(output: ByteArray): Long? {
-        val text = String(output, Charsets.UTF_8).trim()
-        if (text == "xf-none") return null
-        if (!text.startsWith("xf-at ")) throw AgentLogReader.BadReply()
-        return text.removePrefix("xf-at ").toLongOrNull() ?: throw AgentLogReader.BadReply()
     }
 
     class Stretch(
@@ -286,14 +253,5 @@ class AgentLogReader(
          */
         val PAGE_BYTES: Long get() = constants.pageBytes
 
-        /**
-         * How many earlier stretches the first look reads at most while what it
-         * read shows nothing: a log's end can be all bookkeeping, and "nothing
-         * recorded yet" is wrong for a session that has a conversation.
-         */
-        val LOOK_BACK_PAGES: Int get() = constants.lookBackPages
-
-        /** Bytes read before a line Find reads back to: a few lines of what led to it. */
-        val FIND_CONTEXT: Long get() = constants.findContext
     }
 }

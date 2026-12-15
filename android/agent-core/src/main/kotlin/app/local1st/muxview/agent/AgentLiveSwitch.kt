@@ -1,9 +1,7 @@
 package app.local1st.muxview.agent
 
 import app.local1st.muxview.ffi.AgentLiveSwitch as FfiAgentLiveSwitch
-import app.local1st.muxview.ffi.liveLookOn
 import app.local1st.muxview.ffi.liveModeSaves as ffiLiveModeSaves
-import app.local1st.muxview.ffi.liveStepOn
 import app.local1st.muxview.ffi.liveSwitchInfo
 import app.local1st.muxview.ffi.liveSwitchSaves as ffiLiveSwitchSaves
 

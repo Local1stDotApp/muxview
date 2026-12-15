@@ -2,14 +2,11 @@ package app.local1st.muxview.agent
 
 import app.local1st.muxview.ffi.FfiAgentKind
 import app.local1st.muxview.ffi.completionApply
-import app.local1st.muxview.ffi.completionBuiltIn
 import app.local1st.muxview.ffi.completionCommandItems
 import app.local1st.muxview.ffi.completionFileItems
 import app.local1st.muxview.ffi.completionLimit
 import app.local1st.muxview.ffi.completionMerged
-import app.local1st.muxview.ffi.completionNearScore
 import app.local1st.muxview.ffi.completionToken
-import java.io.IOException
 import app.local1st.muxview.ffi.AgentCommand as FfiAgentCommand
 import app.local1st.muxview.ffi.AgentCommandSource as FfiAgentCommandSource
 import app.local1st.muxview.ffi.AgentCompletionItem as FfiAgentCompletionItem
@@ -43,9 +40,6 @@ object AgentCompletion {
      */
     fun token(text: String, cursor: Int): AgentCompletionToken? = completionToken(text, cursor)?.toToken()
 
-    /** The agent's own commands, as its CLI lists them. */
-    fun builtIn(kind: AgentKind): List<AgentCommand> = completionBuiltIn(kind.toFfi()).map { it.toCommand() }
-
     /** The agent's commands with the server's own ([custom]) among them. */
     fun merged(kind: AgentKind, custom: List<AgentCommand>): List<AgentCommand> =
         completionMerged(kind.toFfi(), custom.map { it.toFfi() }).map { it.toCommand() }
@@ -57,12 +51,6 @@ object AgentCompletion {
     /** The files and folders that match [query], best first. */
     fun fileItems(paths: List<String>, query: String, kind: AgentKind, limit: Int = LIMIT): List<AgentCompletionItem> =
         completionFileItems(paths, query, kind.toFfi(), limit).map { it.toItem() }
-
-    /**
-     * How near [text] is to [query] when the letters are in order but apart;
-     * null when they aren't all there.
-     */
-    internal fun nearScore(query: String, text: String): Double? = completionNearScore(query, text)
 
     /** The text with [item] in place of [token], and where the cursor goes. */
     fun apply(text: String, token: AgentCompletionToken, item: AgentCompletionItem): AgentCompletionEdit =
@@ -119,200 +107,9 @@ data class AgentCompletionItem(
      */
     val enterSends: Boolean get() = kind == Kind.COMMAND
 
-    /** A folder that keeps the list open inside it. */
-    val opensFolder: Boolean get() = kind == Kind.FOLDER && !insert.endsWith(" ")
 }
 
 data class AgentCompletionEdit(val text: String, val cursor: Int)
-
-/**
- * Commands that come from files on the server: the person's and the
- * project's commands and skills, and Claude Code's enabled plugins. One
- * `exec` lists them all; nothing is written.
- */
-object AgentCommandFiles {
-    const val DONE_MARKER = "xf-done"
-
-    /** A folder the CLI reads commands from. */
-    data class Root(val path: String, val documents: AgentDocumentKind, val source: AgentCommandSource)
-
-    /**
-     * Where [home]'s CLI looks. Claude Code: its folder's `commands/` and
-     * `skills/`, and the project's `.claude/`. Grok Build also reads the
-     * person's `~/.claude` and `~/.agents/skills` (checked with Grok Build
-     * 1.0.92). Codex 0.172 and the Antigravity CLI 1.5 offer none.
-     */
-    fun roots(home: AgentHome, cwd: String?): List<Root> {
-        val folder = home.path.trimEnd('/')
-        val login = AgentPath.deletingLastComponent(folder)
-        // A session started in the home folder has no project folder of its own.
-        val project = cwd?.trimEnd('/')?.takeIf { it.isNotEmpty() && "$it/.claude" != folder && "$it/.grok" != folder }
-        val roots = ArrayList<Root>()
-        fun add(path: String, documents: AgentDocumentKind, source: AgentCommandSource) {
-            if (roots.none { it.path == path && it.documents == documents }) roots += Root(path, documents, source)
-        }
-        when (home.kind) {
-            AgentKind.CLAUDE -> {
-                if (project != null) {
-                    add("$project/.claude/commands", AgentDocumentKind.COMMAND, AgentCommandSource.PROJECT)
-                    add("$project/.claude/skills", AgentDocumentKind.SKILL, AgentCommandSource.PROJECT)
-                }
-                add("$folder/commands", AgentDocumentKind.COMMAND, AgentCommandSource.USER)
-                add("$folder/skills", AgentDocumentKind.SKILL, AgentCommandSource.USER)
-            }
-            AgentKind.GROK -> {
-                if (project != null) {
-                    add("$project/.claude/commands", AgentDocumentKind.COMMAND, AgentCommandSource.PROJECT)
-                    add("$project/.claude/skills", AgentDocumentKind.SKILL, AgentCommandSource.PROJECT)
-                }
-                add("$folder/commands", AgentDocumentKind.COMMAND, AgentCommandSource.USER)
-                add("$folder/skills", AgentDocumentKind.SKILL, AgentCommandSource.USER)
-                add("$login/.claude/commands", AgentDocumentKind.COMMAND, AgentCommandSource.USER)
-                add("$login/.claude/skills", AgentDocumentKind.SKILL, AgentCommandSource.USER)
-                add("$login/.agents/skills", AgentDocumentKind.SKILL, AgentCommandSource.USER)
-            }
-            AgentKind.CODEX, AgentKind.AGY -> Unit
-        }
-        return roots
-    }
-
-    /** Prints each file's front matter and first lines, and Claude Code's plugin records. Null when there is nothing to list. */
-    fun listCommand(home: AgentHome, cwd: String?): String? {
-        val roots = roots(home, cwd)
-        if (roots.isEmpty()) return null
-        val lines = ArrayList<String>()
-        roots.forEachIndexed { index, root ->
-            lines += "r=" + AgentShell.quote(root.path)
-            lines += loop(root.documents) + $$""" [ -f "$f" ] || continue; echo "xf-doc $$index $f"; """ + HEAD + "; echo; echo xf-end; done"
-        }
-        if (home.kind == AgentKind.CLAUDE) {
-            val folder = home.path.trimEnd('/')
-            lines += "h=" + AgentShell.quote(folder)
-            lines += $$"""if [ -f "$h/settings.json" ]; then echo xf-settings; head -c 65536 "$h/settings.json"; echo; echo xf-settings-end; fi"""
-            // Each plugin's folder, from Claude Code's record of what is installed.
-            lines += $$"""if [ -f "$h/plugins/installed_plugins.json" ]; then sed -n 's/.*"installPath"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$h/plugins/installed_plugins.json" | while IFS= read -r p; do echo "xf-plugin $p"; for f in "$p"/commands/*.md "$p"/skills/*/SKILL.md; do [ -f "$f" ] || continue; echo "xf-doc p $f"; """ +
-                HEAD + "; echo; echo xf-end; done; done; fi"
-        }
-        lines += "echo $DONE_MARKER"
-        return AgentShell.posix(lines)
-    }
-
-    /** Null when the output never reached the end marker. */
-    fun parse(output: String, home: AgentHome, cwd: String?): List<AgentCommand>? {
-        val roots = roots(home, cwd)
-        val out = ArrayList<AgentCommand>()
-        var settings: String? = null
-        val settingsLines = ArrayList<String>()
-        var inSettings = false
-        var plugin: String? = null
-        var doc: Pair<String, String>? = null // root index or "p", path
-        var header = ArrayList<String>()
-        var body = ArrayList<String>()
-        var inBody = false
-        var complete = false
-        val pending = ArrayList<Triple<String, AgentCommand, String?>>() // plugin key, command, plugin folder
-
-        fun finish() {
-            val (rootKey, path) = doc ?: return
-            doc = null
-            val document = AgentFrontmatterDocument(header = header.toList(), body = "")
-            val excerpt = body.map(AgentText::trimSpaces).filter { it.isNotEmpty() }
-            if (rootKey == "p") {
-                val folder = plugin ?: return
-                val skill = AgentPath.lastComponent(path) == "SKILL.md"
-                if (skill && document.value("user-invocable")?.lowercase() == "false") return
-                val kind = if (skill) AgentDocumentKind.SKILL else AgentDocumentKind.COMMAND
-                val root = if (skill) "$folder/skills" else "$folder/commands"
-                val summary = AgentDocuments.summarize(kind, home.kind, root, path, document, excerpt)
-                val (name, key) = pluginName(folder)
-                val command = AgentCommand(
-                    name = "$name:${summary.name}",
-                    description = summary.description ?: summary.excerpt.orEmpty(),
-                    hint = document.value("argument-hint")?.takeIf { it.isNotEmpty() },
-                    source = AgentCommandSource.PLUGIN,
-                    plugin = name,
-                )
-                pending += Triple(key, command, folder)
-                return
-            }
-            val root = roots.getOrNull(rootKey.toIntOrNull() ?: return) ?: return
-            if (root.documents == AgentDocumentKind.SKILL && document.value("user-invocable")?.lowercase() == "false") return
-            val summary = AgentDocuments.summarize(root.documents, home.kind, root.path, path, document, excerpt)
-            out += AgentCommand(
-                name = summary.name,
-                description = summary.description ?: summary.excerpt.orEmpty(),
-                hint = document.value("argument-hint")?.takeIf { it.isNotEmpty() },
-                source = root.source,
-            )
-        }
-
-        for (raw in output.split("\n")) {
-            val line = if (raw.endsWith('\r')) raw.dropLast(1) else raw
-            if (inSettings) {
-                if (line == "xf-settings-end") {
-                    inSettings = false
-                    settings = settingsLines.joinToString("\n")
-                } else {
-                    settingsLines += line
-                }
-                continue
-            }
-            when {
-                line == DONE_MARKER && doc == null -> complete = true
-                line == "xf-settings" && doc == null -> inSettings = true
-                AgentText.hasPrefix(line, "xf-plugin ") && doc == null -> plugin = line.substring(AgentText.prefixEnd(line, "xf-plugin "))
-                AgentText.hasPrefix(line, "xf-doc ") -> {
-                    finish()
-                    val rest = line.substring(AgentText.prefixEnd(line, "xf-doc "))
-                    val space = rest.indexOf(' ')
-                    if (space > 0) doc = rest.substring(0, space) to rest.substring(space + 1)
-                    header = ArrayList()
-                    body = ArrayList()
-                    inBody = false
-                }
-                line == "xf-end" && doc != null -> finish()
-                doc != null -> if (line == "xf-body" && !inBody) inBody = true else if (inBody) body += line else header += line
-            }
-        }
-        if (!complete) return null
-        val enabled = enabledPlugins(settings)
-        for ((key, command, _) in pending) if (key in enabled) out += command
-        return out
-    }
-
-    /**
-     * A plugin's name and its key in `enabledPlugins` (`name@marketplace`),
-     * from where Claude Code put it: `plugins/cache/<marketplace>/<name>/<version>`.
-     */
-    internal fun pluginName(folder: String): Pair<String, String> {
-        val parts = AgentText.split(folder.trimEnd('/'), '/')
-        val name = parts.getOrNull(parts.size - 2) ?: parts.lastOrNull().orEmpty()
-        val marketplace = parts.getOrNull(parts.size - 3).orEmpty()
-        return name to "$name@$marketplace"
-    }
-
-    /** The plugins `settings.json` turns on. */
-    internal fun enabledPlugins(settings: String?): Set<String> {
-        val text = settings ?: return emptySet()
-        val root = try {
-            AgentSettingsJson.read(text.toByteArray(Charsets.UTF_8))
-        } catch (_: IOException) {
-            return emptySet()
-        }
-        val map = root["enabledPlugins"] as? Map<*, *> ?: return emptySet()
-        return map.filter { (_, on) -> AgentSettingsJson.bool(on) == true }.keys.mapNotNull { it as? String }.toSet()
-    }
-
-    private fun loop(documents: AgentDocumentKind): String = when (documents) {
-        // Skills synced from the account sit one level deeper, under `synced/<account>/`.
-        AgentDocumentKind.SKILL -> $$"""for f in "$r"/*/SKILL.md "$r"/synced/*/*/SKILL.md; do"""
-        else -> $$"""find "$r" -type f -name '*.md' 2>/dev/null | sort | while IFS= read -r f; do"""
-    }
-
-    /** The front matter and the first lines of `$f`, as the Setup lists read them. */
-    private val HEAD =
-        $$"""awk 'NR==1 { if ($0 ~ /^---[ \t\r]*$/) { fm=1; next } } fm==1 && /^---[ \t\r]*$/ { fm=2; print "xf-body"; next } fm==1 { print; next } fm==0 { fm=2; print "xf-body" } fm==2 && NF>0 { print; n++; if (n>=1) exit }' "$f" 2>/dev/null | head -c 8192"""
-}
 
 /**
  * The files `@` offers, from the session's folder on the server: Git's list

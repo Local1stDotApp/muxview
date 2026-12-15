@@ -39,9 +39,6 @@ data class GrokTurnEnds(
     )
 
     companion object {
-        /** A turn that ended before it was done: cancelled, blocked by a hook, or failed. */
-        fun isStop(text: String): Boolean =
-            text.startsWith("Turn cancelled") || text.startsWith("Turn blocked") || text.startsWith("Turn failed")
 
         /** The updates file next to [logPath], the session's `chat_history.jsonl`. */
         fun updatesPath(logPath: String): String = logPath.substringBeforeLast('/', "") + "/updates.jsonl"

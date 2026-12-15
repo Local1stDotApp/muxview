@@ -2,9 +2,7 @@ package app.local1st.muxview.agent
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,17 +41,6 @@ class AgentHerdrTest {
         assertEquals(emptyList<String>(), newer.arguments(AgentKind.CLAUDE))
         assertTrue(newer.isEmpty(AgentKind.CLAUDE))
         assertFalse(AgentStartOptions(effort = "max").isEmpty(AgentKind.CLAUDE))
-    }
-
-    /** The preset a Codex turn ran under, as its log's turn_context says. */
-    @Test
-    fun codexPresetFromTurnContext() {
-        assertEquals(AgentStartOptions.CODEX_ASK, AgentStartOptions.codexPreset("on-request", "user", "workspace-write"))
-        assertEquals(AgentStartOptions.CODEX_APPROVE_FOR_ME, AgentStartOptions.codexPreset("on-request", "auto_review", "workspace-write"))
-        assertEquals(AgentStartOptions.CODEX_FULL_ACCESS, AgentStartOptions.codexPreset("never", "user", "danger-full-access"))
-        assertEquals(AgentStartOptions.CODEX_READ_ONLY, AgentStartOptions.codexPreset("on-request", null, "read-only"))
-        assertNull(AgentStartOptions.codexPreset("untrusted", "user", "workspace-write"))
-        assertNull(AgentStartOptions.codexPreset(null, null, null))
     }
 
     /** The same bytes as `AgentHerdrTests.testModelIsAStartOptionForThatSessionOnly` on iOS. */
@@ -145,29 +132,6 @@ class AgentHerdrTest {
         assertEquals("a".repeat(31) + "-", HerdrCLI(session = "a".repeat(31) + "--b").session)
         assertEquals("日本語セッション", HerdrCLI(session = "日本語 セッション").session)
         assertEquals(HerdrCLI(session = "XFiles"), HerdrCLI(session = "xfiles"))
-    }
-
-    @Test
-    fun aNewCodexSessionIsTheNewestLogInItsFolder() {
-        val output = listOf(
-            "==> sessions/2026/11/15/rollout-2026-11-15T02-01-00-01a1db20-0000-7000-8000-00000000abcd.jsonl <==",
-            "\"cwd\":\"/Users/sam/code/harbor\"",
-            "==> sessions/2026/11/15/rollout-2026-11-15T02-09-07-01a1db3f-b2dd-7401-aca2-38434c37170d.jsonl <==",
-            "\"cwd\":\"/Users/sam\"",
-            "==> sessions/2026/11/15/rollout-2026-11-15T02-09-30-01a1db40-0000-7401-aca2-38434c37170d.jsonl <==",
-            "\"cwd\":\"/Users/sam\"",
-            "\"source\":{\"subagent\"",
-            "==> sessions/2026/11/15/rollout-2026-11-15T02-08-00-01a1db3e-0000-7401-aca2-38434c37170d.jsonl <==",
-            "\"cwd\":\"/Users/sam/\"",
-            "xf-done",
-        ).joinToString("\n")
-        val index = AgentSessionScan.parseCodexIndex(output)!!
-        assertEquals("01a1db3f-b2dd-7401-aca2-38434c37170d", AgentSessionScan.newCodexSession(index, "/Users/sam", emptySet()))
-        assertEquals(
-            "01a1db3e-0000-7401-aca2-38434c37170d",
-            AgentSessionScan.newCodexSession(index, "/Users/sam", setOf("01a1db3f-b2dd-7401-aca2-38434c37170d")),
-        )
-        assertNull(AgentSessionScan.newCodexSession(index, "/Users/sam/notes", emptySet()))
     }
 
     /** Codex 0.169's approval: no rule above it, and › marks the choice. */

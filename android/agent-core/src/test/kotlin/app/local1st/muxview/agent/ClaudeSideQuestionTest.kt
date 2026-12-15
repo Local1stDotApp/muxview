@@ -118,23 +118,6 @@ class ClaudeSideQuestionTest {
     }
 
     @Test
-    fun listsAndWideTextKeepTheirLines() {
-        val lines = listOf(
-            "    Steps:",
-            "    1. Open the panel",
-            "    2. Read the answer",
-            "    灯塔在挪威南端，最早在一六五五年点亮，是挪威最",
-            "    古老的灯塔。",
-        )
-        // A 47-column box holds 23 wide characters (46 columns); the next one did not fit.
-        assertEquals(
-            "Steps:\n1. Open the panel\n2. Read the answer\n灯塔在挪威南端，最早在一六五五年点亮，是挪威最古老的灯塔。",
-            ClaudeScreens.unwrapped(lines, columns = 52, indent = 4),
-        )
-        assertEquals(7, ClaudeScreens.displayWidth("灯塔 ok"))
-    }
-
-    @Test
     fun noPanelOnAnIdleScreenOrUnderOtherPanels() {
         val idle = listOf("✻ Baked for 5s", rule, "❯ ", rule, "  ⏵⏵ auto mode on").joinToString("\n")
         assertNull(ClaudeScreens.sideQuestion(idle))

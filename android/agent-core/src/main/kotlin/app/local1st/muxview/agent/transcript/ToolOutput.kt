@@ -3,10 +3,8 @@ package app.local1st.muxview.agent.transcript
 import app.local1st.muxview.ffi.FfiSpan
 import app.local1st.muxview.ffi.toolOutputConstants
 import app.local1st.muxview.ffi.toolOutputFolds
-import app.local1st.muxview.ffi.toolOutputLineCount
 import app.local1st.muxview.ffi.toolOutputOccurrenceIn
 import app.local1st.muxview.ffi.toolOutputParts
-import app.local1st.muxview.ffi.toolOutputPreview
 import app.local1st.muxview.ffi.toolOutputPreviewLines
 
 /**
@@ -26,24 +24,11 @@ object ToolOutput {
 
     private val constants by lazy { toolOutputConstants() }
 
-    /** Past this many characters an output folds even in a few lines: they would wrap past the preview on a phone. */
-    val PREVIEW_LENGTH: Int get() = constants.previewLength
-
-    /** A row of an open output holds at most this many lines, and this many UTF-16 units. */
-    val PART_LINES: Int get() = constants.partLines
-    val PART_LENGTH: Int get() = constants.partLength
-
     /** Lines a folded output shows; a failure shows a little more. */
     fun previewLines(failed: Boolean): Int = toolOutputPreviewLines(failed)
 
-    /** Lines in the output; an empty one has none. */
-    fun lineCount(text: String): Int = toolOutputLineCount(text)
-
     /** Whether the output folds behind a toggle, or is short enough to show whole. */
     fun folds(text: String, failed: Boolean): Boolean = toolOutputFolds(text, failed)
-
-    /** The folded output's first lines, from the start, so Find's places in the whole output hold in it too. */
-    fun preview(text: String, failed: Boolean): Span = toolOutputPreview(text, failed).let { Span(it.start, it.end) }
 
     /**
      * The open output's rows, end to end. Each ends at a line end where it

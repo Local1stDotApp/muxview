@@ -3,7 +3,6 @@ package app.local1st.muxview.agent
 import app.local1st.muxview.json.JsonVal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -82,19 +81,6 @@ class HerdrCoreTest {
             HerdrCore.check("""{"error":{"kind":"blocked","message":"t1 is blocked (permission)"}}""")
         }
         assertEquals(HerdrError.AGENT_BLOCKED, error.code)
-    }
-
-    /** Core reads its screens without colours: an empty box's hint is known by its words. */
-    @Test
-    fun plainScreensKnowEachAgentsHint() {
-        val rule = "─".repeat(72)
-        val claude = "$rule\n❯ Try \"how does <filepath> work?\"\n$rule\n  ? for shortcuts"
-        assertEquals(true, AgentScreens.inputBox(AgentKind.CLAUDE, claude, plain = true)?.isEmpty)
-        assertEquals("with colours, only dim text is a hint", false, AgentScreens.inputBox(AgentKind.CLAUDE, claude)?.isEmpty)
-        assertTrue(AgentScreens.isHint(AgentKind.CODEX, "Ask Codex to do anything"))
-        assertTrue(AgentScreens.isHint(AgentKind.AGY, "Auto mode: edits & safe commands auto-approved (shift+tab to cycle)"))
-        assertFalse(AgentScreens.isHint(AgentKind.CLAUDE, "fix the build"))
-        assertFalse(AgentScreens.isHint(AgentKind.GROK, "anything"))
     }
 
     companion object {

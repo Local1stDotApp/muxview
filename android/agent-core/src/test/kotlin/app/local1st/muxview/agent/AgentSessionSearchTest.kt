@@ -12,15 +12,6 @@ class AgentSessionSearchTest {
         AgentSession(id, AgentKind.CLAUDE, "/h/$id.jsonl", 0.0, size, title = title, earlierParts = earlier)
 
     @Test
-    fun theTextIsLookedForAsTheLogSpellsIt() {
-        assertEquals("""say \"hi\" \\ now""", AgentSessionSearch.jsonEscaped("""say "hi" \ now"""))
-        assertEquals("""a\tb\nc""", AgentSessionSearch.jsonEscaped("a\tb\nc"))
-        assertEquals("分页加载", AgentSessionSearch.jsonEscaped("分页加载"))
-        assertTrue(AgentSessionSearch.ignoresCase("Herdr"))
-        assertFalse(AgentSessionSearch.ignoresCase("分页 2"))
-    }
-
-    @Test
     fun shortQueriesWaitExceptOneCharacterOfChinese() {
         assertFalse(AgentSessionSearch.isSearchable(" a "))
         assertTrue(AgentSessionSearch.isSearchable("ab"))
@@ -48,21 +39,6 @@ class AgentSessionSearchTest {
             """xf_find '/h/a b.jsonl' '/h/c.jsonl' | while IFS= read -r f; do l=${'$'}(xf_lines "${'$'}f" | LC_ALL=C sed -E -e 's/"(data|signature|base64|encrypted_content)":"[A-Za-z0-9+\/=_-]{64,}"/"\1":""/g' -e 's/"image_url":"data:[^"]*"/"image_url":""/g' | LC_ALL=C ${'$'}g -F -i -e "${'$'}q" | LC_ALL=C awk "${'$'}v"); [ -n "${'$'}l" ] && printf 'xf-hit %s\n%s\n' "${'$'}f" "${'$'}l"; done""",
             script[4],
         )
-    }
-
-    /** The server leaves out the lines the transcript never shows; thinking shows, so it counts. */
-    @Test
-    fun theServerKeepsOnlyLinesTheTranscriptMayShow() {
-        val program = AgentSessionSearch.shownLines
-        for (hidden in listOf("queue-operation", "session_meta", "turn_context")) assertTrue(hidden, hidden in program)
-        // Thinking and Codex's reasoning show on the session screen, so Find counts them.
-        assertFalse(program, "thinking" in program)
-        assertFalse(program, "reasoning" in program)
-        assertTrue(program, """"isMeta":true""" in program)
-        assertTrue(program, "(human|peer|task-notification)" in program)
-        // A file read in shows as "Read …"; reminders for the model do not.
-        assertTrue(program, "|file|" in program)
-        assertFalse(program, "total_tokens_reminder" in program)
     }
 
     @Test
@@ -124,15 +100,6 @@ class AgentSessionSearchTest {
         assertNull(verify(tools = listOf("""{"type":"api-request","body":"危险"}""")))
         assertEquals("迁移脚本直接跑在线上库很危险。先在测试库上试一遍吧", verify(listOf(typed), listOf(shortOutput)))
         assertEquals("迁移脚本直接跑在线上库很危险。先在测试库上试一遍吧", verify(listOf(typed, reminder)))
-    }
-
-    @Test
-    fun theWordsAroundAMatchKeepWholeCharacters() {
-        val text = "😀".repeat(60) + " the match " + "中".repeat(120)
-        val words = AgentSessionSearch.snippet("MATCH", text)!!
-        assertTrue(words, "the match" in words)
-        assertFalse(words.contains('\uFFFD'))
-        assertFalse(Character.isLowSurrogate(words.first()))
     }
 
     @Test

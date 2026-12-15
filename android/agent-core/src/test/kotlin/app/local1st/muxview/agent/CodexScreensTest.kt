@@ -1,10 +1,8 @@
 package app.local1st.muxview.agent
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -192,86 +190,6 @@ class CodexScreensTest {
         // Only the bottom of the screen holds the box: a message higher up
         // with a dotted line under it is not it (a picker is up below).
         assertNull(CodexScreens.footer("› What does this project do?\n\n  Lists · books · ships\n\n" + modelList))
-    }
-
-    @Test
-    fun emptyBoxShowsItsHintInDimText() {
-        val footer = "\u001B[0m\u001B[48;2;30;30;30m \u001B[0m\r\n  \u001B[0m\u001B[38;2;246;226;183mGPT-6-Luna xhigh\u001B[0m\u001B[38;2;117;117;117m · \u001B[0m~\u001B[38;2;117;117;117m · \u001B[0mCheck example.com status\u001B[0m\r\n"
-        val hint = "\u001B[0m\u001B[1m\u001B[48;2;30;30;30m›\u001B[0m\u001B[48;2;30;30;30m \u001B[0m\u001B[2m\u001B[48;2;30;30;30mAsk Codex to do anything\u001B[0m\u001B[48;2;30;30;30m      \u001B[0m\r\n"
-        val typed = "\u001B[0m\u001B[1m\u001B[48;2;30;30;30m›\u001B[0m\u001B[48;2;30;30;30m hi      \u001B[0m\r\n"
-        assertEquals(true, CodexScreens.inputIsEmpty(hint + footer))
-        assertEquals(false, CodexScreens.inputIsEmpty(typed + footer))
-        assertNull(CodexScreens.inputIsEmpty(modelList))
-    }
-
-    @Test
-    fun modelListThenReasoningLevels() {
-        val models = unwrap(CodexScreens.picker(modelList))
-        assertTrue(models.isModelList)
-        assertEquals(listOf("GPT-6-Luna", "GPT-5.6-Terra", "GPT-5.6-Luna"), models.rows.map { it.label })
-        assertEquals(0, models.current)
-        assertEquals(0, models.cursor)
-        assertFalse(models.offersSessionOnly)
-        assertFalse("Enter goes on to the levels", models.enterSavesDefault)
-
-        val levels = unwrap(CodexScreens.picker(reasoning))
-        assertTrue(levels.isReasoning)
-        assertEquals("GPT-6-Luna", levels.reasoningModel)
-        assertEquals(listOf("Low", "Medium", "High", "Extra high", "More reasoning…"), levels.rows.map { it.label })
-        assertEquals(3, levels.current)
-        assertEquals(3, levels.cursor)
-        assertTrue(levels.rows[1].isDefault)
-        assertEquals("Greater reasoning depth for complex problems", levels.rows[2].detail)
-        assertEquals(mapOf(0 to "low", 1 to "medium", 2 to "high", 3 to "xhigh"), levels.levels)
-        assertEquals(4, levels.moreRow)
-        assertTrue(levels.offersSessionOnly)
-        assertTrue("Enter would save it in config.toml", levels.enterSavesDefault)
-
-        // On "More reasoning…" Enter opens the next step and saves nothing.
-        val onMore = unwrap(CodexScreens.picker(reasoningOnMore))
-        assertEquals(4, onMore.cursor)
-        assertFalse(onMore.enterSavesDefault)
-
-        val more = unwrap(CodexScreens.picker(advanced))
-        assertTrue(more.isReasoning)
-        assertEquals(listOf("Max"), more.rows.map { it.label })
-        assertEquals(mapOf(0 to "max"), more.levels)
-        assertTrue(more.offersSessionOnly)
-
-        val other = unwrap(CodexScreens.picker(otherModel))
-        assertEquals("GPT-5.6-Terra", other.reasoningModel)
-        assertNull(other.current)
-        assertEquals("the cursor starts on the default", 1, other.cursor)
-    }
-
-    @Test
-    fun permissionPresetsWithWrappedDetails() {
-        val picker = unwrap(CodexScreens.picker(permissions))
-        assertTrue(picker.isPermissions)
-        assertEquals(listOf("Ask for approval", "Approve for me", "Full Access", "Read Only"), picker.rows.map { it.label })
-        assertEquals(0, picker.current)
-        assertEquals(
-            "Use with caution: Codex can edit files outside this workspace and access the internet without approval",
-            picker.rows[2].detail,
-        )
-        assertFalse(picker.offersSessionOnly)
-        assertFalse(picker.enterSavesDefault)
-        // The presets XFiles knows are the rows Codex lists, by name.
-        AgentStartOptions.CODEX_MODES.forEach { preset ->
-            assertNotNull(preset, picker.indexOf(AgentStartOptions.codexPresetLabel(preset)!!))
-        }
-    }
-
-    @Test
-    fun fullAccessQuestionDrawnOverTheConversation() {
-        val question = unwrap(CodexScreens.picker(fullAccessQuestion))
-        assertEquals(listOf("Yes, continue anyway", "Cancel"), question.rows.map { it.label })
-        assertEquals("Apply full access for this session", question.rows[0].detail)
-        assertEquals(0, question.cursor)
-        assertTrue(question.title, question.title.startsWith("Exercise caution when enabling full access."))
-        assertTrue(question.title, question.title.endsWith("unexpected behavior."))
-        assertFalse(question.isPermissions)
-        assertNull("the box under it is not free", CodexScreens.footer(fullAccessQuestion))
     }
 
     @Test

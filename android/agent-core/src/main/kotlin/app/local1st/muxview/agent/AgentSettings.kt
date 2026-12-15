@@ -5,7 +5,6 @@ import app.local1st.muxview.ffi.FfiClaudeSettings
 import app.local1st.muxview.ffi.FfiException
 import app.local1st.muxview.ffi.claudeSettingsApplying
 import app.local1st.muxview.ffi.claudeSettingsApplyingPlugin
-import app.local1st.muxview.ffi.claudeSettingsKnownModels
 import app.local1st.muxview.ffi.claudeSettingsOfferedModels
 import app.local1st.muxview.ffi.claudeSettingsRead
 import app.local1st.muxview.ffi.pluginsInstalled
@@ -45,8 +44,6 @@ data class AgentClaudeSettings(
     val offeredModels: List<String?> get() = claudeSettingsOfferedModels(model)
 
     companion object {
-        /** Models the picker offers. The raw values are Claude Code's aliases. */
-        val KNOWN_MODELS: List<String> by lazy { claudeSettingsKnownModels() }
 
         private fun read(settings: ByteArray): FfiClaudeSettings = settingsCall { claudeSettingsRead(settings) }
 

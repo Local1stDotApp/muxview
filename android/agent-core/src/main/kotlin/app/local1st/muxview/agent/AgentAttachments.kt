@@ -4,7 +4,6 @@ import app.local1st.muxview.ffi.attachmentConstants
 import app.local1st.muxview.ffi.attachmentInserting
 import app.local1st.muxview.ffi.attachmentPlan
 import app.local1st.muxview.ffi.attachmentReference
-import app.local1st.muxview.ffi.attachmentRemoteName
 import app.local1st.muxview.ffi.attachmentToken
 
 /**
@@ -26,9 +25,6 @@ object AgentAttachments {
 
     /** Each file is read into memory before it uploads. */
     val MAX_BYTES: Int get() = constants.maxBytes
-
-    /** A name with no blanks or separators, so the mention ends where the path does. */
-    fun remoteName(preferred: String): String = attachmentRemoteName(preferred)
 
     fun token(): String = attachmentToken()
 

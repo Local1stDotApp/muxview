@@ -3,7 +3,6 @@ package app.local1st.muxview.agent
 import app.local1st.muxview.agent.transcript.SessionTranscript
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry
 import app.local1st.muxview.agent.transcript.SessionTranscript.Entry.Kind
-import app.local1st.muxview.agent.transcript.SessionTranscriptScanner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -84,63 +83,6 @@ class GrokAgyTest {
         assertNull(AgentSessionScan.grokFolder("relative"))
     }
 
-    @Test
-    fun grokDetailsComeFromItsSummary() {
-        val path = "/home/dev/.grok/sessions/%2Fhome%2Fdev/01a2aaaa-bbbb-7ccc-8ddd-eeeeffff0001/chat_history.jsonl"
-        val output = listOf(
-            "xf-f $path",
-            """"aiTitle":"Run ls -la directory listing command"""",
-            """"cwd": "/home/dev/project"""",
-            """"firstPrompt":"Run the shell command 'ls -la' here.\n</user_query>"""",
-            "xf-done",
-        ).joinToString("\n")
-        val detail = AgentSessionScan.parseDetails(output)[path]
-        assertEquals("Run ls -la directory listing command", detail?.title)
-        assertEquals("/home/dev/project", detail?.cwd)
-        assertEquals("Run the shell command 'ls -la' here.", detail?.firstPrompt)
-    }
-
-    @Test
-    fun agySessionsAndTheirFolderFromTheConversationRecord() {
-        val output = listOf(
-            "xf-s 1796223927 4096 brain/$agyId/.system_generated/logs/transcript_full.jsonl",
-            "xf-done",
-        ).joinToString("\n")
-        val sessions = AgentSessionScan.parseList(output, agy)!!
-        assertEquals(listOf(agyId), sessions.map { it.id })
-        assertNull("The folder is in the conversation's record, read with the details", sessions[0].cwd)
-
-        // `<id>:` then the URI's length, as the record keeps it.
-        val uri = "file:///home/dev/my%20project/".toByteArray()
-        val bytes = "$agyId:".toByteArray().toMutableList()
-        bytes += uri.size.toByte()
-        bytes += uri.toList()
-        bytes += listOf(0x12.toByte(), 0x04.toByte())
-        val hex = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-        val path = sessions[0].path
-        val details = AgentSessionScan.parseDetails(
-            listOf(
-                "xf-f $path",
-                "xf-title \"List the folder\\'s files \\\"now\\\"\"",
-                """"firstPrompt":"Run ls -la here.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is"""",
-                "xf-ws $hex",
-                "xf-done",
-            ).joinToString("\n"),
-        )
-        assertEquals("List the folder's files \"now\"", details[path]?.title)
-        assertEquals("Run ls -la here.", details[path]?.firstPrompt)
-        assertEquals("/home/dev/my project", details[path]?.cwd)
-    }
-
-    @Test
-    fun agyTitlesAreTextFormatStrings() {
-        assertEquals("a\nb\t\"c\" \\ é", AgyRecords.textFormatString(""""a\nb\t\"c\" \\ \303\251""""))
-        assertEquals("cut sh…", AgyRecords.textFormatString("\"cut sh"))
-        assertNull(AgyRecords.textFormatString("no quote"))
-        // A record of another conversation is not this one's.
-        assertNull(AgyRecords.workspace("00", "/x/brain/$agyId/.system_generated/logs/transcript_full.jsonl"))
-    }
-
     // endregion
 
     // region Logs
@@ -165,31 +107,9 @@ class GrokAgyTest {
         assertEquals("•", transcript.entries.last().mark)
     }
 
-    /** Grok, like Codex and the Antigravity CLI, heads each tool call on a line of its own; Claude Code folds a run into one line. */
-    @Test
-    fun stepAgentsHeadEachCall() {
-        assertFalse(SessionTranscript.Agent.CLAUDE_CODE.headsEachStep)
-        assertTrue(SessionTranscript.Agent.CODEX.headsEachStep)
-        assertTrue(SessionTranscript.Agent.GROK.headsEachStep)
-        assertTrue(SessionTranscript.Agent.ANTIGRAVITY.headsEachStep)
-        val run = listOf(
-            Entry(Kind.Tool("Ran"), "ls -la"),
-            Entry(Kind.ToolResult(false), "total 0"),
-            Entry(Kind.Tool("Read"), "notes/todo.md"),
-        )
-        assertEquals(listOf("Ran  ls -la", "Read  notes/todo.md"), SessionTranscript.stepHeadings(run))
-    }
-
     // endregion
 
     // region Grok's screens
-
-    @Test
-    fun grokBoxEmptyAndTyped() {
-        assertEquals(true, GrokScreens.inputBox(fixture("grok/grok-ready.ansi"))?.isEmpty)
-        assertEquals("first line draft", GrokScreens.inputBox(fixture("grok/grok-typed.ansi"))?.text)
-        assertEquals("first line draft", AgentScreens.inputBox(AgentKind.GROK, fixture("grok/grok-typed.ansi"))?.text)
-    }
 
     @Test
     fun grokStatusLinesAreTheBoxEdgeAndTheKeys() {
@@ -201,77 +121,9 @@ class GrokAgyTest {
         )
     }
 
-    @Test
-    fun grokWorkingLine() {
-        val activity = GrokScreens.activity(fixture("grok/grok-working.txt"))!!
-        assertEquals("Waiting for response… 2.5s", activity.verb)
-        assertEquals("2.5s ⇣1.33k", activity.trailing)
-        assertNull(GrokScreens.activity(fixture("grok/grok-ready.ansi")))
-    }
-
-    @Test
-    fun grokTrustQuestionIsADialogThoughHerdrSaysIdle() {
-        val screen = fixture("grok/grok-trust.txt")
-        val dialog = AgentScreens.idleDialog(AgentKind.GROK, screen)!!
-        assertTrue(dialog, dialog.startsWith(GrokScreens.TRUST_QUESTION))
-        assertTrue(dialog, dialog.endsWith("No, quit                     n"))
-        assertEquals(listOf("y", "n"), AgentScreens.choiceKeys(AgentKind.GROK, dialog))
-        // No box: a message typed now would answer the question.
-        assertNull(GrokScreens.inputBox(screen))
-        assertNull(AgentScreens.idleDialog(AgentKind.GROK, fixture("grok/grok-ready.ansi")))
-    }
-
-    @Test
-    fun grokPermissionChoicesInTheirGutter() {
-        val screen = fixture("grok/grok-permission.txt")
-        val dialog = AgentScreens.dialog(AgentKind.GROK, screen)
-        assertTrue(dialog, dialog.startsWith("›  Create hello.txt containing the word hi"))
-        assertTrue(dialog, dialog.contains("2 (●) Yes, proceed"))
-        assertTrue(dialog, dialog.contains("  (○) Yes, and don't ask again"))
-        assertTrue(dialog, dialog.endsWith("Esc:scrollback"))
-        assertEquals(listOf("2", "3", "4"), AgentScreens.choiceKeys(AgentKind.GROK, dialog))
-        assertNull(GrokScreens.inputBox(screen))
-        val asking = GrokScreens.activity(screen)!!
-        assertEquals("Create hello.txt containing the word hi… 1.2s", asking.verb)
-    }
-
     // endregion
 
     // region The Antigravity CLI's screens
-
-    @Test
-    fun agyBoxEmptyWithItsGreyHintAndTyped() {
-        val ready = fixture("agy/agy-ready.ansi")
-        assertEquals("The grey hint is not typed text", true, AgyScreens.inputBox(ready)?.isEmpty)
-        assertEquals("first line draft", AgyScreens.inputBox(fixture("agy/agy-typed.ansi"))?.text)
-        assertEquals(1, AgyScreens.statusLines(ready)?.size)
-        assertTrue(AgyScreens.statusLines(ready)?.first()?.endsWith("auto · Gemini 4 Neon · high") == true)
-    }
-
-    @Test
-    fun agyWorkingLineAndItsTip() {
-        val activity = AgyScreens.activity(fixture("agy/agy-working.txt"))!!
-        assertEquals("Running command...", activity.verb)
-        assertEquals(listOf("Tip: When rejecting an edit, press tab to amend with feedback explaining why."), activity.notes)
-        assertNull(AgyScreens.activity(fixture("agy/agy-ready.ansi")))
-    }
-
-    @Test
-    fun agyPermissionIsNumberedAsClaudeCodes() {
-        val screen = fixture("agy/agy-permission.txt")
-        val dialog = AgentScreens.dialog(AgentKind.AGY, screen)
-        assertTrue(dialog, dialog.contains("Run this command?"))
-        assertEquals(listOf("1", "2", "3", "4"), AgentScreens.choiceKeys(AgentKind.AGY, dialog))
-        assertNull(AgyScreens.inputBox(screen))
-    }
-
-    @Test
-    fun agyTrustDialogHasNoNumbers() {
-        val dialog = AgentScreens.dialog(AgentKind.AGY, fixture("agy/agy-trust.txt"))
-        assertTrue(dialog, dialog.contains("Yes, I trust this folder"))
-        // The screen picks it with ↑ ↓ and Enter.
-        assertEquals(emptyList<String>(), AgentScreens.choiceKeys(AgentKind.AGY, dialog))
-    }
 
     // endregion
 
@@ -418,54 +270,6 @@ class GrokAgyTest {
 
     // region Starting them
 
-    /**
-     * Grok Build's own model list (`~/.grok/models_cache.json`, its shape in 1.0.92): New Session
-     * offers its models in its order with the efforts each takes, and puts the pick on the command
-     * line. Mirrors iOS `testGrokModelListGivesTheStartOptions`.
-     */
-    @Test
-    fun grokModelListGivesTheStartOptions() {
-        val file = """
-            {"fetched_at":"2026-12-03T06:10:13Z","grok_version":"1.0.92","models":{
-             "grok-4.7":{"info":{"id":"grok-4.7","name":"Grok 4.7","description":"The latest model","hidden":false,
-              "reasoning_effort":"high","supports_reasoning_effort":true,"reasoning_efforts":[
-               {"id":"xhigh","value":"xhigh","label":"Extra High","default":false},{"id":"high","value":"high","label":"High","default":true},
-               {"id":"medium","value":"medium","label":"Medium","default":false},{"id":"low","value":"low","label":"Low","default":false}]}},
-             "grok-4.7-build-fast":{"info":{"id":"grok-4.7-build-fast","name":"Grok 4.7 Fast","description":"Fast variant.","hidden":false,
-              "reasoning_effort":"high","supports_reasoning_effort":true,"reasoning_efforts":[
-               {"id":"high","value":"high","default":true},{"id":"low","value":"low","default":false}]}},
-             "grok-4.5":{"info":{"id":"grok-4.5","name":"Grok 4.5","description":null,"hidden":false,
-              "reasoning_effort":"high","supports_reasoning_effort":true,"reasoning_efforts":[
-               {"id":"high","value":"high","default":true},{"id":"medium","value":"medium","default":false},{"id":"low","value":"low","default":false}]}},
-             "grok-internal":{"info":{"id":"grok-internal","name":"Internal","hidden":true,"reasoning_efforts":[]}}
-            }}
-        """.trimIndent()
-        val catalog = requireNotNull(CodexModelCatalog.parse(file))
-        assertEquals("in the file's order, the hidden one left out", listOf("grok-4.7", "grok-4.7-build-fast", "grok-4.5"), catalog.listed.map { it.slug })
-        assertEquals(listOf("low", "medium", "high", "xhigh"), catalog.model("grok-4.7")?.efforts)
-        assertEquals("high", catalog.model("grok-4.7")?.defaultEffort)
-        assertEquals("The latest model", catalog.model("grok-4.7")?.summary)
-        assertNull(catalog.model("grok-4.5")?.summary)
-        assertEquals("Grok 4.7 Fast", CodexModelCatalog.displayName("grok-4.7-build-fast", catalog))
-
-        assertEquals(listOf("grok-4.7", "grok-4.7-build-fast", "grok-4.5"), AgentStartOptions.models(AgentKind.GROK, catalog))
-        assertEquals("no list read: its settings decide", emptyList<String>(), AgentStartOptions.models(AgentKind.GROK, null))
-        assertEquals(listOf("low", "medium", "high"), AgentStartOptions.efforts(AgentKind.GROK, "grok-4.5", catalog))
-        assertEquals(listOf("low", "medium", "high", "xhigh"), AgentStartOptions.efforts(AgentKind.GROK, null, catalog))
-        assertEquals(AgentStartOptions.GROK_EFFORTS, AgentStartOptions.efforts(AgentKind.GROK, null, null))
-
-        val picked = AgentStartOptions(mode = "default", effort = "high", model = "grok-4.7-build-fast")
-        assertEquals(
-            listOf("--permission-mode", "default", "--model", "grok-4.7-build-fast", "--reasoning-effort", "high"),
-            picked.arguments(AgentKind.GROK, catalog),
-        )
-        // An effort the model does not take, and a model the list lacks, are dropped.
-        assertEquals(AgentStartOptions(model = "grok-4.5"), AgentStartOptions(effort = "xhigh", model = "grok-4.5").known(AgentKind.GROK, catalog))
-        assertNull(AgentStartOptions(model = "grok-9").known(AgentKind.GROK, catalog).model)
-        // Before the list is read, a model picked from it stays.
-        assertEquals("grok-4.5", AgentStartOptions(model = "grok-4.5").known(AgentKind.GROK).model)
-    }
-
     // endregion
 
     // region The session a process runs
@@ -500,26 +304,6 @@ class GrokAgyTest {
     }
 
     // region Following /new and switching a running one
-
-    @Test
-    fun grokPermissionKeysMoveWithTabAndCancelWithCtrlC() {
-        val dialog = AgentScreens.dialog(AgentKind.GROK, fixture("grok/grok-permission.txt"))
-        val keys = AgentScreens.dialogKeys(AgentKind.GROK, dialog)
-        // The always-approve row has no number: Tab reaches it, Enter picks it.
-        assertEquals(listOf("2", "3", "4", "tab", "enter", "ctrl+c"), keys.map { it.second })
-        assertFalse("Esc only moves the focus to the scrollback", keys.any { it.second == "esc" })
-        // With the focus on the scrollback, Tab brings it back.
-        val away = AgentScreens.dialog(AgentKind.GROK, fixture("grok/grok-permission-scrollback.txt"))
-        val awayKeys = AgentScreens.dialogKeys(AgentKind.GROK, away).map { it.second }
-        assertTrue("$awayKeys", "tab" in awayKeys)
-        assertTrue("$awayKeys", "ctrl+c" in awayKeys)
-        // The trust question takes its letters and Enter.
-        val trust = AgentScreens.idleDialog(AgentKind.GROK, fixture("grok/grok-trust.txt"))!!
-        assertEquals(listOf("y", "n", "enter"), AgentScreens.dialogKeys(AgentKind.GROK, trust).map { it.second })
-        // The Antigravity CLI's keep Esc.
-        val agyDialog = AgentScreens.dialog(AgentKind.AGY, fixture("agy/agy-permission.txt"))
-        assertEquals(listOf("esc", "enter"), AgentScreens.dialogKeys(AgentKind.AGY, agyDialog).takeLast(2).map { it.second })
-    }
 
     @Test
     fun whichSwitchesTheAgentSaves() {

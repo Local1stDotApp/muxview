@@ -59,75 +59,7 @@ data class AgentOutbox(
 
     fun state(id: Int): State? = messages.firstOrNull { it.id == id }?.state
 
-    fun withState(state: State, id: Int): AgentOutbox =
-        copy(messages = messages.map { if (it.id == id) it.copy(state = state, misses = 0) else it })
-
     fun removing(id: Int): AgentOutbox = copy(messages = messages.filter { it.id != id })
-
-    /**
-     * [userMessages] messages of the person's were read in before the ones the log
-     * had: what was sent from here still waits after the same messages.
-     */
-    fun shifted(userMessages: Int): AgentOutbox =
-        if (userMessages <= 0) this else copy(messages = messages.map { it.copy(after = it.after + userMessages) })
-
-    /**
-     * Takes out what the log now shows as the person's own message and
-     * marks what the agent holds in its queue. [agentIdle] says the agent was
-     * at its prompt (or gone) on this read, with the log read to its end.
-     */
-    fun reconciled(transcript: SessionTranscript?, agentIdle: Boolean): AgentOutbox = reconciling(transcript, agentIdle).first
-
-    /** [reconciled], with the messages found in the log on this read, by id. */
-    fun reconciling(transcript: SessionTranscript?, agentIdle: Boolean): Pair<AgentOutbox, Set<Int>> {
-        if (messages.isEmpty()) return this to emptySet()
-        val takenBack = transcript?.takenBackMessages ?: 0
-        fun earliest(message: Message) = maxOf(0, message.after - maxOf(0, takenBack - message.takenBack))
-        val first = messages.minOf(::earliest)
-        val users = ArrayList<Pair<Int, String>>()
-        var ordinal = 0
-        for (entry in transcript?.entries.orEmpty()) {
-            if (entry.kind != SessionTranscript.Entry.Kind.User) continue
-            if (ordinal >= first) users.add(ordinal to normalized(entry.text))
-            ordinal++
-        }
-        val claimed = HashSet<Int>()
-        val landed = HashSet<Int>()
-        val queue = transcript?.queued.orEmpty().map(::normalized).toMutableList()
-        val kept = ArrayList<Message>()
-        for (message in messages) {
-            if (message.state == State.WAITING) {
-                kept.add(message)
-                continue
-            }
-            val text = normalized(message.text)
-            val found = users.firstOrNull { (at, logged) ->
-                at >= earliest(message) && at !in claimed && matches(logged, text)
-            }
-            if (found != null) {
-                // In the conversation now; the log's own line takes its place.
-                claimed.add(found.first)
-                landed.add(message.id)
-                continue
-            }
-            if (message.state != State.SENDING) {
-                val index = queue.indexOfFirst { matches(it, text) }
-                if (index >= 0) {
-                    queue.removeAt(index)
-                    kept.add(message.copy(state = State.QUEUED, misses = 0))
-                    continue
-                }
-            }
-            // Read off the queue; its line in the conversation may be a read away.
-            var next = if (message.state == State.QUEUED) message.copy(state = State.SENT) else message
-            if (next.state == State.SENT) {
-                next = next.copy(misses = if (agentIdle) next.misses + 1 else 0)
-                if (next.misses >= MISS_LIMIT) continue
-            }
-            kept.add(next)
-        }
-        return copy(messages = kept) to landed
-    }
 
     companion object {
         /**

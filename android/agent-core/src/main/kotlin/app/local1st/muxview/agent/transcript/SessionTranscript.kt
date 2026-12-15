@@ -4,19 +4,11 @@ import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentText
 import app.local1st.muxview.agent.GrokTurnEnds
 import app.local1st.muxview.ffi.FfiTranscriptScanner
-import app.local1st.muxview.ffi.transcriptClipped
-import app.local1st.muxview.ffi.transcriptCodexScriptCommands
 import app.local1st.muxview.ffi.transcriptConstants
 import app.local1st.muxview.ffi.transcriptDuration
-import app.local1st.muxview.ffi.transcriptElement
-import app.local1st.muxview.ffi.transcriptInputSummary
-import app.local1st.muxview.ffi.transcriptMayContain
-import app.local1st.muxview.ffi.transcriptNoteText
 import app.local1st.muxview.ffi.transcriptOneLine
 import app.local1st.muxview.ffi.transcriptParse
-import app.local1st.muxview.ffi.transcriptResultText
 import app.local1st.muxview.ffi.transcriptStepHeadings
-import app.local1st.muxview.ffi.transcriptUnwrapping
 import app.local1st.muxview.json.Json
 import app.local1st.muxview.json.JsonVal
 import java.io.ByteArrayOutputStream
@@ -191,9 +183,6 @@ data class SessionTranscript(
     )
 
     companion object {
-        val extensions: Set<String> = setOf("jsonl", "ndjson")
-
-        fun mayContain(name: String): Boolean = transcriptMayContain(name)
 
         /**
          * Each call in a run on a line of its own, as Codex heads its steps
@@ -289,23 +278,9 @@ class SessionTranscriptScanner private constructor(private val native: FfiTransc
     companion object {
         private val constants by lazy { transcriptConstants() }
 
-        /** What the scanner keeps of a message, in UTF-16 units. */
-        val MESSAGE_LIMIT: Int get() = constants.messageLimit
-
-        /** What it keeps of a tool call's input. */
-        val TOOL_INPUT_LIMIT: Int get() = constants.toolInputLimit
-
-        /** What it keeps of a tool's result. */
-        val TOOL_RESULT_LIMIT: Int get() = constants.toolResultLimit
-
-        /** A line longer than this is read only for what the conversation needs. */
-        val UNFILTERED_LINE_LIMIT: Int get() = constants.unfilteredLineLimit
-
         /** The attachments Claude Code shows in the conversation. */
         val SHOWN_ATTACHMENT_TYPES: List<String> get() = constants.shownAttachmentTypes
 
-        /** The agent and the tool name of a web fetch Claude Code makes for itself. */
-        val WEB_FETCH_AGENT: String get() = constants.webFetchAgent
         val WEB_FETCH_NAME: String get() = constants.webFetchName
 
         /** A turn's length as Claude Code writes it ("1m 2s"). */
@@ -314,26 +289,6 @@ class SessionTranscriptScanner private constructor(private val native: FfiTransc
         /** The text on one line, as the screens head a call with it. */
         fun oneLine(text: String): String = transcriptOneLine(text)
 
-        /** The text of the first `<tag>…</tag>` in [text]. */
-        internal fun element(tag: String, text: String): String? = transcriptElement(tag, text)
-
-        /** [text] with every `<tag>…</tag>` around it unwrapped. */
-        internal fun unwrapping(tag: String, text: String): String = transcriptUnwrapping(tag, text)
-
-        /** [text] cut to [limit] UTF-16 units, as the scanner cuts what it keeps. */
-        fun clipped(text: String, limit: Int): String = transcriptClipped(text, limit)
-
-        /** The commands a Codex script runs, one per line. */
-        fun codexScriptCommands(code: String): String? = transcriptCodexScriptCommands(code)
-
-        /** A tool call's input as the line that heads it. */
-        fun inputSummary(input: JsonVal?): String = transcriptInputSummary(input?.let { Json.stringify(it) })
-
-        /** What a command typed in the session printed, as the note shows it. */
-        fun noteText(raw: String): String = transcriptNoteText(raw)
-
-        /** A tool result's content as text. */
-        fun resultText(content: JsonVal?): String = transcriptResultText(content?.let { Json.stringify(it) })
     }
 }
 

@@ -1,8 +1,6 @@
 package app.local1st.muxview.agent
 
-import app.local1st.muxview.agent.transcript.SessionTranscript
 import app.local1st.muxview.agent.transcript.SessionTranscriptScanner
-import app.local1st.muxview.ffi.claudeActivityFromAnsi
 import app.local1st.muxview.ffi.claudeIsSideQuestion
 import app.local1st.muxview.ffi.claudeSideQuestion
 import java.util.Locale
@@ -23,13 +21,6 @@ import java.util.Locale
  */
 object ClaudeScreens {
     // ---- Permission mode ----
-
-    /**
-     * The modes Shift+Tab steps through, in its order. Bypass is in the
-     * cycle only when Claude Code started with `--dangerously-skip-permissions`
-     * or `--allow-dangerously-skip-permissions`.
-     */
-    val MODE_CYCLE = listOf("auto", "default", "acceptEdits", "plan", "bypassPermissions")
 
     /** The footer's words for each mode. Manual is `default` in settings and on the command line. */
     private val footerModes: List<Pair<String, String>> = listOf(
@@ -55,27 +46,6 @@ object ClaudeScreens {
         for (line in lines.subList(bottomRule + 1, lines.size)) {
             val lowered = line.lowercase(Locale.ROOT)
             footerModes.firstOrNull { lowered.contains(it.first) }?.let { return it.second }
-        }
-        return null
-    }
-
-    /**
-     * The effort Claude Code shows over its input box (`◉ xhigh · /effort`);
-     * null when it shows none (automatic effort, or a model without one).
-     */
-    fun effortIndicator(screen: String): String? {
-        val lines = plainLines(screen)
-        val bottomRule = lines.indexOfLast(::isRule)
-        if (bottomRule < 0) return null
-        val topRule = lines.subList(0, bottomRule).indexOfLast(::isRule)
-        if (topRule < 0) return null
-        // On the line over the box, or the box's own top edge.
-        for (index in topRule downTo maxOf(0, topRule - 2)) {
-            val line = lines[index]
-            val marker = line.indexOf(" · /effort")
-            if (marker < 0) continue
-            val word = words(line.substring(0, marker)).lastOrNull().orEmpty()
-            if (word in AgentStartOptions.EFFORTS) return word
         }
         return null
     }
@@ -224,14 +194,6 @@ object ClaudeScreens {
         val notes = lines.subList(index + 1, found.top).map { it.trim() }.filter { it.isNotEmpty() }
         return Activity(verb, elapsed, details, notes, progress = progress(index, lines))
     }
-
-    /**
-     * The working line on a screen read with `--format ansi`, with the steps
-     * under way over it, which only the colours tell from calls that have
-     * ended. A screen without colours (herdr-core keeps none) keeps what the
-     * plain reading finds under the nearest call ([Activity.progress]).
-     */
-    fun activityFromAnsi(ansiScreen: String): Activity? = claudeActivityFromAnsi(ansiScreen)?.toActivity()
 
     /** Where the working line stands, and the top of the box (or of a side question's panel) under it. */
     private class WorkingLine(val index: Int, val top: Int)
@@ -426,56 +388,6 @@ object ClaudeScreens {
     }
 
     /**
-     * The steps whose call the log does not hold with its result yet. Claude Code keeps a call
-     * that has come back drawn as a step, its dot still grey, until words or another step follow
-     * it, and the clients show it there as long as the terminal does; this is for a reader that
-     * wants only what still runs. A step the log holds without its result is still under way and
-     * stays, with what the screen draws under it. Unsure, a step stays: a repeat sooner than a
-     * loss. As the Feishu bridge's `is_last_call` and `is_logged_fetch`.
-     */
-    fun unlogged(steps: List<Step>, beside: SessionTranscript?): List<Step> {
-        if (beside == null || steps.isEmpty()) return steps
-        val lastUser = beside.entries.indexOfLast { it.kind == SessionTranscript.Entry.Kind.User }
-        val turn = beside.entries.subList(lastUser + 1, beside.entries.size)
-        return steps.filter { step ->
-            val calls = loggedCalls(step, turn)
-            calls.isEmpty() || calls.any { call -> call.call?.let { it in beside.openCalls } ?: true }
-        }
-    }
-
-    /**
-     * The calls in the turn's log a step stands for. A fetch is found by its
-     * address ("Fetch(https://…)"). Any other step is the turn's last call
-     * that is no fetch, when the turn ends in a call or its result (a thought
-     * or a note after the call is printed after it on the screen too, so a
-     * step under those is a later one) and the step shows the start or the
-     * end of what that call was given.
-     */
-    internal fun loggedCalls(step: Step, turn: List<SessionTranscript.Entry>): List<SessionTranscript.Entry> {
-        val fetch = SessionTranscriptScanner.WEB_FETCH_NAME
-        val shown = squeezed(step.title)
-        if (shown.startsWith("$fetch(")) {
-            val address = shown.substring(fetch.length + 1)
-            return turn.filter { entry ->
-                val kind = entry.kind
-                if (kind !is SessionTranscript.Entry.Kind.Tool || kind.name != fetch) return@filter false
-                val url = squeezed(titleInput(kind.name, entry.text))
-                url.isNotEmpty() && address.startsWith("$url)")
-            }
-        }
-        val endsInCall = turn.lastOrNull()?.kind.let {
-            it is SessionTranscript.Entry.Kind.Tool || it is SessionTranscript.Entry.Kind.ToolResult
-        }
-        if (!endsInCall) return emptyList()
-        val call = turn.lastOrNull { val kind = it.kind; kind is SessionTranscript.Entry.Kind.Tool && kind.name != fetch }
-            ?: return emptyList()
-        val given = squeezed(titleInput((call.kind as SessionTranscript.Entry.Kind.Tool).name, call.text))
-        if (given.isEmpty()) return emptyList()
-        val seen = squeezed(step.title + " " + step.under.joinToString(" "))
-        return if (showsGiven(seen, given)) listOf(call) else emptyList()
-    }
-
-    /**
      * Whether a step shows the call that was [given] (both squeezed): its first or last 24
      * characters are there, and from them the screen goes on as the call does until the call's
      * input ends, the screen cuts it short (`…`), the step ends, or the screen closes what it
@@ -619,15 +531,6 @@ object ClaudeScreens {
             val isCurrent: Boolean,
         )
 
-        /**
-         * The row for a `--model` alias (`opus`, `sonnet`…): the one whose
-         * name starts with the family, not "Default", which names its model
-         * only in the description.
-         */
-        fun indexOfModel(alias: String): Int? {
-            val family = alias.lowercase(Locale.ROOT)
-            return rows.indexOfFirst { it.label.lowercase(Locale.ROOT).startsWith(family) }.takeIf { it >= 0 }
-        }
     }
 
     fun modelPicker(screen: String): ModelPicker? {
@@ -797,75 +700,11 @@ object ClaudeScreens {
     /** `(+3 earlier /btw)`. */
     private fun isEarlierCount(line: String): Boolean = line.startsWith("(+") && line.endsWith(" earlier /btw)")
 
-    private fun isSideFooter(line: String): Boolean {
-        val lowered = line.lowercase()
-        return lowered.contains("esc to close") || lowered.contains("forking…")
-    }
-
     /** `✳ Answering…`, a spinner mark and a word. */
     private fun isWorking(line: String): Boolean {
         val trimmed = line.trim()
         val mark = trimmed.firstOrNull() ?: return false
         return mark in spinnerMarks && trimmed.contains('…')
-    }
-
-    /** The `↑` or `↓` the answer's box draws at its right edge when it scrolls. */
-    private fun withoutScrollMark(line: String): String {
-        val last = line.lastOrNull() ?: return line
-        if (last != '↑' && last != '↓') return line
-        val before = line.dropLast(1)
-        if (!before.endsWith("  ") && !before.all { it == ' ' }) return line
-        return before.trimEnd(' ')
-    }
-
-    /**
-     * The answer's lines, [indent] columns in, as one text: a line the
-     * terminal broke because the next word did not fit runs on, so a phone
-     * wraps it to its own width. Lists, tables and code keep their lines.
-     */
-    internal fun unwrapped(lines: List<String>, columns: Int, indent: Int): String {
-        // The box leaves the panel's margins and a column for its scroll marks.
-        val width = columns - indent - 1
-        val out = ArrayList<String>()
-        var previousWidth = 0
-        for (raw in lines) {
-            val line = raw.drop(minOf(indent, raw.takeWhile { it == ' ' }.length))
-            val trimmedEnd = line.trimEnd(' ')
-            val last = out.lastOrNull()
-            val word = firstUnit(trimmedEnd)
-            if (last != null && !isBlank(last) && trimmedEnd.isNotEmpty() && !startsOwnLine(trimmedEnd) &&
-                !last.contains('│') && !trimmedEnd.startsWith(" ") && word != null &&
-                previousWidth + (if (displayWidth(word) > 1 && word.codePointCount(0, word.length) == 1) 0 else 1) + displayWidth(word) > width
-            ) {
-                // Wide text breaks between characters, with no space to put back.
-                val wide = (last.isNotEmpty() && displayWidth(last.substring(last.offsetByCodePoints(last.length, -1))) > 1) ||
-                    displayWidth(trimmedEnd.substring(0, trimmedEnd.offsetByCodePoints(0, 1))) > 1
-                out[out.size - 1] = last + (if (wide) "" else " ") + trimmedEnd
-                previousWidth = displayWidth(trimmedEnd)
-                continue
-            }
-            out += trimmedEnd
-            previousWidth = displayWidth(trimmedEnd)
-        }
-        return out.joinToString("\n")
-    }
-
-    /** What the terminal could not fit on the line before: the first word, or the first character of wide text, which breaks anywhere. */
-    private fun firstUnit(line: String): String? {
-        if (line.isEmpty()) return null
-        val first = line.substring(0, line.offsetByCodePoints(0, 1))
-        if (displayWidth(first) > 1) return first
-        return line.split(' ').firstOrNull { it.isNotEmpty() }
-    }
-
-    /** A list item, a heading, a table row or a fence: a line of its own. */
-    private fun startsOwnLine(line: String): Boolean {
-        val trimmed = line.trim()
-        if (listOf("- ", "* ", "• ", "# ", "> ", "```", "│", "┌", "├", "└", "|").any { trimmed.startsWith(it) }) return true
-        val digits = trimmed.takeWhile { it in '0'..'9' }
-        if (digits.isEmpty()) return false
-        val after = trimmed.substring(digits.length)
-        return after.startsWith(". ") || after.startsWith(") ")
     }
 
     /** Terminal columns: East Asian wide characters and emoji take two. */

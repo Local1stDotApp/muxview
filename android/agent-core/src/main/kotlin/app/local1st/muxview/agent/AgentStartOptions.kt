@@ -3,7 +3,6 @@ package app.local1st.muxview.agent
 import app.local1st.muxview.ffi.agentModelDisplay
 import app.local1st.muxview.ffi.startConstants
 import app.local1st.muxview.ffi.startOptionsArguments
-import app.local1st.muxview.ffi.startOptionsCodexPreset
 import app.local1st.muxview.ffi.startOptionsCodexPresetLabel
 import app.local1st.muxview.ffi.startOptionsEfforts
 import app.local1st.muxview.ffi.startOptionsEffortsFor
@@ -61,9 +60,6 @@ data class AgentStartOptions(
         /** `claude --effort` levels, lowest first. */
         val EFFORTS: List<String> get() = constants.efforts
 
-        /** `claude --model` aliases, the ones the Model setting offers. */
-        val MODELS: List<String> get() = constants.models
-
         /** Codex's presets, as its `/permissions` names them. */
         val CODEX_ASK: String get() = constants.codexAsk
         val CODEX_APPROVE_FOR_ME: String get() = constants.codexApproveForMe
@@ -73,21 +69,6 @@ data class AgentStartOptions(
 
         /** A preset's row in Codex's `/permissions`, in Codex's English. */
         fun codexPresetLabel(preset: String): String? = startOptionsCodexPresetLabel(preset)
-
-        /** `-c model_reasoning_effort` levels, lowest first. */
-        val CODEX_EFFORTS: List<String> get() = constants.codexEfforts
-
-        /** `grok --permission-mode` values. */
-        val GROK_MODES: List<String> get() = constants.grokModes
-
-        /** `grok --reasoning-effort`: the levels `/effort` offers on its models. */
-        val GROK_EFFORTS: List<String> get() = constants.grokEfforts
-
-        /** `agy --mode` values. */
-        val AGY_MODES: List<String> get() = constants.agyModes
-
-        /** `agy --effort` levels, lowest first. */
-        val AGY_EFFORTS: List<String> get() = constants.agyEfforts
 
         /** Every agent XFiles starts takes them. */
         fun appliesTo(kind: AgentKind): Boolean = true
@@ -104,12 +85,6 @@ data class AgentStartOptions(
         fun efforts(kind: AgentKind, model: String?, codex: CodexModelCatalog?): List<String> =
             startOptionsEffortsFor(kind.toFfi(), model, codex?.toFfi())
 
-        /**
-         * The preset a Codex config makes of its sandbox, the approval policy
-         * and who reviews approvals. Null when it is none of them.
-         */
-        fun codexPreset(approval: String?, reviewer: String?, sandbox: String?): String? =
-            startOptionsCodexPreset(approval, reviewer, sandbox)
     }
 }
 

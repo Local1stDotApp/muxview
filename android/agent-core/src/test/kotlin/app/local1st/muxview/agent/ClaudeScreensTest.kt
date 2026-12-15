@@ -40,26 +40,10 @@ class ClaudeScreensTest {
     }
 
     @Test
-    fun theEffortOverTheBox() {
-        assertEquals("xhigh", ClaudeScreens.effortIndicator(idle("⏵⏵ auto mode on")))
-        val low = idle("⏵⏵ auto mode on").replace("◉ xhigh · /effort", "○ low · /effort")
-        assertEquals("low", ClaudeScreens.effortIndicator(low))
-        val none = idle("⏵⏵ auto mode on").replace("◉ xhigh · /effort", "")
-        assertNull(ClaudeScreens.effortIndicator(none))
-    }
-
-    @Test
     fun theFooterIsReadBelowTheBoxOnly() {
         // The words in the conversation above the box are not the footer.
         val screen = "⏺ Turn plan mode on (shift+tab to cycle) when you are ready.\n" + idle("⏸ manual mode on")
         assertEquals("default", ClaudeScreens.permissionMode(screen))
-    }
-
-    @Test
-    fun aScreenReadWithCarriageReturnsReadsTheSame() {
-        val screen = idle("⏸ plan mode on (shift+tab to cycle)").replace("\n", "\r\n")
-        assertEquals("plan", ClaudeScreens.permissionMode(screen))
-        assertEquals("xhigh", ClaudeScreens.effortIndicator(screen))
     }
 
     private val modelPicker = listOf(
@@ -81,26 +65,6 @@ class ClaudeScreensTest {
         "",
         "   Enter to set as default · s to use this session only · Esc to cancel",
     ).joinToString("\n")
-
-    @Test
-    fun theModelPickerRows() {
-        val picker = ClaudeScreens.modelPicker(modelPicker)!!
-        assertEquals(listOf("Default (recommended)", "Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5"), picker.rows.map { it.label })
-        assertEquals(listOf(false, true, false, false, false), picker.rows.map { it.isCurrent })
-        assertEquals(1, picker.cursor)
-        assertTrue(picker.offersSessionOnly)
-        assertEquals("xhigh", picker.effort)
-        val medium = ClaudeScreens.modelPicker(
-            modelPicker.replace("◉ xHigh effort ←/→ to adjust", "◐ Medium effort (default) ←/→ to adjust"),
-        )!!
-        assertEquals("medium", medium.effort)
-        assertEquals("the named row, not Default, which mentions Sonnet", 3, picker.indexOfModel("sonnet"))
-        assertEquals(2, picker.indexOfModel("fable"))
-        assertNull(picker.indexOfModel("opusplan"))
-        assertEquals(listOf("down", "down"), ClaudeScreens.moves(1, 3, back = "up", forward = "down"))
-        assertEquals(listOf("up", "up"), ClaudeScreens.moves(3, 1, back = "up", forward = "down"))
-        assertEquals(emptyList<String>(), ClaudeScreens.moves(2, 2, back = "up", forward = "down"))
-    }
 
     @Test
     fun noPickerOnAnIdleScreen() {
@@ -162,11 +126,6 @@ class ClaudeScreensTest {
         assertEquals(listOf("1", "2"), question.choices.map { it.key })
         assertEquals(listOf("Yes, switch to Opus 5.5", "No, go back"), question.choices.map { it.label })
         assertNull("the picker asks nothing", ClaudeScreens.question(modelPicker))
-    }
-
-    @Test
-    fun theCycleHasEveryModeTheMenuOffers() {
-        assertEquals(AgentStartOptions.MODES.toSet(), ClaudeScreens.MODE_CYCLE.toSet())
     }
 
     /** The working line is on the screen only (2.1.327, read off a live pane). */

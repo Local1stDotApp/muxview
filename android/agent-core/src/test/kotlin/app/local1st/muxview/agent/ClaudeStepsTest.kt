@@ -55,22 +55,6 @@ class ClaudeStepsTest {
 
     private val fetching = Step("Fetch(https://example.com/guide/headings)", listOf("⎿ Fetching…"))
 
-    @Test
-    fun theStepUnderWayComesOffTheScreen() {
-        assertEquals(listOf(downloading), ClaudeScreens.steps(working(download("● "))))
-        // The dot blinks: grey spaces stand where it was.
-        assertEquals(listOf(downloading), ClaudeScreens.steps(working(download("  "))))
-        // On macOS the dot is `⏺` (Claude Code 2.1.340), in both blinks.
-        assertEquals(listOf(downloading), ClaudeScreens.steps(working(download("⏺$reset "))))
-        assertEquals(listOf(downloading), ClaudeScreens.steps(working(download(" $reset "))))
-        // The working line the same screen has is read as before, with the
-        // step over it; the plain reading's guess under the nearest call gives way.
-        val activity = ClaudeScreens.activityFromAnsi(working(download("● ")))!!
-        assertEquals("✽ Processing… (2m 5s · ↓ 9.2k tokens)", activity.line())
-        assertEquals(listOf(downloading), activity.steps)
-        assertEquals(emptyList<String>(), activity.progress)
-    }
-
     /** Calls made together run side by side: each Claude Code doesn't fold is a step of its own, read top first. */
     @Test
     fun stepsSideBySideComeOffTheScreenTopFirst() {
@@ -111,65 +95,6 @@ class ClaudeStepsTest {
         assertEquals(listOf("Advising using Fable 5.2"), ClaudeScreens.steps(working(listOf(advisor))).map { it.title })
     }
 
-    @Test
-    fun linesTheTerminalBrokeRunOn() {
-        // Broken between words: the words keep their space.
-        val command = listOf(
-            "$grey● ${reset}Copying the shots",
-            "$grey  ⎿  \$ for shot in menu boost-tap boost-press settings; do$reset",
-            "$grey     cp shots/\$shot.png out/; done; ls out | wc -l; echo$reset",
-            "$grey     copied…$reset",
-        )
-        assertEquals(
-            listOf("⎿ \$ for shot in menu boost-tap boost-press settings; do cp shots/\$shot.png out/; done; ls out | wc -l; echo copied…"),
-            ClaudeScreens.steps(working(command)).last().under,
-        )
-        // A path cut at the screen's edge goes on with no space; a command
-        // with line breaks of its own keeps them.
-        val path = listOf(
-            "$grey● ${reset}Reading /tmp/shots/2026-12-01/long-press-menu-on-a-message-b",
-            "  ubble.png",
-            "$grey  ⎿  \$ python3 - <<'EOF'$reset",
-            "$grey     print(1)$reset",
-        )
-        assertEquals(
-            listOf(Step("Reading /tmp/shots/2026-12-01/long-press-menu-on-a-message-bubble.png", listOf("⎿ \$ python3 - <<'EOF'", "print(1)"))),
-            ClaudeScreens.steps(working(path)),
-        )
-    }
-
-    @Test
-    fun whatHasEndedIsNotAStepUnderWay() {
-        // The model's words, a finished call, a folded run of finished calls:
-        // the log holds all of them.
-        val words = "$white● ${reset}All four are there now."
-        val finished = listOf("$green● $reset${bold}Update$reset(notes.md)", "$grey  ⎿  Added 3 lines$reset")
-        val folded = "  ${grey}Read $reset$bold${grey}3$reset$grey files, ran $reset$bold${grey}2$reset$grey shell commands$reset"
-        assertEquals(emptyList<Step>(), ClaudeScreens.steps(working(listOf(words))))
-        assertEquals(emptyList<Step>(), ClaudeScreens.steps(working(finished)))
-        assertEquals(emptyList<Step>(), ClaudeScreens.steps(working(listOf(folded))))
-        assertEquals(emptyList<Step>(), ClaudeScreens.steps(working(emptyList())))
-        // At its prompt Claude Code draws no working line, and no step.
-        val rule = "─".repeat(60)
-        assertEquals(emptyList<Step>(), ClaudeScreens.steps((download("● ") + listOf("", rule, "❯ ", rule)).joinToString("\n")))
-        // A screen read without its colours can't tell; herdr-core keeps
-        // none, and there the plain reading under the nearest call stays.
-        assertEquals(emptyList<Step>(), ClaudeScreens.steps(ClaudeInputBox.plainText(working(download("● ")))))
-        val agent = listOf(
-            "● Agent(Check the docs)",
-            "  ⎿  Bash(ls docs)",
-            "     +12 more tool uses (ctrl+o to expand)",
-            "",
-            "✻ Cooking… (1m 2s · ↓ 3.1k tokens)",
-            rule,
-            "❯ ",
-            rule,
-        ).joinToString("\n")
-        val core = ClaudeScreens.activityFromAnsi(agent)!!
-        assertEquals(listOf("⎿  Bash(ls docs)", "+12 more tool uses (ctrl+o to expand)"), core.progress)
-        assertEquals(emptyList<Step>(), core.steps)
-    }
-
     // ---- Beside the log ----
 
     private fun log(vararg lines: String): SessionTranscript = SessionTranscript.parse(lines.joinToString("\n"))!!
@@ -190,57 +115,4 @@ class ClaudeStepsTest {
         assertEquals(emptySet<String>(), log(asked, fetchCall, downloadCall, fetched, downloaded).openCalls)
     }
 
-    /** Claude Code 2.1.333 writes a call when it ends: while it runs, only the screen has it, and every step shows. */
-    @Test
-    fun stepsTheLogDoesNotHoldShow() {
-        val steps = listOf(fetching, downloading)
-        assertEquals(steps, ClaudeScreens.unlogged(steps, log(asked)))
-        assertEquals(steps, ClaudeScreens.unlogged(steps, null))
-    }
-
-    /** 2.1.334 and later write some calls as they start: one the log holds without its result still runs, and shows. */
-    @Test
-    fun aCallStillUnderWayShowsThoughTheLogHoldsIt() {
-        val steps = listOf(fetching, downloading)
-        assertEquals(steps, ClaudeScreens.unlogged(steps, log(asked, fetchCall, downloadCall)))
-        // The fetch came back: its step goes, the shell command's stays.
-        assertEquals(listOf(downloading), ClaudeScreens.unlogged(steps, log(asked, fetchCall, downloadCall, fetched)))
-    }
-
-    /**
-     * The terminal keeps a call that has ended drawn as its step, its dot
-     * still grey, until something follows; the conversation shows it from the
-     * log by then, so it shows once.
-     */
-    @Test
-    fun aStepWhoseCallHasComeBackShowsOnlyInTheConversation() {
-        val done = log(asked, fetchCall, downloadCall, fetched, downloaded)
-        assertEquals(emptyList<Step>(), ClaudeScreens.unlogged(listOf(downloading), done))
-        assertEquals(emptyList<Step>(), ClaudeScreens.unlogged(listOf(fetching), done))
-        // A step that shows nothing of the call is another one, and shows.
-        val other = Step("Listing the shots", listOf("⎿ \$ ls out"))
-        assertEquals(listOf(other), ClaudeScreens.unlogged(listOf(other), done))
-        // A call that only starts like the log's last one is a later one, still running: Claude
-        // Code writes it to the log once it has ended, and commands often start with a `cd` into
-        // the same folder.
-        val listed = log(
-            asked,
-            """{"type":"assistant","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"b2","name":"Bash","input":{"command":"cd /home/sam/projects/lighthouse-site/web && grep -rn steps src | head -30","description":"Finding where the page draws the steps"}}]}}""",
-            """{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b2","content":"src/a.tsx:3: steps"}]}}""",
-        )
-        val reading = Step(
-            "Reading the page's working line",
-            listOf("⎿ \$ cd /home/sam/projects/lighthouse-site/web && sed -n 540,640p src/composer.tsx"),
-        )
-        assertEquals(listOf(reading), ClaudeScreens.unlogged(listOf(reading), listed))
-        // The screen cutting the call short still shows it.
-        val cut = Step("Finding where the page draws the steps", listOf("⎿ \$ cd /home/sam/projects/lighthouse-site/web && grep -rn st…"))
-        assertEquals(emptyList<Step>(), ClaudeScreens.unlogged(listOf(cut), listed))
-        // Words after the call: a step under them is a later one.
-        val answered = log(
-            asked, fetchCall, downloadCall, fetched, downloaded,
-            """{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Got them; checking the sizes."}]}}""",
-        )
-        assertEquals(listOf(downloading), ClaudeScreens.unlogged(listOf(downloading), answered))
-    }
 }

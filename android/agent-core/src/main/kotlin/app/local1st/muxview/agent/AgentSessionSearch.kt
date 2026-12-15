@@ -1,8 +1,5 @@
 package app.local1st.muxview.agent
 
-import app.local1st.muxview.agent.transcript.ClaudeTranscriptRules
-import app.local1st.muxview.agent.transcript.SessionTranscript
-import app.local1st.muxview.agent.transcript.SessionTranscriptScanner
 import app.local1st.muxview.agent.transcript.TranscriptSearch
 import app.local1st.muxview.ffi.AgentSessionSearchHit as FfiSessionSearchHit
 import app.local1st.muxview.ffi.sessionSearchBatches
@@ -42,46 +39,6 @@ object AgentSessionSearch {
         /** The words around the newest mention, as the person would read them; set by [verify]. */
         val snippet: String? = null,
     )
-
-    /**
-     * An awk condition true for the log lines the transcript may show: not the
-     * lines [AgentLogRange] drops, nor notes for the model, a subagent's turns,
-     * queue bookkeeping, attachments other than a message sent mid-turn, or
-     * text from an origin that is not the person's ([ClaudeTranscriptRules]);
-     * for Codex, not its session records. Thinking and Codex's reasoning show,
-     * so they count. What is left is read by the app before it counts
-     * ([verify]): a tool's output shows only its start, for one.
-     */
-    val shownLines: String
-        get() {
-            val dropped = AgentLogRange.droppedLineTypes.joinToString("|")
-            val hidden = listOf("queue-operation", "session_meta", "turn_context").joinToString("|")
-            val shownOrigins = (listOf("human") + ClaudeTranscriptRules.noteOrigins.keys.sorted()).joinToString("|")
-            // Attachments the screen prints (a file read in, a task checked on), and queued messages.
-            val attachments = (listOf("queued_command") + SessionTranscriptScanner.SHOWN_ATTACHMENT_TYPES).joinToString("|")
-            // A message from another session is a meta line the screen still shows.
-            return $$"""!(/^\{"type":"($$dropped)/ || (/"isMeta":true/ && !/"origin":\{"kind":"peer"/) || /"isSidechain":true|"type":"($$hidden)"/""" +
-                $$""" || (/"type":"attachment"/ && !/"type":"($$attachments)"/) || (/"origin":\{"kind":"/ && !/"origin":\{"kind":"($$shownOrigins)"/))"""
-        }
-
-    /** An awk condition true for a tool call or a tool's output. */
-    const val TOOL_LINE =
-        """/"tool_use_id":"|"type":"(tool_use|function_call|function_call_output|custom_tool_call|custom_tool_call_output|local_shell_call)"/"""
-
-    /** Matching lines sent back per log, of each kind, newest last. */
-    const val LINES_PER_HIT = 3
-
-    /** A longer line is not sent: a long paste or a report, past what a message shows anyway. */
-    const val LINE_LIMIT = 256 * 1024
-
-    /** The awk program that picks the lines sent back: the newest few messages and, apart from them, the newest few tool lines. */
-    val selection: String
-        get() {
-            val k = LINES_PER_HIT
-            return $$"""$${shownLines} && length($0) <= $$LINE_LIMIT { if ($$TOOL_LINE) t[nt++ % $$k] = $0; else m[nm++ % $$k] = $0 } """ +
-                $$"""END { for (i = (nm > $$k ? nm - $$k : 0); i < nm; i++) print "xf-line " m[i % $$k]; """ +
-                $$"""for (i = (nt > $$k ? nt - $$k : 0); i < nt; i++) print "xf-tool " t[i % $$k] }"""
-        }
 
     /**
      * Long enough to search for: two characters, or one that is not ASCII (a
@@ -132,43 +89,4 @@ object AgentSessionSearch {
     fun verify(hit: Hit, query: String): String? =
         sessionSearchVerify(FfiSessionSearchHit(hit.path, hit.lines, hit.toolLines, hit.snippet), query)
 
-    /** A line on its own that makes no conversation but shows: the session's title, or a compaction's summary. */
-    private fun partial(scanner: SessionTranscriptScanner): SessionTranscript? {
-        if (scanner.title == null && scanner.entries.isEmpty()) return null
-        return SessionTranscript(scanner.agent ?: SessionTranscript.Agent.CLAUDE_CODE, scanner.title, scanner.entries.toList())
-    }
-
-    /** The text around the last occurrence of [needle], white space folded. */
-    internal fun snippet(needle: String, text: String, before: Int = 40, after: Int = 90): String? {
-        val range = TranscriptSearch.ranges(needle, text).lastOrNull() ?: return null
-        var start = maxOf(0, range.first - before)
-        var end = minOf(text.length, range.last + 1 + after)
-        // Whole characters only: a surrogate pair is not cut in two.
-        if (start > 0 && Character.isLowSurrogate(text[start])) start--
-        if (end < text.length && Character.isLowSurrogate(text[end])) end++
-        return text.substring(start, end).split(Regex("\\s+")).filter { it.isNotEmpty() }.joinToString(" ")
-    }
-
-    /** Matching ignores case only where it can: `LC_ALL=C` folds ASCII letters. */
-    internal fun ignoresCase(query: String): Boolean = query.any { it.code < 0x80 && it.isLetter() }
-
-    /**
-     * The text as a log spells it inside a JSON string: agents write other
-     * scripts as they are, and escape quotes, backslashes and control characters.
-     */
-    internal fun jsonEscaped(text: String): String {
-        val out = StringBuilder()
-        for (char in text) {
-            when {
-                char == '"' -> out.append("\\\"")
-                char == '\\' -> out.append("\\\\")
-                char == '\n' -> out.append("\\n")
-                char == '\r' -> out.append("\\r")
-                char == '\t' -> out.append("\\t")
-                char.code < 0x20 -> out.append(String.format("\\u%04x", char.code))
-                else -> out.append(char)
-            }
-        }
-        return out.toString()
-    }
 }

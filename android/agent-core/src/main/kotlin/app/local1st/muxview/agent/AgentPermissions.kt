@@ -2,7 +2,6 @@ package app.local1st.muxview.agent
 
 import app.local1st.muxview.ffi.permissionsApplying
 import app.local1st.muxview.ffi.permissionsCleaned
-import app.local1st.muxview.ffi.permissionsKnownModes
 import app.local1st.muxview.ffi.permissionsOfferedModes
 import app.local1st.muxview.ffi.permissionsRead
 import app.local1st.muxview.ffi.permissionsSelectedMode
@@ -51,11 +50,6 @@ data class AgentPermissions(
     fun applying(to: ByteArray): ByteArray = settingsCall { permissionsApplying(ffi, to) }
 
     companion object {
-        /**
-         * Modes the form offers. The raw values are Claude Code's own; it calls
-         * "default" Manual and also accepts "manual" for it.
-         */
-        val KNOWN_MODES: List<String> by lazy { permissionsKnownModes() }
 
         /** A rule as typed: trimmed, and null when empty or already listed. */
         fun cleaned(rule: String, existing: List<String>): String? = permissionsCleaned(rule, existing)

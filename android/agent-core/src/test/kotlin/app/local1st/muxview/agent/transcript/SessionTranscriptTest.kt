@@ -406,107 +406,6 @@ class SessionTranscriptTest {
     }
 
     @Test
-    fun ordinaryJsonLinesAreNotATranscript() {
-        assertNull(SessionTranscript.parse("""{"id":1,"type":"click"}""" + "\n" + """{"id":2,"type":"view"}"""))
-        assertNull(SessionTranscript.parse("not json\n\n"))
-        // Tool traffic alone, with no message, is not a conversation.
-        assertNull(SessionTranscript.parse("""{"type":"function_call","name":"shell","arguments":"{}"}"""))
-        assertTrue(SessionTranscript.mayContain("rollout-2026.JSONL"))
-        assertFalse(SessionTranscript.mayContain("report.json"))
-    }
-
-    @Test
-    fun aToolCallKeepsItsWholeInputAndFoldsToOneLine() {
-        val script = (1..120).joinToString("\n") { "echo step $it" }
-        val obj = mapOf(
-            "type" to "assistant",
-            "message" to mapOf(
-                "role" to "assistant",
-                "content" to listOf(
-                    mapOf(
-                        "type" to "tool_use", "id" to "t1", "name" to "Bash",
-                        "input" to mapOf("command" to "\n$script\n", "description" to "Steps"),
-                    ),
-                ),
-            ),
-        )
-        val prompt = """{"type":"user","message":{"role":"user","content":"go"}}"""
-        val transcript = SessionTranscript.parse(prompt + "\n" + Json.stringify(obj))!!
-        val call = transcript.entries.last()
-        // Whole, in its own lines, without the blank lines around it.
-        assertEquals(Kind.Tool("Bash"), call.kind)
-        assertEquals(script, call.text)
-        // Find reaches the last line, which the row shows once opened.
-        assertEquals(1, TranscriptSearch.matches("step 120", transcript).size)
-        // Folded, the row shows it on one line, cut once it is past a few lines.
-        val folded = SessionTranscriptScanner.oneLine(call.text)
-        assertTrue(folded.startsWith("echo step 1 ⏎ echo step 2 ⏎ "))
-        assertFalse(folded.contains("step 120"))
-        assertEquals("a ⏎ b", SessionTranscriptScanner.oneLine("  a\n\n  b  "))
-        // Claude Code's folded line says what the call did, not what it was given.
-        assertEquals("Ran 1 shell command", TranscriptFold.summary(listOf(call), Agent.CLAUDE_CODE, running = false))
-
-        // Only an odd log is cut.
-        val huge = "x".repeat(SessionTranscriptScanner.TOOL_INPUT_LIMIT + 10)
-        assertEquals(
-            SessionTranscriptScanner.TOOL_INPUT_LIMIT + 1,
-            SessionTranscriptScanner.inputSummary(JsonVal.Obj(linkedMapOf<String, JsonVal>("command" to JsonVal.Str(huge)))).length,
-        )
-    }
-
-    @Test
-    fun longOutputIsKeptWholeForItsRowToOpen() {
-        val long = (1..400).joinToString("\n") { "line $it" }
-        val obj = mapOf(
-            "type" to "user",
-            "message" to mapOf(
-                "role" to "user",
-                "content" to listOf(mapOf("type" to "tool_result", "content" to long)),
-            ),
-        )
-        val prompt = """{"type":"user","message":{"role":"user","content":"go"}}"""
-        val line = Json.stringify(obj)
-        val transcript = SessionTranscript.parse(prompt + "\n" + line)!!
-        val result = transcript.entries.last()
-        assertEquals(Kind.ToolResult(failed = false), result.kind)
-        assertEquals(long, result.text)
-        // Find reaches the last line, which the row shows once opened.
-        assertEquals(1, TranscriptSearch.matches("line 400", transcript).size)
-
-        // Only an odd log is cut, so a bad line cannot fill the memory.
-        val huge = "x".repeat(SessionTranscriptScanner.TOOL_RESULT_LIMIT + 10)
-        assertEquals(SessionTranscriptScanner.TOOL_RESULT_LIMIT + 1, SessionTranscriptScanner.resultText(JsonVal.Str(huge)).length)
-
-        // A command's output between the turns is kept whole too.
-        assertEquals(long, SessionTranscriptScanner.noteText(long))
-
-        val essay = "word ".repeat(250_000)
-        val clipped = SessionTranscriptScanner.clipped(essay, SessionTranscriptScanner.MESSAGE_LIMIT)
-        assertEquals(SessionTranscriptScanner.MESSAGE_LIMIT + 1, clipped.length)
-        assertEquals("short", SessionTranscriptScanner.clipped("short", 5))
-    }
-
-    @Test
-    fun chunkBoundariesAndOversizedLines() {
-        // Fed a few bytes at a time, lines split across chunks still parse.
-        val scanner = SessionTranscriptScanner()
-        val data = claudeLog.toByteArray()
-        var index = 0
-        while (index < data.size) {
-            val end = minOf(index + 7, data.size)
-            scanner.feed(data.copyOfRange(index, end))
-            index = end
-        }
-        assertEquals(6, scanner.finish()?.entries?.size)
-
-        // A big line with no turn in it is skipped without being parsed.
-        val filler = "x".repeat(SessionTranscriptScanner.UNFILTERED_LINE_LIMIT)
-        val blob = "{\"type\":\"api-request-blob\",\"data\":\"" + filler + "\"}"
-        val log = blob + "\n" + """{"type":"user","message":{"role":"user","content":"after the blob"}}"""
-        assertEquals(listOf(Entry(Kind.User, "after the blob")), SessionTranscript.parse(log)?.entries)
-    }
-
-    @Test
     fun scanReadsAStreamAndGivesUpOnLargeDataFiles() {
         val small = SessionTranscript.scan(ByteArrayInputStream(claudeLog.toByteArray()), textLimit = 1024 * 1024)
         assertEquals(6, small.transcript?.entries?.size)
@@ -757,23 +656,6 @@ class SessionTranscriptTest {
     }
 
     @Test
-    fun escapedAndRawUnicodeReadTheSame() {
-        val log = listOf(
-            // 修复 and 🚀 written as escapes, the emoji as a surrogate pair.
-            """{"type":"user","message":{"role":"user","content":"修复 🚀 café"}}""",
-            """{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"完成 ✅ 👨‍👩‍👧"}]}}""",
-        ).joinToString("\n")
-        assertEquals(
-            listOf(Entry(Kind.User, "修复 🚀 café"), Entry(Kind.Assistant, "完成 ✅ 👨‍👩‍👧")),
-            SessionTranscript.parse(log)?.entries,
-        )
-
-        // A cut never leaves half of a surrogate pair.
-        assertEquals("🚀🚀…", SessionTranscriptScanner.clipped("🚀🚀🚀", 2))
-        assertEquals("🚀🚀🚀", SessionTranscriptScanner.clipped("🚀🚀🚀", 3))
-    }
-
-    @Test
     fun aGrowingLogIsReadInSteps() {
         val first = """{"type":"user","message":{"role":"user","content":"one"}}"""
         val second = """{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"two"}]}}"""
@@ -838,35 +720,7 @@ class SessionTranscriptTest {
         }
     }
 
-    /** The compiled lists are rules.json's (run spec/transcripts/generate.py). */
-    @Test
-    fun compiledRulesMatchTheJson() {
-        val rules = ClaudeTranscriptRules
-        val claude = json("rules.json")["claudeCode"]!!
-        val without = claude["withoutOrigin"]!!
-        fun strings(value: JsonVal?) = value!!.arr().map { it.str() }
-        fun pairs(value: JsonVal?) = value!!.obj().map { (key, v) -> key to v.str() }
-        assertEquals(strings(claude["personOrigins"]).toSet(), rules.personOrigins)
-        assertEquals(pairs(claude["noteOrigins"]).toMap(), rules.noteOrigins)
-        assertEquals(strings(claude["otherOrigins"]).toSet(), rules.otherOrigins)
-        assertEquals(strings(claude["removedTags"]), rules.removedTags)
-        assertEquals(strings(claude["unwrappedTags"]), rules.unwrappedTags)
-        assertEquals(pairs(claude["inputTags"]), rules.inputTags)
-        assertEquals(strings(claude["outputTags"]), rules.outputTags)
-        assertEquals(pairs(without["noteTags"]), rules.noteTagsWithoutOrigin)
-        assertEquals(strings(without["noteTexts"]).toSet(), rules.noteTextsWithoutOrigin)
-        assertEquals(strings(without["hiddenPrefixes"]), rules.hiddenPrefixesWithoutOrigin)
-    }
-
     // endregion
-
-    /** A long command in a Codex script is read without running the regex out of stack. */
-    @Test
-    fun aLongScriptCommandIsRead() {
-        val command = "echo a\\nb ".repeat(20_000)
-        val code = "tools.exec_command({cmd:\"$command\"})"
-        assertEquals(command.replace("\\n", "\n"), SessionTranscriptScanner.codexScriptCommands(code))
-    }
 
     /** Claude Code writes another session's message as a meta line, and its screen shows it. */
     @Test

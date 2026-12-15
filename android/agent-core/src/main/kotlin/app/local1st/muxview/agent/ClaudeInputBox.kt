@@ -34,9 +34,6 @@ data class ClaudeInputBox(
 ) {
     val isEmpty: Boolean get() = text.isEmpty()
 
-    /** The box shows a paste or an image by a stand-in (`[Pasted text #2 +40 lines]`, `[Image #1]`), not by its text. */
-    val hasStandIns: Boolean get() = STAND_IN.containsMatchIn(text)
-
     /**
      * Whether the box shows [typed], as far as a screen can: wrapping moves
      * line breaks and spaces, and a stand-in may hide any part.
@@ -51,30 +48,7 @@ data class ClaudeInputBox(
         return wanted.length >= head.length + tail.length && wanted.startsWith(head) && wanted.endsWith(tail)
     }
 
-    /**
-     * Keys that empty the box: to the end of the line, then each line cut back
-     * to its start and joined to the one above. Spare presses do nothing on an
-     * empty box. (Ctrl+C would empty it at once, but it also arms "Press
-     * Ctrl-C again to exit".)
-     */
-    val clearingKeys: List<String>
-        get() = listOf("ctrl+e") + List(maxOf(lines, 1)) { listOf("ctrl+u", "backspace") }.flatten() + "ctrl+u"
-
     companion object {
-        /**
-         * What to type so the Enter after it sends [text]. While the cursor
-         * sits on an `@` path to a file that exists, Claude Code offers to
-         * complete it, and Enter takes the completion, so a message that ends
-         * on a mention (an attached image's `@/tmp/…`) stayed in the box. A
-         * space after it closes the offer; the log keeps the message without
-         * the space.
-         */
-        fun submittable(text: String): String {
-            val last = text.lastOrNull() ?: return text
-            if (last.isWhitespace()) return text
-            val word = text.split(Regex("\\s+")).last()
-            return if (word.startsWith("@")) "$text " else text
-        }
 
         // Codex shows a long paste as `[Pasted Content 1520 chars]`.
         private val STAND_IN = Regex("""\[(?:Pasted text #\d+(?: \+\d+ lines)?|Pasted text|Pasted Content \d+ chars|Image #\d+)]""")

@@ -36,18 +36,6 @@ class CodexGapsTest {
     }
 
     @Test
-    fun effortsFollowTheModel() {
-        val catalog = catalog()
-        assertEquals(listOf("low", "medium", "high", "xhigh", "max"), catalog.efforts("gpt-6-luna"))
-        // No model picked: whatever a listed model takes.
-        assertEquals(listOf("low", "medium", "high", "xhigh", "max", "ultra"), catalog.efforts(null))
-        assertEquals("ultra", AgentStartOptions.efforts(AgentKind.CODEX, "gpt-5.6-terra", catalog).last())
-        assertEquals(AgentStartOptions.CODEX_EFFORTS, AgentStartOptions.efforts(AgentKind.CODEX, null, null))
-        assertEquals(listOf("gpt-6-luna", "gpt-5.6-terra", "gpt-5.6-luna"), AgentStartOptions.models(AgentKind.CODEX, catalog))
-        assertEquals(emptyList<String>(), AgentStartOptions.models(AgentKind.CODEX))
-    }
-
-    @Test
     fun startOptionsCheckedAgainstTheList() {
         val catalog = catalog()
         val picked = AgentStartOptions(mode = AgentStartOptions.CODEX_ASK, effort = "ultra", model = "gpt-5.6-terra")
@@ -102,51 +90,6 @@ class CodexGapsTest {
         assertFalse(CodexCommandOutput.isCommand("/status\nand more"))
         assertFalse(CodexCommandOutput.isCommand("status"))
         assertFalse(CodexCommandOutput.isCommand("// comment"))
-    }
-
-    private fun printed(before: String, after: String, command: String): String? {
-        val old = requireNotNull(CodexScreens.conversation(fixture(before)))
-        val new = requireNotNull(CodexScreens.conversation(fixture(after)))
-        return CodexCommandOutput.printed(old, new, command)
-    }
-
-    @Test
-    fun psPrintsItsBlock() {
-        assertEquals("Background terminals\n\n  • No background terminals running.", printed("ps-before.txt", "ps-after.txt", "/ps"))
-    }
-
-    @Test
-    fun psNamesTheBackgroundCommands() {
-        assertEquals(listOf("sleep 240", "sleep 300"), CodexCommandOutput.backgroundCommands("Background terminals\n\n  • sleep 240\n  • sleep 300"))
-        assertEquals(emptyList<String>(), CodexCommandOutput.backgroundCommands("Background terminals\n\n  • No background terminals running."))
-        assertNull(CodexCommandOutput.backgroundCommands("🔌  MCP Tools"))
-    }
-
-    /** The same block twice in a row: only the second is new. */
-    @Test
-    fun theSameOutputAgainIsStillNew() {
-        assertEquals("Background terminals\n\n  • No background terminals running.", printed("ps-after.txt", "ps-again.txt", "/ps"))
-    }
-
-    /** `/pwd` prints a line without echoing the command. */
-    @Test
-    fun outputWithoutAnEcho() {
-        assertEquals("• Current working directory: /Users/Shared/codexlab/code/probe", printed("ps-again.txt", "pwd-after.txt", "/pwd"))
-    }
-
-    @Test
-    fun statusKeepsItsColumns() {
-        val text = requireNotNull(printed("status-before.txt", "status-after.txt", "/status"))
-        val lines = text.split("\n")
-        assertEquals(">_ OpenAI Codex (v0.169.0)", lines.first())
-        assertTrue(text, "Model:               GPT-6-Luna (reasoning medium)" in lines)
-        assertTrue(text, "Permissions:         Workspace (Ask for approval)" in lines)
-        assertFalse(text.contains("Ask Codex to do anything"))
-    }
-
-    @Test
-    fun nothingNewIsNoOutput() {
-        assertNull(printed("ps-after.txt", "ps-after.txt", "/ps"))
     }
 
     @Test

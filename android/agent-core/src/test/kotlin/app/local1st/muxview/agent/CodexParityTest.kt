@@ -37,40 +37,6 @@ class CodexParityTest {
     }
 
     @Test
-    fun emptyBoxShowsItsHint() {
-        assertTrue(CodexScreens.inputBox(screen(listOf(hint)))!!.isEmpty)
-        assertEquals(true, CodexScreens.inputIsEmpty(screen(listOf(hint))))
-    }
-
-    /** Codex 0.173 wraps a long thread name onto a line under the footer; the footer is no part of the box above it. */
-    @Test
-    fun aWrappedThreadNameStaysOutOfTheBox() {
-        val rest = "\n  $esc[0m$esc[38;2;235;160;172mstatus line$esc[0m\r"
-        val empty = screen(listOf(hint)).replace(footer, footer + rest)
-        assertEquals(true, CodexScreens.inputIsEmpty(empty))
-        val typed = screen(listOf("words typed at the desk")).replace(footer, footer + rest)
-        assertEquals("words typed at the desk", CodexScreens.inputBox(typed)!!.text)
-    }
-
-    @Test
-    fun textLeftInTheBoxOverSeveralLines() {
-        val screen = screen(listOf("leftover words here", "second line", "third line that wraps", "around the edge"))
-        val box = CodexScreens.inputBox(screen)!!
-        assertEquals("leftover words here\nsecond line\nthird line that wraps\naround the edge", box.text)
-        assertEquals(4, box.lines)
-        assertEquals(listOf("ctrl+e") + List(4) { listOf("ctrl+u", "backspace") }.flatten() + "ctrl+u", box.clearingKeys)
-        assertEquals(false, CodexScreens.inputIsEmpty(screen))
-        assertEquals("GPT-6-Luna", CodexScreens.footer(ClaudeInputBox.plainText(screen))?.model)
-    }
-
-    @Test
-    fun aPasteShowsAsAStandIn() {
-        val box = CodexScreens.inputBox(screen(listOf("Fix this: [Pasted Content 1520 chars]")))!!
-        assertTrue(box.hasStandIns)
-        assertTrue(box.shows("Fix this: " + "x".repeat(1520)))
-    }
-
-    @Test
     fun aMessageAboveIsNotTheBox() {
         val screen = screen(listOf(hint), above = listOf("› Reply with only the word started.\r", "\r"))
         assertEquals(true, CodexScreens.inputBox(screen)?.isEmpty)
@@ -174,38 +140,6 @@ class CodexParityTest {
     """.trimIndent()
 
     @Test
-    fun theWorktreeQuestionAfterNewTakesDigits() {
-        val dialog = CodexScreens.dialog(newWorktree)!!
-        assertTrue(dialog, dialog.startsWith("  Where should the new conversation run?"))
-        assertFalse("the conversation stays out of the card", dialog.contains("switched"))
-        assertEquals(listOf("1", "2"), AgentScreenText.choiceKeys(dialog))
-        assertFalse(CodexScreens.picksWithArrows(dialog))
-        assertEquals(listOf("1"), AgentScreens.keysPressed("1", AgentKind.CODEX, dialog))
-        assertNull("no box while it asks", CodexScreens.footer(newWorktree))
-    }
-
-    @Test
-    fun theFolderTrustQuestionIsAnsweredWithTheArrows() {
-        val dialog = AgentScreens.dialog(AgentKind.CODEX, trustFolder)
-        assertTrue(dialog, dialog.contains("Trust this folder?"))
-        assertEquals(listOf("1", "2", "esc", "enter"), AgentScreens.dialogKeys(AgentKind.CODEX, dialog).map { it.second })
-        // A digit does nothing there: the arrows move to the choice, Enter picks it.
-        assertTrue(CodexScreens.picksWithArrows(dialog))
-        assertEquals(listOf("enter"), AgentScreens.keysPressed("1", AgentKind.CODEX, dialog))
-        assertEquals(listOf("down", "enter"), AgentScreens.keysPressed("2", AgentKind.CODEX, dialog))
-        val moved = dialog.replace("› 1. Trust", "  1. Trust").replace("  2. Back", "› 2. Back")
-        assertEquals(2, AgentScreenText.markedChoice(moved))
-        assertEquals(listOf("up", "enter"), AgentScreens.keysPressed("1", AgentKind.CODEX, moved))
-        assertEquals(listOf("esc"), AgentScreens.keysPressed("esc", AgentKind.CODEX, dialog))
-        assertEquals(listOf("1"), AgentScreens.keysPressed("1", AgentKind.CLAUDE, dialog))
-        // The plan picker, approvals and questions take their digits as before.
-        val plan = CodexScreens.dialog(planPicker)!!
-        assertFalse(CodexScreens.picksWithArrows(plan))
-        assertEquals(listOf("2"), AgentScreens.keysPressed("2", AgentKind.CODEX, plan))
-        assertEquals(listOf("1"), AgentScreens.keysPressed("1", AgentKind.CODEX, CodexScreens.dialog(question)!!))
-    }
-
-    @Test
     fun theQuestionToolStartsAtItsQuestion() {
         val dialog = CodexScreens.dialog(question)!!
         assertTrue(dialog.startsWith("  Question 1/1 (1 unanswered)\n  Should the hello-world script be Python or Bash?"))
@@ -247,63 +181,6 @@ class CodexParityTest {
         // session_meta said 2026-11-15T02:59:06.155Z for this thread.
         assertEquals(1_794_711_546.142, CodexNewSession.startTime("01a1dd24-e91e-7f12-ae40-37f91de268ee")!!, 0.5)
         assertNull("a v4 id has no time", CodexNewSession.startTime("7a1c2e90-3b4d-4c5e-8f90-0123456789ab"))
-    }
-
-    @Test
-    fun theNewLogIsAThreadBegunSinceTheNew() {
-        val output = """
-            xf-now 1794711600
-            ==> sessions/2026/11/15/rollout-2026-11-15T10-44-15-01a1dd17-52ad-7150-b511-81d6287dc57f.jsonl <==
-            "cwd":"/Users/Shared/codexlab"
-            ==> sessions/2026/11/15/rollout-2026-11-15T10-59-06-01a1dd24-e91e-7f12-ae40-37f91de268ee.jsonl <==
-            "cwd":"/Users/Shared/codexlab"
-            ==> sessions/2026/11/15/rollout-2026-11-15T09-34-16-01a1dcd7-3e33-7e01-885c-0d685d605302.jsonl <==
-            "cwd":"/Users/Shared/codexlab"
-            xf-done
-        """.trimIndent()
-        val index = AgentSessionScan.parseCodexIndex(output)!!
-        assertEquals(1_794_711_600.0, AgentSessionScan.serverNow(output)!!, 0.0)
-        val new = "01a1dd24-e91e-7f12-ae40-37f91de268ee"
-        val old = "01a1dd17-52ad-7150-b511-81d6287dc57f"
-        assertEquals(new, AgentSessionScan.newCodexSession(index, "/Users/Shared/codexlab", setOf(old), 1_794_711_540.0))
-        assertNull("the 09:34 thread began before the /new", AgentSessionScan.newCodexSession(index, "/Users/Shared/codexlab", setOf(old, new), 1_794_711_540.0))
-        assertEquals("01a1dcd7-3e33-7e01-885c-0d685d605302", AgentSessionScan.newCodexSession(index, "/Users/Shared/codexlab", setOf(old, new)))
-        assertTrue(AgentSessionScan.codexRecentCommand(AgentHome(AgentKind.CODEX, "/h/.codex", true), 3).contains("xf-now"))
-    }
-
-    @Test
-    fun aMessageIsLookedForInTheOtherLogs() {
-        assertEquals("Reply with only the word phone.", CodexNewSession.needle("Reply with only the word phone.\nsecond line"))
-        assertNull("cut at a quote, too short", CodexNewSession.needle("Rename \"a\" to b and more words"))
-        assertEquals("Fix the build in apps/web", CodexNewSession.needle("Fix the build in apps/web \"now\""))
-        assertNull("too short to tell apart", CodexNewSession.needle("ok"))
-        val command = CodexNewSession.holdingCommand(AgentHome(AgentKind.CODEX, "/h/.codex", true), "it's here", 10)
-        assertTrue(command, command.contains("grep -F -- ") && command.contains("s here"))
-        assertTrue(command.contains("-mmin -10"))
-        assertTrue(command.contains("xf-now"))
-    }
-
-    @Test
-    fun theLogThatTookTheMessageNow() {
-        val output = """
-            xf-now 1794715740
-            ==> sessions/2026/11/15/rollout-2026-11-15T11-52-16-01a1dd55-960c-7792-aec6-391cb99f3bc3.jsonl <==
-            "timestamp":"2026-11-15T04:03:31.000Z"
-            "cwd":"/Users/Shared/codexlab"
-            ==> sessions/2026/11/15/rollout-2026-11-15T12-08-17-01a1dd64-42d8-78b0-81bb-aeaf69d5c667.jsonl <==
-            "timestamp":"2026-11-15T04:08:47.000Z"
-            "cwd":"/Users/Shared/codexlab"
-            ==> sessions/2026/11/15/rollout-2026-11-15T12-08-30-01a1dd64-5555-7555-8555-555555555555.jsonl <==
-            "timestamp":"2026-11-15T04:08:50.000Z"
-            "cwd":"/Users/Shared/elsewhere"
-            xf-done
-        """.trimIndent()
-        assertEquals("01a1dd64-42d8-78b0-81bb-aeaf69d5c667", CodexNewSession.parseHolding(output, "/Users/Shared/codexlab", emptySet(), 15.0))
-        assertNull(
-            "the 04:03 match is older than the message",
-            CodexNewSession.parseHolding(output, "/Users/Shared/codexlab", setOf("01a1dd64-42d8-78b0-81bb-aeaf69d5c667"), 15.0),
-        )
-        assertNull("no server time", CodexNewSession.parseHolding("xf-done\n", "/x", emptySet(), 5.0))
     }
 
     private val codexHome = AgentHome(AgentKind.CODEX, "/home/me/.codex", true)

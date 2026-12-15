@@ -3,9 +3,6 @@ package app.local1st.muxview.agent
 import app.local1st.muxview.ffi.herdrAgentArguments
 import app.local1st.muxview.ffi.herdrConstants
 import app.local1st.muxview.ffi.herdrSanitizeSessionName
-import app.local1st.muxview.json.Json
-import app.local1st.muxview.json.JsonVal
-import java.util.Locale
 
 /** What Herdr says an agent is doing. */
 enum class HerdrAgentStatus(val rawValue: String) {
@@ -73,12 +70,6 @@ data class HerdrAgent(
     val knownByProcess: Boolean get() = isCore || isRex
 
     /**
-     * Whether its screen is read with its colours, which tell a hint from
-     * what was typed: Herdr's TUI and Rex keep them, herdr-core does not.
-     */
-    val screenHasColours: Boolean get() = !isCore
-
-    /**
      * Whether a terminal can show it: one attaches to its Herdr session or its
      * core terminal. Rex has no command that does.
      */
@@ -102,9 +93,6 @@ data class HerdrAgent(
             isRex -> null
             else -> session
         }
-
-    /** The same agent, as found in [session]. */
-    fun inSession(session: String): HerdrAgent = copy(session = session)
 
     /** The same agent, running [sessionId] now: Herdr was told, or its hook said so. */
     fun running(sessionId: String): HerdrAgent = copy(sessionId = sessionId, sessionPath = null)
@@ -144,16 +132,12 @@ class HerdrError(val code: String, override val message: String) : Exception(mes
     companion object {
         const val SERVER_NOT_RUNNING = "server_not_running"
         const val AGENT_BLOCKED = "agent_blocked"
-        const val AGENT_NOT_READY = "agent_not_ready"
 
         /** Claude Code's input box kept text XFiles could not clear, so the message was not typed after it. */
         const val INPUT_NOT_EMPTY = "input_not_empty"
 
         /** Herdr is missing, or it printed nothing this client understands. */
         const val NO_REPLY = "no_reply"
-
-        /** Herdr handed back an agent that runs another session than the one asked for. */
-        const val OTHER_SESSION = "other_session"
 
         /** The agent's terminal ended, or runs no agent now. */
         const val AGENT_GONE = "agent_not_found"
@@ -295,17 +279,6 @@ object AgentScreenText {
     /** A separator line of any kind: a rule or dashes. */
     internal fun isSeparatorLine(line: String): Boolean = isSeparator(line)
 
-    /**
-     * The last lines a pane shows after a start that failed, without the
-     * shell prompt it came back to: usually the agent's own error.
-     */
-    fun failureLines(screen: String, count: Int = 3): String {
-        val lines = AgentText.lines(screen).map { it.trimEnd(AgentText::isWhitespace) }
-            .filter { AgentText.trimSpaces(it).isNotEmpty() }.toMutableList()
-        if (lines.isNotEmpty() && Regex("[%$#>] ?$").containsMatchIn(lines.last())) lines.removeAt(lines.size - 1)
-        return lines.takeLast(count).joinToString("\n")
-    }
-
     /** Digits the dialog offers as numbered choices (`❯ 1. Yes`, `2. No`). */
     fun choiceKeys(dialog: String): List<String> {
         val keys = ArrayList<String>()
@@ -316,16 +289,6 @@ object AgentScreenText {
             if (key !in keys) keys.add(key)
         }
         return keys
-    }
-
-    /** The numbered choice the dialog's marker is on (`› 2. No`); null when none is marked. */
-    fun markedChoice(dialog: String): Int? {
-        for (raw in AgentText.lines(dialog)) {
-            val line = AgentText.trimSpaces(raw)
-            if (!(line.startsWith("❯") || line.startsWith("›") || line.startsWith(">"))) continue
-            choiceNumber(raw)?.let { return it }
-        }
-        return null
     }
 
     /**

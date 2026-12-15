@@ -13,14 +13,6 @@ class AgentAttachmentsTest {
     }
 
     @Test
-    fun remoteNamesHaveNoBlanks() {
-        assertEquals("Screen_Shot_2026.png", AgentAttachments.remoteName("Screen Shot 2026.png"))
-        assertEquals("a_b.pdf", AgentAttachments.remoteName("dir/a\tb.pdf"))
-        assertEquals("paste", AgentAttachments.remoteName(".."))
-        assertEquals(listOf("/tmp/xfiles-t0-My_Photo.heic"), AgentAttachments.plan("/tmp", listOf("My Photo.heic"), "t0"))
-    }
-
-    @Test
     fun twoFilesWithOneNameGetTwoPaths() {
         val paths = AgentAttachments.plan("/home/dev/", listOf("a.png", "a.png"), "t0")
         assertEquals(listOf("/home/dev/xfiles-t0-0-a.png", "/home/dev/xfiles-t0-1-a.png"), paths)

@@ -71,34 +71,12 @@ class ClaudeInputBoxTest {
     }
 
     @Test
-    fun aLongPasteShowsAsAStandIn() {
-        val box = ClaudeInputBox.parse(screen(listOf("❯ [Pasted text #2 +40 lines]\r")))!!
-        assertFalse(box.isEmpty)
-        assertTrue(box.hasStandIns)
-        val typed = (1..40).joinToString("\n") { "Line $it of a long note" } + "\nNow write a story."
-        assertTrue(box.shows(typed))
-        assertEquals(listOf("ctrl+e", "ctrl+u", "backspace", "ctrl+u"), box.clearingKeys)
-
-        val mixed = ClaudeInputBox.parse(screen(listOf("❯ Look at this: [Pasted text #1 +12 lines] and fix it\r")))!!
-        assertTrue(mixed.shows("Look at this: a\nb\nc and fix it"))
-        assertFalse(mixed.shows("Something else entirely"))
-    }
-
-    @Test
     fun whileWorkingTheBoxIsStillThere() {
         val working = screen(
             listOf("$esc[0m$esc[38;2;153;153;153m❯ $esc[0m\r"),
             above = listOf("$esc[0m$esc[38;2;215;119;87m✢ $esc[0m$esc[38;2;235;159;127mNuc$esc[0m$esc[38;2;215;119;87mleating… $esc[0m\r"),
         )
         assertEquals(true, ClaudeInputBox.parse(working)?.isEmpty)
-    }
-
-    @Test
-    fun clearingKeysCoverEveryLine() {
-        assertEquals(
-            listOf("ctrl+e", "ctrl+u", "backspace", "ctrl+u", "backspace", "ctrl+u", "backspace", "ctrl+u"),
-            ClaudeInputBox("a\nb\nc", 3).clearingKeys,
-        )
     }
 
     @Test
@@ -116,21 +94,4 @@ class ClaudeInputBoxTest {
         assertNull(ClaudeInputBox.parse(""))
     }
 
-    /**
-     * Claude Code 2.1.325 kept "… @/tmp/xfiles-….png" in its box after
-     * Herdr's Enter (the completion took it); with a space after it the message went.
-     */
-    @Test
-    fun aMessageEndingOnAMentionGetsASpace() {
-        val image = "Which color fills this image? @/tmp/xfiles-f2a7-IMG_1.png"
-        assertEquals("$image ", ClaudeInputBox.submittable(image))
-        assertEquals("@/tmp/a.png ", ClaudeInputBox.submittable("@/tmp/a.png"))
-        assertEquals("Look at\n@/tmp/a.png ", ClaudeInputBox.submittable("Look at\n@/tmp/a.png"))
-        // A mention with words after it, a mail address inside a word, or plain text: as typed.
-        assertEquals("@/tmp/a.png what color is it?", ClaudeInputBox.submittable("@/tmp/a.png what color is it?"))
-        assertEquals("write to me@example.com", ClaudeInputBox.submittable("write to me@example.com"))
-        assertEquals("Reply with exactly: pong 7351", ClaudeInputBox.submittable("Reply with exactly: pong 7351"))
-        assertEquals("@/tmp/a.png ", ClaudeInputBox.submittable("@/tmp/a.png "))
-        assertEquals("", ClaudeInputBox.submittable(""))
-    }
 }

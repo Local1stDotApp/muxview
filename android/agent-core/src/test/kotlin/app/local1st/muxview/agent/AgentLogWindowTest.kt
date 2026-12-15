@@ -166,38 +166,6 @@ class AgentLogWindowTest {
     }
 
     @Test
-    fun anEndThatShowsNothingReadsBackUntilSomethingDoes() {
-        val server = FakeServer()
-        server.files["/l.jsonl"] = (log(0..49) + bookkeeping(200)).toByteArray()
-        val reader = AgentLogReader(firstBytes = 1000, pageBytes = 4000)
-        val first = transcript(reader.readMore(listOf("/l.jsonl"), server))
-        assertEquals("answer 49", texts(first).last())
-        assertTrue(server.calls.size > 2)
-        assertTrue(server.calls.size <= 1 + AgentLogReader.LOOK_BACK_PAGES)
-        assertTrue(reader.hasEarlier)
-        // What comes next is read from the end, as before.
-        server.append("/l.jsonl", log(50..50))
-        val next = transcript(reader.readMore(listOf("/l.jsonl"), server))
-        assertEquals(listOf("answer 49", "question 50", "answer 50"), texts(next).takeLast(3))
-    }
-
-    @Test
-    fun aLogWithNothingToShowStaysEmptyAndTheLookBackStops() {
-        val server = FakeServer()
-        server.files["/l.jsonl"] = bookkeeping(2000).toByteArray()
-        val reader = AgentLogReader(firstBytes = 1000, pageBytes = 1000)
-        assertEquals(AgentLogReader.Outcome.Read(null, 1), reader.readMore(listOf("/l.jsonl"), server))
-        assertEquals(1 + AgentLogReader.LOOK_BACK_PAGES, server.calls.size)
-
-        // A short one is read to its start.
-        val short = FakeServer()
-        short.files["/s.jsonl"] = bookkeeping(30).toByteArray()
-        val whole = AgentLogReader(firstBytes = 1000, pageBytes = 1000)
-        assertEquals(AgentLogReader.Outcome.Read(null, 1), whole.readMore(listOf("/s.jsonl"), short))
-        assertFalse(whole.hasEarlier)
-    }
-
-    @Test
     fun aFailedLookBackIsTriedAgainWhole() {
         val server = FakeServer()
         server.files["/l.jsonl"] = (log(0..4) + bookkeeping(100)).toByteArray()
@@ -335,20 +303,6 @@ class AgentLogWindowTest {
         assertTrue("the old plan" in texts(last))
         // Every line between it and the end is there, in order.
         assertEquals(texts(SessionTranscript.parse(log(2..199))).takeLast(396), texts(last).takeLast(396))
-    }
-
-    @Test
-    fun theFindScriptIsTheSameAsOnIos() {
-        val script = AgentLogRange.findScript("/h/x.jsonl", 4096, " It's ")
-        assertEquals("f='/h/x.jsonl'; XFQ='It'\\''s'; export XFQ", script[0])
-        assertEquals(
-            """LC_ALL=C head -c 4096 "${'$'}f" 2>/dev/null | LC_ALL=C awk -v fold=1 'BEGIN { pos = 0; q = ENVIRON["XFQ"]; if (fold) q = tolower(q) } { line = fold ? tolower(${'$'}0) : ${'$'}0 } index(line, "\"signature\":\"") || index(line, "\"encrypted_content\":\"") { gsub(/"(signature|encrypted_content)":"[^"]*"/, "", line) } index(line, q) && !(/^\{"type":"(api-request|file-history-|last-prompt|session-owner|frame-link|atis-latch|cost-state|mode")/ || (/"isMeta":true/ && !/"origin":\{"kind":"peer"/) || /"isSidechain":true|"type":"(queue-operation|session_meta|turn_context)"/ || (/"type":"attachment"/ && !/"type":"(queued_command|file|already_read_file|directory|compact_file_reference|pdf_reference|nested_memory|invoked_skills|skill_listing|agent_listing_delta|plan_file_reference|mcp_resource|task_status|goal_status|hook_blocking_error|hook_non_blocking_error|hook_error_during_execution|hook_stopped_continuation|hook_cancelled|hook_system_message|hook_permission_decision)"/) || (/"origin":\{"kind":"/ && !/"origin":\{"kind":"(human|peer|task-notification)"/)) { at = pos } { pos += length(${'$'}0) + 1 } END { if (at != "") print "xf-at " at; else print "xf-none" }'""",
-            script[1],
-        )
-        assertTrue("-v fold=0" in AgentLogRange.findScript("/x", 1, "分页加载")[1])
-        assertEquals(12L, AgentLogRange.parseFind("xf-at 12\n".toByteArray()))
-        assertNull(AgentLogRange.parseFind("xf-none\n".toByteArray()))
-        assertTrue(runCatching { AgentLogRange.parseFind("oops".toByteArray()) }.isFailure)
     }
 
     @Test
