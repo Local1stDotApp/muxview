@@ -49,6 +49,13 @@ jobs:
           apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
           "$apksigner" verify --print-certs example/build/outputs/apk/release/muxview-example-release.apk \
             | grep -q 'SHA-256 digest: 160d0d30a50dbc96a2e4f9ce2440fb4e2f994555064c3317e36d2ce366a819ae'
+      # Gradle only warns when it can't strip the Rust library, and nothing
+      # fails without R8: that is how an APK of 122 MB once went out.
+      - name: Check the size
+        run: |
+          size=$(stat -c %s example/build/outputs/apk/release/muxview-example-release.apk)
+          echo "$size bytes"
+          test "$size" -lt 12000000 || { echo "::error::The APK is $size bytes; the limit is 12 MB."; exit 1; }
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

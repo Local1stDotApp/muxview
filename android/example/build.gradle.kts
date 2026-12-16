@@ -9,6 +9,9 @@ android {
     namespace = "app.local1st.muxview.example"
     compileSdk = 37
     compileSdkMinor = 2
+    // agent-native's NDK: packaging strips the Rust library's debug info with
+    // it, and without it ships each ABI's copy whole, over 20 MB.
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "app.local1st.muxview.example"
@@ -37,6 +40,17 @@ android {
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
 
+    // R8 drops what the app never uses, most of it icons and BouncyCastle.
+    buildTypes.getByName("release") {
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    }
+
+    // Only the languages the screens come in: AndroidX brings 85.
+    androidResources.localeFilters += file("../agent-ui/src/main/res").list()!!
+        .filter { it.startsWith("values-") }.map { it.removePrefix("values-") }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -48,6 +62,11 @@ android {
 
     packaging {
         resources.excludes += setOf("META-INF/versions/9/OSGI-INF/MANIFEST.MF", "META-INF/BCKEY.DSA", "META-INF/BCKEY.SF")
+        // BouncyCastle's tables for Picnic signatures and its texts about certificate paths: SSH uses neither.
+        resources.excludes += setOf("org/bouncycastle/pqc/legacy/picnic/*", "org/bouncycastle/*/CertPathReviewerMessages*")
+        // One APK holds four ABIs: compressed, the libraries are less than half
+        // the download, and installing unpacks only the phone's own.
+        jniLibs.useLegacyPackaging = true
     }
 }
 
