@@ -46,8 +46,8 @@ enum MuxviewL10n {
         return resources
     }
 
-    /// Where the tables are: the package's resource bundle, or the framework
-    /// itself when an app builds these sources as a framework of its own.
+    /// Where the tables are: the package's resource bundle, or the bundle that
+    /// holds this code when an app builds these sources itself.
     static var resources: Bundle {
         #if SWIFT_PACKAGE
         Bundle.module

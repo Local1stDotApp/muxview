@@ -18,7 +18,7 @@ let package = Package(
         .library(name: "MuxviewCore", targets: ["MuxviewCore"]),
         // Carries a copy of the core. An app that also links the core into a
         // framework of its own would hold it twice, so such an app builds
-        // the screens' sources as a framework itself (XFiles does).
+        // the screens' sources itself (XFiles does).
         .library(name: "MuxviewUI", targets: ["MuxviewUI"]),
     ],
     targets: [
@@ -28,7 +28,10 @@ let package = Package(
         .target(
             name: "MuxviewFFI",
             dependencies: ["MuxviewRust"],
-            path: "apple/Sources/MuxviewFFI"
+            path: "apple/Sources/MuxviewFFI",
+            // Generated code that only hands values over: built for size it
+            // is a third smaller, and a 20,000-line log opens 3% slower.
+            swiftSettings: [.unsafeFlags(["-Osize"], .when(configuration: .release))]
         ),
         .target(
             name: "MuxviewCore",

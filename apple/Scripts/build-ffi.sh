@@ -31,9 +31,15 @@ if ! cmp -s "$work/swift/MuxviewFFI.swift" apple/Sources/MuxviewFFI/MuxviewFFI.s
   exit 1
 fi
 
+# Only the Swift bindings linked with the library call its C functions. Hidden,
+# a framework that links both doesn't export them, and the linker drops what
+# nothing calls: the notes UniFFI left for its generator above, for one.
 libraries=()
 for triple in "${targets[@]}"; do
-  libraries+=(-library "$target/$triple/ffi/libmuxview_ffi.a" -headers "$work/headers")
+  mkdir "$work/$triple"
+  cp "$target/$triple/ffi/libmuxview_ffi.a" "$work/$triple/"
+  xcrun nmedit -p "$work/$triple/libmuxview_ffi.a"
+  libraries+=(-library "$work/$triple/libmuxview_ffi.a" -headers "$work/headers")
 done
 rm -rf apple/MuxviewRust.xcframework
 xcodebuild -create-xcframework "${libraries[@]}" -output apple/MuxviewRust.xcframework >/dev/null
