@@ -2,8 +2,8 @@
 //! `herdr agent read --source visible` returned them from Claude Code
 //! 2.1.337 (119 columns), sorted for the native card.
 
+use muxview_core::prelude::Regex;
 use muxview_core::*;
-use regex::Regex;
 
 fn rule() -> String {
     "─".repeat(119)

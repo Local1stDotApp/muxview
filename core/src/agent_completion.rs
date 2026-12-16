@@ -257,9 +257,12 @@ impl AgentCompletion {
     pub fn description_hits(description: &str, word: &str) -> i32 {
         let lower = description.to_lowercase();
         let mut text = lower.clone();
-        for found in COMPOUND.find_iter(&lower) {
-            text.push(' ');
-            text.extend(found.as_str().chars().filter(|&c| is_word_char(c)));
+        for chunk in lower.split([' ', '\t', '\n', '\x0B', '\x0C', '\r']) {
+            let words = chunk.trim_matches(|c| !is_word_char(c));
+            if !words.chars().all(is_word_char) {
+                text.push(' ');
+                text.extend(words.chars().filter(|&c| is_word_char(c)));
+            }
         }
         let bytes = text.as_bytes();
         let mut found: HashSet<&str> = HashSet::new();
@@ -347,13 +350,10 @@ impl AgentCompletion {
             scored.push((tier, path));
         }
         let depth = |path: &str| path.trim_end_matches('/').matches('/').count();
-        scored.sort_by(|(tier_a, a), (tier_b, b)| {
-            tier_a
-                .cmp(tier_b)
-                .then_with(|| depth(a).cmp(&depth(b)))
-                .then_with(|| (!a.ends_with('/')).cmp(&!b.ends_with('/')))
-                .then_with(|| text::utf16_len(a).cmp(&text::utf16_len(b)))
-                .then_with(|| a.to_lowercase().cmp(&b.to_lowercase()))
+        scored.sort_by_cached_key(|&(tier, path)| {
+            let file = !path.ends_with('/');
+            let length = text::utf16_len(path);
+            (tier, depth(path), file, length, path.to_lowercase())
         });
         scored
             .into_iter()
@@ -424,12 +424,6 @@ impl AgentCompletion {
         AgentCompletionItem::new(path, "", &insert, kind)
     }
 }
-
-static COMPOUND: LazyLock<Regex> = LazyLock::new(|| {
-    // `\s` here is ASCII whitespace; Rust's would be Unicode.
-    Regex::new(r"(?:^|[^a-z0-9])[a-z0-9]+(?:[^a-z0-9 \t\n\x0B\x0C\r]+[a-z0-9]+)+")
-        .expect("a valid pattern")
-});
 
 fn is_word_char(c: char) -> bool {
     c.is_ascii_lowercase() || c.is_ascii_digit()

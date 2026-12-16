@@ -586,7 +586,7 @@ impl SessionTranscriptScanner {
     /// Reads the log's next bytes, cut anywhere: inside a line, or inside a
     /// character.
     pub fn feed(&mut self, mut chunk: &[u8]) {
-        while let Some(newline) = chunk.iter().position(|&byte| byte == b'\n') {
+        while let Some(newline) = memchr::memchr(b'\n', chunk) {
             let (line, rest) = chunk.split_at(newline);
             chunk = &rest[1..];
             if self.dropping_line {
@@ -2160,8 +2160,7 @@ impl SessionTranscriptScanner {
     fn codex_own_steps(&self, code: &str) -> Vec<SessionTranscriptEntry> {
         let mut out = Vec::new();
         if code.contains("update_plan") {
-            let steps: Vec<String> = PLAN_STEP
-                .captures_iter(code)
+            let steps: Vec<String> = captures_from(&PLAN_STEP, "step", code)
                 .map(|found| {
                     let mark = if &found[2] == "completed" {
                         "✔ "
@@ -2172,8 +2171,8 @@ impl SessionTranscriptScanner {
                 })
                 .collect();
             let mut lines = Vec::new();
-            if let Some(note) = PLAN_NOTE
-                .captures(code)
+            if let Some(note) = captures_from(&PLAN_NOTE, "explanation", code)
+                .next()
                 .map(|found| literal(&found[1]))
                 .filter(|note| !note.is_empty())
             {
@@ -2190,19 +2189,20 @@ impl SessionTranscriptScanner {
             ));
         }
         if code.contains("write_stdin") {
-            for found in STDIN_CALL.captures_iter(code) {
+            for found in captures_from(&STDIN_CALL, "write_stdin(", code) {
                 let fields = found.get(1).map_or("", |fields| fields.as_str());
-                let field = |pattern: &Regex| -> Option<String> {
-                    let raw = pattern.captures(fields)?.get(1)?.as_str();
+                let field = |pattern: &Regex, key: &str| -> Option<String> {
+                    let found = captures_from(pattern, key, fields).next()?;
+                    let raw = found.get(1)?.as_str();
                     Some(if raw.starts_with('"') {
                         literal(raw)
                     } else {
                         raw.to_string()
                     })
                 };
-                let chars = field(&STDIN_CHARS).unwrap_or_default();
-                let command =
-                    field(&STDIN_SESSION).and_then(|id| self.codex_terminals.get(&id).cloned());
+                let chars = field(&STDIN_CHARS, "chars").unwrap_or_default();
+                let command = field(&STDIN_SESSION, "session_id")
+                    .and_then(|id| self.codex_terminals.get(&id).cloned());
                 let name = if chars.is_empty() {
                     "Waited for background terminal"
                 } else {
@@ -2506,10 +2506,21 @@ impl SessionTranscriptScanner {
     /// The shell commands in a script Codex wrote for its `exec` tool: each
     /// `tools.exec_command({cmd:"…"})`, in order. `None` when there is none.
     pub fn codex_script_commands(code: &str) -> Option<String> {
-        let commands: Vec<String> = CODEX_SCRIPT_COMMAND
-            .captures_iter(code)
-            .filter_map(|found| Json::parse(&found[1]).ok()?.into_string())
-            .collect();
+        const CALL: &str = "exec_command(";
+        let mut commands = Vec::new();
+        let mut rest = code;
+        while let Some(at) = rest.find(CALL) {
+            rest = &rest[at..];
+            let command = CODEX_SCRIPT_COMMAND
+                .find(rest)
+                .and_then(|call| split_literal(&rest[call.end()..]));
+            let Some((command, after)) = command else {
+                rest = &rest[CALL.len()..];
+                continue;
+            };
+            rest = after;
+            commands.extend(Json::parse(command).ok().and_then(Json::into_string));
+        }
         if commands.is_empty() {
             None
         } else {
@@ -3319,7 +3330,7 @@ impl SessionTranscriptScanner {
     // region What Codex prints
 
     pub fn codex_script_has_unreported_calls(code: &str) -> bool {
-        SCRIPT_TOOL_CALL.captures_iter(code).any(|found| {
+        captures_from(&SCRIPT_TOOL_CALL, "tools.", code).any(|found| {
             let tool = &found[1];
             !Self::REPORTED_SCRIPT_TOOLS.contains(&tool) && !tool.starts_with("mcp__")
         })
@@ -3889,38 +3900,79 @@ fn pattern(text: &str) -> Regex {
     Regex::new(text).expect("the scanner's patterns are valid")
 }
 
+/// Every match of `pattern`, which starts with `word`, in `text`. The engine
+/// reads slowly, so the word is looked up and the engine reads on from there
+/// (`^`).
+fn captures_from<'t>(
+    pattern: &'t Regex,
+    word: &'t str,
+    text: &'t str,
+) -> impl Iterator<Item = Captures<'t>> {
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        loop {
+            rest = &rest[rest.find(word)?..];
+            let found = pattern.captures(rest);
+            let read = found.as_ref().map_or(word.len(), |found| found[0].len());
+            rest = &rest[read..];
+            if found.is_some() {
+                return found;
+            }
+        }
+    })
+}
+
+/// The string literal `text` starts with, as `STRING_LITERAL` has it, and
+/// what comes after. The engine would read a long command slowly.
+fn split_literal(text: &str) -> Option<(&str, &str)> {
+    if !text.starts_with('"') {
+        return None;
+    }
+    let mut at = 1;
+    loop {
+        at += memchr::memchr2(b'"', b'\\', &text.as_bytes()[at..])?;
+        if text.as_bytes()[at] == b'"' {
+            return Some(text.split_at(at + 1));
+        }
+        let escaped = text[at + 1..].chars().next()?;
+        if matches!(escaped, '\n' | '\r' | '\u{85}' | '\u{2028}' | '\u{2029}') {
+            return None;
+        }
+        at += 1 + escaped.len_utf8();
+    }
+}
+
+/// Up to the string literal, which `split_literal` reads.
 static CODEX_SCRIPT_COMMAND: LazyLock<Regex> = LazyLock::new(|| {
     pattern(&format!(
-        r"exec_command\({SPACE}*\{{{SPACE}*cmd{SPACE}*:{SPACE}*({})",
-        SessionTranscriptScanner::STRING_LITERAL
+        r"^exec_command\({SPACE}*\{{{SPACE}*cmd{SPACE}*:{SPACE}*"
     ))
 });
 
 static PLAN_STEP: LazyLock<Regex> = LazyLock::new(|| {
     pattern(&format!(
-        r#""?step"?{SPACE}*:{SPACE}*({}){SPACE}*,{SPACE}*"?status"?{SPACE}*:{SPACE}*"({WORD}+)""#,
+        r#"^step"?{SPACE}*:{SPACE}*({}){SPACE}*,{SPACE}*"?status"?{SPACE}*:{SPACE}*"({WORD}+)""#,
         SessionTranscriptScanner::STRING_LITERAL
     ))
 });
 
 static PLAN_NOTE: LazyLock<Regex> = LazyLock::new(|| {
     pattern(&format!(
-        r#""?explanation"?{SPACE}*:{SPACE}*({})"#,
+        r#"^explanation"?{SPACE}*:{SPACE}*({})"#,
         SessionTranscriptScanner::STRING_LITERAL
     ))
 });
 
 static STDIN_CALL: LazyLock<Regex> =
-    LazyLock::new(|| pattern(&format!(r"write_stdin\({SPACE}*\{{([^{{}}]*)\}}")));
+    LazyLock::new(|| pattern(&format!(r"^write_stdin\({SPACE}*\{{([^{{}}]*)\}}")));
 
 static SCRIPT_TOOL_CALL: LazyLock<Regex> =
-    LazyLock::new(|| pattern(&format!(r"tools\.({WORD}+){SPACE}*\(")));
+    LazyLock::new(|| pattern(&format!(r"^tools\.({WORD}+){SPACE}*\(")));
 
 /// A field of a `write_stdin` call: a string literal or a number.
 fn stdin_field(key: &str) -> Regex {
     pattern(&format!(
-        r#""?{}"?{SPACE}*:{SPACE}*({}|[0-9]+)"#,
-        regex::escape(key),
+        r#"^{key}"?{SPACE}*:{SPACE}*({}|[0-9]+)"#,
         SessionTranscriptScanner::STRING_LITERAL
     ))
 }

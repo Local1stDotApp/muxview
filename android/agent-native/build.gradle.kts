@@ -70,9 +70,14 @@ abstract class CargoAndroidBuild @Inject constructor(private val exec: ExecOpera
                 environment("CARGO_TARGET_${upper}_LINKER", bin.resolve("${clang}$MIN_SDK-clang").path)
                 environment("CC_$lower", bin.resolve("${clang}$MIN_SDK-clang").path)
                 environment("AR_$lower", bin.resolve("llvm-ar").path)
+                // `rustc --crate-type`: cargo leaves out the profile's LTO
+                // where it also builds the crate as a Rust library, as
+                // ffi/Cargo.toml asks. Android reads packed relocations
+                // since version 6; unpacked they are a tenth of the file.
                 commandLine(
-                    rustTool("cargo"), "build", "--quiet", "--locked", "-p", "muxview-ffi", "--lib",
-                    "--profile", "ffi", "--target", triple,
+                    rustTool("cargo"), "rustc", "--quiet", "--locked", "-p", "muxview-ffi", "--lib",
+                    "--crate-type", "cdylib", "--profile", "ffi", "--target", triple,
+                    "--", "-C", "link-arg=-Wl,--pack-dyn-relocs=android",
                 )
             }
             val library = target.resolve("$triple/ffi/libmuxview_ffi.so")

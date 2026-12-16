@@ -1232,11 +1232,6 @@ fn starts_own_line(line: &str) -> bool {
     after.starts_with(". ") || after.starts_with(") ")
 }
 
-/// Unicode general category Mn (non-spacing marks), as the JDK's
-/// `Character.getType` sees them; both use Unicode 16.
-static NON_SPACING_MARK: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\p{Mn}").expect("NON_SPACING_MARK is a valid pattern"));
-
 /// The columns one code point takes, as `display_width` counts them: none for
 /// a non-spacing mark, a zero-width joiner or a variation selector, two for
 /// East Asian wide characters and emoji.
@@ -1246,7 +1241,7 @@ fn char_width(c: char) -> i32 {
         return 0;
     }
     // No non-spacing mark comes before U+0300.
-    if value >= 0x300 && NON_SPACING_MARK.is_match(c.encode_utf8(&mut [0; 4])) {
+    if value >= 0x300 && in_ranges(NON_SPACING_MARKS, value) {
         return 0;
     }
     let wide = matches!(

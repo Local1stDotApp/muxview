@@ -8,9 +8,11 @@ pub use indexmap::{IndexMap, IndexSet};
 pub use std::collections::{HashMap, HashSet};
 pub use std::sync::{Arc, LazyLock, Mutex};
 
-/// Regexes, as far as the core uses them: none needs lookaround or
-/// backreferences.
-pub use regex::Regex;
+/// Regexes, as far as the core uses them: none needs lookaround,
+/// backreferences or a Unicode class. `regex_lite` matches as `regex` does
+/// and takes a tenth of its room in the apps, but it reads slowly: a log goes
+/// through plain searches first.
+pub use regex_lite::{Captures, Regex};
 
 /// Terminal column widths, for what the screens measure.
 pub use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};

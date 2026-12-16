@@ -301,7 +301,11 @@ impl<'a> Parser<'a> {
     }
 
     fn skip_space(&mut self) {
-        self.at = self.text.len() - self.rest().trim_start().len();
+        // The logs are written without spaces: the next byte is seldom one.
+        let next = self.text.as_bytes().get(self.at);
+        if !next.is_some_and(u8::is_ascii_graphic) {
+            self.at = self.text.len() - self.rest().trim_start().len();
+        }
     }
 
     fn takes(&mut self, token: &str) -> bool {
@@ -391,7 +395,7 @@ impl<'a> Parser<'a> {
         let mut out = String::new();
         loop {
             let rest = self.rest();
-            let Some(run) = rest.bytes().position(|byte| matches!(byte, b'"' | b'\\')) else {
+            let Some(run) = memchr::memchr2(b'"', b'\\', rest.as_bytes()) else {
                 return Err(self.error("unterminated string"));
             };
             out.push_str(&rest[..run]);

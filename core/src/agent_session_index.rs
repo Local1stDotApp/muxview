@@ -416,7 +416,7 @@ impl AgentSessionScan {
     }
 
     pub fn uuid(text: &str) -> Option<String> {
-        UUID.is_match(text).then(|| text.to_lowercase())
+        is_uuid(text).then(|| text.to_lowercase())
     }
 
     /// The working folder Grok names a folder of sessions after: the path,
@@ -443,7 +443,7 @@ impl AgentSessionScan {
         }
         // A uuid is ASCII, so its 36 characters are the stem's last 36 bytes.
         let tail = stem.get(stem.len().checked_sub(36)?..)?;
-        if !UUID.is_match(tail) {
+        if !is_uuid(tail) {
             return None;
         }
         if stem.len() == 36 || stem.starts_with("rollout-") {
@@ -1027,19 +1027,12 @@ impl AgentSessionScan {
 
     /// Only what `stat` prints; `1d` or ` 1` are not taken.
     fn seconds(text: &str) -> Option<f64> {
-        if DECIMAL.is_match(text) {
-            text.parse::<f64>().ok()
-        } else {
-            None
-        }
+        // Rust also reads "inf" and "nan".
+        text.parse().ok().filter(|_| !text.contains(['n', 'N']))
     }
 
     fn size(text: &str) -> Option<i64> {
-        if INTEGER.is_match(text) {
-            text.parse::<i64>().ok()
-        } else {
-            None
-        }
+        text.parse().ok()
     }
 
     // Projects
@@ -1091,14 +1084,14 @@ impl AgentSessionScan {
     }
 }
 
-static DECIMAL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$").expect("decimal")
-});
-static INTEGER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[+-]?[0-9]+$").expect("integer"));
-static UUID: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-        .expect("uuid")
-});
+/// Hex digits in groups of 8, 4, 4, 4 and 12, with dashes between them.
+fn is_uuid(text: &str) -> bool {
+    text.len() == 36
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
+}
 
 /// A folder as Codex records it, without one trailing slash.
 fn without_trailing_slash(path: &str) -> &str {
