@@ -157,6 +157,9 @@ fun Modifier.openPageDropTarget(onOver: (OpenPage, x: Float?) -> Unit, onDrop: (
 
 /** From here on the cards are larger, grouped by server, and can be dragged onto a half. */
 private val WideFrom = 700.dp
+
+/** The height under which a window has no room for a card as tall as it is wide. */
+private val LowBelow = 500.dp
 private val CardCorner = 16.dp
 
 /**
@@ -215,10 +218,12 @@ fun OpenOverview(
             .testTag("xfiles_open_overview"),
     ) {
         val wide = maxWidth >= WideFrom
+        val low = maxHeight < LowBelow
         val whole = Rect(0f, 0f, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }.background(page).clickable(false) { }) {
             OverviewBody(
                 wide = wide,
+                low = low,
                 pages = pages,
                 current = current,
                 hidden = flying,
@@ -259,6 +264,8 @@ private fun DrawScope.drawPicture(picture: ImageBitmap, box: Rect) {
 @Composable
 private fun OverviewBody(
     wide: Boolean,
+    /** A phone on its side: the cards are flat, as its pages are, so that a row of them fits. */
+    low: Boolean,
     pages: List<OpenPage>,
     current: OpenPage?,
     hidden: OpenPage?,
@@ -285,7 +292,7 @@ private fun OverviewBody(
     var half by remember { mutableStateOf<Int?>(null) }
     var width by remember { mutableStateOf(0) }
     val grid = rememberLazyGridState(
-        initialFirstVisibleItemIndex = remember { startIndex(groups, current, columns = if (wide) 1 else 2) },
+        initialFirstVisibleItemIndex = remember { startIndex(groups, current, columns = if (low) 3 else if (wide) 1 else 2) },
     )
     // It lies on no surface that would say what colour goes on it.
     CompositionLocalProvider(LocalBackdrop provides backdrop, LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -305,7 +312,7 @@ private fun OverviewBody(
                 ),
         ) {
             LazyVerticalGrid(
-                columns = if (wide) GridCells.Adaptive(290.dp) else TwoOrThree,
+                columns = if (low) GridCells.Adaptive(180.dp) else if (wide) GridCells.Adaptive(290.dp) else TwoOrThree,
                 state = grid,
                 contentPadding = PaddingValues(
                     start = edge, end = edge,
@@ -335,7 +342,7 @@ private fun OverviewBody(
                             onOpen = { onPick(each) },
                             onClose = { onClose(each) },
                             onPlaced = { onPlaced(each.id, it) },
-                            modifier = Modifier.animateItem().aspectRatio(if (wide) 1 / 1.1f else 1 / 1.14f),
+                            modifier = Modifier.animateItem().aspectRatio(if (low) 1 / 0.8f else if (wide) 1 / 1.1f else 1 / 1.14f),
                         )
                     }
                 }

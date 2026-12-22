@@ -1,9 +1,12 @@
 package app.local1st.muxview.ui
 
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -11,11 +14,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.scale
@@ -63,6 +69,8 @@ fun OpenLayer(
     takesBack: Boolean = true,
     /** Its own touch, whatever takes it. */
     onTouched: (() -> Unit)? = null,
+    /** Two fingers drawn together on it. */
+    onPinch: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val shown = place.shown && visible
@@ -78,7 +86,7 @@ fun OpenLayer(
     Layout(
         modifier = modifier,
         content = {
-            Layer(page, place, visible, shown, offset, corner, onTouched, onFocus = { hasFocus = it }, back, content)
+            Layer(page, place, visible, shown, offset, corner, onTouched, onPinch.takeIf { shown }, onFocus = { hasFocus = it }, back, content)
         },
     ) { measurables, constraints ->
         if (visible) {
@@ -99,10 +107,12 @@ private fun Layer(
     offset: () -> Float,
     corner: () -> Dp,
     onTouched: (() -> Unit)?,
+    onPinch: (() -> Unit)?,
     onFocus: (Boolean) -> Unit,
     back: NavigationEventDispatcherOwner,
     content: @Composable () -> Unit,
 ) {
+    val ground = MaterialTheme.colorScheme.surfaceContainerHighest
     Box(
         Modifier
             .then(if (shown) Modifier else Modifier.clearAndSetSemantics { })
@@ -111,6 +121,13 @@ private fun Layer(
                 val round = corner()
                 clip = round > 0.dp
                 shape = if (round > 0.dp) RoundedCornerShape(round) else RectangleShape
+            }
+            // The gap to the page beside it is plain while the two move, not what lies under them.
+            .drawBehind {
+                if (place.slide?.isMoving != true) return@drawBehind
+                val gap = Size(OpenSlide.Gap.toPx(), size.height)
+                drawRect(ground, Offset(-gap.width, 0f), gap)
+                drawRect(ground, Offset(size.width, 0f), gap)
             }
             // What lies under it takes no touches through its gaps.
             .pointerInput(onTouched) {
@@ -121,6 +138,7 @@ private fun Layer(
                     }
                 }
             }
+            .openPinch(onPinch)
             .onFocusChanged { onFocus(it.hasFocus) }
             .focusGroup()
             .then(if (page != null && page.takesPicture) rememberCamera(page, shown) else Modifier),
@@ -143,6 +161,37 @@ private fun Layer(
         }
     }
 }
+
+/** Two fingers drawn together: [onPinch], once. While there are two, nothing under them scrolls or is tapped. */
+@Composable
+private fun Modifier.openPinch(onPinch: (() -> Unit)?): Modifier {
+    if (onPinch == null) return this
+    val pinched by rememberUpdatedState(onPinch)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var from = 0f
+            var done = false
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val down = event.changes.filter { it.pressed }
+                if (down.isEmpty()) break
+                if (down.size == 2 && !done) {
+                    val apart = (down[0].position - down[1].position).getDistance()
+                    if (from == 0f) from = apart
+                    if (apart < from * PINCHED) {
+                        done = true
+                        pinched()
+                    }
+                }
+                if (from > 0f) event.changes.forEach { it.consume() }
+            }
+        }
+    }
+}
+
+/** How close the fingers of a pinch come, of how far apart they were. */
+private const val PINCHED = 0.8f
 
 /** Keeps what the page draws at hand, for its picture. */
 @Composable

@@ -210,6 +210,7 @@ internal fun OpenRowHost(
                     place = OpenPlace(shown = shown && row.shown && here && !row.overview, row = row, slide = row.slide),
                     page = page,
                     offset = { if (here) row.slide.offsetOfCurrent() else row.slide.offsetOfIncoming() },
+                    onPinch = row::showOverview,
                     content = page.content,
                 )
             }

@@ -75,13 +75,16 @@ public final class OpenOverviewViewController: UIViewController {
             let width = environment.container.effectiveContentSize.width
             let wide = self?.wide == true
             let spacing: CGFloat = wide ? 20 : 12
-            // Two on a phone; on a wide screen as many as keep a card readable.
-            let columns = wide ? max(2, Int((width - 80 + spacing) / (290 + spacing))) : width > 600 ? 3 : 2
+            // A phone on its side: the cards are flat, as its pages are, so that a row of them fits.
+            let low = environment.container.contentSize.height < 500
             let edge: CGFloat = wide ? 40 : 16
+            // Two on a phone; on a wide screen as many as keep a card readable.
+            let least: CGFloat = low ? 180 : 290
+            let columns = wide || low ? max(2, Int((width - edge * 2 + spacing) / (least + spacing))) : width > 600 ? 3 : 2
             let cell = (width - edge * 2 - spacing * CGFloat(columns - 1)) / CGFloat(columns)
             let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .absolute(cell), heightDimension: .fractionalHeight(1)))
             let group = NSCollectionLayoutGroup.horizontal(
-                layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(cell * (wide ? 1.1 : 1.36))),
+                layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(cell * (low ? 0.8 : wide ? 1.1 : 1.36))),
                 repeatingSubitem: item, count: columns
             )
             group.interItemSpacing = .fixed(spacing)
