@@ -91,6 +91,10 @@ pub const MOST_STEPS: usize = 8;
 /// How many lines under a step a card shows; an agent under way lists its
 /// own steps under its line, and they change as it goes.
 pub const STEP_LINES: usize = 12;
+/// A session whose log has been still this long when the bridge starts
+/// again has nothing to show: its last turn no longer matters, and a
+/// message in the topic picks it up when it does.
+pub const QUIET_AFTER: Duration = Duration::from_secs(60 * 60);
 
 /// Work for one topic, done in order.
 #[derive(Debug)]
@@ -2295,8 +2299,15 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
             Some(recount(&path, topic)?)
         };
         // The first look since the bridge started, at a topic it showed
-        // before: what the session did meanwhile is Claude Code's to keep.
-        let quiet = self.behind.lock().unwrap().remove(root);
+        // before: what the session did meanwhile is Claude Code's to keep,
+        // and a session long still shows nothing.
+        let quiet = self.behind.lock().unwrap().remove(root).then(|| {
+            std::fs::metadata(&path)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|at| at.elapsed().ok())
+                .is_some_and(|still| still >= QUIET_AFTER)
+        });
 
         // What landed, and what to post, worked out under the lock.
         let (posts, took_back, live, under_way) = self.update(|state| {
@@ -2352,8 +2363,9 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                 Some(HerdrAgentStatus::Working | HerdrAgentStatus::Blocked)
             );
             let (mut posts, shown) = pieces(&transcript, topic.shown, &topic.from_topic, !in_turn);
-            if quiet {
-                posts = latest_only(posts, entries, topic.live.as_ref().map(|l| l.at));
+            if let Some(still) = quiet {
+                let live_at = topic.live.as_ref().map(|l| l.at);
+                posts = latest_only(posts, entries, live_at, still && !in_turn);
             }
             topic.shown = shown;
             topic.shown_at = offset;
@@ -3326,16 +3338,20 @@ pub fn pieces(
 
 /// Of what a topic has yet to post, what it posts on the bridge's first look
 /// after a start: the latest exchange (the person's last message and the
-/// turn after it), and the turn whose live card was up when the bridge
+/// turn after it), unless the session has been `still` for
+/// [`QUIET_AFTER`], and the turn whose live card was up when the bridge
 /// stopped, which ends in place. The turns between stay in the session,
 /// where Claude Code keeps them; the topic shows where it stands.
 fn latest_only(
     posts: Vec<Piece>,
     entries: &[crate::transcript::Entry],
     live_at: Option<usize>,
+    still: bool,
 ) -> Vec<Piece> {
-    let Some(last) = entries.iter().rposition(|e| e.kind == EntryKind::User) else {
-        return posts;
+    let last = match entries.iter().rposition(|e| e.kind == EntryKind::User) {
+        _ if still => usize::MAX,
+        Some(last) => last,
+        None => 0,
     };
     posts
         .into_iter()

@@ -842,6 +842,17 @@ impl World {
         path
     }
 
+    /// The log was last written `ago`.
+    fn still_for(&self, session_id: &str, ago: std::time::Duration) {
+        let path = self
+            .dir
+            .join("claude/projects/-work")
+            .join(format!("{session_id}.jsonl"));
+        let file = std::fs::OpenOptions::new().append(true).open(path).unwrap();
+        file.set_modified(std::time::SystemTime::now() - ago)
+            .unwrap();
+    }
+
     /// Logs only grow: Claude Code appends.
     fn append(&self, session_id: &str, lines: &[Value]) {
         use std::io::Write;
@@ -2607,6 +2618,109 @@ async fn after_a_restart_a_live_card_still_ends_in_place() {
             .any(|(_, _, c)| c.to_string().contains("Fixing."))
     );
     assert!(w.bridge.topic("om_root").unwrap().live.is_none());
+}
+
+/// Still for an hour when the bridge starts again, the session shows
+/// nothing of what it did meanwhile, not even its last turn; what comes
+/// next posts as ever.
+#[tokio::test]
+async fn after_a_restart_a_session_still_for_an_hour_shows_nothing() {
+    let mut w = world();
+    w.with_topic("om_root", "s-1");
+    w.log(
+        "s-1",
+        &[user_line("first"), answer_line("One."), turn_line()],
+    );
+    w.bridge.sweep().await.unwrap();
+    let before = w.feishu.sent.lock().unwrap().len();
+
+    w.restart();
+    w.append(
+        "s-1",
+        &[
+            user_line("second at the desk"),
+            answer_line("Two."),
+            turn_line(),
+        ],
+    );
+    w.still_for("s-1", QUIET_AFTER + Duration::from_secs(60));
+    w.bridge.sweep().await.unwrap();
+    assert_eq!(
+        w.feishu.sent.lock().unwrap().len(),
+        before,
+        "nothing posted"
+    );
+    assert_eq!(w.bridge.topic("om_root").unwrap().shown, 6);
+
+    w.append(
+        "s-1",
+        &[user_line("third"), answer_line("Three."), turn_line()],
+    );
+    w.bridge.sweep().await.unwrap();
+    let sent = w.feishu.sent.lock().unwrap()[before..].to_vec();
+    assert_eq!(sent.len(), 2, "the new message and its turn: {sent:?}");
+    assert!(sent[1].2.to_string().contains("Three."));
+}
+
+/// A live card from before the stop still ends in place, however long ago
+/// its turn ended.
+#[tokio::test]
+async fn after_a_restart_a_live_card_ends_though_the_session_is_long_still() {
+    let (mut w, live) = a_live_turn().await;
+    w.restart();
+    w.herdr.set_status("xf-s1", "idle");
+    w.append(
+        "s-1",
+        &[
+            answer_line("Found it."),
+            turn_line(),
+            user_line("now fix it"),
+            answer_line("Fixed."),
+            turn_line(),
+        ],
+    );
+    w.still_for("s-1", QUIET_AFTER * 3);
+    w.bridge.sweep().await.unwrap();
+    let (id, card) = w.feishu.patched.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(id, live);
+    assert!(card.to_string().contains("Found it."));
+    assert_eq!(
+        w.feishu.sent.lock().unwrap().len(),
+        2,
+        "nothing posted anew"
+    );
+}
+
+/// A turn under way is where the session stands, however long its log has
+/// been still (one long call): it shows live.
+#[tokio::test]
+async fn after_a_restart_a_turn_under_way_shows_though_its_log_is_still() {
+    let mut w = world();
+    w.with_topic("om_root", "s-1");
+    w.log(
+        "s-1",
+        &[user_line("first"), answer_line("One."), turn_line()],
+    );
+    w.bridge.sweep().await.unwrap();
+    let before = w.feishu.sent.lock().unwrap().len();
+
+    w.restart();
+    w.append(
+        "s-1",
+        &[user_line("build it at the desk"), answer_line("Building.")],
+    );
+    w.still_for("s-1", QUIET_AFTER * 2);
+    w.herdr.add_agent("flow", "xf-s1", "working", "s-1");
+    w.herdr.set_screen(
+        "xf-s1",
+        &working_screen("✽ Processing… (5s · ↓ 1.2k tokens)"),
+    );
+    w.bridge.sweep().await.unwrap();
+    let sent = w.feishu.sent.lock().unwrap()[before..].to_vec();
+    assert_eq!(sent.len(), 2, "the message and the live turn: {sent:?}");
+    assert!(sent[0].2.to_string().contains("build it at the desk"));
+    let card = sent[1].2.to_string();
+    assert!(card.contains("Building.") && card.contains("Processing…"));
 }
 
 /// A call under way shows behind a dot as what it is doing, and for how

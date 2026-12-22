@@ -68,8 +68,10 @@ reach the real CLI unchanged.
   was off (at the desk, or after a `/clear` there) shows only where the
   session stands: the last message and its turn, live if it is still
   under way. The turns in between are not posted; Claude Code keeps them
-  in the session. A turn whose card was changing when the bridge stopped
-  still ends in that card.
+  in the session. If its log has been still for an hour and no turn is
+  under way, not even the last turn is posted: a message in the topic
+  picks the session up when it matters. A turn whose card was changing
+  when the bridge stopped still ends in that card.
 - Each turn is one card, however long, that changes in place while it
   runs: its entries so far, the step under way, and the line Claude Code
   keeps over its input box ("✽ Processing… (2m 5s · ↓ 9.2k tokens)"). The
