@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -67,7 +68,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -80,6 +80,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
@@ -94,8 +95,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -134,6 +139,7 @@ import app.local1st.muxview.agent.AgentSessionSearch
 import app.local1st.muxview.agent.transcript.TranscriptSearch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -148,14 +154,35 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun AgentApp(home: AgentHome, remote: AgentRemote, host: AgentAppHost) {
+    AgentScreens(host) { AgentAppScreen(home, remote, host) }
+}
+
+/** What every screen of an agent's lies in, by itself or as an open page of its own. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+internal fun AgentScreens(host: AgentAppHost, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalAgentAppName provides host.appName) {
-        AgentAppScreen(home, remote, host)
+        // The background covers the whole screen, the browser underneath included.
+        Surface(
+            Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
+            color = MaterialTheme.colorScheme.surface,
+            content = content,
+        )
     }
 }
+
+/**
+ * Clear of the keyboard and of the side navigation bar. Each screen draws under the gesture bar
+ * itself, its bars floating over its content.
+ */
+@Composable
+internal fun Modifier.agentScreenInsets(): Modifier =
+    windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)).imePadding()
 
 /** Where the app is: its three tabs, or one of the screens pushed over them. */
 internal sealed interface AgentPage {
     data object Home : AgentPage
+    /** A conversation: an open page ([OpenPages]) and not one pushed over the list. */
     /** [startedWith]: the message a session started here was given, sent once the agent is ready. */
     /** [clearedFrom]: the session this one took over from after a `/new` in the same pane. */
     /** [find]: the words a search found in it, which Find shows once it opens. */
@@ -357,6 +384,22 @@ internal class AgentContext(val home: AgentHome, val remote: AgentRemote, val ap
     var push: (AgentPage) -> Unit = {}
 
     /**
+     * Opens a conversation from [from], or the open page that already shows
+     * it, with Find on the words a search found.
+     */
+    fun open(pages: OpenPages, session: AgentPage.Session, from: OpenPage?) {
+        val open = pages.pages.firstOrNull { it.session?.shows(session, kind, remote.host.id) == true }
+        if (open != null) session.find?.let { open.session?.find = it }
+        pages.show(open ?: sessionPage(this, pages, session), from)
+    }
+
+    /** After the agent of [session] started from New Session: a good moment to close the idle tabs, then its conversation. */
+    fun openStarted(pages: OpenPages, session: AgentPage.Session, from: OpenPage?) {
+        AfterStart.launch { closeIdleTabs(setOfNotNull(session.agent?.id), force = true) }
+        open(pages, session, from)
+    }
+
+    /**
      * Opens one of the agent's text files to read and change: in the app's
      * own editor when it has a file browser, otherwise on [AgentFileScreen].
      */
@@ -371,6 +414,9 @@ internal class AgentContext(val home: AgentHome, val remote: AgentRemote, val ap
         return AgentDisplay.path(if (path.startsWith(home)) "~/" + kind.folderName + path.removePrefix(home) else path)
     }
 }
+
+/** Outlives New Session's form, which goes as its conversation opens. */
+private val AfterStart = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /** When each server's Codex model list was last read this run. */
 private object CodexModelsClock {
@@ -460,44 +506,160 @@ internal class AgentDetailLoader(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun AgentAppScreen(home: AgentHome, remote: AgentRemote, host: AgentAppHost) {
     val request = home to remote
     val context = remember(request) { AgentContext(home, remote, host) }
-    var stack by remember(request) { mutableStateOf(listOf<AgentPage>(AgentPage.Home)) }
-    var sessions by remember(request) { mutableStateOf<List<AgentSession>?>(null) }
-    var loadError by remember(request) { mutableStateOf<String?>(null) }
-    var reload by remember(request) { mutableIntStateOf(0) }
-    // Kept here, above the pages: coming back from a pushed screen lands on the tab it was opened from.
-    var tab by remember(request) { mutableStateOf(HomeTab.SESSIONS) }
-    // Counts and current values for the Setup rows, in one exec; read again on every return to Setup.
-    var setup by remember(request) { mutableStateOf<AgentSetupSummary?>(null) }
-    // Sessions shown in the list, a page at a time; their titles are read as they come into view.
-    var shownSessions by remember(request) { mutableIntStateOf(SESSIONS_PAGE) }
-    val search = remember(request) { SessionSearch() }
+    val own = remember(request, host.openPages == null) { if (host.openPages == null) OwnPages() else null }
+    if (own == null) {
+        AgentListScreens(context, host.openPages ?: return, onList = true)
+        return
+    }
+    DisposableEffect(own) { onDispose(own::closeAll) }
+    val row = own.row
+    // The conversations lie over the list, which stays as it was left under them.
+    val motion = MaterialTheme.motionScheme
+    val over by animateFloatAsState(if (row.shown) 1f else 0f, motion.defaultSpatialSpec(), label = "agent row")
+    val place = LocalOpenPlace.current
+    var form by remember(request) { mutableStateOf(false) }
+    fun press(key: OpenKey): Boolean = row.press(key) || when (key) {
+        OpenKey.Action.CLOSE -> row.current?.takeIf { row.shown }?.let(row::close) != null
+        OpenKey.Action.NEW_SESSION -> context.canStart.also { if (it) form = true }
+        OpenKey.Action.NEW_TERMINAL -> host.openTerminal?.invoke(null) != null
+        else -> false
+    }
+    OpenLayer(visible = over < 1f, place = place.copy(shown = place.shown && !row.shown)) {
+        AgentListScreens(context, own, onList = !row.shown)
+    }
+    val direction = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    val newSession = stringResource(R.string.agent_new_session)
+    val terminal = stringResource(R.string.agent_open_terminal)
+    OpenRowHost(
+        row = row,
+        visible = over > 0f,
+        shown = place.shown && !form,
+        modifier = Modifier.onPreviewKeyEvent { event ->
+            event.type == KeyEventType.KeyDown && !form && OpenKeys.of(event.nativeKeyEvent, inTerminal = false)?.let(::press) == true
+        }.graphicsLayer {
+            alpha = over.coerceIn(0f, 1f)
+            translationX = (1f - over) * size.width / 4 * direction
+        },
+        newItems = {
+            listOfNotNull(
+                OpenNew(newSession, Icons.Outlined.Edit, listOf(OpenNew.Choice(home.kind.displayName, mark = OpenMark.Agent(home.kind)) { form = true }))
+                    .takeIf { context.canStart },
+                host.openTerminal?.let { open ->
+                    OpenNew(terminal, Icons.Outlined.Terminal, listOf(OpenNew.Choice(remote.host.name) { open(null) }))
+                },
+            )
+        },
+        onBack = own::back,
+        onClose = row::close,
+    )
+    if (form) {
+        AgentNewSessionForm(context, own, from = null) { form = false }
+    }
+}
 
-    fun push(page: AgentPage) { stack = stack + page }
+/** The row an agent's screens keep for themselves, in an app that keeps none for them. */
+private class OwnPages : OpenPages {
+    val row = OpenRow()
+    override val pages: List<OpenPage> get() = row.pages
+
+    override fun show(page: OpenPage, from: OpenPage?) {
+        if (page !in row.pages) {
+            page.openedFrom = from
+            row.insert(page, from)
+        }
+        row.select(page)
+    }
+
+    override fun back(page: OpenPage) {
+        val origin = page.openedFrom?.takeIf { it in row.pages }
+        if (origin != null) row.select(origin) else row.hide()
+        if (page.isOver()) row.close(page)
+    }
+
+    fun closeAll() = row.pages.toList().forEach(row::close)
+}
+
+/**
+ * New Session by itself over whatever shows, for the New menus of what is open: the folders the
+ * agent worked in are read while it is up. Its conversation opens in the app's [AgentAppHost.openPages].
+ */
+@Composable
+fun AgentNewSession(home: AgentHome, remote: AgentRemote, host: AgentAppHost, from: OpenPage?, onClose: () -> Unit) {
+    val pages = host.openPages ?: return
+    val context = remember(home, remote) { AgentContext(home, remote, host) }
+    AgentScreens(host) { AgentNewSessionForm(context, pages, from, onClose) }
+}
+
+@Composable
+private fun AgentNewSessionForm(context: AgentContext, pages: OpenPages, from: OpenPage?, onClose: () -> Unit) {
+    var projects by remember { mutableStateOf(emptyList<AgentProject>()) }
+    LaunchedEffect(context) {
+        val found = withContext(Dispatchers.IO) { runCatching { context.remote.sessions(context.home, context.knownSessions) } }
+        projects = AgentSessionScan.projects(found.getOrDefault(emptyList())).filter { it.cwd != null }
+    }
+    BackHandler(onBack = onClose)
+    Surface(Modifier.fillMaxSize().testTag("xfiles_agent_new_form"), color = MaterialTheme.colorScheme.surface) {
+        Box(Modifier.agentScreenInsets()) {
+            AgentNewSessionScreen(context, projects, selected = null, onCancel = onClose) { agent, prompt, tappedAt ->
+                context.openStarted(pages, AgentPage.Session(null, agent, prompt, startedAtMs = tappedAt), from)
+                onClose()
+            }
+        }
+    }
+}
+
+/** An agent's list and the screens pushed over it. Its conversations open in [pages]. */
+@Composable
+private fun AgentListScreens(
+    context: AgentContext,
+    pages: OpenPages,
+    /** The list is what the person looks at, and not one of its conversations. */
+    onList: Boolean,
+) {
+    val home = context.home
+    val remote = context.remote
+    val host = context.app
+    val from = LocalOpenPage.current
+    val shown = LocalOpenPlace.current.shown && onList
+    var stack by remember(context) { mutableStateOf(listOf<AgentPage>(AgentPage.Home)) }
+    var sessions by remember(context) { mutableStateOf<List<AgentSession>?>(null) }
+    var loadError by remember(context) { mutableStateOf<String?>(null) }
+    var reload by remember(context) { mutableIntStateOf(0) }
+    // Kept here, above the pages: coming back from a pushed screen lands on the tab it was opened from.
+    var tab by remember(context) { mutableStateOf(HomeTab.SESSIONS) }
+    // Counts and current values for the Setup rows, in one exec; read again on every return to Setup.
+    var setup by remember(context) { mutableStateOf<AgentSetupSummary?>(null) }
+    // Sessions shown in the list, a page at a time; their titles are read as they come into view.
+    var shownSessions by remember(context) { mutableIntStateOf(SESSIONS_PAGE) }
+    val search = remember(context) { SessionSearch() }
+
+    fun push(page: AgentPage) {
+        if (page is AgentPage.Session) context.open(pages, page, from) else stack = stack + page
+    }
     fun pop() { if (stack.size > 1) stack = stack.dropLast(1) else host.close() }
     SideEffect { context.push = ::push }
 
     val scope = rememberCoroutineScope()
-    remember(request) {
+    remember(context) {
         AgentDetailLoader(context, scope) { loaded -> sessions = sessions?.let { AgentDetailLoader.merge(loaded, it) } }
             .also { context.details = it }
     }
 
-    // The list is read again whenever a pushed screen is left: titles and times may have changed.
-    LaunchedEffect(request, reload, stack.size) {
-        if (stack.size > 2) return@LaunchedEffect
+    // The list is read again whenever a pushed screen or a conversation is left: titles and times may have changed.
+    LaunchedEffect(context, reload, stack.size, shown) {
+        if (stack.size > 2 || !shown) return@LaunchedEffect
         val known = context.knownSessions
         val result = withContext(Dispatchers.IO) { runCatching { remote.sessions(home, known) } }
         result.onSuccess { context.remember(it); sessions = it; loadError = null }
             .onFailure { if (sessions == null) loadError = it.message ?: it.toString() }
     }
 
-    LaunchedEffect(tab, stack.size) {
-        if (tab != HomeTab.SETUP || stack.size != 1) return@LaunchedEffect
+    LaunchedEffect(tab, stack.size, shown) {
+        if (tab != HomeTab.SETUP || stack.size != 1 || !shown) return@LaunchedEffect
         val summary = withContext(Dispatchers.IO) {
             runCatching { AgentSetupSummary.parse(remote.run(AgentSetupSummary.command(home), timeoutSeconds = 30)) }.getOrNull()
         }
@@ -509,27 +671,18 @@ private fun AgentAppScreen(home: AgentHome, remote: AgentRemote, host: AgentAppH
         AgentSessionScan.projects(sessions.orEmpty()).associate { AgentPath.lastComponent(it.key) to it.name }
     }
 
-    BackHandler { pop() }
+    // In a tab the list is not left by Back: the tab's own × closes it.
+    BackHandler(stack.size > 1 || !LocalOpenPlace.current.isTab) { pop() }
 
-    // The background covers the whole screen, the browser underneath included.
-    // Every page keeps clear of the keyboard and the side navigation bar here;
-    // each draws under the gesture bar itself, its bars floating over its content.
-    Surface(
-        Modifier.fillMaxSize().semantics { testTagsAsResourceId = true },
-        color = MaterialTheme.colorScheme.surface,
-    ) {
+    Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = stack,
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-                .imePadding(),
-            // One composition per page: after a /new the page is replaced by another session's, with nothing carried over.
+            modifier = Modifier.fillMaxSize().agentScreenInsets(),
             contentKey = { it.last() },
             transitionSpec = pageMotion { it.size },
             label = "agent page",
-        ) { pages ->
-            when (val page = pages.last()) {
+        ) { screens ->
+            when (val page = screens.last()) {
                 AgentPage.Home -> AgentHome(
                     context = context,
                     sessions = sessions,
@@ -545,19 +698,8 @@ private fun AgentAppScreen(home: AgentHome, remote: AgentRemote, host: AgentAppH
                     onNewSession = { push(AgentPage.NewSession(it)) },
                     onClose = { host.close() },
                 )
-                // Keyed: after a /new the page is replaced by another session's, with nothing carried over.
-                is AgentPage.Session -> key(page) {
-                    AgentSessionScreen(
-                        context, page.session, page.agent, page.startedWith,
-                        clearedFrom = page.clearedFrom,
-                        newConversationAtMs = page.newConversationAtMs,
-                        find = page.find,
-                        startedAtMs = page.startedAtMs,
-                        onBack = ::pop,
-                        // Only while it is the page shown: one on its way out replaces nothing.
-                        onReplace = { next -> if (stack.lastOrNull() == page) stack = stack.dropLast(1) + next },
-                    )
-                }
+                // Never on the stack: `push` opens it as a page of its own.
+                is AgentPage.Session -> Unit
                 is AgentPage.Project -> AgentProjectScreen(
                     context = context,
                     project = AgentSessionScan.projects(sessions.orEmpty()).firstOrNull { it.key == page.key },
@@ -571,13 +713,10 @@ private fun AgentAppScreen(home: AgentHome, remote: AgentRemote, host: AgentAppH
                     selected = page.project,
                     onCancel = ::pop,
                     onStarted = { agent, prompt, tappedAt ->
-                        // A tab was just opened: a good moment to close the idle ones.
-                        scope.launch(Dispatchers.IO) { context.closeIdleTabs(setOf(agent.id), force = true) }
+                        context.openStarted(pages, AgentPage.Session(null, agent, prompt, startedAtMs = tappedAt), from)
                         reload++
-                        // The session takes the form's place: Back from it goes where New Session was opened.
-                        if (stack.lastOrNull() == page) {
-                            stack = stack.dropLast(1) + AgentPage.Session(null, agent, prompt, startedAtMs = tappedAt)
-                        }
+                        // The conversation takes the form's place: Back from it goes where New Session was opened.
+                        if (stack.lastOrNull() == page) stack = stack.dropLast(1)
                     },
                 )
                 AgentPage.Permissions -> AgentPermissionsScreen(context, onBack = ::pop)
@@ -631,8 +770,10 @@ private fun AgentHome(
     var asking by remember { mutableStateOf(emptySet<String>()) }
     var menu by remember { mutableStateOf(false) }
 
-    // Who is working or waiting, from Herdr (or Rex), while this screen is up.
-    LaunchedEffect(context) {
+    val place = LocalOpenPlace.current
+    // Who is working or waiting, from Herdr (or Rex), while the person looks at this screen.
+    LaunchedEffect(context, place.shown) {
+        if (!place.shown) return@LaunchedEffect
         var polls = 0
         while (true) {
             if (!context.remote.liveAllowed) {
@@ -682,7 +823,7 @@ private fun AgentHome(
     AgentFloatingScaffold(
         topBar = { scrollBehavior ->
             // The bar, the large title and the search field collapse as one, under the status-bar strip.
-            CollapsingTopBar(scrollBehavior) {
+            CollapsingTopBar(scrollBehavior, Modifier.openSwipe(place.slide)) {
                 TopAppBar(
                     windowInsets = TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal),
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -691,13 +832,16 @@ private fun AgentHome(
                     ),
                     // The large title follows under the bar.
                     title = {},
+                    // A tab has its own ×.
                     navigationIcon = {
-                        TooltipIconButton(
-                            stringResource(R.string.agent_close),
-                            Icons.Outlined.Close,
-                            modifier = Modifier.testTag("xfiles_agent_close"),
-                            onClick = onClose,
-                        )
+                        if (!place.isTab) {
+                            TooltipIconButton(
+                                stringResource(R.string.agent_close),
+                                Icons.Outlined.Close,
+                                modifier = Modifier.testTag("xfiles_agent_close"),
+                                onClick = onClose,
+                            )
+                        }
                     },
                     actions = {
                         // Only what the app around the screens offers: without a browser or a terminal, no menu.

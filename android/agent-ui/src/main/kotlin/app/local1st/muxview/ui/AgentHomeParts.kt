@@ -319,8 +319,9 @@ private val WorkingShapes = LoadingIndicatorDefaults.IndeterminateIndicatorPolyg
 @Composable
 private fun WorkingBadge() {
     var round by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        while (true) {
+    val shown = LocalOpenPlace.current.shown
+    LaunchedEffect(shown) {
+        while (shown) {
             withFrameMillis { }
             val now = SystemClock.uptimeMillis()
             round = (now % WorkingRoundMillis) / WorkingRoundMillis.toFloat()

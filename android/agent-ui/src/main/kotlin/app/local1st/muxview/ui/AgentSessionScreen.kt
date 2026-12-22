@@ -62,7 +62,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -71,6 +70,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
@@ -229,7 +231,7 @@ private class CodexStep(val picker: CodexScreens.Picker, val shown: List<String>
  */
 private class SavesQuestion(val file: String, val keys: String, val go: () -> Unit)
 
-/** Session screens on screen now (main thread): one that replaced the screen being left is not a calm moment. */
+/** Conversations in view now (main thread): one that took the place of the one being left is not a calm moment. */
 private object AgentSessionScreens {
     var shown = 0
 }
@@ -252,17 +254,20 @@ private fun sameText(logged: String, typed: String): Boolean {
 @Composable
 internal fun AgentSessionScreen(
     context: AgentContext,
-    initialSession: AgentSession?,
-    initialAgent: HerdrAgent?,
-    startedWith: String?,
-    clearedFrom: String? = null,
-    newConversationAtMs: Long? = null,
-    find: String? = null,
-    /** Started from New Session: when Start was tapped (ms). */
-    startedAtMs: Long? = null,
+    /** What the page around it knows of the conversation it shows. */
+    known: SessionPage,
+    args: AgentPage.Session,
     onBack: () -> Unit,
-    onReplace: (AgentPage) -> Unit = {},
+    onReplace: (AgentPage.Session) -> Unit = {},
 ) {
+    val initialSession = args.session
+    val initialAgent = args.agent
+    val startedWith = args.startedWith
+    val clearedFrom = args.clearedFrom
+    val newConversationAtMs = args.newConversationAtMs
+    val startedAtMs = args.startedAtMs
+    val place = LocalOpenPlace.current
+    val openPage = LocalOpenPage.current
     val scope = rememberCoroutineScope()
     // After a /new Herdr may go on naming the conversation before it for the pane.
     val cleared = remember { clearedFrom?.lowercase() }
@@ -348,18 +353,24 @@ internal fun AgentSessionScreen(
     var sideQuestion by remember { mutableStateOf<ClaudeScreens.SideQuestion?>(null) }
     // The side question's copy key shows ✓ for a moment once it has copied.
     var copiedAt by remember { mutableStateOf(0L) }
-    // Leaving after a turn sent from here ended with its answer is a calm moment for the
-    // store's rating card: not while the agent waits at a question, and not when another
-    // conversation took this one's place (after a /new).
+    // Going back to a list or the files after a turn sent from here ended with its answer is a
+    // calm moment for the store's rating card: not while the agent waits at a question, and not
+    // when another conversation took this one's place.
     val hostActivity = LocalActivity.current
-    DisposableEffect(Unit) {
-        AgentSessionScreens.shown++
-        onDispose {
-            AgentSessionScreens.shown--
-            if (hostActivity != null && turnsFinished > 0 && agent?.status != HerdrAgentStatus.BLOCKED && dialogText.isEmpty()) {
+    // The conversation stays open: only a turn since the last time counts.
+    var turnsLeftWith by remember { mutableIntStateOf(0) }
+    DisposableEffect(place.shown) {
+        if (place.shown) AgentSessionScreens.shown++
+        onDispose { if (place.shown) AgentSessionScreens.shown-- }
+    }
+    DisposableEffect(openPage, hostActivity) {
+        openPage?.onLeft = {
+            if (hostActivity != null && turnsFinished > turnsLeftWith && agent?.status != HerdrAgentStatus.BLOCKED && dialogText.isEmpty()) {
+                turnsLeftWith = turnsFinished
                 context.app.sessionLeft(hostActivity) { AgentSessionScreens.shown == 0 }
             }
         }
+        onDispose { openPage?.onLeft = {} }
     }
     // The session the unsent text is kept under: as opened, so it is found again.
     val draftKey = remember { initialSession?.id ?: initialAgent?.sessionId?.lowercase() ?: initialAgent?.id }
@@ -463,7 +474,12 @@ internal fun AgentSessionScreen(
     // Find's reads that came while a read for scrolling ran; they go once it ends.
     val earlierWaiters = remember { ArrayList<() -> Unit>() }
     // Text to find once the conversation shows: the session was opened from a search.
-    var findOnOpen by remember { mutableStateOf(find) }
+    var findOnOpen by remember { mutableStateOf(args.find) }
+    // The list asked for this conversation again, for other words.
+    LaunchedEffect(known.find) {
+        findOnOpen = known.find ?: return@LaunchedEffect
+        known.find = null
+    }
     // Herdr's session hook would tie this terminal to its log.
     var offersHook by remember { mutableStateOf(false) }
     var installingLink by remember { mutableStateOf(false) }
@@ -634,8 +650,11 @@ internal fun AgentSessionScreen(
         }
     }
 
-    LaunchedEffect(pollNow) {
-        while (true) {
+    // Out of sight the conversation is not looked at (OpenPagesFollower keeps its mark), except
+    // until the message its agent was started for has gone: that waits for the agent's prompt.
+    val looks = place.shown || firstMessage != null
+    LaunchedEffect(pollNow, looks) {
+        while (looks) {
             runCatching { poll() }
             delay(2_000)
         }
@@ -1418,7 +1437,7 @@ internal fun AgentSessionScreen(
     }
 
     // The session was opened from a search: Find runs on its words once the conversation shows.
-    LaunchedEffect(showsTranscript) {
+    LaunchedEffect(showsTranscript, findOnOpen) {
         val query = findOnOpen ?: return@LaunchedEffect
         if (!showsTranscript) return@LaunchedEffect
         findOnOpen = null
@@ -1637,12 +1656,19 @@ internal fun AgentSessionScreen(
         runs.mode?.let { modeTitle(it) },
     ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
     val status = agent?.status
+    if (openPage != null && known.args === args) {
+        TellPage(openPage, session, agent, asks = dialogText.isNotEmpty(), context)
+        SideEffect {
+            known.sessionId = session?.id ?: agent?.sessionId?.lowercase()?.takeIf { it != cleared } ?: followedId ?: discoveredId
+            known.agentId = agent?.id
+        }
+    }
     // While the agent works, the transcript ends in a line saying so and for
     // how long, as Claude Code's own does. Timed from the latest message.
     val working = status == HerdrAgentStatus.WORKING
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(working) {
-        while (working) {
+    LaunchedEffect(working, place.shown) {
+        while (working && place.shown) {
             now = System.currentTimeMillis()
             delay(1_000)
         }
@@ -1673,7 +1699,7 @@ internal fun AgentSessionScreen(
     val statusWords = status?.let { statusLabel(it).first }
     var announced by remember { mutableStateOf(status) }
     LaunchedEffect(status) {
-        if (status != announced && announced != null && statusWords != null) view.announceForAccessibility(statusWords)
+        if (place.shown && status != announced && announced != null && statusWords != null) view.announceForAccessibility(statusWords)
         announced = status
     }
     // Claude Code's side-question panel takes its box's place, as a dialog does; its
@@ -1684,7 +1710,8 @@ internal fun AgentSessionScreen(
     val canContinue = agent == null && session?.cwd != null && context.canStart
     val resumes = resumesOnSend()
 
-    if (askingLink) {
+    // Dialogs are windows of their own: one that comes up for a page out of sight waits for it.
+    if (place.shown && askingLink) {
         // The whole conversation needs Herdr's hook, which changes the agent's own
         // settings on the server. Nothing is written before the person has read what
         // changes and said yes.
@@ -1766,16 +1793,16 @@ internal fun AgentSessionScreen(
         )
     }
 
-    switchQuestion?.let { pending ->
+    if (place.shown) switchQuestion?.let { pending ->
         AgentSwitchQuestionDialog(pending.question) { index -> answerSwitch(pending, index) }
     }
-    codexStep?.let { step ->
+    if (place.shown) codexStep?.let { step ->
         AgentCodexStepDialog(step.picker, onPick = { row -> pickCodex(step, row) }, onCancel = ::closeCodexPickerHere)
     }
-    liveStep?.let { step ->
+    if (place.shown) liveStep?.let { step ->
         AgentLiveStepDialog(step, onPick = { row -> pickLive(step, row) }, onCancel = ::closeLivePickerHere)
     }
-    savesQuestion?.let { question ->
+    if (place.shown) savesQuestion?.let { question ->
         AgentSwitchSavesDialog(
             kind = context.kind,
             file = question.file,
@@ -1789,7 +1816,7 @@ internal fun AgentSessionScreen(
             onCancel = { savesQuestion = null },
         )
     }
-    bypassOffer?.let { (sessionId, options) ->
+    if (place.shown) bypassOffer?.let { (sessionId, options) ->
         val command = (listOf(AgentKind.CLAUDE.binaryName) + HerdrCLI.agentArguments(AgentKind.CLAUDE, sessionId, options))
             .joinToString(" ")
         AgentBypassRestartDialog(
@@ -1799,7 +1826,7 @@ internal fun AgentSessionScreen(
             onCancel = { bypassOffer = null },
         )
     }
-    if (bypassNeedsStart) AgentBypassNeedsStartDialog { bypassNeedsStart = false }
+    if (place.shown && bypassNeedsStart) AgentBypassNeedsStartDialog { bypassNeedsStart = false }
     BackHandler(enabled = finding) { endFind() }
 
     // The list follows the word the cursor is in, while the box has the focus.
@@ -1842,6 +1869,8 @@ internal fun AgentSessionScreen(
         },
         topBar = { scrollBehavior -> FloatingTopAppBar(
             scrollBehavior = scrollBehavior,
+            modifier = Modifier.openSwipe(place.slide),
+            foot = { OpenPageFoot() },
             title = {
                 val live = agent
                 if (live == null) {
@@ -1862,7 +1891,8 @@ internal fun AgentSessionScreen(
                     )
                 }
             },
-            navigationIcon = { AgentBackButton(onBack) },
+            // A tab has its own × and the way to the others.
+            navigationIcon = { if (!place.isTab) AgentBackButton(onBack) },
             actions = {
                 // Permissions, Model and Effort of the running session, as at the desk.
                 val liveControls = agent != null && context.kind == AgentKind.CLAUDE
@@ -2111,6 +2141,10 @@ internal fun AgentSessionScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
+                    // Where the box is empty, or its keyboard away, a sideways drag moves between
+                    // the open pages; with words in it, it moves the cursor.
+                    .openSwipe(place.slide) { !finding && !(fieldFocused && message.isNotEmpty()) }
+                    .onGloballyPositioned { if (composerShows) openPage?.barTop = it.positionInRoot().y }
                     .then(
                         if (composerShows) {
                             Modifier
@@ -2921,6 +2955,7 @@ private val SPINNER_SIZE = 15.sp
  */
 @Composable
 private fun RowScope.SpinnerMark(kind: AgentKind, words: TextStyle) {
+    val shown = LocalOpenPlace.current.shown
     val frames = when (kind) {
         AgentKind.CLAUDE -> CLAUDE_SPINNER
         AgentKind.CODEX -> CODEX_SPINNER
@@ -2928,13 +2963,13 @@ private fun RowScope.SpinnerMark(kind: AgentKind, words: TextStyle) {
         AgentKind.AGY -> AGY_SPINNER
     }
     var frame by remember(kind) { mutableIntStateOf(0) }
-    LaunchedEffect(kind) {
+    LaunchedEffect(kind, shown) {
         val interval = when (kind) {
             AgentKind.CLAUDE -> 120L
             AgentKind.CODEX -> 600L
             AgentKind.GROK, AgentKind.AGY -> 80L
         }
-        while (true) {
+        while (shown) {
             delay(interval)
             // None while nothing draws, as in the background.
             withFrameMillis { }

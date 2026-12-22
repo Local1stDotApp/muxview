@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -112,6 +113,8 @@ internal fun FloatingTopAppBar(
     subtitle: (@Composable () -> Unit)? = null,
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
+    /** Under the title, down to the bar's foot. */
+    foot: @Composable () -> Unit = { Spacer(Modifier.height(TopBarFootPadding)) },
 ) {
     // Its own insets and colours belong to the CollapsingTopBar around it.
     val insets = TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal)
@@ -138,9 +141,15 @@ internal fun FloatingTopAppBar(
                 colors = colors,
             )
         }
-        Spacer(Modifier.height(TopBarFootPadding))
+        foot()
     }
 }
+
+/** Clear of the status bar, and of what the app floats over the page's top, as a pane's tabs ([OpenPlace.topRoom]). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun floatingBarInsets(): WindowInsets =
+    TopAppBarDefaults.windowInsets.add(WindowInsets(top = LocalOpenPlace.current.topRoom))
 
 /**
  * A top bar (a TopAppBar without its own insets and colours, plus any tabs or search field under
@@ -163,7 +172,7 @@ internal fun CollapsingTopBar(
     scrollBehavior: TopAppBarScrollBehavior,
     modifier: Modifier = Modifier,
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
-    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
+    windowInsets: WindowInsets = floatingBarInsets(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val page = colors.containerColor
@@ -220,7 +229,7 @@ internal fun CollapsingTopBar(
 internal fun BlurredTopBar(
     modifier: Modifier = Modifier,
     page: Color = TopAppBarDefaults.topAppBarColors().containerColor,
-    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
+    windowInsets: WindowInsets = floatingBarInsets(),
     bar: @Composable () -> Unit,
 ) {
     val strip = windowInsets.getTop(LocalDensity.current)

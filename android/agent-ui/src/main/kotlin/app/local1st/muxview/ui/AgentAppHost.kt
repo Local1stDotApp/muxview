@@ -34,6 +34,13 @@ interface AgentAppHost {
     /** Opens the app's terminal on this host, in Herdr's [session] when given. Null: no terminal. */
     val openTerminal: ((session: String?) -> Unit)? get() = null
 
+    /**
+     * Where the app keeps the conversations these screens open, beside its own
+     * terminals. Null: the screens keep a row of them for themselves, which
+     * lasts as long as they do.
+     */
+    val openPages: OpenPages? get() = null
+
     /** Shows how to install Herdr on this host. Null: the card says Herdr is missing, with no button. */
     val installHerdr: (() -> Unit)? get() = null
 
@@ -47,9 +54,9 @@ interface AgentAppHost {
     fun turnFinished() {}
 
     /**
-     * A session screen closed after a turn finished there, with no question
+     * The person left a conversation in which a turn finished, with no question
      * waiting: a calm moment, as for a store's rating card. [stillCalm] turns
-     * false once another session screen opens.
+     * false once another conversation shows.
      */
     fun sessionLeft(activity: Activity, stillCalm: () -> Boolean) {}
 }
