@@ -159,7 +159,7 @@
     <string name="agent_open_drag_hint">カードを左半分か右半分にドラッグすると、そこで開きます。</string>
     <string name="agent_open_key_next">次を表示</string>
     <string name="agent_open_key_previous">前を表示</string>
-    <string name="agent_open_key_waiting">入力待ちの次へ</string>
+    <string name="agent_open_key_waiting">次の入力待ちへ</string>
     <string name="agent_open_show_all">開いているものをすべて表示</string>
     <string name="agent_open_swipe_tip">バーを左右にスワイプすると、開いている %d 件を切り替えられます。</string>
     <string name="agent_open_terminal_on">%s のターミナル</string>
@@ -251,8 +251,8 @@
         <item quantity="other">%d 件のセッション</item>
     </plurals>
     <plurals name="agent_open_count">
-        <item quantity="one">%d 件</item>
-        <item quantity="other">%d 件</item>
+        <item quantity="one">%d 件が開いています</item>
+        <item quantity="other">%d 件が開いています</item>
     </plurals>
     <plurals name="agent_open_waiting">
         <item quantity="one">%d 件が入力待ち</item>

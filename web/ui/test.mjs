@@ -368,3 +368,37 @@ holdPage(false);
 stays(titleText, 0, 60, false, "let go: every drag is the browser's again");
 deepStrictEqual(Object.keys(touchHeard), [], "and nothing listens");
 console.log(`page hold: ${holdChecks + 1} checks pass`);
+
+// What is open: in opening order, one place each; closing one goes back to
+// the one shown before it; the next one waiting is found going around; a
+// session's new id keeps its place.
+const openBundle = await build({ entryPoints: ["src/core/open.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
+const keptOpen = new Map([["muxview.open", JSON.stringify([{ host: "h", kind: "claude", session: "kept", hostName: "studio", title: "Kept" }, { nonsense: true }])]]);
+globalThis.sessionStorage = { getItem: (key) => keptOpen.get(key) ?? null, setItem: (key, value) => keptOpen.set(key, String(value)) };
+const openRow = await import("data:text/javascript," + encodeURIComponent(openBundle.outputFiles[0].text));
+const openAt = (session, kind = "claude") => ({ host: "h", kind, session });
+const openIds = () => openRow.openSessions().map((one) => one.session);
+let openChecks = 0;
+const openIs = (actual, expected, about) => {
+  deepStrictEqual(actual, expected, about);
+  openChecks++;
+};
+openIs(openIds(), ["kept"], "kept for a reload, nonsense aside");
+for (const session of ["a", "b", "c"]) openRow.showing(openAt(session), "studio");
+openRow.showing(openAt("a"), "studio");
+openIs(openIds(), ["kept", "a", "b", "c"], "opening order, once each");
+openIs(openRow.alongOpen("h/claude/a", 1)?.session, "b", "the next");
+openIs(openRow.alongOpen("h/claude/c", 1), null, "nothing past the end");
+openIs(openRow.alongOpen("h/claude/c", 1, true)?.session, "kept", "around by key");
+openRow.markOpen("h", "claude", { sessions: { b: { live: "blocked" }, c: { live: "working" } } });
+openIs(openRow.openSessions().map((one) => one.state), [null, null, "waiting", "working"], "who waits, who works");
+openIs(openRow.nextWaiting("h/claude/c")?.session, "b", "the next waiting, around");
+openIs(openRow.nextWaiting("h/claude/b"), null, "none but itself");
+openRow.renameOpen("h", "claude", "b", "b2", true);
+openIs(openIds(), ["kept", "a", "b2", "c"], "a new id, the same place");
+openIs(openRow.closeOpen("h/claude/a")?.session, "c", "back to the one shown before");
+openIs(openRow.closeOpen("h/claude/c")?.session, "b2", "and before that");
+openIs(openRow.closeOpen("h/claude/b2")?.session, "kept", "else a neighbour");
+openIs(openRow.closeOpen("h/claude/kept"), null, "else nothing");
+openIs(JSON.parse(keptOpen.get("muxview.open")), [], "and nothing kept");
+console.log(`what is open: ${openChecks} checks pass`);

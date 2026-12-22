@@ -156,7 +156,7 @@
     <string name="agent_ok">OK</string>
     <string name="agent_open_its_terminal">Buka terminalnya</string>
     <string name="agent_open_terminal">Buka Terminal</string>
-    <string name="agent_open_drag_hint">Seret kartu ke paruh kiri atau kanan untuk membukanya di sana.</string>
+    <string name="agent_open_drag_hint">Seret kartu ke bagian kiri atau kanan untuk membukanya di sana.</string>
     <string name="agent_open_key_next">Tampilkan berikutnya</string>
     <string name="agent_open_key_previous">Tampilkan sebelumnya</string>
     <string name="agent_open_key_waiting">Berikutnya yang menunggu Anda</string>

@@ -155,7 +155,7 @@
 "agent_ok" = "Tamam";
 "agent_open_its_terminal" = "Terminalini aç";
 "agent_open_terminal" = "Terminali aç";
-"agent_open_drag_hint" = "Bir kartı orada açmak için sol ya da sağ yarıya sürükleyin.";
+"agent_open_drag_hint" = "Bir kartı ekranın sol ya da sağ yarısına sürükleyerek orada açın.";
 "agent_open_key_next" = "Sonrakini göster";
 "agent_open_key_previous" = "Öncekini göster";
 "agent_open_key_waiting" = "Sizi bekleyen sonraki";

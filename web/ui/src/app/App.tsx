@@ -20,6 +20,7 @@ import { AgentHomeScreen, AgentSidebar, ProjectScreen, useAgentInfo, useSideTop 
 import { SetupPageScreen } from "../screens/setup";
 import { NewSessionScreen } from "../screens/start";
 import { ConversationScreen } from "../screens/conversation";
+import { OpenOverview, OpenTabs, useOpen, useOpenKeys, useOpenLooks } from "../screens/open";
 
 const SIDEBAR_KEY = "muxview.sidebar";
 
@@ -81,6 +82,14 @@ export function App({ signedIn: initiallySignedIn }: { signedIn: boolean }) {
     return () => window.clearTimeout(timer);
   }, [sidebar]);
 
+  // Everything open, over the page; its tabs over a wide window's.
+  const several = useOpen().length > 1;
+  const [allShown, setAllShown] = useState(false);
+  const showAll = useCallback(() => setAllShown(true), []);
+  const hideAll = useCallback(() => setAllShown(false), []);
+  useOpenKeys(route, showAll);
+  useOpenLooks(route);
+
   const layout = useMemo<Layout>(
     () => ({
       wide,
@@ -90,8 +99,10 @@ export function App({ signedIn: initiallySignedIn }: { signedIn: boolean }) {
         const target = parseRoute(href);
         return isHome(target) && sameAgent(target, route);
       },
+      showAll,
+      tabs: wide && several ? <OpenTabs route={route} /> : null,
     }),
-    [wide, sidebar, toggleSidebar, route],
+    [wide, sidebar, toggleSidebar, route, showAll, several],
   );
 
   // A message about the screen before goes with it.
@@ -121,6 +132,7 @@ export function App({ signedIn: initiallySignedIn }: { signedIn: boolean }) {
           </div>
           <Toaster />
         </div>
+        <OpenOverview route={route} open={allShown} onClose={hideAll} />
         <LeaveGuard />
       </LayoutContext.Provider>
     </I18nProvider>

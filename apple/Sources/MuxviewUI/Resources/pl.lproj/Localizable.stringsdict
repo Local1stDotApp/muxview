@@ -88,9 +88,9 @@
 			<key>zero</key>
 			<string>%d otwartych</string>
 			<key>one</key>
-			<string>%d otwarta</string>
+			<string>%d otwarte</string>
 			<key>two</key>
-			<string>%d otwartych</string>
+			<string>%d otwarte</string>
 			<key>few</key>
 			<string>%d otwarte</string>
 			<key>many</key>
@@ -114,7 +114,7 @@
 			<key>one</key>
 			<string>%d czeka na ciebie</string>
 			<key>two</key>
-			<string>%d czeka na ciebie</string>
+			<string>%d czekają na ciebie</string>
 			<key>few</key>
 			<string>%d czekają na ciebie</string>
 			<key>many</key>

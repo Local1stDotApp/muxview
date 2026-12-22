@@ -35,7 +35,7 @@ public final class OpenRowViewController: UIViewController {
     private var tipView: OpenTipView?
 
     private var afterMove: (() -> Void)?
-    private lazy var slide = OpenSlide(view: view)
+    private let slide = OpenSlide()
     private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
 
     public init() {
@@ -50,6 +50,7 @@ public final class OpenRowViewController: UIViewController {
         view.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? .black : UIColor(red: 0.867, green: 0.839, blue: 0.792, alpha: 1) }
         view.accessibilityIdentifier = "open-row"
         view.clipsToBounds = true
+        slide.attach(to: view)
         slide.current = { [weak self] in self?.overview == nil ? self?.current : nil }
         slide.neighbour = { [weak self] page, step in self?.page(step, along: page) }
         slide.place = { [weak self] in self?.place($0) }
@@ -165,6 +166,7 @@ public final class OpenRowViewController: UIViewController {
         finishMove()
         guard let index = pages.firstIndex(where: { $0 === page }) else { return }
         let wasCurrent = current === page
+        if wasCurrent || pages.count <= 2 { hideTip(learned: false) }
         pages.remove(at: index)
         page.onChange = nil
         if wasCurrent {
@@ -348,9 +350,13 @@ public final class OpenRowViewController: UIViewController {
 
     // MARK: - The tip
 
-    /// Once, when a second thing is open: how to move between them.
+    /// Once, when a second thing is open: how to move between them. On a
+    /// page with a bar at its foot, which is what the tip is about; a terminal
+    /// showing only its keys, which page sideways themselves, waits for the next.
     private func showTipIfDue() {
-        guard tipView == nil, pages.count > 1, overview == nil, let tip, tip.isDue() else { return }
+        guard tipView == nil, pages.count > 1, overview == nil, let tip, tip.isDue(),
+              let bar = current?.bar(), bar.isDescendant(of: view)
+        else { return }
         let bubble = OpenTipView(count: pages.count)
         bubble.onClose = { [weak self] in self?.hideTip(learned: true) }
         bubble.translatesAutoresizingMaskIntoConstraints = false
@@ -359,7 +365,7 @@ public final class OpenRowViewController: UIViewController {
             bubble.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
             bubble.leadingAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24),
             bubble.widthAnchor.constraint(lessThanOrEqualToConstant: 380),
-            bubble.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -72),
+            bubble.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -12),
         ])
         tipView = bubble
         tip.shown()

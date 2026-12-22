@@ -101,7 +101,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// Floats over the conversation's end, iOS 26 style: no bar behind it.
     /// The conversation runs under it to the screen's bottom edge, its end
     /// held clear by an inset, and blurs where it passes underneath.
-    private let floatingBar = UIView()
+    let floatingBar = UIView()
     private let bottomStack = UIStackView()
     /// Over the floating controls at their trailing edge, the jump to the
     /// end, once the reader scrolled up a little way: only a jump they
@@ -483,6 +483,13 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         if point.y < view.safeAreaInsets.top { return true }
         guard !(field.isFirstResponder && field.hasText), !finding, !floatingBar.isHidden else { return false }
         return point.y > view.convert(floatingBar.bounds, from: floatingBar).minY - 6
+    }
+
+    /// Where the last row in view ends, down the page's screen.
+    var contentEnd: CGFloat? {
+        guard let scroll = transcriptView?.scrollView, let page = navigationController?.view ?? viewIfLoaded else { return nil }
+        let words = scroll.convert(CGPoint(x: 0, y: scroll.contentSize.height), to: page).y + 12
+        return floatingBar.isHidden ? words : min(words, page.convert(floatingBar.bounds, from: floatingBar).minY)
     }
 
     /// The keyboard goes to the message field.

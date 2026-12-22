@@ -254,12 +254,14 @@
         <item quantity="other">%d sesji</item>
     </plurals>
     <plurals name="agent_open_count">
-        <item quantity="one">%d otwarta</item>
+        <item quantity="one">%d otwarte</item>
+        <item quantity="two">%d otwarte</item>
         <item quantity="few">%d otwarte</item>
         <item quantity="other">%d otwartych</item>
     </plurals>
     <plurals name="agent_open_waiting">
         <item quantity="one">%d czeka na ciebie</item>
+        <item quantity="two">%d czekają na ciebie</item>
         <item quantity="few">%d czekają na ciebie</item>
         <item quantity="other">%d czeka na ciebie</item>
     </plurals>

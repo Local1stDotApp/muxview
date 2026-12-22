@@ -156,7 +156,7 @@
     <string name="agent_ok">Tamam</string>
     <string name="agent_open_its_terminal">Terminalini aç</string>
     <string name="agent_open_terminal">Terminali aç</string>
-    <string name="agent_open_drag_hint">Bir kartı orada açmak için sol ya da sağ yarıya sürükleyin.</string>
+    <string name="agent_open_drag_hint">Bir kartı ekranın sol ya da sağ yarısına sürükleyerek orada açın.</string>
     <string name="agent_open_key_next">Sonrakini göster</string>
     <string name="agent_open_key_previous">Öncekini göster</string>
     <string name="agent_open_key_waiting">Sizi bekleyen sonraki</string>
@@ -255,7 +255,7 @@
         <item quantity="other">%d açık</item>
     </plurals>
     <plurals name="agent_open_waiting">
-        <item quantity="one">%d sizi bekliyor</item>
-        <item quantity="other">%d sizi bekliyor</item>
+        <item quantity="one">%d öğe sizi bekliyor</item>
+        <item quantity="other">%d öğe sizi bekliyor</item>
     </plurals>
 </resources>

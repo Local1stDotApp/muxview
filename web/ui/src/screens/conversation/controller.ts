@@ -16,6 +16,7 @@ import { replaceAddress, replaceWith } from "../../core/nav";
 import { savedOptions } from "../../core/options";
 import { createSwitcher } from "../../core/switcher";
 import type { Switcher } from "../../core/switcher";
+import { describeOpen, openKey, renameOpen, stateOf } from "../../core/open";
 import { message, toast } from "../../core/toast";
 import { agentHref } from "../../app/router";
 import { holdBar, scrollPage } from "../../ui/bar-follow";
@@ -157,7 +158,10 @@ export class ConversationController {
   private glideFrame = 0;
 
   private source: EventSource | null = null;
-  private closed = false;
+  /** Not on screen: nothing is followed, and nothing it still waits for is drawn. */
+  private closed = true;
+  /** Where the reader was when it left the screen, measured from the foot; null at the end. */
+  private leftAt: number | null = null;
   private version = 0;
   private readonly listeners = new Set<() => void>();
   private readonly cleanups: (() => void)[] = [];
@@ -231,7 +235,7 @@ export class ConversationController {
         start: () => this.finder.start(),
       },
     });
-    this.cleanups.push(this.switcher.subscribe(() => this.changed()));
+    this.switcher.subscribe(() => this.changed());
   }
 
   // ---- For the page ----
@@ -247,6 +251,16 @@ export class ConversationController {
     if (this.closed) return;
     this.version++;
     this.listeners.forEach((listener) => listener());
+  }
+
+  /** Its place among what is open: a terminal started here goes on under its session's id. */
+  get openKey(): string {
+    return openKey({ host: this.hostId, kind: this.kind, session: this.draftId });
+  }
+
+  /** Opened again from a search: Find shows its words. */
+  findWords(words: string | null): void {
+    if (words?.trim()) this.pendingFind = words;
   }
 
   /** What the page drew: the elements it placed. */
@@ -320,12 +334,16 @@ export class ConversationController {
       const hello = data<{ stream: string; host?: string }>(event);
       this.streamId = hello.stream;
       this.hostName = hello.host ?? this.hostId;
+      describeOpen(this.openKey, { hostName: this.hostName });
       this.changed();
+      // Typed while the stream was coming back.
+      void this.pump();
     });
     source.addEventListener("session", (event) => {
       const id = data<{ id: string }>(event).id;
       // The terminal started here has its session now: the address names it, and its draft goes there.
       moveDraft(this.hostId, this.kind, this.draftId, id);
+      renameOpen(this.hostId, this.kind, this.draftId, id, true);
       this.draftId = id;
       replaceAddress(`${agentHref(this.hostId, this.kind)}/${encodeURIComponent(id)}`);
     });
@@ -335,6 +353,8 @@ export class ConversationController {
       // this one's place, as in the apps, and this one stays in the list.
       // What was typed since goes along, as the apps keep their box.
       moveDraft(this.hostId, this.kind, this.draftId, id);
+      renameOpen(this.hostId, this.kind, this.draftId, id, false);
+      this.over = true;
       replaceWith(`${agentHref(this.hostId, this.kind)}/${encodeURIComponent(id)}`);
     });
     source.addEventListener("transcript", (event) => this.applyTranscript(data<TranscriptEvent>(event)));
@@ -431,7 +451,7 @@ export class ConversationController {
     this.head = event.head;
     this.problem = null;
     this.switcher.pageChanged();
-    document.title = `${this.head.title ?? t("agent_web_conversation")} · Muxview`;
+    this.nameThePage();
     this.outbox = this.head.outbox ?? [];
     this.seenRev = Math.max(this.seenRev, this.head.rev ?? 0);
     // The stream holds them now, or they are in the log already.
@@ -439,6 +459,11 @@ export class ConversationController {
     this.local = this.local.filter((entry) => !held.has(entry.nonce) && !(entry.rev !== undefined && entry.rev <= this.seenRev));
     if (event.reset || event.from === 0) this.armEarlier();
     this.changed();
+  }
+
+  private nameThePage(): void {
+    document.title = `${this.head?.title ?? t("agent_web_conversation")} · Muxview`;
+    describeOpen(this.openKey, { title: this.head?.title ?? null });
   }
 
   /** After the page drew what changed: the reader's place, Find's marks, and Find for a session opened from a search. */
@@ -465,6 +490,7 @@ export class ConversationController {
 
   private applyLive(next: Live): void {
     this.live = next;
+    describeOpen(this.openKey, { state: this.running() ? stateOf(next.dialog ? "blocked" : next.status) : null });
     if (this.answering && this.answered !== null && next.dialog?.text !== this.answered) this.answerSettled();
     this.workingAt = performance.now();
     const running = this.running();
@@ -541,15 +567,18 @@ export class ConversationController {
   }
 
   private async pump(): Promise<void> {
-    if (this.sending || this.held) return;
+    // Until the stream is there, a message has nowhere to be on its way in.
+    if (this.sending || this.held || !this.streamId) return;
     this.sending = true;
     try {
       while (this.queue.length > 0 && !this.closed && !this.held) {
         const entry = this.queue[0];
+        const stream: string | null = this.streamId;
         try {
-          const reply = await api<{ rev?: number | null }>("POST", `${this.base}/send`, { text: entry.text, stream: this.streamId, nonce: entry.nonce });
+          const reply = await api<{ rev?: number | null }>("POST", `${this.base}/send`, { text: entry.text, stream, nonce: entry.nonce });
           this.queue.shift();
-          if (reply.rev == null || reply.rev <= this.seenRev) this.local = this.local.filter((typed) => typed !== entry);
+          // Sent on a stream left meanwhile: the agent has it, and the one now knows nothing of its counts.
+          if (stream !== this.streamId || reply.rev == null || reply.rev <= this.seenRev) this.local = this.local.filter((typed) => typed !== entry);
           else entry.rev = reply.rev;
         } catch (error) {
           const code = error instanceof ApiError ? error.code : undefined;
@@ -564,7 +593,11 @@ export class ConversationController {
           const unsent = this.queue.splice(0);
           this.local = this.local.filter((typed) => !unsent.includes(typed));
           const back = unsent.map((typed) => typed.text).join("\n");
-          if (this.field) {
+          if (this.closed) {
+            // The page has gone on to another conversation: it waits in this one's box.
+            const kept = this.initialDraft();
+            this.saveDraft(kept.trim() ? `${back}\n${kept}` : back);
+          } else if (this.field) {
             this.field.value = this.field.value.trim() ? `${back}\n${this.field.value}` : back;
             this.onEdited();
           }
@@ -1131,8 +1164,16 @@ export class ConversationController {
     this.place();
   }
 
-  /** Starts following: the stream, the scroll, the keyboard. */
+  /** Another conversation took this one's place (a /new): it isn't kept. */
+  over = false;
+
+  /**
+   * Starts following: the stream, the scroll, the keyboard. A conversation
+   * that was left open shows as it was, and catches up as its stream comes.
+   */
   start(): void {
+    this.closed = false;
+    if (this.head) this.nameThePage();
     const firstText = takeFirst(`${this.hostId}/${this.kind}/${this.sessionId}`);
     if (firstText) {
       this.first = { nonce: nonce(), text: firstText };
@@ -1182,15 +1223,44 @@ export class ConversationController {
     this.cleanups.push(() => window.removeEventListener("keydown", onKey));
   }
 
-  close(): void {
+  /** Before the page goes: where the reader was. */
+  leave(): void {
+    this.leftAt = this.follow || !this.head ? null : this.scrollHeight() - this.top();
+  }
+
+  /** Off the screen, still open: it follows nothing until it shows again, and keeps what was read. */
+  rest(): void {
     this.closed = true;
     document.documentElement.style.removeProperty("scroll-padding-bottom");
     document.documentElement.style.removeProperty("scroll-padding-top");
     this.source?.close();
-    this.switcher.close();
+    this.source = null;
+    this.streamId = null;
+    this.connection = "connecting";
     this.finder.end();
     window.clearTimeout(this.earlierTimer);
-    this.cleanups.forEach((cleanup) => cleanup());
+    this.cleanups.splice(0).forEach((cleanup) => cleanup());
+    // The next stream counts its own messages, and tells of those on their way.
+    this.seenRev = 0;
+    this.outbox = [];
+    this.local = this.local.filter((entry) => this.queue.includes(entry) || entry === this.first);
+    this.earlierInView = false;
+    this.earlierBusy = false;
+    this.mineBusy = false;
+    this.mineWaiting = false;
+    this.arriving.clear();
+    this.keepFromBottom = this.leftAt;
+    this.leftAt = null;
+    this.answerSettled();
+    this.switcher.toggleMenu(false);
+    // The agent's own menu was open in its terminal: how that went is read anew.
+    if (this.held) this.over = true;
+  }
+
+  /** Closed: nothing of it is kept. */
+  close(): void {
+    if (!this.closed) this.rest();
+    this.switcher.close();
     this.listeners.clear();
   }
 }

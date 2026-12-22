@@ -34,6 +34,8 @@ extension OpenPage {
         session.page = self
         session.tellPage()
         takesSwipe = { [weak self] point, view in self?.session?.takesSwipe(at: point, in: view) == true }
+        bar = { [weak self] in self?.session?.floatingBar }
+        contentEnd = { [weak self] in self?.session?.contentEnd }
         showDots = { [weak self] in self?.session?.showDots($0) }
         showBack = { [weak self] in self?.session?.showBack($0) }
         takeFocus = { [weak self] in self?.session?.takeFocus() }

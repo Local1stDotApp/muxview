@@ -14,6 +14,7 @@ import { Button, Spinner, useBusy } from "../../ui/kit";
 import { Sheet } from "../../ui/overlays";
 import { ArrowUpIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, SearchIcon, StopIcon } from "../../ui/icons";
 import { DropOverlay, useAttachments } from "../attach";
+import { OpenTip } from "../open";
 import type { ConversationController } from "./controller";
 import { MarkedLines } from "./marked";
 
@@ -129,6 +130,7 @@ export function Composer({ c, composerRef }: { c: ConversationController; compos
   return (
     <div className="composer" ref={composerRef}>
       <div className="composer-inner">
+        <OpenTip />
         <LivePanel c={c} live={live} />
         {list && boxShown ? <CompletionList id={listId} list={list} keyboard={enterSends} onPick={(index) => completer.pick(index, false)} onSuggestion={() => completer.takeSuggestion()} /> : null}
         {c.findShowing ? <FindBar c={c} /> : null}

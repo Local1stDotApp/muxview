@@ -7,6 +7,7 @@ import { DialogTrigger, Button as AriaButton, Dialog, Popover } from "react-aria
 import { api } from "../../core/api";
 import { t } from "../../core/l10n";
 import { listBack } from "../../core/nav";
+import { showing } from "../../core/open";
 import { agentName } from "../../core/options";
 import type { SwitchDialog } from "../../core/switcher";
 import { agentHref } from "../../app/router";
@@ -16,7 +17,10 @@ import { MenuButton, Sheet } from "../../ui/overlays";
 import type { MenuRow } from "../../ui/overlays";
 import { ArrowDownIcon, ChevronDownIcon, MoreIcon, PreviousMessageIcon } from "../../ui/icons";
 import { Composer, WorkingRow, keepFocus } from "./composer";
-import { ConversationController, followsViewport } from "./controller";
+import { OpenDots, OpenPeek, useOpen, useOpenSwipe } from "../open";
+import { followsViewport } from "./controller";
+import type { ConversationController } from "./controller";
+import { conversationAt, keepConversation, onScreen } from "./kept";
 import { Row } from "./rows";
 
 const outgoingWords: Record<string, string> = {
@@ -27,7 +31,7 @@ const outgoingWords: Record<string, string> = {
 };
 
 export function ConversationScreen({ route }: { route: Extract<Route, { page: "conversation" }> }) {
-  const c = useMemo(() => new ConversationController(route.host, route.kind, route.session, route.find), [route.host, route.kind, route.session, route.find]);
+  const c = useMemo(() => conversationAt(route.host, route.kind, route.session, route.find), [route.host, route.kind, route.session, route.find]);
   useSyncExternalStore(c.subscribe, c.snapshot);
   const switchState = useSyncExternalStore(c.switcher.subscribe, c.switcher.state);
   const home = agentHref(route.host, route.kind);
@@ -48,9 +52,20 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
   const [typing, setTyping] = useState(false);
 
   useEffect(() => {
+    showing({ host: c.hostId, kind: c.kind, session: c.draftId }, c.hostName);
     c.start();
-    return () => c.close();
+    onScreen(c);
+    return () => {
+      onScreen(null);
+      c.rest();
+      keepConversation(c);
+    };
   }, [c]);
+  // Before the page's boxes go: where the reader was.
+  useLayoutEffect(() => () => c.leave(), [c]);
+
+  const several = useOpen().length > 1;
+  const [peek, peekRef] = useOpenSwipe(composerRef, route, c.openKey, several && !typing);
 
   // iOS: while a field of the conversation has the keyboard, the page holds still and the conversation scrolls inside its screen.
   useEffect(() => {
@@ -208,6 +223,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
           start={<BackButton href={back} />}
           title={<StatusTitle c={c} title={title} running={running} titleRef={titleRef} />}
           subtitle={subtitle}
+          under={<OpenDots current={c.openKey} />}
           end={
             <>
               {/* Before More: the button to their previous message. The controller turns it off where it has nowhere to go; it stays, so the title does not move. */}
@@ -249,6 +265,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
             </button>
           </div>
           <Composer c={c} composerRef={composerRef} />
+          {peek ? <OpenPeek peek={peek} ref={peekRef} /> : null}
           <SwitchDialogs dialog={switchState.dialog} />
         </>
       }

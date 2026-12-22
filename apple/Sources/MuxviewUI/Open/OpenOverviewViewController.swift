@@ -77,11 +77,11 @@ public final class OpenOverviewViewController: UIViewController {
             let spacing: CGFloat = wide ? 20 : 12
             // Two on a phone; on a wide screen as many as keep a card readable.
             let columns = wide ? max(2, Int((width - 80 + spacing) / (290 + spacing))) : width > 600 ? 3 : 2
-            let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .fractionalHeight(1)))
             let edge: CGFloat = wide ? 40 : 16
             let cell = (width - edge * 2 - spacing * CGFloat(columns - 1)) / CGFloat(columns)
+            let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .absolute(cell), heightDimension: .fractionalHeight(1)))
             let group = NSCollectionLayoutGroup.horizontal(
-                layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(cell * (wide ? 1.1 : 1.14))),
+                layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .absolute(cell * (wide ? 1.1 : 1.36))),
                 repeatingSubitem: item, count: columns
             )
             group.interItemSpacing = .fixed(spacing)
@@ -347,14 +347,14 @@ public final class OpenOverviewViewController: UIViewController {
             return
         }
         let start = screen.superview.map { view.convert(screen.frame, from: $0) } ?? view.bounds
-        let flying = Self.flying(picture, frame: start)
+        let flying = Self.flying(picture, of: current, frame: start)
         view.addSubview(flying)
         let target = view.convert(card.pictureFrame, from: card)
         card.alpha = 0
         let still = [collection, header, doneButton, newBar, newButton, dropHint].compactMap { $0 as UIView? }
         still.forEach { $0.alpha = 0 }
         UIView.animate(withDuration: 0.36, delay: 0, usingSpringWithDamping: 0.92, initialSpringVelocity: 0) {
-            Self.fly(flying, to: target, corner: OpenCardCell.corner)
+            Self.fly(flying, of: current, to: target, corner: OpenCardCell.corner)
             still.forEach { $0.alpha = 1 }
         } completion: { _ in
             card.alpha = 1
@@ -377,14 +377,14 @@ public final class OpenOverviewViewController: UIViewController {
                 UIView.animate(withDuration: 0.2) { self.view.alpha = 0 } completion: { _ in done() }
                 return
             }
-            let flying = Self.flying(picture, frame: self.view.bounds)
-            Self.fly(flying, to: self.view.convert(card.pictureFrame, from: card), corner: OpenCardCell.corner)
+            let flying = Self.flying(picture, of: page, frame: self.view.bounds)
+            Self.fly(flying, of: page, to: self.view.convert(card.pictureFrame, from: card), corner: OpenCardCell.corner)
             self.view.addSubview(flying)
             card.alpha = 0
             self.view.isUserInteractionEnabled = false
             let frame = self.source.frame(page) ?? self.view.bounds
             UIView.animate(withDuration: 0.34, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0) {
-                Self.fly(flying, to: frame, corner: 0)
+                Self.fly(flying, of: page, to: frame, corner: 0)
                 for part in [self.collection, self.header, self.doneButton, self.newBar, self.newButton, self.dropHint] {
                     (part as UIView?)?.alpha = 0
                 }
@@ -402,22 +402,22 @@ public final class OpenOverviewViewController: UIViewController {
         return collection.cellForItem(at: path) as? OpenCardCell
     }
 
-    /// The picture in a box that clips it to its top, as the cards show it.
-    private static func flying(_ picture: UIImage, frame: CGRect) -> UIView {
+    /// The picture in a box that clips it as the cards do.
+    private static func flying(_ picture: UIImage, of page: OpenPage, frame: CGRect) -> UIView {
         let box = UIView(frame: frame)
         box.clipsToBounds = true
         box.layer.cornerCurve = .continuous
         let image = UIImageView(image: picture)
         box.addSubview(image)
-        fly(box, to: frame, corner: 0)
+        fly(box, of: page, to: frame, corner: 0)
         return box
     }
 
-    private static func fly(_ box: UIView, to frame: CGRect, corner: CGFloat) {
+    private static func fly(_ box: UIView, of page: OpenPage, to frame: CGRect, corner: CGFloat) {
         box.frame = frame
         box.layer.cornerRadius = corner
         guard let image = box.subviews.first as? UIImageView, let size = image.image?.size, size.width > 0 else { return }
-        image.frame = OpenCardCell.pictureRect(size, in: box.bounds)
+        image.frame = OpenCardCell.pictureRect(size, end: page.pictureEnd, in: box.bounds)
     }
 }
 
@@ -484,6 +484,7 @@ private final class OpenCardCell: UICollectionViewCell {
     private let status = UILabel()
     private let closeButton = UIButton(type: .system)
     private var onClose: (() -> Void)?
+    private var pictureEnd: CGFloat = 1
 
     /// The page's picture inside the cell.
     var pictureFrame: CGRect { convert(shot.bounds, from: shot) }
@@ -551,9 +552,12 @@ private final class OpenCardCell: UICollectionViewCell {
     func show(_ page: OpenPage, current: Bool, onClose: @escaping () -> Void) {
         self.onClose = onClose
         image.image = page.picture
+        pictureEnd = page.pictureEnd
         mark.image = OpenMarks.image(page.mark, side: 18, scale: traitCollection.displayScale)
         title.text = page.title
         status.text = [page.status, page.detail.isEmpty ? nil : page.detail].compactMap { $0 }.joined(separator: " · ")
+        // Every card's picture ends at the same line, with something to say or not.
+        if status.text?.isEmpty != false { status.text = " " }
         status.textColor = page.tone == .waiting ? AgentRowStyle.waitingColor : VisualTokens.metaLabel
         shot.layer.borderWidth = page.tone == .waiting ? 2.5 : current ? 2.5 : 0.5
         shot.layer.borderColor = (page.tone == .waiting ? OpenColors.waiting : current ? VisualTokens.accent : UIColor.separator)
@@ -574,7 +578,7 @@ private final class OpenCardCell: UICollectionViewCell {
         super.layoutSubviews()
         contentView.layoutIfNeeded()
         guard let size = image.image?.size, size.width > 0 else { return }
-        image.frame = Self.pictureRect(size, in: shot.bounds)
+        image.frame = Self.pictureRect(size, end: pictureEnd, in: shot.bounds)
     }
 
     /// × takes a touch a little outside its circle.
@@ -584,11 +588,12 @@ private final class OpenCardCell: UICollectionViewCell {
         return super.hitTest(point, with: event)
     }
 
-    /// As wide as the card, from the page's end: the last words matter most.
-    /// Under a full page it keeps the whole.
-    static func pictureRect(_ size: CGSize, in box: CGRect) -> CGRect {
+    /// As wide as the card, down to where the page's newest thing ends: the
+    /// last words matter most. A page with little on it shows from its top,
+    /// and a card as tall as the page all of it.
+    static func pictureRect(_ size: CGSize, end: CGFloat, in box: CGRect) -> CGRect {
         let height = size.height * box.width / size.width
-        return CGRect(x: 0, y: min(0, box.height - height), width: box.width, height: height)
+        return CGRect(x: 0, y: min(0, max(box.height - height, box.height - height * end)), width: box.width, height: height)
     }
 }
 #endif

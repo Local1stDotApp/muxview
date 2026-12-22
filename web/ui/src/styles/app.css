@@ -3413,3 +3413,428 @@ pre.code {
     padding-inline: 6px;
   }
 }
+
+/* ---- What is open ---- */
+
+.open-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--text-3);
+  opacity: 0.55;
+}
+
+.open-dot.is-working {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.open-dot.is-waiting {
+  background: var(--wait);
+  opacity: 1;
+}
+
+.open-dot.is-current {
+  width: 16px;
+  opacity: 1;
+}
+
+.open-dot.is-current:not(.is-working, .is-waiting) {
+  background: var(--text-2);
+}
+
+/* Small to look at; the tap reaches past it, down over the page. */
+.open-dots {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 2px 4px 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.open-dots::after {
+  content: "";
+  position: absolute;
+  inset: 0 -24px -16px;
+}
+
+/* A wide window's tabs: one glass strip over the page's bar. */
+.open-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  max-width: calc(100% - 2 * max(var(--space-2), var(--safe-left), var(--safe-right)));
+  margin: var(--space-2) auto 0;
+  margin-inline-start: max(var(--space-2), var(--safe-left));
+  padding: 3px;
+  border-radius: 21px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: var(--shadow-md), 0 0 0 0.5px var(--separator-strong);
+  pointer-events: auto;
+}
+
+.open-tabs-strip {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 18px;
+}
+
+.open-tabs-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.open-tab {
+  position: relative;
+  flex: 0 1 172px;
+  display: flex;
+  align-items: center;
+  min-width: 108px;
+  height: 36px;
+  border-radius: 18px;
+  color: var(--text-2);
+}
+
+.open-tab.is-current {
+  flex: 0 0 228px;
+  background: var(--fill-2);
+  color: var(--text);
+}
+
+.open-tab-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 100%;
+  padding-block: 0;
+  padding-inline: 12px 8px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.open-tab.is-current .open-tab-main {
+  padding-inline-end: 0;
+  font-weight: 600;
+}
+
+.open-tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open-tab-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-inline: 2px 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+/* Another tab's × comes over its words with the pointer, and never under a finger. */
+.open-tab:not(.is-current) .open-tab-close {
+  position: absolute;
+  inset-inline-end: 0;
+  background: var(--bg-elevated);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.open-tab:not(.is-current) .open-tab-close:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .open-tab:not(.is-current):hover {
+    background: var(--fill-hover);
+  }
+
+  .open-tab:not(.is-current):hover .open-tab-close {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .open-tab-close:hover,
+  .open-tabs-btn:hover {
+    background: var(--fill-2);
+    color: var(--text);
+  }
+}
+
+.open-tabs-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+/* Everything open, over the page. */
+.open-overview {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--bg);
+}
+
+.open-overview[data-entering] {
+  animation: arrive 180ms ease-out;
+}
+
+.open-overview[data-exiting] {
+  animation: arrive 140ms ease-in reverse;
+}
+
+.open-overview-modal,
+.open-overview-dialog {
+  height: 100%;
+  outline: none;
+}
+
+.open-overview-dialog {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--safe-top) + var(--space-4)) max(var(--space-4), var(--safe-right)) calc(var(--safe-bottom) + var(--space-6)) max(var(--space-4), var(--safe-left));
+}
+
+.open-overview-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-width: 1320px;
+  margin-inline: auto;
+}
+
+.open-overview-title {
+  margin: 0;
+  font-size: var(--text-2xl);
+  line-height: 44px;
+  font-weight: 700;
+}
+
+.open-overview-waiting {
+  color: var(--wait);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.open-overview-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+
+.open-overview-body {
+  max-width: 1320px;
+  margin-inline: auto;
+  padding-top: var(--space-4);
+}
+
+.open-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, calc(50% - var(--space-2))), 1fr));
+  gap: var(--space-5) var(--space-4);
+  padding-bottom: var(--space-6);
+}
+
+.open-card {
+  position: relative;
+  min-width: 0;
+}
+
+.open-card-main {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.open-card-picture {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 6 / 7;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--separator);
+}
+
+.open-card.is-current .open-card-picture {
+  box-shadow: 0 0 0 2.5px var(--accent);
+}
+
+.open-picture {
+  position: absolute;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: 100%;
+  padding-bottom: calc(var(--safe-bottom) + 84px);
+}
+
+.open-card-picture .open-picture {
+  width: 390px;
+  padding-bottom: 16px;
+  transform: scale(var(--picture-scale, 0.44));
+  transform-origin: 0 100%;
+}
+
+[dir="rtl"] .open-card-picture .open-picture {
+  transform-origin: 100% 100%;
+}
+
+.open-card-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.open-card-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open-card-state {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open-card-state.is-waiting {
+  color: var(--wait);
+  font-weight: 600;
+}
+
+.open-card-state.is-working {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* A small circle in the picture's corner; its tap is a whole 44 points. */
+.open-card-close {
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  isolation: isolate;
+}
+
+.open-card-close::before {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--glass-strong);
+  box-shadow: 0 0 0 0.5px var(--separator-strong);
+}
+
+/* The page a swipe of the message box brings in, beside this one. */
+.open-peek {
+  position: fixed;
+  inset-block: 0;
+  inset-inline: var(--main-start) 0;
+  z-index: 30;
+  overflow: hidden;
+  background: var(--bg);
+  pointer-events: none;
+}
+
+/* As the page it becomes: a short conversation starts under the bar, a long one ends over the box. */
+.open-peek .open-picture {
+  min-height: 100%;
+  padding-top: var(--bar-height, 56px);
+}
+
+.open-peek-bar {
+  position: absolute;
+  inset: calc(var(--safe-top) + var(--space-1)) 60px auto;
+  display: flex;
+  justify-content: center;
+}
+
+.open-peek-foot {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0 max(var(--space-2), var(--safe-right)) max(var(--space-2), var(--safe-bottom)) max(var(--space-2), var(--safe-left));
+}
+
+.open-peek-foot .box {
+  height: 52px;
+}
+
+html.open-sliding,
+html.open-sliding body {
+  overflow-x: clip;
+}
+
+.open-tip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px 4px 4px 16px;
+  border-radius: 18px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  box-shadow: var(--shadow-md), 0 0 0 0.5px var(--separator-strong);
+  font-size: var(--text-sm);
+}
+
+[dir="rtl"] .open-tip {
+  padding: 4px 16px 4px 4px;
+}
+
+.open-tip > span {
+  flex: 1;
+}

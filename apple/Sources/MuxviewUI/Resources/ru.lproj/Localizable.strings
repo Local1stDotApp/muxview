@@ -160,7 +160,7 @@
 "agent_open_key_previous" = "Показать предыдущее";
 "agent_open_key_waiting" = "Следующее, что ждёт вас";
 "agent_open_show_all" = "Показать всё открытое";
-"agent_open_swipe_tip" = "Смахивайте панель вбок, чтобы переключаться между открытым (%d).";
+"agent_open_swipe_tip" = "Смахивайте панель вбок, чтобы переключаться между открытыми элементами (%d).";
 "agent_open_terminal_on" = "Терминал на %@";
 "agent_open_title" = "Открытые";
 "agent_other_value" = "Другое…";

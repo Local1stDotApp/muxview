@@ -45,6 +45,11 @@ public final class OpenPage {
     /// Whether a sideways drag that starts at this point moves along the row:
     /// on the page's bars, not on its content.
     public var takesSwipe: (_ point: CGPoint, _ view: UIView) -> Bool = { _, _ in false }
+    /// The bar at the page's foot that takes the swipe, for the tip about it to sit above.
+    public var bar: () -> UIView? = { nil }
+    /// Where the newest thing on the page ends, down its screen: the last
+    /// words over the message box, a terminal's prompt. Nil: the page is read from its top.
+    public var contentEnd: () -> CGFloat? = { nil }
     /// Shows the row's dots in the page's header, or takes them away.
     public var showDots: (OpenDotsView?) -> Void = { _ in }
     /// Shows a way back in the page's header (a phone), or none (a tab).
@@ -72,6 +77,8 @@ public final class OpenPage {
 
     /// The page as it last looked, for its card in the overview.
     public internal(set) var picture: UIImage?
+    /// How far down the picture its newest thing ends, 0 to 1: a card shows the part above.
+    private(set) var pictureEnd: CGFloat = 0
     /// Told when what is said about the page changes.
     public var onChange: ((OpenPage) -> Void)?
 
@@ -105,6 +112,7 @@ public final class OpenPage {
         // The cards are at most half as wide as a phone's screen, less on a wide one.
         format.scale = view.bounds.width > 600 ? 1 : 1.5
         format.opaque = true
+        pictureEnd = contentEnd().map { min(1, max(0, $0 / view.bounds.height)) } ?? 0
         picture = UIGraphicsImageRenderer(size: view.bounds.size, format: format).image { _ in
             view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
         }

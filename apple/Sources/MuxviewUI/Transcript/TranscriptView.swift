@@ -527,7 +527,12 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         renderedWidth = bounds.width
         rendered.removeAll()
         heights.removeAll()
-        table.reloadData()
+        // Not inside the turn's own animation: a stack view that hides or
+        // shows a label in one can keep its room as it was, which cut rows.
+        UIView.performWithoutAnimation {
+            table.reloadData()
+            table.layoutIfNeeded()
+        }
         updateActivityRow()
     }
 

@@ -116,6 +116,15 @@ export const PlusIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const GridIcon = (p: IconProps) => (
+  <Icon size={18} {...p} strokeWidth={2}>
+    <rect x="4" y="4" width="6.6" height="6.6" rx="1.6" />
+    <rect x="13.4" y="4" width="6.6" height="6.6" rx="1.6" />
+    <rect x="4" y="13.4" width="6.6" height="6.6" rx="1.6" />
+    <rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.6" />
+  </Icon>
+);
+
 export const SidebarIcon = (p: IconProps) => (
   <Icon {...p} strokeWidth={1.8} className="flip">
     <rect x="3.5" y="4.5" width="17" height="15" rx="3" />

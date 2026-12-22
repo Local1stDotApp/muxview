@@ -8,6 +8,7 @@ import type { Host, ListLive, OtherAgent, Session } from "../core/api";
 import { isSearchable, ranges } from "../core/fold";
 import { ltr, t, tn } from "../core/l10n";
 import { replaceAddress, replaceWith } from "../core/nav";
+import { markOpen, openKey } from "../core/open";
 import { agentName } from "../core/options";
 import { clock, dayTitle, relativeTime } from "../core/time";
 import { keep, keptValue, useResource } from "../app/resource";
@@ -412,6 +413,8 @@ function SessionsTab({
   latest.current = answer;
   const info = useRef(onInfo);
   info.current = onInfo;
+  const currentKey = useRef<string | null>(null);
+  currentKey.current = current ? openKey({ host, kind, session: current }) : null;
 
   /** Kept for the next visit, so Back shows the list at once and where it was. */
   const update = useCallback(
@@ -458,6 +461,7 @@ function SessionsTab({
         try {
           const next = await api<ListLive>("GET", path("hosts", host, "agents", kind, "live"));
           if (closed) return;
+          markOpen(host, kind, next, currentKey.current);
           update((now) => ({
             ...now,
             herdr: next.herdr,

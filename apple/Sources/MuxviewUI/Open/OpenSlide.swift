@@ -39,12 +39,18 @@ public final class OpenSlide: NSObject {
         var direction: CGFloat = 0
     }
 
-    public init(view: UIView) {
-        self.view = view
+    override public init() {
         super.init()
         pan.addTarget(self, action: #selector(panned(_:)))
         pan.delegate = self
         pan.maximumNumberOfTouches = 1
+    }
+
+    /// Follows the finger on `view`, which holds the pages' screens. Not a
+    /// part of `init`: a controller that made this from its own `view` would
+    /// load it, and so make a second one, with the callbacks on the lost one.
+    public func attach(to view: UIView) {
+        self.view = view
         view.addGestureRecognizer(pan)
     }
 

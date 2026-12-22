@@ -23,6 +23,12 @@ window.addEventListener(
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 const wide = window.matchMedia("(min-width: 1024px)");
 let running: ViewTransition | null = null;
+let still = false;
+
+/** The next change of page just shows: one that was open already, picked by its tab, a swipe or a key. */
+export function stillNext(): void {
+  still = true;
+}
 
 /**
  * Draws [update] as a move between pages: [changesPage] says whether the
@@ -33,8 +39,10 @@ let running: ViewTransition | null = null;
 export function movePage(move: Move, changesPage: boolean, update: () => void | Promise<void>, now = false): void {
   const byBrowser = performance.now() - browserAnimatedAt < 1000;
   browserAnimatedAt = -Infinity;
+  const asked = still;
+  still = false;
   const html = document.documentElement;
-  if (!changesPage || now || byBrowser || reduced.matches || document.hidden || typeof document.startViewTransition !== "function") {
+  if (!changesPage || now || asked || byBrowser || reduced.matches || document.hidden || typeof document.startViewTransition !== "function") {
     // A move meanwhile ends the one under way where it stands.
     running?.skipTransition();
     if (now) flushSync(update);

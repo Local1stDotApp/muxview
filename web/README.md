@@ -134,6 +134,22 @@ CLIs you use at your desk.
   mode, and shows the host and the exact command first. For a session that
   is not running, the same menu sets the options "Continue this session"
   uses.
+- Keeps the sessions you open open, so you can move between a few without
+  going back to the list. Each shows where you left it, with its unsent
+  message. From the second one on, a phone shows dots under the title, one
+  for each open session: a long one for the one on screen, blue for one that
+  is working, orange for one waiting for you. Swipe sideways on the message
+  box, while you aren't typing in it, to move to the one before or after. In
+  a wide window (1024 px or more), they are tabs above the page. Tap the
+  dots, or the grid button at the end of the tabs, to see them all; pick one
+  to go to it, or close it. Closing a session only takes it off the page:
+  the agent keeps running. Each browser tab keeps its own list, even when
+  you reload it.
+- Moves between open sessions from the keyboard. Hold Control on a Mac or Alt
+  on other systems, and press 1 to 9 for a tab, `[` or `]` for the previous
+  or next one, J for the next one waiting for you, `\` to see them all, or W
+  to close the one on screen. Browsers keep ⌘1 and Ctrl+Tab for their own
+  tabs.
 - Searches an agent's sessions from the field above the list. Titles the
   page has already read match as you type; once you pause, the server
   searches the logs on the host in batches, newest first, and matching

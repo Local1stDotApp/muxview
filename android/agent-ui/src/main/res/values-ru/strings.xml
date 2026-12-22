@@ -161,7 +161,7 @@
     <string name="agent_open_key_previous">Показать предыдущее</string>
     <string name="agent_open_key_waiting">Следующее, что ждёт вас</string>
     <string name="agent_open_show_all">Показать всё открытое</string>
-    <string name="agent_open_swipe_tip">Смахивайте панель вбок, чтобы переключаться между открытым (%d).</string>
+    <string name="agent_open_swipe_tip">Смахивайте панель вбок, чтобы переключаться между открытыми элементами (%d).</string>
     <string name="agent_open_terminal_on">Терминал на %s</string>
     <string name="agent_open_title">Открытые</string>
     <string name="agent_other_value">Другое…</string>

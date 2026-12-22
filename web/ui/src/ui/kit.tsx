@@ -20,9 +20,13 @@ export interface Layout {
   toggleSidebar(): void;
   /** Back links to these show nothing while the sidebar shows them. */
   inSidebar(href: string): boolean;
+  /** Everything open, at a glance. */
+  showAll(): void;
+  /** Over a wide window's page, once more than one session is open. */
+  tabs: ReactNode;
 }
 
-export const LayoutContext = createContext<Layout>({ wide: false, sidebar: false, toggleSidebar() {}, inSidebar: () => false });
+export const LayoutContext = createContext<Layout>({ wide: false, sidebar: false, toggleSidebar() {}, inSidebar: () => false, showAll() {}, tabs: null });
 export const useLayout = (): Layout => useContext(LayoutContext);
 
 export function useMedia(query: string): boolean {
@@ -168,7 +172,7 @@ export function SidebarToggle() {
  * of the wider one), truncated. Each part floats over the page as glass of
  * its own, and the page shows between them (see bar-follow.ts).
  */
-export function Bar({ start, title, subtitle, end, className }: { start?: ReactNode; title: ReactNode; subtitle?: ReactNode; end?: ReactNode; className?: string }) {
+export function Bar({ start, title, subtitle, under, end, className }: { start?: ReactNode; title: ReactNode; subtitle?: ReactNode; under?: ReactNode; end?: ReactNode; className?: string }) {
   const startRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -183,9 +187,11 @@ export function Bar({ start, title, subtitle, end, className }: { start?: ReactN
     if (endRef.current) observer.observe(endRef.current);
     return () => observer.disconnect();
   }, []);
+  const { tabs } = useLayout();
   const titled = (title !== "" && title !== null && title !== undefined) || Boolean(subtitle);
   return (
     <header className={className ? `bar ${className}` : "bar"}>
+      {tabs}
       <div className="bar-row" ref={rowRef}>
         <div className="bar-side bar-start">
           <div className="bar-side-inner" ref={startRef}>
@@ -203,6 +209,7 @@ export function Bar({ start, title, subtitle, end, className }: { start?: ReactN
               title
             )}
             {subtitle ? <div className="bar-subtitle">{subtitle}</div> : null}
+            {under}
           </div>
         ) : (
           <div />

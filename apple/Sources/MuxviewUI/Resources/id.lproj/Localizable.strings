@@ -155,7 +155,7 @@
 "agent_ok" = "OK";
 "agent_open_its_terminal" = "Buka terminalnya";
 "agent_open_terminal" = "Buka Terminal";
-"agent_open_drag_hint" = "Seret kartu ke paruh kiri atau kanan untuk membukanya di sana.";
+"agent_open_drag_hint" = "Seret kartu ke bagian kiri atau kanan untuk membukanya di sana.";
 "agent_open_key_next" = "Tampilkan berikutnya";
 "agent_open_key_previous" = "Tampilkan sebelumnya";
 "agent_open_key_waiting" = "Berikutnya yang menunggu Anda";
