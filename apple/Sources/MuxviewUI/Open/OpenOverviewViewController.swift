@@ -160,7 +160,7 @@ public final class OpenOverviewViewController: UIViewController {
         doneButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(doneButton)
         NSLayoutConstraint.activate([
-            words.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: wide ? 40 : 20),
+            words.leadingAnchor.constraint(equalTo: view.areaBesideWindowControls.leadingAnchor, constant: wide ? 40 : 20),
             words.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             words.trailingAnchor.constraint(lessThanOrEqualTo: doneButton.leadingAnchor, constant: -12),
             doneButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: wide ? -40 : -16),
