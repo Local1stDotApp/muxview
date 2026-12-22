@@ -75,5 +75,53 @@
 			<string>%d phiên</string>
 		</dict>
 	</dict>
+	<key>agent_open_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d đang mở</string>
+			<key>one</key>
+			<string>%d đang mở</string>
+			<key>two</key>
+			<string>%d đang mở</string>
+			<key>few</key>
+			<string>%d đang mở</string>
+			<key>many</key>
+			<string>%d đang mở</string>
+			<key>other</key>
+			<string>%d đang mở</string>
+		</dict>
+	</dict>
+	<key>agent_open_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d đang chờ bạn</string>
+			<key>one</key>
+			<string>%d đang chờ bạn</string>
+			<key>two</key>
+			<string>%d đang chờ bạn</string>
+			<key>few</key>
+			<string>%d đang chờ bạn</string>
+			<key>many</key>
+			<string>%d đang chờ bạn</string>
+			<key>other</key>
+			<string>%d đang chờ bạn</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

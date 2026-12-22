@@ -156,6 +156,14 @@
     <string name="agent_ok">ठीक</string>
     <string name="agent_open_its_terminal">इसका टर्मिनल खोलें</string>
     <string name="agent_open_terminal">टर्मिनल खोलें</string>
+    <string name="agent_open_drag_hint">किसी कार्ड को बाएँ या दाएँ आधे हिस्से में खींचकर वहाँ खोलें।</string>
+    <string name="agent_open_key_next">अगला दिखाएँ</string>
+    <string name="agent_open_key_previous">पिछला दिखाएँ</string>
+    <string name="agent_open_key_waiting">आपका इंतज़ार करता अगला</string>
+    <string name="agent_open_show_all">सभी खुले हुए दिखाएँ</string>
+    <string name="agent_open_swipe_tip">अपने %d खुले आइटम के बीच जाने के लिए बार को बाएँ या दाएँ स्वाइप करें।</string>
+    <string name="agent_open_terminal_on">%s पर टर्मिनल</string>
+    <string name="agent_open_title">खुले हुए</string>
     <string name="agent_other_value">अन्य…</string>
     <string name="agent_permissions">अनुमतियाँ</string>
     <string name="agent_permissions_footer">%s पर ~/.claude/settings.json में सहेजा जाता है।</string>
@@ -241,5 +249,13 @@
     <plurals name="agent_session_count">
         <item quantity="one">%d सत्र</item>
         <item quantity="other">%d सत्र</item>
+    </plurals>
+    <plurals name="agent_open_count">
+        <item quantity="one">%d खुले</item>
+        <item quantity="other">%d खुले</item>
+    </plurals>
+    <plurals name="agent_open_waiting">
+        <item quantity="one">%d आपका इंतज़ार कर रहा है</item>
+        <item quantity="other">%d आपका इंतज़ार कर रहे हैं</item>
     </plurals>
 </resources>

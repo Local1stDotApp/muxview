@@ -155,6 +155,14 @@
 "agent_ok" = "OK";
 "agent_open_its_terminal" = "Open its terminal";
 "agent_open_terminal" = "Open Terminal";
+"agent_open_drag_hint" = "Drag a card to the left or right half to open it there.";
+"agent_open_key_next" = "Show Next";
+"agent_open_key_previous" = "Show Previous";
+"agent_open_key_waiting" = "Next Waiting for You";
+"agent_open_show_all" = "Show Everything Open";
+"agent_open_swipe_tip" = "Swipe the bar sideways to move between the %d things you have open.";
+"agent_open_terminal_on" = "Terminal on %@";
+"agent_open_title" = "Open";
 "agent_other_value" = "Other…";
 "agent_permissions" = "Permissions";
 "agent_permissions_footer" = "Saved to ~/.claude/settings.json on %@.";

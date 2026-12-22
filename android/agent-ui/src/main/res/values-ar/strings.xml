@@ -156,6 +156,14 @@
     <string name="agent_ok">حسنًا</string>
     <string name="agent_open_its_terminal">فتح طرفية الجلسة</string>
     <string name="agent_open_terminal">فتح الطرفية</string>
+    <string name="agent_open_drag_hint">اسحب بطاقة إلى النصف الأيسر أو الأيمن لفتحها هناك.</string>
+    <string name="agent_open_key_next">عرض التالي</string>
+    <string name="agent_open_key_previous">عرض السابق</string>
+    <string name="agent_open_key_waiting">التالي بانتظارك</string>
+    <string name="agent_open_show_all">عرض كل ما هو مفتوح</string>
+    <string name="agent_open_swipe_tip">اسحب الشريط جانبيًا للتنقل بين العناصر المفتوحة لديك (%d).</string>
+    <string name="agent_open_terminal_on">طرفية على %s</string>
+    <string name="agent_open_title">المفتوحة</string>
     <string name="agent_other_value">غير ذلك…</string>
     <string name="agent_permissions">الأذونات</string>
     <string name="agent_permissions_footer">يُحفَظ في ⁦~/.claude/settings.json⁩ على ⁦%s⁩.</string>
@@ -251,5 +259,17 @@
         <item quantity="two">جلستان</item>
         <item quantity="few">%d جلسات</item>
         <item quantity="other">%d جلسة</item>
+    </plurals>
+    <plurals name="agent_open_count">
+        <item quantity="zero">لا شيء مفتوح</item>
+        <item quantity="one">واحدة مفتوحة</item>
+        <item quantity="two">اثنتان مفتوحتان</item>
+        <item quantity="other">%d مفتوحة</item>
+    </plurals>
+    <plurals name="agent_open_waiting">
+        <item quantity="zero">لا شيء بانتظارك</item>
+        <item quantity="one">واحدة بانتظارك</item>
+        <item quantity="two">اثنتان بانتظارك</item>
+        <item quantity="other">%d بانتظارك</item>
     </plurals>
 </resources>

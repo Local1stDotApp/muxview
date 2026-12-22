@@ -75,5 +75,53 @@
 			<string>%d جلسة</string>
 		</dict>
 	</dict>
+	<key>agent_open_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>لا شيء مفتوح</string>
+			<key>one</key>
+			<string>واحدة مفتوحة</string>
+			<key>two</key>
+			<string>اثنتان مفتوحتان</string>
+			<key>few</key>
+			<string>%d مفتوحة</string>
+			<key>many</key>
+			<string>%d مفتوحة</string>
+			<key>other</key>
+			<string>%d مفتوحة</string>
+		</dict>
+	</dict>
+	<key>agent_open_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>لا شيء بانتظارك</string>
+			<key>one</key>
+			<string>واحدة بانتظارك</string>
+			<key>two</key>
+			<string>اثنتان بانتظارك</string>
+			<key>few</key>
+			<string>%d بانتظارك</string>
+			<key>many</key>
+			<string>%d بانتظارك</string>
+			<key>other</key>
+			<string>%d بانتظارك</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

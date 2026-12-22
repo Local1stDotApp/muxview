@@ -75,5 +75,53 @@
 			<string>%d sesi</string>
 		</dict>
 	</dict>
+	<key>agent_open_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d terbuka</string>
+			<key>one</key>
+			<string>%d terbuka</string>
+			<key>two</key>
+			<string>%d terbuka</string>
+			<key>few</key>
+			<string>%d terbuka</string>
+			<key>many</key>
+			<string>%d terbuka</string>
+			<key>other</key>
+			<string>%d terbuka</string>
+		</dict>
+	</dict>
+	<key>agent_open_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d menunggu Anda</string>
+			<key>one</key>
+			<string>%d menunggu Anda</string>
+			<key>two</key>
+			<string>%d menunggu Anda</string>
+			<key>few</key>
+			<string>%d menunggu Anda</string>
+			<key>many</key>
+			<string>%d menunggu Anda</string>
+			<key>other</key>
+			<string>%d menunggu Anda</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

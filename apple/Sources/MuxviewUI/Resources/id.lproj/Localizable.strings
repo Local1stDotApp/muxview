@@ -155,6 +155,14 @@
 "agent_ok" = "OK";
 "agent_open_its_terminal" = "Buka terminalnya";
 "agent_open_terminal" = "Buka Terminal";
+"agent_open_drag_hint" = "Seret kartu ke paruh kiri atau kanan untuk membukanya di sana.";
+"agent_open_key_next" = "Tampilkan berikutnya";
+"agent_open_key_previous" = "Tampilkan sebelumnya";
+"agent_open_key_waiting" = "Berikutnya yang menunggu Anda";
+"agent_open_show_all" = "Tampilkan semua yang terbuka";
+"agent_open_swipe_tip" = "Usap bilah ke samping untuk berpindah di antara %d hal yang Anda buka.";
+"agent_open_terminal_on" = "Terminal di %@";
+"agent_open_title" = "Sedang terbuka";
 "agent_other_value" = "Lainnya…";
 "agent_permissions" = "Izin";
 "agent_permissions_footer" = "Disimpan ke ~/.claude/settings.json di %@.";

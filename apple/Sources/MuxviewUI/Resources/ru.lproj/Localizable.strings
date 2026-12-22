@@ -155,6 +155,14 @@
 "agent_ok" = "ОК";
 "agent_open_its_terminal" = "Открыть терминал сессии";
 "agent_open_terminal" = "Открыть терминал";
+"agent_open_drag_hint" = "Перетащите карточку на левую или правую половину, чтобы открыть её там.";
+"agent_open_key_next" = "Показать следующее";
+"agent_open_key_previous" = "Показать предыдущее";
+"agent_open_key_waiting" = "Следующее, что ждёт вас";
+"agent_open_show_all" = "Показать всё открытое";
+"agent_open_swipe_tip" = "Смахивайте панель вбок, чтобы переключаться между открытым (%d).";
+"agent_open_terminal_on" = "Терминал на %@";
+"agent_open_title" = "Открытые";
 "agent_other_value" = "Другое…";
 "agent_permissions" = "Разрешения";
 "agent_permissions_footer" = "Сохраняется в ~/.claude/settings.json на %@.";

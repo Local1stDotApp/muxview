@@ -123,8 +123,41 @@ final class AgentContext {
 
     /// The app's terminal on this server; with `herdrSession`, attached to
     /// that Herdr session (where an agent runs) instead of the server's own.
-    func openTerminal(herdrSession: String? = nil) {
-        host.openTerminal?(herdrSession)
+    func openTerminal(herdrSession: String? = nil, from presenter: UIViewController) {
+        host.openTerminal?(herdrSession, presenter)
+    }
+
+    /// Opens a conversation, or the open page that already shows it. `find`:
+    /// words to show in it, from a search.
+    func open(_ session: AgentSession?, agent: HerdrAgent?, find: String? = nil, from presenter: UIViewController) {
+        guard let pages = pages(from: presenter) else { return }
+        let server = remote?.host.id
+        if let open = pages.pages.first(where: { page in
+            guard let screen = page.session else { return false }
+            return screen.context.kind == kind && screen.context.remote?.host.id == server && screen.shows(session, agent: agent)
+        }) {
+            if let find { open.session?.find(find) }
+            pages.show(open, from: presenter)
+            return
+        }
+        pages.show(
+            OpenPage(session: AgentSessionViewController(context: self, session: session, agent: agent, find: find)), from: presenter
+        )
+    }
+
+    /// Opens the conversation of an agent just started here.
+    func open(started agent: HerdrAgent, with prompt: String?, at tappedAt: Date, from presenter: UIViewController) {
+        pages(from: presenter)?.show(
+            OpenPage(session: AgentSessionViewController(
+                context: self, session: nil, agent: agent, startedWith: prompt, startedAt: tappedAt
+            )),
+            from: presenter
+        )
+    }
+
+    /// Where conversations open: the app's tabs, or the row of these screens.
+    private func pages(from presenter: UIViewController) -> (any OpenPages)? {
+        host.openPages ?? presenter.navigationController as? AgentAppNavigationController
     }
 
     /// Opens one of the agent's files over `presenter`: in the app's own

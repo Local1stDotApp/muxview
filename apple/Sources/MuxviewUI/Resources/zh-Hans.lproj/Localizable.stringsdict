@@ -75,5 +75,53 @@
 			<string>%d 个会话</string>
 		</dict>
 	</dict>
+	<key>agent_open_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d 个已打开</string>
+			<key>one</key>
+			<string>%d 个已打开</string>
+			<key>two</key>
+			<string>%d 个已打开</string>
+			<key>few</key>
+			<string>%d 个已打开</string>
+			<key>many</key>
+			<string>%d 个已打开</string>
+			<key>other</key>
+			<string>%d 个已打开</string>
+		</dict>
+	</dict>
+	<key>agent_open_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d 个在等你</string>
+			<key>one</key>
+			<string>%d 个在等你</string>
+			<key>two</key>
+			<string>%d 个在等你</string>
+			<key>few</key>
+			<string>%d 个在等你</string>
+			<key>many</key>
+			<string>%d 个在等你</string>
+			<key>other</key>
+			<string>%d 个在等你</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

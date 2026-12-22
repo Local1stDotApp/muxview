@@ -75,5 +75,53 @@
 			<string>%d sessies</string>
 		</dict>
 	</dict>
+	<key>agent_open_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d open</string>
+			<key>one</key>
+			<string>%d open</string>
+			<key>two</key>
+			<string>%d open</string>
+			<key>few</key>
+			<string>%d open</string>
+			<key>many</key>
+			<string>%d open</string>
+			<key>other</key>
+			<string>%d open</string>
+		</dict>
+	</dict>
+	<key>agent_open_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d wachten op jou</string>
+			<key>one</key>
+			<string>%d wacht op jou</string>
+			<key>two</key>
+			<string>%d wachten op jou</string>
+			<key>few</key>
+			<string>%d wachten op jou</string>
+			<key>many</key>
+			<string>%d wachten op jou</string>
+			<key>other</key>
+			<string>%d wachten op jou</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

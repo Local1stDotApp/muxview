@@ -37,9 +37,14 @@ public protocol AgentAppHost: AnyObject {
     /// own text page opens it.
     var openFile: ((_ path: String, _ presenter: UIViewController) async -> Void)? { get }
 
-    /// Leaves the agent's screens and opens the app's terminal on this host,
-    /// attached to Herdr's `session` when one is given. Nil: no terminal.
-    var openTerminal: ((_ session: String?) -> Void)? { get }
+    /// Opens the app's terminal on this host, attached to Herdr's `session`
+    /// when one is given; `presenter` is the screen that asked. Nil: no terminal.
+    var openTerminal: ((_ session: String?, _ presenter: UIViewController) -> Void)? { get }
+
+    /// Where conversations open while the app shows its open pages itself, as
+    /// tabs; asked for each time. Nil: in the row of the agent screens' own
+    /// navigation controller.
+    var openPages: (any OpenPages)? { get }
 
     /// How the app keeps sessions running on this host, for Setup's "Keep
     /// sessions running" row and the card that says Herdr is missing. Nil
@@ -49,17 +54,19 @@ public protocol AgentAppHost: AnyObject {
     /// A turn sent from these screens finished with an answer.
     func turnFinished()
 
-    /// A session screen closed after a turn finished there, with no question
-    /// waiting: a calm moment, as for a store's rating card. `screens` is the
-    /// agent screens' navigation controller while it is up; `stillCalm` turns
-    /// false once another session screen opens in it.
+    /// The person went back from a session after a turn finished there, with
+    /// no question waiting: a calm moment, as for a store's rating card.
+    /// `screens` is the agent screens' navigation controller, or nil where
+    /// the session shows in the app's own tabs; `stillCalm` turns false once
+    /// a session shows in it again.
     func sessionLeft(from screens: UIViewController?, stillCalm: @escaping @MainActor () -> Bool)
 }
 
 public extension AgentAppHost {
     var showFiles: ((_ path: String) -> Void)? { nil }
     var openFile: ((_ path: String, _ presenter: UIViewController) async -> Void)? { nil }
-    var openTerminal: ((_ session: String?) -> Void)? { nil }
+    var openTerminal: ((_ session: String?, _ presenter: UIViewController) -> Void)? { nil }
+    var openPages: (any OpenPages)? { nil }
     var keepSessions: AgentHostSetting? { nil }
     func turnFinished() {}
     func sessionLeft(from screens: UIViewController?, stillCalm: @escaping @MainActor () -> Bool) {}

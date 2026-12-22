@@ -75,5 +75,53 @@
 			<string>%d 件のセッション</string>
 		</dict>
 	</dict>
+	<key>agent_open_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d 件</string>
+			<key>one</key>
+			<string>%d 件</string>
+			<key>two</key>
+			<string>%d 件</string>
+			<key>few</key>
+			<string>%d 件</string>
+			<key>many</key>
+			<string>%d 件</string>
+			<key>other</key>
+			<string>%d 件</string>
+		</dict>
+	</dict>
+	<key>agent_open_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d 件が入力待ち</string>
+			<key>one</key>
+			<string>%d 件が入力待ち</string>
+			<key>two</key>
+			<string>%d 件が入力待ち</string>
+			<key>few</key>
+			<string>%d 件が入力待ち</string>
+			<key>many</key>
+			<string>%d 件が入力待ち</string>
+			<key>other</key>
+			<string>%d 件が入力待ち</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

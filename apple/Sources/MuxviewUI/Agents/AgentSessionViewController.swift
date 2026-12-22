@@ -6,7 +6,13 @@ import UIKit
 /// way to answer and to send the next message.
 @MainActor
 final class AgentSessionViewController: UIViewController, UITextViewDelegate {
-    private let context: AgentContext
+    let context: AgentContext
+    /// The open page this conversation is; the one a `/new` replaces hands it on.
+    weak var page: OpenPage?
+    /// The row's dots, right under the title bar.
+    private var dots: OpenDotsView?
+    /// The way back in the title bar, where the page has one.
+    private var back: (() -> Void)?
     private var session: AgentSession?
     private var agent: HerdrAgent?
     /// The pane this screen was opened on, for an agent Herdr cannot tie to a
@@ -42,6 +48,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// How many turns sent from here ended with the agent's answer: leaving
     /// after one is a calm moment for the rating prompt.
     private var turnsFinished = 0
+    /// How many of them the person already left with.
+    private var turnsLeftWith = 0
     /// An earlier stretch of the log is being read.
     private var loadingEarlier = false
     /// Told when the stretch being read is in (Find asked while a scroll read).
@@ -172,10 +180,6 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private var deskQueue: [String] = []
     /// The first message's place in the outbox.
     private var firstMessageId: Int?
-    /// The screen is going for good (popped, replaced, or the agent app
-    /// closed), not just covered; and the navigation it was in.
-    private var leaving = false
-    private weak var leftFrom: UINavigationController?
     /// The log as last read.
     private var logTranscript: SessionTranscript?
     private let composerRow = UIStackView()
@@ -335,6 +339,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             followCompletion()
         }
         updateBottom()
+        showDots(dots)
         if context.kind == .codex || context.kind == .grok {
             // The models Continue offers, as the agent's list has them.
             Task { [weak self] in
@@ -381,26 +386,120 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         activityTimer = nil
         pollTimer?.invalidate()
         pollTimer = nil
-        leaving = isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true
-        leftFrom = navigationController
     }
 
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
-        askForReviewOnLeaving()
-    }
-
-    /// A turn sent from here ended with its answer, and the person left the
-    /// conversation: a calm moment for the system's rating prompt, if one is
-    /// due. Not while the agent waits at a question, and not when another
-    /// conversation took this one's place.
-    private func askForReviewOnLeaving() {
-        guard leaving, turnsFinished > 0, agent?.status != .blocked, dialogText.isEmpty else { return }
-        let nav = leftFrom
-        context.host.sessionLeft(from: nav) { [weak nav] in
+    /// A turn sent from here ended with its answer, and the person went back
+    /// to a list or the files: a calm moment for the system's rating prompt,
+    /// if one is due. Not while the agent waits at a question, and not when
+    /// another conversation took this one's place.
+    func askForReviewOnLeaving(from screens: UIViewController?) {
+        guard turnsFinished > turnsLeftWith, agent?.status != .blocked, dialogText.isEmpty else { return }
+        // The conversation stays open: only a turn since the last time counts.
+        turnsLeftWith = turnsFinished
+        let nav = screens as? UINavigationController
+        context.host.sessionLeft(from: screens) { [weak nav] in
             // Back in the agent app's lists, not in another conversation.
-            !(nav?.topViewController is AgentSessionViewController)
+            !(nav?.topViewController is OpenRowViewController)
         }
+    }
+
+    // MARK: - An open page
+
+    /// This conversation shows `session`, or the agent when it has no session yet.
+    func shows(_ session: AgentSession?, agent other: HerdrAgent?) -> Bool {
+        if let id = session?.id ?? other?.sessionId?.lowercased() { return sessionId == id }
+        return other != nil && other?.id == agent?.id
+    }
+
+    /// The agent to follow while this screen is out of sight.
+    var followed: HerdrAgent? { agent }
+
+    /// Takes over from the conversation before it in the same tab.
+    func take(over page: OpenPage?, from old: AgentSessionViewController) {
+        self.page = page
+        showBack(old.back)
+        showDots(old.dots)
+        old.dots = nil
+        tellPage()
+    }
+
+    /// What the page says about itself: its name, and what the agent does.
+    func tellPage() {
+        guard let page else { return }
+        page.title = session?.displayTitle ?? agent?.sessionTitle ?? context.kind.displayName
+        page.detail = (session?.projectName ?? (session?.cwd ?? agent?.cwd).map { ($0 as NSString).lastPathComponent }) ?? ""
+        let asks = agent != nil && (agent?.status == .blocked || !dialogText.isEmpty)
+        page.tone = asks ? .waiting : agent?.status == .working ? .working : .idle
+        page.status = agent.map { AgentRowStyle.statusText(asks ? .blocked : $0.status).text }
+    }
+
+    func showBack(_ back: (() -> Void)?) {
+        self.back = back
+        guard back != nil else {
+            navigationItem.leftBarButtonItem = nil
+            return
+        }
+        guard navigationItem.leftBarButtonItem == nil else { return }
+        let item = UIBarButtonItem(
+            image: UIImage(systemName: "chevron.backward"), primaryAction: UIAction { [weak self] _ in self?.back?() }
+        )
+        item.accessibilityLabel = MuxviewL10n.string("agent_back")
+        item.accessibilityIdentifier = "agent-back"
+        navigationItem.leftBarButtonItem = item
+    }
+
+    func showDots(_ dots: OpenDotsView?) {
+        if let old = self.dots, old !== dots, old.superview === viewIfLoaded { old.removeFromSuperview() }
+        self.dots = dots
+        guard isViewLoaded else { return }
+        additionalSafeAreaInsets.top = dots == nil ? 0 : OpenDotsView.height
+        guard let dots, dots.superview !== view else { return }
+        dots.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(dots)
+        NSLayoutConstraint.activate([
+            dots.centerXAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerXAnchor),
+            dots.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+        ])
+        fadeUnderDots()
+    }
+
+    /// The conversation fades as it passes under the dots, as under the title.
+    private func fadeUnderDots() {
+        guard #available(iOS 26.0, *), let dots else { return }
+        for old in dots.interactions where old is UIScrollEdgeElementContainerInteraction { dots.removeInteraction(old) }
+        guard let scroll = transcriptView?.scrollView else { return }
+        let edge = UIScrollEdgeElementContainerInteraction()
+        edge.scrollView = scroll
+        edge.edge = .top
+        dots.addInteraction(edge)
+    }
+
+    /// Whether a sideways drag from `point` moves along the row: on the title
+    /// bar and the dots, and on the floating bar, except while there is text
+    /// to move the caret through.
+    func takesSwipe(at point: CGPoint, in other: UIView) -> Bool {
+        guard isViewLoaded, presentedViewController == nil else { return false }
+        let point = view.convert(point, from: other)
+        if point.y < view.safeAreaInsets.top { return true }
+        guard !(field.isFirstResponder && field.hasText), !finding, !floatingBar.isHidden else { return false }
+        return point.y > view.convert(floatingBar.bounds, from: floatingBar).minY - 6
+    }
+
+    /// The keyboard goes to the message field.
+    func takeFocus() {
+        if composerRow.isHidden { becomeFirstResponder() } else { field.becomeFirstResponder() }
+    }
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    /// Opens Find with `query`, as from a search of the list.
+    func find(_ query: String) {
+        guard transcriptView != nil else {
+            findOnOpen = query
+            return
+        }
+        findField.text = query
+        openFind(focus: false)
     }
 
     private func buildLayout() {
@@ -1000,6 +1099,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private func updateTitle() {
         title = session?.displayTitle ?? agent?.sessionTitle ?? context.kind.displayName
         updateSubtitle()
+        tellPage()
     }
 
     /// What the session runs: its model as the agent names it, the effort,
@@ -2020,6 +2120,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
                 made.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             ])
             transcriptView = made
+            fadeUnderDots()
             // Find needs the transcript.
             updateMenu()
             made.bottomClearance = bottomClearance
@@ -2217,6 +2318,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             answer(earlier)
         }
         updateBottom()
+        tellPage()
     }
 
     /// A look that failed: the log couldn't be read. Its reason shows while
@@ -2634,6 +2736,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             context: context, session: nil, agent: agent.withoutSession(),
             clearedFrom: sessionId ?? agent.sessionId, newConversationAt: since
         )
+        next.take(over: page, from: self)
         var stack = navigationController.viewControllers
         stack[stack.count - 1] = next
         let fade = CATransition()
@@ -2650,6 +2753,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         let next = AgentSessionViewController(
             context: context, session: nil, agent: agent.running(sessionId: id), clearedFrom: sessionId
         )
+        next.take(over: page, from: self)
         var stack = navigationController.viewControllers
         stack[stack.count - 1] = next
         let fade = CATransition()
@@ -2897,7 +3001,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         // Herdr moves its view to the agent's pane when the focus lands, which
         // is usually before the terminal attaches.
         Task.detached(priority: .userInitiated) { try? remote.focus(agent) }
-        context.openTerminal(herdrSession: agent.terminalSession)
+        context.openTerminal(herdrSession: agent.terminalSession, from: self)
     }
 
     /// A new question opens where it asks. Read from its start, an edit's

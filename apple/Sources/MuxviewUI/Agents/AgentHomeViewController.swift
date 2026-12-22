@@ -183,10 +183,7 @@ final class AgentHomeViewController: UITableViewController, UISearchResultsUpdat
             tableView.tableHeaderView = header
         }
 
-        navigationItem.leftBarButtonItem = UIBarButtonItem(
-            barButtonSystemItem: .close, target: self, action: #selector(close)
-        )
-        navigationItem.leftBarButtonItem?.accessibilityIdentifier = "agent-close"
+        updateCloseButton()
         refreshControl = UIRefreshControl()
         refreshControl?.addTarget(self, action: #selector(pulledToRefresh), for: .valueChanged)
         searchController.searchResultsUpdater = self
@@ -260,7 +257,10 @@ final class AgentHomeViewController: UITableViewController, UISearchResultsUpdat
             actions.append(UIAction(
                 title: MuxviewL10n.string("agent_open_terminal"),
                 image: UIImage(systemName: "terminal")
-            ) { [weak self] _ in self?.context.openTerminal() })
+            ) { [weak self] _ in
+                guard let self else { return }
+                self.context.openTerminal(from: self)
+            })
         }
         guard !actions.isEmpty else { return nil }
         let more = UIBarButtonItem(image: AgentBarIcons.more, menu: UIMenu(children: actions))
@@ -282,6 +282,22 @@ final class AgentHomeViewController: UITableViewController, UISearchResultsUpdat
         let items = [moreButton, canStart ? newButton : nil].compactMap { $0 }
         guard navigationItem.rightBarButtonItems != items else { return }
         navigationItem.rightBarButtonItems = items
+    }
+
+    /// Close, unless the app around the screens has its own way to close
+    /// them (a tab's ×).
+    var showsClose = true {
+        didSet { if isViewLoaded, showsClose != oldValue { updateCloseButton() } }
+    }
+
+    private func updateCloseButton() {
+        guard showsClose else {
+            navigationItem.leftBarButtonItem = nil
+            return
+        }
+        let close = UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(close))
+        close.accessibilityIdentifier = "agent-close"
+        navigationItem.leftBarButtonItem = close
     }
 
     @objc private func close() {
@@ -484,10 +500,7 @@ final class AgentHomeViewController: UITableViewController, UISearchResultsUpdat
             let context = self.context
             Task { await context.closeIdleTabs(keep: [agent.id], force: true) }
             self.pollLive()
-            self.navigationController?.pushViewController(
-                AgentSessionViewController(context: self.context, session: nil, agent: agent, startedWith: prompt, startedAt: tappedAt),
-                animated: true
-            )
+            context.open(started: agent, with: prompt, at: tappedAt, from: self)
         }
         let nav = UINavigationController(rootViewController: form)
         nav.modalPresentationStyle = .formSheet
@@ -1019,18 +1032,12 @@ final class AgentHomeViewController: UITableViewController, UISearchResultsUpdat
         tableView.deselectRow(at: indexPath, animated: true)
         switch sections[indexPath.section].rows[indexPath.row] {
         case .session(let session, let agent):
-            navigationController?.pushViewController(
-                AgentSessionViewController(context: context, session: session, agent: agent), animated: true
-            )
+            context.open(session, agent: agent, from: self)
         case .liveOnly(let agent):
-            navigationController?.pushViewController(
-                AgentSessionViewController(context: context, session: nil, agent: agent), animated: true
-            )
+            context.open(nil, agent: agent, from: self)
         case .result(let session, let agent, _):
             // The session opens with the words found, as Find shows them.
-            navigationController?.pushViewController(
-                AgentSessionViewController(context: context, session: session, agent: agent, find: searchQuery), animated: true
-            )
+            context.open(session, agent: agent, find: searchQuery, from: self)
         case .project(let project):
             let page = AgentProjectViewController(context: context, project: project, home: self)
             navigationController?.pushViewController(page, animated: true)
@@ -1305,10 +1312,7 @@ final class AgentProjectViewController: UITableViewController {
         if isActions(indexPath.section) {
             actions[indexPath.row].run()
         } else {
-            navigationController?.pushViewController(
-                AgentSessionViewController(context: context, session: project.sessions[indexPath.row], agent: nil),
-                animated: true
-            )
+            context.open(project.sessions[indexPath.row], agent: nil, from: self)
         }
     }
 }

@@ -156,6 +156,14 @@
     <string name="agent_ok">OK</string>
     <string name="agent_open_its_terminal">Otwórz terminal tej sesji</string>
     <string name="agent_open_terminal">Otwórz terminal</string>
+    <string name="agent_open_drag_hint">Przeciągnij kartę na lewą lub prawą połowę, aby ją tam otworzyć.</string>
+    <string name="agent_open_key_next">Pokaż następne</string>
+    <string name="agent_open_key_previous">Pokaż poprzednie</string>
+    <string name="agent_open_key_waiting">Następne czekające na ciebie</string>
+    <string name="agent_open_show_all">Pokaż wszystko, co otwarte</string>
+    <string name="agent_open_swipe_tip">Przesuń pasek w bok, aby przechodzić między otwartymi elementami (%d).</string>
+    <string name="agent_open_terminal_on">Terminal na %s</string>
+    <string name="agent_open_title">Otwarte</string>
     <string name="agent_other_value">Inne…</string>
     <string name="agent_permissions">Uprawnienia</string>
     <string name="agent_permissions_footer">Zapisywane w ~/.claude/settings.json na %s.</string>
@@ -244,5 +252,15 @@
         <item quantity="one">%d sesja</item>
         <item quantity="few">%d sesje</item>
         <item quantity="other">%d sesji</item>
+    </plurals>
+    <plurals name="agent_open_count">
+        <item quantity="one">%d otwarta</item>
+        <item quantity="few">%d otwarte</item>
+        <item quantity="other">%d otwartych</item>
+    </plurals>
+    <plurals name="agent_open_waiting">
+        <item quantity="one">%d czeka na ciebie</item>
+        <item quantity="few">%d czekają na ciebie</item>
+        <item quantity="other">%d czeka na ciebie</item>
     </plurals>
 </resources>

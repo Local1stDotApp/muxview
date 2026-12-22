@@ -155,6 +155,14 @@
 "agent_ok" = "OK";
 "agent_open_its_terminal" = "Mở terminal của phiên";
 "agent_open_terminal" = "Mở Terminal";
+"agent_open_drag_hint" = "Kéo một thẻ sang nửa trái hoặc nửa phải để mở ở đó.";
+"agent_open_key_next" = "Hiện mục tiếp theo";
+"agent_open_key_previous" = "Hiện mục trước";
+"agent_open_key_waiting" = "Mục tiếp theo đang chờ bạn";
+"agent_open_show_all" = "Hiện mọi mục đang mở";
+"agent_open_swipe_tip" = "Vuốt thanh sang ngang để chuyển giữa %d mục đang mở.";
+"agent_open_terminal_on" = "Terminal trên %@";
+"agent_open_title" = "Đang mở";
 "agent_other_value" = "Khác…";
 "agent_permissions" = "Quyền";
 "agent_permissions_footer" = "Được lưu vào ~/.claude/settings.json trên %@.";

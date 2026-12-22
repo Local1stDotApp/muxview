@@ -155,6 +155,14 @@
 "agent_ok" = "OK";
 "agent_open_its_terminal" = "Ouvrir son terminal";
 "agent_open_terminal" = "Ouvrir le terminal";
+"agent_open_drag_hint" = "Faites glisser une carte vers la moitié gauche ou droite pour l’ouvrir à cet endroit.";
+"agent_open_key_next" = "Afficher le suivant";
+"agent_open_key_previous" = "Afficher le précédent";
+"agent_open_key_waiting" = "Suivant qui vous attend";
+"agent_open_show_all" = "Afficher tout ce qui est ouvert";
+"agent_open_swipe_tip" = "Balayez la barre latéralement pour passer d’un élément ouvert à l’autre (%d).";
+"agent_open_terminal_on" = "Terminal sur %@";
+"agent_open_title" = "Ouverts";
 "agent_other_value" = "Autre…";
 "agent_permissions" = "Autorisations";
 "agent_permissions_footer" = "Enregistré dans ~/.claude/settings.json sur %@.";

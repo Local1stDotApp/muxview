@@ -155,6 +155,14 @@
 "agent_ok" = "확인";
 "agent_open_its_terminal" = "이 세션의 터미널 열기";
 "agent_open_terminal" = "터미널 열기";
+"agent_open_drag_hint" = "카드를 왼쪽이나 오른쪽 절반으로 드래그하면 그곳에서 열립니다.";
+"agent_open_key_next" = "다음 보기";
+"agent_open_key_previous" = "이전 보기";
+"agent_open_key_waiting" = "다음 응답 대기 항목";
+"agent_open_show_all" = "열려 있는 항목 모두 보기";
+"agent_open_swipe_tip" = "막대를 옆으로 쓸어넘기면 열려 있는 항목 %d개 사이를 이동할 수 있습니다.";
+"agent_open_terminal_on" = "%@의 터미널";
+"agent_open_title" = "열려 있는 항목";
 "agent_other_value" = "기타…";
 "agent_permissions" = "권한";
 "agent_permissions_footer" = "%@의 ~/.claude/settings.json에 저장됩니다.";

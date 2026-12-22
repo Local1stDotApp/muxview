@@ -75,5 +75,53 @@
 			<string>세션 %d개</string>
 		</dict>
 	</dict>
+	<key>agent_open_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d개 열림</string>
+			<key>one</key>
+			<string>%d개 열림</string>
+			<key>two</key>
+			<string>%d개 열림</string>
+			<key>few</key>
+			<string>%d개 열림</string>
+			<key>many</key>
+			<string>%d개 열림</string>
+			<key>other</key>
+			<string>%d개 열림</string>
+		</dict>
+	</dict>
+	<key>agent_open_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>zero</key>
+			<string>%d개 응답 대기</string>
+			<key>one</key>
+			<string>%d개 응답 대기</string>
+			<key>two</key>
+			<string>%d개 응답 대기</string>
+			<key>few</key>
+			<string>%d개 응답 대기</string>
+			<key>many</key>
+			<string>%d개 응답 대기</string>
+			<key>other</key>
+			<string>%d개 응답 대기</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

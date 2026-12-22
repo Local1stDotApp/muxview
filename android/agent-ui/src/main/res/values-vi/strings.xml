@@ -156,6 +156,14 @@
     <string name="agent_ok">OK</string>
     <string name="agent_open_its_terminal">Mở terminal của phiên</string>
     <string name="agent_open_terminal">Mở Terminal</string>
+    <string name="agent_open_drag_hint">Kéo một thẻ sang nửa trái hoặc nửa phải để mở ở đó.</string>
+    <string name="agent_open_key_next">Hiện mục tiếp theo</string>
+    <string name="agent_open_key_previous">Hiện mục trước</string>
+    <string name="agent_open_key_waiting">Mục tiếp theo đang chờ bạn</string>
+    <string name="agent_open_show_all">Hiện mọi mục đang mở</string>
+    <string name="agent_open_swipe_tip">Vuốt thanh sang ngang để chuyển giữa %d mục đang mở.</string>
+    <string name="agent_open_terminal_on">Terminal trên %s</string>
+    <string name="agent_open_title">Đang mở</string>
     <string name="agent_other_value">Khác…</string>
     <string name="agent_permissions">Quyền</string>
     <string name="agent_permissions_footer">Được lưu vào ~/.claude/settings.json trên %s.</string>
@@ -241,5 +249,13 @@
     <plurals name="agent_session_count">
         <item quantity="one">%d phiên</item>
         <item quantity="other">%d phiên</item>
+    </plurals>
+    <plurals name="agent_open_count">
+        <item quantity="one">%d đang mở</item>
+        <item quantity="other">%d đang mở</item>
+    </plurals>
+    <plurals name="agent_open_waiting">
+        <item quantity="one">%d đang chờ bạn</item>
+        <item quantity="other">%d đang chờ bạn</item>
     </plurals>
 </resources>

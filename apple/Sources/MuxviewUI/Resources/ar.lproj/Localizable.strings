@@ -155,6 +155,14 @@
 "agent_ok" = "حسنًا";
 "agent_open_its_terminal" = "فتح طرفية الجلسة";
 "agent_open_terminal" = "فتح الطرفية";
+"agent_open_drag_hint" = "اسحب بطاقة إلى النصف الأيسر أو الأيمن لفتحها هناك.";
+"agent_open_key_next" = "عرض التالي";
+"agent_open_key_previous" = "عرض السابق";
+"agent_open_key_waiting" = "التالي بانتظارك";
+"agent_open_show_all" = "عرض كل ما هو مفتوح";
+"agent_open_swipe_tip" = "اسحب الشريط جانبيًا للتنقل بين العناصر المفتوحة لديك (%d).";
+"agent_open_terminal_on" = "طرفية على %@";
+"agent_open_title" = "المفتوحة";
 "agent_other_value" = "غير ذلك…";
 "agent_permissions" = "الأذونات";
 "agent_permissions_footer" = "يُحفَظ في ⁦~/.claude/settings.json⁩ على ⁦%@⁩.";

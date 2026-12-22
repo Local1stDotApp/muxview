@@ -156,6 +156,14 @@
     <string name="agent_ok">好</string>
     <string name="agent_open_its_terminal">打开它的终端</string>
     <string name="agent_open_terminal">打开终端</string>
+    <string name="agent_open_drag_hint">将卡片拖到左半边或右半边，即可在那里打开。</string>
+    <string name="agent_open_key_next">显示下一个</string>
+    <string name="agent_open_key_previous">显示上一个</string>
+    <string name="agent_open_key_waiting">下一个等你的</string>
+    <string name="agent_open_show_all">显示所有已打开的</string>
+    <string name="agent_open_swipe_tip">左右滑动底栏，即可在已打开的 %d 项之间切换。</string>
+    <string name="agent_open_terminal_on">%s 上的终端</string>
+    <string name="agent_open_title">已打开</string>
     <string name="agent_other_value">其他…</string>
     <string name="agent_permissions">权限</string>
     <string name="agent_permissions_footer">保存到 %s 上的 ~/.claude/settings.json。</string>
@@ -241,5 +249,13 @@
     <plurals name="agent_session_count">
         <item quantity="one">%d 个会话</item>
         <item quantity="other">%d 个会话</item>
+    </plurals>
+    <plurals name="agent_open_count">
+        <item quantity="one">%d 个已打开</item>
+        <item quantity="other">%d 个已打开</item>
+    </plurals>
+    <plurals name="agent_open_waiting">
+        <item quantity="one">%d 个在等你</item>
+        <item quantity="other">%d 个在等你</item>
     </plurals>
 </resources>

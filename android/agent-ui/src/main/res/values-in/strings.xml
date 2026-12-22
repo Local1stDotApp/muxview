@@ -156,6 +156,14 @@
     <string name="agent_ok">OK</string>
     <string name="agent_open_its_terminal">Buka terminalnya</string>
     <string name="agent_open_terminal">Buka Terminal</string>
+    <string name="agent_open_drag_hint">Seret kartu ke paruh kiri atau kanan untuk membukanya di sana.</string>
+    <string name="agent_open_key_next">Tampilkan berikutnya</string>
+    <string name="agent_open_key_previous">Tampilkan sebelumnya</string>
+    <string name="agent_open_key_waiting">Berikutnya yang menunggu Anda</string>
+    <string name="agent_open_show_all">Tampilkan semua yang terbuka</string>
+    <string name="agent_open_swipe_tip">Usap bilah ke samping untuk berpindah di antara %d hal yang Anda buka.</string>
+    <string name="agent_open_terminal_on">Terminal di %s</string>
+    <string name="agent_open_title">Sedang terbuka</string>
     <string name="agent_other_value">Lainnya…</string>
     <string name="agent_permissions">Izin</string>
     <string name="agent_permissions_footer">Disimpan ke ~/.claude/settings.json di %s.</string>
@@ -241,5 +249,13 @@
     <plurals name="agent_session_count">
         <item quantity="one">%d sesi</item>
         <item quantity="other">%d sesi</item>
+    </plurals>
+    <plurals name="agent_open_count">
+        <item quantity="one">%d terbuka</item>
+        <item quantity="other">%d terbuka</item>
+    </plurals>
+    <plurals name="agent_open_waiting">
+        <item quantity="one">%d menunggu Anda</item>
+        <item quantity="other">%d menunggu Anda</item>
     </plurals>
 </resources>

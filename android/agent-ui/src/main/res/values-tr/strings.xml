@@ -156,6 +156,14 @@
     <string name="agent_ok">Tamam</string>
     <string name="agent_open_its_terminal">Terminalini aç</string>
     <string name="agent_open_terminal">Terminali aç</string>
+    <string name="agent_open_drag_hint">Bir kartı orada açmak için sol ya da sağ yarıya sürükleyin.</string>
+    <string name="agent_open_key_next">Sonrakini göster</string>
+    <string name="agent_open_key_previous">Öncekini göster</string>
+    <string name="agent_open_key_waiting">Sizi bekleyen sonraki</string>
+    <string name="agent_open_show_all">Açık olan her şeyi göster</string>
+    <string name="agent_open_swipe_tip">Açık olan %d öğe arasında geçiş yapmak için çubuğu yana kaydırın.</string>
+    <string name="agent_open_terminal_on">%s üzerindeki terminal</string>
+    <string name="agent_open_title">Açık olanlar</string>
     <string name="agent_other_value">Diğer…</string>
     <string name="agent_permissions">İzinler</string>
     <string name="agent_permissions_footer">%s üzerindeki ~/.claude/settings.json dosyasına kaydedilir.</string>
@@ -241,5 +249,13 @@
     <plurals name="agent_session_count">
         <item quantity="one">%d oturum</item>
         <item quantity="other">%d oturum</item>
+    </plurals>
+    <plurals name="agent_open_count">
+        <item quantity="one">%d açık</item>
+        <item quantity="other">%d açık</item>
+    </plurals>
+    <plurals name="agent_open_waiting">
+        <item quantity="one">%d sizi bekliyor</item>
+        <item quantity="other">%d sizi bekliyor</item>
     </plurals>
 </resources>

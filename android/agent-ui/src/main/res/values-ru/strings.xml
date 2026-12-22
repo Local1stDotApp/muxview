@@ -156,6 +156,14 @@
     <string name="agent_ok">ОК</string>
     <string name="agent_open_its_terminal">Открыть терминал сессии</string>
     <string name="agent_open_terminal">Открыть терминал</string>
+    <string name="agent_open_drag_hint">Перетащите карточку на левую или правую половину, чтобы открыть её там.</string>
+    <string name="agent_open_key_next">Показать следующее</string>
+    <string name="agent_open_key_previous">Показать предыдущее</string>
+    <string name="agent_open_key_waiting">Следующее, что ждёт вас</string>
+    <string name="agent_open_show_all">Показать всё открытое</string>
+    <string name="agent_open_swipe_tip">Смахивайте панель вбок, чтобы переключаться между открытым (%d).</string>
+    <string name="agent_open_terminal_on">Терминал на %s</string>
+    <string name="agent_open_title">Открытые</string>
     <string name="agent_other_value">Другое…</string>
     <string name="agent_permissions">Разрешения</string>
     <string name="agent_permissions_footer">Сохраняется в ~/.claude/settings.json на %s.</string>
@@ -244,5 +252,13 @@
         <item quantity="one">%d сессия</item>
         <item quantity="few">%d сессии</item>
         <item quantity="other">%d сессий</item>
+    </plurals>
+    <plurals name="agent_open_count">
+        <item quantity="one">%d открыто</item>
+        <item quantity="other">%d открыто</item>
+    </plurals>
+    <plurals name="agent_open_waiting">
+        <item quantity="one">%d ждёт вас</item>
+        <item quantity="other">%d ждут вас</item>
     </plurals>
 </resources>

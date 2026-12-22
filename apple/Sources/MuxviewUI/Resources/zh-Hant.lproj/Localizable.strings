@@ -155,6 +155,14 @@
 "agent_ok" = "好";
 "agent_open_its_terminal" = "開啟它的終端機";
 "agent_open_terminal" = "開啟終端機";
+"agent_open_drag_hint" = "將卡片拖到左半邊或右半邊，即可在那裡開啟。";
+"agent_open_key_next" = "顯示下一個";
+"agent_open_key_previous" = "顯示上一個";
+"agent_open_key_waiting" = "下一個等你的";
+"agent_open_show_all" = "顯示所有已開啟的";
+"agent_open_swipe_tip" = "左右滑動底部列，即可在已開啟的 %d 項之間切換。";
+"agent_open_terminal_on" = "%@ 上的終端機";
+"agent_open_title" = "已開啟";
 "agent_other_value" = "其他…";
 "agent_permissions" = "權限";
 "agent_permissions_footer" = "儲存到 %@ 上的 ~/.claude/settings.json。";

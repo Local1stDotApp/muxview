@@ -156,6 +156,14 @@
     <string name="agent_ok">OK</string>
     <string name="agent_open_its_terminal">Abrir su terminal</string>
     <string name="agent_open_terminal">Abrir terminal</string>
+    <string name="agent_open_drag_hint">Arrastra una tarjeta a la mitad izquierda o derecha para abrirla allí.</string>
+    <string name="agent_open_key_next">Mostrar siguiente</string>
+    <string name="agent_open_key_previous">Mostrar anterior</string>
+    <string name="agent_open_key_waiting">Siguiente que te espera</string>
+    <string name="agent_open_show_all">Mostrar todo lo abierto</string>
+    <string name="agent_open_swipe_tip">Desliza la barra hacia los lados para moverte entre los %d elementos que tienes abiertos.</string>
+    <string name="agent_open_terminal_on">Terminal en %s</string>
+    <string name="agent_open_title">Abiertos</string>
     <string name="agent_other_value">Otro…</string>
     <string name="agent_permissions">Permisos</string>
     <string name="agent_permissions_footer">Se guarda en ~/.claude/settings.json en %s.</string>
@@ -241,5 +249,13 @@
     <plurals name="agent_session_count">
         <item quantity="one">%d sesión</item>
         <item quantity="other">%d sesiones</item>
+    </plurals>
+    <plurals name="agent_open_count">
+        <item quantity="one">%d abierto</item>
+        <item quantity="other">%d abiertos</item>
+    </plurals>
+    <plurals name="agent_open_waiting">
+        <item quantity="one">%d te espera</item>
+        <item quantity="other">%d te esperan</item>
     </plurals>
 </resources>
