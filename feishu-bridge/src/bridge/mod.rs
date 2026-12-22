@@ -30,7 +30,7 @@ pub mod render;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -166,6 +166,10 @@ pub struct Bridge<F: Feishu, H: AgentHost + Clone + 'static> {
     default_dir: Option<String>,
     workers: Mutex<HashMap<String, mpsc::UnboundedSender<Job>>>,
     tails: tokio::sync::Mutex<HashMap<String, Tail>>,
+    /// Topics from before the bridge started whose log it has not read
+    /// since: their first look posts only where the session stands (see
+    /// [`latest_only`]).
+    behind: Mutex<HashSet<String>>,
     /// Each topic's earlier conversation, as its history card pages it.
     histories: Mutex<HashMap<String, Arc<Vec<render::Exchange>>>>,
     /// The session a `/clear` began each one from, as far as its log has
@@ -196,6 +200,7 @@ pub struct Settings {
 impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
     pub fn new(feishu: F, host: H, settings: Settings) -> Result<Arc<Self>> {
         let state = settings.store.load()?;
+        let behind = state.topics.keys().cloned().collect();
         Ok(Arc::new(Bridge {
             feishu: Threads::new(feishu),
             host,
@@ -211,6 +216,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
             default_dir: settings.default_dir,
             workers: Mutex::new(HashMap::new()),
             tails: tokio::sync::Mutex::new(HashMap::new()),
+            behind: Mutex::new(behind),
             histories: Mutex::new(HashMap::new()),
             parents: Mutex::new(HashMap::new()),
         }))
@@ -2288,6 +2294,9 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
         } else {
             Some(recount(&path, topic)?)
         };
+        // The first look since the bridge started, at a topic it showed
+        // before: what the session did meanwhile is Claude Code's to keep.
+        let quiet = self.behind.lock().unwrap().remove(root);
 
         // What landed, and what to post, worked out under the lock.
         let (posts, took_back, live, under_way) = self.update(|state| {
@@ -2342,7 +2351,10 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                 status,
                 Some(HerdrAgentStatus::Working | HerdrAgentStatus::Blocked)
             );
-            let (posts, shown) = pieces(&transcript, topic.shown, &topic.from_topic, !in_turn);
+            let (mut posts, shown) = pieces(&transcript, topic.shown, &topic.from_topic, !in_turn);
+            if quiet {
+                posts = latest_only(posts, entries, topic.live.as_ref().map(|l| l.at));
+            }
             topic.shown = shown;
             topic.shown_at = offset;
             topic.caught_up = shown == entries.len();
@@ -3310,6 +3322,28 @@ pub fn pieces(
         at = end;
     }
     (pieces, at)
+}
+
+/// Of what a topic has yet to post, what it posts on the bridge's first look
+/// after a start: the latest exchange (the person's last message and the
+/// turn after it), and the turn whose live card was up when the bridge
+/// stopped, which ends in place. The turns between stay in the session,
+/// where Claude Code keeps them; the topic shows where it stands.
+fn latest_only(
+    posts: Vec<Piece>,
+    entries: &[crate::transcript::Entry],
+    live_at: Option<usize>,
+) -> Vec<Piece> {
+    let Some(last) = entries.iter().rposition(|e| e.kind == EntryKind::User) else {
+        return posts;
+    };
+    posts
+        .into_iter()
+        .filter(|piece| match piece {
+            Piece::Typed { at, .. } => *at >= last,
+            Piece::Turn { at, .. } => *at >= last || Some(*at) == live_at,
+        })
+        .collect()
 }
 
 /// Where a resumed session's earlier conversation ends: all of it, or, while

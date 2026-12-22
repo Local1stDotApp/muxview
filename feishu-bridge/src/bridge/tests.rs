@@ -712,6 +712,7 @@ impl Feishu for FakeFeishu {
 
 struct World {
     dir: PathBuf,
+    default_dir: Option<String>,
     herdr: FakeHerdr,
     feishu: Arc<FakeFeishu>,
     bridge: Arc<Bridge<Arc<FakeFeishu>, FakeHerdr>>,
@@ -742,7 +743,24 @@ fn world_with(default_dir: impl FnOnce(&std::path::Path) -> Option<String>) -> W
     std::fs::create_dir_all(dir.join("work")).unwrap();
     let herdr = FakeHerdr::default();
     let feishu = Arc::new(FakeFeishu::default());
-    let settings = Settings {
+    let default_dir = default_dir(&dir);
+    let bridge = Bridge::new(
+        feishu.clone(),
+        herdr.clone(),
+        settings(&dir, default_dir.clone()),
+    )
+    .unwrap();
+    World {
+        dir,
+        default_dir,
+        herdr,
+        feishu,
+        bridge,
+    }
+}
+
+fn settings(dir: &std::path::Path, default_dir: Option<String>) -> Settings {
+    Settings {
         session: "flow".into(),
         owner: OWNER.into(),
         bot: BOT.into(),
@@ -750,18 +768,18 @@ fn world_with(default_dir: impl FnOnce(&std::path::Path) -> Option<String>) -> W
         claude: ClaudeHome::new(dir.join("claude")),
         store: Store::new(&dir.join("state")),
         systemd: false,
-        default_dir: default_dir(&dir),
-    };
-    let bridge = Bridge::new(feishu.clone(), herdr.clone(), settings).unwrap();
-    World {
-        dir,
-        herdr,
-        feishu,
-        bridge,
+        default_dir,
     }
 }
 
 impl World {
+    /// The bridge stops and starts again on its saved state, with the same
+    /// Herdr and Feishu.
+    fn restart(&mut self) {
+        let settings = settings(&self.dir, self.default_dir.clone());
+        self.bridge = Bridge::new(self.feishu.clone(), self.herdr.clone(), settings).unwrap();
+    }
+
     fn work_dir(&self) -> String {
         self.dir
             .join("work")
@@ -2493,6 +2511,100 @@ async fn a_turn_under_way_follows_the_screen_and_ends_in_place() {
         w.feishu.sent.lock().unwrap().len(),
         2,
         "nothing posted anew"
+    );
+    assert!(w.bridge.topic("om_root").unwrap().live.is_none());
+}
+
+/// The session went on at the desk while the bridge was off: started
+/// again, the topic shows where the session stands, the last message and
+/// its turn, and not the turns between, which Claude Code keeps. From then
+/// on everything posts as it comes.
+#[tokio::test]
+async fn after_a_restart_a_topic_shows_only_where_its_session_stands() {
+    let mut w = world();
+    w.with_topic("om_root", "s-1");
+    w.log(
+        "s-1",
+        &[user_line("first"), answer_line("One."), turn_line()],
+    );
+    w.bridge.sweep().await.unwrap();
+    let before = w.feishu.sent.lock().unwrap().len();
+    assert_eq!(before, 2, "the desk's message and its turn");
+
+    w.restart();
+    w.append(
+        "s-1",
+        &[
+            user_line("second at the desk"),
+            answer_line("Two."),
+            turn_line(),
+            user_line("third at the desk"),
+            answer_line("Three."),
+            turn_line(),
+        ],
+    );
+    w.bridge.sweep().await.unwrap();
+    let sent = w.feishu.sent.lock().unwrap()[before..].to_vec();
+    assert_eq!(sent.len(), 2, "the last message and its turn: {sent:?}");
+    assert!(sent[0].2.to_string().contains("third at the desk"));
+    assert!(sent[1].2.to_string().contains("Three."));
+    assert!(!sent.iter().any(|(_, _, c)| {
+        let card = c.to_string();
+        card.contains("second at the desk") || card.contains("Two.")
+    }));
+    let topic = w.bridge.topic("om_root").unwrap();
+    assert_eq!((topic.shown, topic.caught_up), (9, true));
+
+    w.append(
+        "s-1",
+        &[
+            user_line("fourth"),
+            answer_line("Four."),
+            turn_line(),
+            user_line("fifth"),
+            answer_line("Five."),
+            turn_line(),
+        ],
+    );
+    w.bridge.sweep().await.unwrap();
+    let sent = w.feishu.sent.lock().unwrap()[before + 2..].to_vec();
+    assert_eq!(sent.len(), 4, "both messages and both turns: {sent:?}");
+    assert!(sent[1].2.to_string().contains("Four."));
+}
+
+/// A turn whose card was live when the bridge stopped ends in that card
+/// once it starts again, though more came after it; the turns between it
+/// and the last are not posted.
+#[tokio::test]
+async fn after_a_restart_a_live_card_still_ends_in_place() {
+    let (mut w, live) = a_live_turn().await;
+    w.restart();
+    w.herdr.set_status("xf-s1", "idle");
+    w.append(
+        "s-1",
+        &[
+            answer_line("Found it."),
+            turn_line(),
+            user_line("now fix it"),
+            answer_line("Fixing."),
+            turn_line(),
+            user_line("and test it"),
+            answer_line("All pass."),
+            turn_line(),
+        ],
+    );
+    w.bridge.sweep().await.unwrap();
+    let (id, card) = w.feishu.patched.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(id, live);
+    assert!(card.to_string().contains("Found it."));
+    let sent = w.feishu.sent.lock().unwrap()[2..].to_vec();
+    assert_eq!(sent.len(), 2, "the last message and its turn: {sent:?}");
+    assert!(sent[0].2.to_string().contains("and test it"));
+    assert!(sent[1].2.to_string().contains("All pass."));
+    assert!(
+        !sent
+            .iter()
+            .any(|(_, _, c)| c.to_string().contains("Fixing."))
     );
     assert!(w.bridge.topic("om_root").unwrap().live.is_none());
 }

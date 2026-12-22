@@ -64,6 +64,12 @@ reach the real CLI unchanged.
   saying why a message did not arrive. The reading is the apps' shared one
   (`spec/transcripts`); when it changes, topics already shown are
   not posted again.
+- When the bridge starts again, a topic whose session went on while it
+  was off (at the desk, or after a `/clear` there) shows only where the
+  session stands: the last message and its turn, live if it is still
+  under way. The turns in between are not posted; Claude Code keeps them
+  in the session. A turn whose card was changing when the bridge stopped
+  still ends in that card.
 - Each turn is one card, however long, that changes in place while it
   runs: its entries so far, the step under way, and the line Claude Code
   keeps over its input box ("✽ Processing… (2m 5s · ↓ 9.2k tokens)"). The
