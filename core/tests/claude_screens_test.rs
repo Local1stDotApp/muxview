@@ -497,3 +497,22 @@ fn the_working_line_over_the_box_is_read_as_the_terminal_shows_it() {
         ),
     );
 }
+
+#[test]
+fn what_claude_code_asks_before_its_box() {
+    let screen = include_str!("fixtures/claude/claude-auto-mode-default.txt");
+    let asked = ClaudeScreens::start_question(screen).unwrap();
+    assert!(asked.contains("❯ Yes, set auto mode as my default permission mode"));
+    assert!(!asked.contains("Claude Code v2.1.355"));
+    // The keys wrapped in a narrow terminal.
+    let narrow = screen.replace("confirm · esc", "confirm ·\n  esc");
+    assert!(ClaudeScreens::start_question(&narrow).is_some());
+    // The same words in an answer, over the box.
+    let rule = "─".repeat(57);
+    let said = format!("{screen}\n{rule}\n❯ \n{rule}\n  ? for shortcuts\n");
+    assert_eq!(None, ClaudeScreens::start_question(&said));
+    // A list with its own keys is not this one.
+    let model =
+        "  Select model\n\n  ❯ 1. Opus\n    2. Sonnet\n\n  Enter to set as default · Esc to exit\n";
+    assert_eq!(None, ClaudeScreens::start_question(model));
+}

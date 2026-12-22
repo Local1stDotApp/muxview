@@ -648,6 +648,13 @@ impl AgentRemote {
                 }
             }
         }
+        // A dialog Herdr reads as idle would take the message for its answer.
+        if AgentScreens::idle_dialog(kind, &ClaudeInputBox::plain_text(&shown)).is_some() {
+            return Err(AgentError::herdr(
+                HerdrError::AGENT_BLOCKED,
+                "The agent is waiting for an answer",
+            ));
+        }
         // A box that cannot be read is left as it is, as before.
         let Some(mut held) = AgentScreens::input_box(kind, &shown, !agent.screen_has_colours())
             .filter(|held| !held.is_empty())

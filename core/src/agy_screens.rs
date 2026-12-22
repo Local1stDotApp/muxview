@@ -355,14 +355,15 @@ impl AgentScreens {
     }
 
     /// A dialog the agent shows while Herdr reads it as idle: Codex's pickers
-    /// and questions, Grok's trust question. A message typed then would
-    /// answer it. None when none is up, and for agents whose every dialog
-    /// Herdr reads as blocked.
+    /// and questions, Grok's trust question, what Claude Code asks before its
+    /// box first shows. A message typed then would answer it. None when none
+    /// is up, and for agents whose every dialog Herdr reads as blocked.
     pub fn idle_dialog(kind: AgentKind, screen: &str) -> Option<String> {
         match kind {
             AgentKind::Codex => CodexScreens::dialog(screen),
             AgentKind::Grok => GrokScreens::dialog(screen),
-            AgentKind::Claude | AgentKind::Agy => None,
+            AgentKind::Claude => ClaudeScreens::start_question(screen),
+            AgentKind::Agy => None,
         }
     }
 

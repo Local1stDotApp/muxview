@@ -266,6 +266,9 @@ struct LookState {
     /// then.
     had_agent: bool,
     missed: bool,
+    /// Claude Code's box has shown in that terminal: it asks nothing more
+    /// that Herdr reads as idle (`ClaudeScreens::start_question`).
+    box_seen: bool,
 }
 
 /// What a message sent from a client needs, held only briefly so a send
@@ -1767,6 +1770,7 @@ impl AgentConversation {
         let pane = agent.id();
         if look.pane.as_ref() != Some(&pane) {
             look.pane = Some(pane);
+            look.box_seen = false;
             let mut flags = self.flags();
             flags.screen_due = true;
             flags.screen_runs = AgentScreenRuns::default();
@@ -1821,7 +1825,7 @@ impl AgentConversation {
         } else if status.accepts_prompt()
             && (due
                 || kind == AgentKind::Claude
-                    && (self.watches_side() || self.watches_background(look)))
+                    && (!look.box_seen || self.watches_side() || self.watches_background(look)))
         {
             // Nothing while a menu is up: the next look reads it again.
             if let Ok(shown) = remote.screen(&agent) {
@@ -1830,6 +1834,13 @@ impl AgentConversation {
                         self.flags().claude_background = Some(background);
                     }
                     side = self.note_side(ClaudeScreens::side_question(&shown));
+                    if !switching {
+                        dialog = AgentScreens::idle_dialog(kind, &shown);
+                    }
+                    if dialog.is_some() {
+                        status = HerdrAgentStatus::Blocked;
+                    }
+                    look.box_seen |= AgentScreens::input_box(kind, &shown, true).is_some();
                 }
                 if !switching && self.read_runs(&shown, false) {
                     self.flags().screen_due = false;

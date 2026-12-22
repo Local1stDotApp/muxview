@@ -474,6 +474,39 @@ impl ClaudeScreens {
         })
     }
 
+    // ---- A question at its start ----
+
+    /// What Claude Code asks before its box first shows, where Herdr reads it
+    /// as idle: "Make auto mode your default permission mode?" (2.1.354),
+    /// a list without numbers over `enter to confirm · esc to decline`. A
+    /// message typed then would answer it and be lost. None when nothing is
+    /// asked.
+    ///
+    /// ```text
+    ///   Make auto mode your default permission mode?
+    ///
+    ///   ❯ Yes, set auto mode as my default permission mode
+    ///     No, keep manual mode
+    ///
+    ///   enter to confirm · esc to decline
+    /// ```
+    pub fn start_question(screen: &str) -> Option<String> {
+        let dialog = AgentScreenText::dialog(screen, 40);
+        let shown: Vec<&str> = dialog
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        // A narrow terminal wraps the keys.
+        let keys = shown.iter().rposition(|line| {
+            line.get(.."enter to confirm".len())
+                .is_some_and(|start| start.eq_ignore_ascii_case("enter to confirm"))
+        })?;
+        let asks =
+            shown.len() - keys <= 3 && shown[..keys].iter().any(|line| line.starts_with("❯ "));
+        asks.then_some(dialog)
+    }
+
     // ---- Side question ----
 
     /// `/btw why?`: a message that opens the panel instead of a turn.

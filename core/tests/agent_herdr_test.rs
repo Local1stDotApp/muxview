@@ -807,6 +807,12 @@ fn a_long_dialog_opens_at_its_question() {
     .join("\n");
     assert_eq!(Some(1), AgentScreenText::question_line(&tight));
     assert_eq!(None, AgentScreenText::question_line("Esc to interrupt"));
+
+    // Choices without numbers: the same line, whichever is marked.
+    let offer = "  Make auto mode your default?\n\n  It checks each tool call.\n\n  ❯ Yes, set it\n    No, keep manual mode\n\n  enter to confirm · esc to decline";
+    assert_eq!(Some(2), AgentScreenText::question_line(offer));
+    let moved = offer.replace("❯ Yes", "  Yes").replace("    No", "  ❯ No");
+    assert_eq!(Some(2), AgentScreenText::question_line(&moved));
 }
 
 #[test]

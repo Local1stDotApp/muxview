@@ -1222,13 +1222,25 @@ impl AgentScreenText {
     /// question starts, above the first choice (`❯ 1. Yes`). An edit's
     /// question sits under the whole diff; read from the top, the question
     /// and its choices were out of sight. Up to four lines of the question
-    /// show; `None` when there is no numbered choice.
+    /// show. Choices without numbers are the block of lines the marker is in
+    /// (`❯ Yes, set auto mode as my default permission mode`), whichever it
+    /// marks. `None` when there is no choice.
     pub fn question_line(dialog: &str) -> Option<i32> {
         let lines: Vec<&str> = dialog.split('\n').collect();
-        let first = lines
-            .iter()
-            .position(|line| AgentScreenText::choice_number(line) == Some(1))?;
         let blank = |index: usize| AgentText::trim_spaces(lines[index]).is_empty();
+        let numbered = lines
+            .iter()
+            .position(|line| AgentScreenText::choice_number(line) == Some(1));
+        let first = numbered.or_else(|| {
+            let mut first = lines.iter().rposition(|line| {
+                let line = AgentText::trim_spaces(line);
+                line.starts_with("❯ ") || line.starts_with("› ")
+            })?;
+            while first > 0 && !blank(first - 1) {
+                first -= 1;
+            }
+            Some(first)
+        })?;
         let Some(last) = (0..first).rev().find(|&index| !blank(index)) else {
             return Some(first as i32);
         };

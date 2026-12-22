@@ -770,6 +770,49 @@ fn a_new_terminal_starts_with_nothing_in_the_background() {
     assert_eq!(1, shells("w1:p2"));
 }
 
+/// "Make auto mode your default permission mode?" comes up before the box, and
+/// Herdr calls Claude Code idle there. The client's first message waits.
+#[test]
+fn a_question_before_the_box_shows_as_a_dialog() {
+    let garden = Garden::new(&[&user("Plant the beans"), &assistant("Planted.")]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let live = || {
+        let look = conversation.look(Some(|| {
+            Ok(AgentLiveState::Running {
+                agents: vec![gardener(IDLE)],
+            })
+        }));
+        match look.expect("a look").live {
+            Some(AgentConversationLive::Agent(live)) => live,
+            other => panic!("no agent: {other:?}"),
+        }
+    };
+    let screen = include_str!("fixtures/claude/claude-auto-mode-default.txt");
+    let nothing_yet = ["Claude Code v2.1.355"];
+    host.show("w1:p1", &nothing_yet);
+    assert_eq!(IDLE, live().status);
+    host.show("w1:p1", &screen.lines().collect::<Vec<_>>());
+    for _ in 0..3 {
+        let live = live();
+        assert_eq!(HerdrAgentStatus::Blocked, live.status);
+        let Some(AgentConversationDialog::Asked { text, keys, .. }) = live.dialog else {
+            panic!("no dialog");
+        };
+        assert!(text.trim_start().starts_with("Make auto mode your default"));
+        let keys: Vec<_> = keys.into_iter().map(|(_, key)| key).collect();
+        assert_eq!(["up", "down", "esc", "enter"], keys[..]);
+    }
+    let rule = "─".repeat(40);
+    host.show("w1:p1", &[&rule, "❯ ", &rule, "  ⏸ manual mode on"]);
+    let answered = live();
+    assert_eq!((IDLE, None), (answered.status, answered.dialog));
+    // The box is there: a resting screen is not read on every look.
+    let reads = host.reads();
+    live();
+    assert_eq!(reads, host.reads());
+}
+
 /// Claude Code ends a log with its `cost-state` as it leaves the session, and
 /// writes to it again only with the next message: a session taken up again in
 /// its pane (`/exit`, then `claude --resume`) runs there all the same.
