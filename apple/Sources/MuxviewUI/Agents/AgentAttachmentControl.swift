@@ -15,6 +15,7 @@ final class AgentPromptTextView: UITextView {
     private(set) var keyPressedAt: Date?
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if OpenKeys.takesTab(presses, from: self) { return }
         if presses.contains(where: { $0.key != nil }) { keyPressedAt = Date() }
         super.pressesBegan(presses, with: event)
     }

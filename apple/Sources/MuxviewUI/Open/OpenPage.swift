@@ -113,7 +113,10 @@ public final class OpenPage {
         format.scale = view.bounds.width > 600 ? 1 : 1.5
         format.opaque = true
         pictureEnd = contentEnd().map { min(1, max(0, $0 / view.bounds.height)) } ?? 0
-        picture = UIGraphicsImageRenderer(size: view.bounds.size, format: format).image { _ in
+        // Whole pixels: one only half covered, as half an iPad's screen ends on, comes out black.
+        let whole = { (length: CGFloat) in (length * format.scale).rounded(.down) / format.scale }
+        let size = CGSize(width: whole(view.bounds.width), height: whole(view.bounds.height))
+        picture = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
         }
     }

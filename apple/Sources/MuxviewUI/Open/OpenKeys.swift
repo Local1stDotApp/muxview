@@ -60,5 +60,21 @@ public enum OpenKeys {
     public static func action(of command: UIKeyCommand) -> Action? {
         (command.propertyList as? String).flatMap(Action.init)
     }
+
+    /// iOS hands ⌃Tab to the text view with the keyboard before it looks at
+    /// the key commands around it. Such a view asks here first, in its
+    /// `pressesBegan`: true when the key moved on and isn't the text's.
+    public static func takesTab(_ presses: Set<UIPress>, from view: UIResponder) -> Bool {
+        guard let key = presses.lazy.compactMap(\.key).first(where: { $0.keyCode == .keyboardTab }) else { return false }
+        let flags = key.modifierFlags.intersection([.control, .shift, .alternate, .command])
+        guard flags.contains(.control) else { return false }
+        for responder in sequence(first: view, next: \.next) {
+            guard let command = responder.keyCommands?.first(where: { $0.input == "\t" && $0.modifierFlags == flags }),
+                  let action = command.action
+            else { continue }
+            return UIApplication.shared.sendAction(action, to: responder, from: command, for: nil)
+        }
+        return false
+    }
 }
 #endif
