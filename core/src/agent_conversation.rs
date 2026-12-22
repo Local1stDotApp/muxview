@@ -1329,10 +1329,12 @@ impl AgentConversation {
             .session
             .as_ref()
             .is_none_or(|session| session.cwd.is_none() || session.display_title().is_none());
-        // Codex begins a new file when a thread is opened again, so its
-        // files are listed again now and then.
+        // Codex begins a new file when a thread is opened again, and Grok
+        // Build 2 moves a session of Grok Build 1 into its own place, so
+        // their files are listed again now and then.
+        let moves = self.kind == AgentKind::Codex || self.kind == AgentKind::Grok;
         if let Some(wanted) = &wanted
-            && (unfinished || (self.kind == AgentKind::Codex && look.looks % 15 == 14))
+            && (unfinished || (moves && look.looks % 15 == 14))
             && let Some(session) = self.remote.session(&self.home, wanted)?
         {
             self.flags().session = Some(session);

@@ -14,7 +14,9 @@ use crate::prelude::*;
 /// ```
 ///
 /// While Grok works, a line over the box shows what it does, with a braille
-/// spinner and a `[stop]` chip at its end. A permission request or a question
+/// spinner and a `[stop]` chip at its end. In an empty box Grok Build 2 may
+/// suggest the next message, in grey, and the hints then begin with
+/// `Tab/→:accept suggestion`. A permission request or a question
 /// replaces the box with a list of choices in a `┃` gutter, each with the key
 /// that picks it (`2 (●) Yes, proceed`). The first run in a folder asks
 /// whether to trust it (`Yes, proceed  y`), which Herdr reads as idle: a
@@ -24,6 +26,10 @@ pub struct GrokScreens;
 
 impl GrokScreens {
     pub const TRUST_QUESTION: &str = "Do you trust the contents of this directory?";
+
+    /// The key hint under a box whose text is Grok's suggestion. It is gone
+    /// with the first letter typed.
+    const SUGGESTION_HINT: &str = ":accept suggestion";
 
     /// The box, from a screen read with `--format ansi`; None when it is not
     /// on screen (a dialog replaced it).
@@ -62,8 +68,16 @@ impl GrokScreens {
         while texts.last().is_some_and(|text| text.trim().is_empty()) {
             texts.pop();
         }
-        if texts.is_empty() || (texts.len() == 1 && first.is_faint_only(start as i32)) {
-            return Some(ClaudeInputBox::new("", 1));
+        let suggests = lines[bottom + 1..]
+            .iter()
+            .any(|line| line.contains(Self::SUGGESTION_HINT));
+        if texts.is_empty() || suggests || (texts.len() == 1 && first.is_faint_only(start as i32)) {
+            let mut empty = ClaudeInputBox::new("", 1);
+            if suggests {
+                let words: Vec<&str> = texts.iter().map(|text| text.trim()).collect();
+                empty.suggestion = Some(words.join(" ")).filter(|text| !text.is_empty());
+            }
+            return Some(empty);
         }
         Some(ClaudeInputBox::new(&texts.join("\n"), texts.len() as i32))
     }

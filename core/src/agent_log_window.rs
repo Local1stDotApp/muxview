@@ -287,6 +287,9 @@ struct AgentLogReaderState {
     /// How far Grok Build's updates file has been read, for the ends of its
     /// turns (`GrokTurnEnds`): its chat log keeps none.
     grok_reading: Option<GrokTurnEndsReading>,
+    /// What was read of a session of Grok Build 2, which keeps a database
+    /// (`GrokStore`): parts, offsets, chunks and scanner are a log's.
+    store: Option<GrokStoreLog>,
 }
 
 impl Default for AgentLogReader {
@@ -312,6 +315,10 @@ impl AgentLogReader {
     /// to it.
     pub const FIND_CONTEXT: i64 = 32 * 1024;
 
+    /// The same in the rows of a Grok Build 2 session's database, a dozen of
+    /// which hold a short turn.
+    pub const FIND_CONTEXT_ROWS: i64 = 40;
+
     pub fn new(first_bytes: i64, page_bytes: i64) -> Self {
         AgentLogReader {
             state: Mutex::new(AgentLogReaderState {
@@ -325,6 +332,7 @@ impl AgentLogReader {
                 scanner: SessionTranscriptScanner::new(),
                 version: 0,
                 grok_reading: None,
+                store: None,
             }),
         }
     }
@@ -336,6 +344,9 @@ impl AgentLogReader {
     /// Whether the log goes back further than what was read.
     pub fn has_earlier(&self) -> bool {
         let state = self.state();
+        if let Some(store) = &state.store {
+            return store.has_earlier();
+        }
         state.end.is_some() && (state.start_part > 0 || state.start_offset > 0)
     }
 
@@ -405,6 +416,9 @@ impl AgentLogReaderState {
                 _ => self.reset(new_parts.to_vec()),
             }
         }
+        if GrokStore::holds(newest) {
+            return self.read_store(newest, run);
+        }
         let Some(end) = self.end else {
             return self.read_first(newest, run);
         };
@@ -444,6 +458,9 @@ impl AgentLogReaderState {
         &mut self,
         run: &dyn AgentLogReaderRunner,
     ) -> Result<Option<AgentLogReaderEarlier>> {
+        if self.store.is_some() {
+            return self.store_earlier(run, None);
+        }
         if self.end.is_none() || (self.start_part == 0 && self.start_offset == 0) {
             return Ok(None);
         }
@@ -456,6 +473,9 @@ impl AgentLogReaderState {
         run: &dyn AgentLogReaderRunner,
         matching: &str,
     ) -> Result<Option<AgentLogReaderEarlier>> {
+        if self.store.is_some() {
+            return self.store_earlier(run, Some(matching));
+        }
         if self.end.is_none() || (self.start_part == 0 && self.start_offset == 0) {
             return Ok(None);
         }
@@ -548,8 +568,80 @@ impl AgentLogReaderState {
         Ok(())
     }
 
+    /// A session of Grok Build 2: its end the first time, then what came
+    /// since.
+    fn read_store(
+        &mut self,
+        path: &str,
+        run: &dyn AgentLogReaderRunner,
+    ) -> Result<AgentLogReaderOutcome> {
+        if let Some(store) = &mut self.store {
+            match store.read_since(path, self.page_bytes, run)? {
+                GrokStoreSince::Missing => {
+                    self.store = None;
+                    return Ok(AgentLogReaderOutcome::Missing);
+                }
+                GrokStoreSince::Unchanged => return Ok(AgentLogReaderOutcome::Unchanged),
+                GrokStoreSince::Anew => self.store = None,
+                GrokStoreSince::Read => {}
+            }
+        }
+        if self.store.is_none() {
+            let Some(mut store) = GrokStoreLog::newest(path, self.first_bytes, run)? else {
+                return Ok(AgentLogReaderOutcome::Missing);
+            };
+            let mut pages = 0;
+            while store.transcript().is_none()
+                && store.has_earlier()
+                && pages < AgentLogReader::LOOK_BACK_PAGES
+            {
+                store.read_before(path, self.page_bytes, run)?;
+                pages += 1;
+            }
+            self.store = Some(store);
+        }
+        self.version += 1;
+        Ok(AgentLogReaderOutcome::Read {
+            transcript: self.transcript(),
+            version: self.version,
+        })
+    }
+
+    /// A stretch of such a session before what was read, or back to the
+    /// newest message that holds `matching`.
+    fn store_earlier(
+        &mut self,
+        run: &dyn AgentLogReaderRunner,
+        matching: Option<&str>,
+    ) -> Result<Option<AgentLogReaderEarlier>> {
+        let page = self.page_bytes;
+        let before = self.transcript();
+        let (Some(path), Some(store)) = (self.parts.last(), &mut self.store) else {
+            return Ok(None);
+        };
+        if !store.has_earlier() {
+            return Ok(None);
+        }
+        match matching {
+            None => store.read_before(path, page, run)?,
+            Some(text) => {
+                if !store.read_back_to(path, text, AgentLogReader::FIND_CONTEXT_ROWS, run)? {
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(Some(self.earlier_than(before)))
+    }
+
     /// Reads the kept lines again from the start, with what came before.
     fn rescanned(&mut self) -> AgentLogReaderEarlier {
+        let before = self.transcript();
+        self.rescan();
+        self.earlier_than(before)
+    }
+
+    /// The reading that goes further back than `before`.
+    fn earlier_than(&mut self, before: Option<SessionTranscript>) -> AgentLogReaderEarlier {
         fn entries(transcript: Option<&SessionTranscript>) -> i32 {
             transcript.map_or(0, |transcript| transcript.entries.len() as i32)
         }
@@ -562,8 +654,6 @@ impl AgentLogReaderState {
                     .count() as i32
             })
         }
-        let before = self.transcript();
-        self.rescan();
         let after = self.transcript();
         self.version += 1;
         AgentLogReaderEarlier {
@@ -589,6 +679,7 @@ impl AgentLogReaderState {
         self.chunks.clear();
         self.scanner = SessionTranscriptScanner::new();
         self.grok_reading = None;
+        self.store = None;
     }
 
     /// Reads what Grok Build added to the session's updates file since the
@@ -692,6 +783,9 @@ impl AgentLogReaderState {
     /// The read part, from inside the log: what shows of it, a run of tool
     /// calls with nothing said too.
     fn transcript(&self) -> Option<SessionTranscript> {
+        if let Some(store) = &self.store {
+            return store.transcript();
+        }
         self.scanner.snapshot(
             self.grok_reading.as_ref().map(|reading| &reading.ends),
             true,

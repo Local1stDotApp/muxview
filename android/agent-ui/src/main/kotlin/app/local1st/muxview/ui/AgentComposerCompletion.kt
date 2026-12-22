@@ -64,7 +64,7 @@ import kotlinx.coroutines.withContext
 /**
  * Completion in the message box, as the CLIs complete what is typed into
  * their own: `/` at the start offers the agent's commands, `@` before a word
- * offers files and folders, and for Claude Code the next message it suggests
+ * offers files and folders, and the next message Claude Code or Grok suggests
  * in its empty box. The list floats above the box. A tap takes a row; with a
  * keyboard, ↑ and ↓ move, Tab takes the row, Enter takes it (and sends a
  * command, as the CLI runs it), and Esc closes the list until the word
@@ -91,7 +91,7 @@ internal class ComposerCompletion(private val context: AgentContext) {
     var note by mutableStateOf<Note?>(null)
         private set
 
-    /** The next message Claude Code suggests in its empty box. */
+    /** The next message the agent suggests in its empty box. */
     var suggestion by mutableStateOf<String?>(null)
         private set
 
@@ -241,9 +241,9 @@ internal class ComposerCompletion(private val context: AgentContext) {
         suggestion = null
     }
 
-    /** Claude Code writes its suggestion a moment after its turn ends: looks a few times. */
+    /** Claude Code and Grok Build write their suggestion a moment after the turn ends: looks a few times. */
     suspend fun lookForSuggestion(agent: HerdrAgent) {
-        if (context.kind != AgentKind.CLAUDE) return
+        if (context.kind != AgentKind.CLAUDE && context.kind != AgentKind.GROK) return
         var waited = 0L
         for (at in longArrayOf(800, 2_500, 6_000)) {
             delay(at - waited)
@@ -273,7 +273,7 @@ internal fun hasHardKeyboard(): Boolean {
 
 /**
  * The list above the message box: the rows for the word being typed, or
- * Claude Code's suggestion while the box is empty. Shows nothing otherwise.
+ * The agent's suggestion while the box is empty. Shows nothing otherwise.
  */
 @Composable
 internal fun ComposerCompletionList(

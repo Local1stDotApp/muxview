@@ -411,7 +411,13 @@ impl AgentIdleTabs {
         for id in session_ids.iter().filter_map(|raw| log_id(raw)) {
             let file = home.kind.session_file_glob();
             let pattern = if home.kind == AgentKind::Grok {
-                format!("sessions/*/{id}/{file}")
+                // A session of Grok Build 1 that Grok Build 2 went on with
+                // has both; the newer is the one written.
+                format!(
+                    "{}{id}/{} sessions/*/{id}/{file}",
+                    GrokStore::FOLDERS,
+                    GrokStore::LISTED_FILE
+                )
             } else {
                 format!("brain/{id}/.system_generated/logs/{file}")
             };

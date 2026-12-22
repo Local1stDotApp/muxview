@@ -994,13 +994,13 @@ impl SessionTranscriptScanner {
             }
             "tool_result" => {
                 let mut text = Self::result_text(line.get("content"));
-                let mut failed = false;
+                let mut failed = line.get("is_error").is_true();
                 // A command's result starts with its exit code: `exit: 0`.
                 if let Some(rest) = text.strip_prefix("exit: ") {
                     let first_end = text.find(is_newline_char).unwrap_or(text.len());
                     let digits = &rest[..first_end - "exit: ".len()];
                     if let Ok(code) = digits.trim_matches([' ', '\t']).parse::<i32>() {
-                        failed = code != 0;
+                        failed = failed || code != 0;
                         text = text[first_end..].trim_matches(is_newline_char).to_string();
                     }
                 }
@@ -2531,7 +2531,7 @@ impl SessionTranscriptScanner {
     /// The word a Grok row starts with: "Ran" for a command, as its screen
     /// says; other tools by their own names.
     pub fn grok_tool_name(name: &str) -> String {
-        if name == "run_terminal_command" {
+        if name == "run_terminal_command" || name == "Shell" {
             "Ran".to_string()
         } else {
             name.to_string()
@@ -2555,7 +2555,26 @@ impl SessionTranscriptScanner {
                     return format!("{file} · {}", lines_from(first, limit));
                 }
             }
-            "grep" => {
+            // Grok Build 2's own names begin with a capital.
+            "Read" => {
+                if let Some(file) = text("path") {
+                    let offset = fields.get("offset").int();
+                    let limit = fields.get("limit").int();
+                    return match (offset, limit) {
+                        (None, None) => file,
+                        _ => format!("{file} · {}", lines_from(offset.unwrap_or(1), limit)),
+                    };
+                }
+            }
+            "Glob" => {
+                if let Some(pattern) = text("glob_pattern") {
+                    return match text("target_directory") {
+                        Some(folder) => format!("{pattern} · {folder}"),
+                        None => pattern,
+                    };
+                }
+            }
+            "grep" | "Grep" => {
                 if let Some(pattern) = text("pattern") {
                     let place = [text("path"), text("glob")]
                         .into_iter()
@@ -2574,7 +2593,7 @@ impl SessionTranscriptScanner {
                     return folder;
                 }
             }
-            "spawn_subagent" => {
+            "spawn_subagent" | "Task" => {
                 if let Some(description) = text("description") {
                     return match text("prompt") {
                         Some(prompt) => format!("{description}\n\nPrompt:\n{prompt}"),

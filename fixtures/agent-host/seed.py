@@ -14,6 +14,8 @@ import time
 import urllib.parse
 import uuid
 
+import grok_store
+
 out = sys.argv[1] if len(sys.argv) > 1 else "home"
 root = os.path.join(out, ".claude", "projects")
 now = int(time.time())
@@ -457,6 +459,31 @@ grok_session("01a2f3c9-0a1b-7c2d-8e3f-4a5b6c7d8e03", "/home/xfiles/.grok/worktre
     ("user", "Trace where TileDecoder.decode is called from."),
     ("assistant", "Only `TileLoader.load` calls it, on the main queue."),
 ])
+# Grok Build 2 (2.0.25) keeps a database per session (grok_store.py), listed by
+# the meta.json beside it. A subagent's is there too, and the list leaves it out.
+for session, age_minutes in (
+    ({"id": "4b7e2c1a-9d3f-4e58-a6b0-1c2d3e4f5a01", "cwd": "/home/xfiles/code/atlas", "title": "Cache the tiles that were just drawn", "turns": [
+        {"user": "Tiles are decoded again each time I pan back. Keep the last ones.", "ms": 38200, "effort": "high", "steps": [
+            {"think": "A small cache by tile address is enough; the decoder already returns finished images."},
+            {"say": "I'll look at how the loader asks for tiles."},
+            {"tool": "Read", "args": {"path": "/home/xfiles/code/atlas/Sources/Map/TileLoader.swift", "offset": 1, "limit": 40},
+             "result": "1→import Foundation\n2→\n3→final class TileLoader {"},
+            {"tool": "StrReplace", "args": {"path": "/home/xfiles/code/atlas/Sources/Map/TileLoader.swift", "old_string": "decode(tile)", "new_string": "cache[tile] ?? decode(tile)"},
+             "result": "The file /home/xfiles/code/atlas/Sources/Map/TileLoader.swift has been updated successfully."},
+            {"tool": "Shell", "args": {"command": "swift test --filter TileLoaderTests", "description": "Run the loader's tests"},
+             "result": "exit: 0\nExecuted 9 tests, with 0 failures in 0.412 seconds\n"},
+            {"say": "The loader keeps the **64** tiles drawn last. Panning back no longer decodes them, and all 9 loader tests pass."}]},
+        {"shell": "git status --short", "stdout": " M Sources/Map/TileLoader.swift\n"},
+        {"user": "Now measure the memory it takes", "ms": 4100, "outcome": 2, "words": "cancelled from grok TUI", "steps": [
+            {"tool": "Shell", "args": {"command": "swift run bench --memory", "description": "Measure the memory"}, "result": "exit: 130\n^C"}]},
+        {"user": "Only for a 4K window, please", "ms": 21700, "compacted": {"after": 0, "summary": "The tile loader keeps the 64 tiles drawn last."}, "steps": [
+            {"tool": "Shell", "args": {"command": "swift run bench --memory --window 4k", "description": "Measure the memory"}, "result": "exit: 0\npeak 41.8 MB\n"},
+            {"say": "It takes 42 MB for a 4K window, against 25 MB before."}]}]}, 95),
+    ({"id": "4b7e2c1a-9d3f-4e58-a6b0-1c2d3e4f5a02", "cwd": "/home/xfiles/code/atlas", "opened": False, "turns": [
+        {"user": "Find who calls TileLoader.load.", "ms": 3000, "steps": [{"say": "Only `MapView.draw` calls it."}]}]}, 96),
+):
+    path = grok_store.write(grok, dict(session, at=(now - age_minutes * 60 - 600) * 1000))
+    print(os.path.relpath(path, out), now - age_minutes * 60)
 os.makedirs(os.path.join(grok, "agents"), exist_ok=True)
 with open(os.path.join(grok, "agents", "reviewer.md"), "w") as f:
     f.write("---\nname: reviewer\ndescription: Reviews a diff for bugs before it is committed.\n---\n\nPoint out bugs first, style last.\n")

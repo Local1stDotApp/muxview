@@ -1969,7 +1969,7 @@ async fn complete(state: &Arc<WebState>, call: &Call) -> Reply {
     )
 }
 
-/// The next message Claude Code suggests in its empty box.
+/// The next message Claude Code or Grok Build suggests in its empty box.
 async fn suggestion(state: &WebState, call: &Call) -> Reply {
     if let Some(answer) = denied(state, call, false) {
         return answer;

@@ -76,8 +76,9 @@ impl AgentSession {
 
     /// Whether the session belongs to a project. Codex files its logs by the
     /// day they started and the Antigravity CLI by conversation, so without
-    /// the working folder there is no project. Grok names the folder of a
-    /// working folder's sessions after it.
+    /// the working folder there is no project. Grok Build 1 names the folder
+    /// of a working folder's sessions after it; Grok Build 2 keeps all
+    /// sessions together.
     /// The folder that holds the log. Claude Code keeps one per project.
     pub fn folder(&self) -> String {
         AgentPath::deleting_last_component(&self.path)
@@ -98,7 +99,9 @@ impl AgentSession {
     }
 
     pub fn has_project(&self) -> bool {
-        self.agent == AgentKind::Claude || self.agent == AgentKind::Grok || self.cwd.is_some()
+        self.agent == AgentKind::Claude
+            || (self.agent == AgentKind::Grok && !GrokStore::holds(&self.path))
+            || self.cwd.is_some()
     }
 
     /// Whether a list still has to read the log: a Codex session that Codex
@@ -200,12 +203,18 @@ impl AgentSessionScan {
     /// with thousands of sessions lists a few hundred kilobytes, a tenth of
     /// that packed.
     pub fn list_script(home: &AgentHome) -> Vec<String> {
-        let glob = home.kind.session_dir_glob();
-        let file = home.kind.session_file_glob();
+        let mut files = format!(
+            "{}{}",
+            home.kind.session_dir_glob(),
+            home.kind.session_file_glob()
+        );
+        if home.kind == AgentKind::Grok {
+            files = format!("{files} {}", GrokStore::listed_glob());
+        }
         vec![
             Self::cd_line(home),
             format!(
-                r#"if stat -c %Y . >/dev/null 2>&1; then printf '%s\0' {glob}{file} | xargs -0 stat -c "xf-s %Y %s %n" 2>/dev/null; else printf '%s\0' {glob}{file} | xargs -0 stat -f "xf-s %m %z %N" 2>/dev/null; fi"#
+                r#"if stat -c %Y . >/dev/null 2>&1; then printf '%s\0' {files} | xargs -0 stat -c "xf-s %Y %s %n" 2>/dev/null; else printf '%s\0' {files} | xargs -0 stat -f "xf-s %m %z %N" 2>/dev/null; fi"#
             ),
             format!("echo {}", Self::DONE_MARKER),
         ]
@@ -222,19 +231,34 @@ impl AgentSessionScan {
             AgentKind::Codex => {
                 format!("{glob}rollout-*-{id}.jsonl {glob}rollout-*-{id}_*.jsonl")
             }
-            AgentKind::Grok => format!("sessions/*/{id}/{}", home.kind.session_file_glob()),
+            AgentKind::Grok => format!(
+                "sessions/*/{id}/{} {}{id}/{}",
+                home.kind.session_file_glob(),
+                GrokStore::FOLDERS,
+                GrokStore::LISTED_FILE,
+            ),
             AgentKind::Agy => format!(
                 "brain/{id}/.system_generated/logs/{}",
                 home.kind.session_file_glob()
             ),
         };
-        AgentShell::posix(&[
+        let mut lines = vec![
             Self::cd_line(home),
             format!(
                 r#"if stat -c %Y . >/dev/null 2>&1; then stat -c "xf-s %Y %s %n" {files} 2>/dev/null; else stat -f "xf-s %m %z %N" {files} 2>/dev/null; fi"#
             ),
-            format!("echo {}", Self::DONE_MARKER),
-        ])
+        ];
+        if home.kind == AgentKind::Grok {
+            // Asked for by its id, it is one Grok's screen opened, or is
+            // about to.
+            lines.push(format!(
+                "echo 'xf-s 0 0 {}{id}/{}'",
+                GrokStore::FOLDERS,
+                GrokStore::OPENED_FILE
+            ));
+        }
+        lines.push(format!("echo {}", Self::DONE_MARKER));
+        AgentShell::posix(&lines)
     }
 
     /// `cd` into the agent's folder, or end the script as one that found
@@ -260,6 +284,9 @@ impl AgentSessionScan {
     /// finish.
     pub fn parse_list(output: &str, home: &AgentHome) -> Option<Vec<AgentSession>> {
         let mut sessions = Vec::new();
+        // The sessions of Grok Build 2 its screen opened: the others are its
+        // subagents'.
+        let mut opened: HashSet<String> = HashSet::new();
         let mut complete = false;
         for raw in AgentText::lines(output, true) {
             let line = raw.trim_matches(['\r', ' ']);
@@ -281,6 +308,12 @@ impl AgentSessionScan {
                 continue;
             };
             let relative = &parts[2];
+            if home.kind == AgentKind::Grok
+                && let Some(id) = GrokStore::opened(relative)
+            {
+                opened.insert(id);
+                continue;
+            }
             let Some(id) = Self::session_id(relative, home.kind) else {
                 continue;
             };
@@ -308,6 +341,7 @@ impl AgentSessionScan {
         if !complete {
             return None;
         }
+        sessions.retain(|session| !GrokStore::holds(&session.path) || opened.contains(&session.id));
         let mut joined = if home.kind == AgentKind::Codex {
             Self::joining_parts(&sessions)
         } else {
@@ -384,7 +418,8 @@ impl AgentSessionScan {
 
     /// The session a log belongs to, from its path under the agent's folder:
     /// its file name for Claude Code and Codex; for Grok
-    /// (`sessions/<folder>/<uuid>/chat_history.jsonl`) and the Antigravity
+    /// (`sessions/<folder>/<uuid>/chat_history.jsonl`, or
+    /// `agent-host/sessions/<uuid>/meta.json`) and the Antigravity
     /// CLI (`brain/<uuid>/.system_generated/logs/transcript_full.jsonl`), the
     /// session's folder. A Grok subagent's session (it works in a folder Grok
     /// makes for it, `~/.grok/worktrees/…/subagent-…`) is the work of the
@@ -399,6 +434,9 @@ impl AgentSessionScan {
                 Self::session_id_of_file(parts.last().copied().unwrap_or(relative_path))
             }
             AgentKind::Grok => {
+                if let Some(id) = GrokStore::id(relative_path) {
+                    return Some(id);
+                }
                 if parts.len() < 3 || parts[parts.len() - 1] != kind.session_file_glob() {
                     return None;
                 }
@@ -513,7 +551,10 @@ impl AgentSessionScan {
 
     /// Grok keeps a session's title and working folder in `summary.json`
     /// beside its log; the first thing typed is the first `<user_query>` in
-    /// the log, after the context Grok sends ahead of it.
+    /// the log, after the context Grok sends ahead of it. Grok Build 2 keeps
+    /// both in the `meta.json` a session is listed by, and what was typed,
+    /// for a session it has not named yet, in the folder's
+    /// `prompt_history.jsonl`.
     ///
     /// The Antigravity CLI keeps a conversation's title in
     /// `annotations/<id>.pbtxt` (`title:"…"`), and its working folder only in
@@ -527,14 +568,25 @@ impl AgentSessionScan {
     fn outside_log_detail_command(files: &str, kind: AgentKind) -> String {
         let string = Self::STRING;
         let body = if kind == AgentKind::Grok {
-            r#"d=${f%/*}"#.to_string()
+            r#"d=${f%/*}; case $f in */agent-host/sessions/*/"#.to_string()
+                + GrokStore::LISTED_FILE
+                + &format!(
+                    r#") t=$(LC_ALL=C grep -E -o -m 1 '"title": ?{string}' "$f" 2>/dev/null | head -n 1 | sed -E 's/^"title": ?/"aiTitle":/' | cut -c1-600)"#
+                )
+                + r#"; if [ -n "$t" ]; then printf '%s\n' "$t"; else i=${d##*/}; LC_ALL=C grep -h -F "\"session_id\":\"$i\"" "${d%/agent-host/*}"/sessions/*/prompt_history.jsonl 2>/dev/null | head -n 1"#
+                + &format!(
+                    r#" | LC_ALL=C grep -E -o '"prompt": ?{string}' | head -n 1 | sed -E 's/^"prompt": ?/"firstPrompt":/' | cut -c1-600; fi"#
+                )
+                + &format!(
+                    r#"; LC_ALL=C grep -E -o -m 1 '"workspacePaths": ?\[{string}' "$f" 2>/dev/null | head -n 1 | sed -E 's/^"workspacePaths": ?\[/"cwd":/' | cut -c1-1200;; *) :"#
+                )
                 + &format!(
                     r#"; LC_ALL=C grep -E -o -m 1 '"session_summary": ?{string}' "$d/summary.json" 2>/dev/null | head -n 1 | sed -E 's/^"session_summary": ?/"aiTitle":/' | cut -c1-600"#
                 )
                 + &format!(
                     r#"; LC_ALL=C grep -E -o -m 1 '"cwd": ?{string}' "$d/summary.json" 2>/dev/null | head -n 1 | cut -c1-1200"#
                 )
-                + r#"; LC_ALL=C grep -E -o -m 1 '"text": ?"<user_query>(\\.|[^"\\])*"' "$f" 2>/dev/null | head -n 1 | sed -E 's/^"text": ?"<user_query>(\\n)?/"firstPrompt":"/' | cut -c1-600"#
+                + r#"; LC_ALL=C grep -E -o -m 1 '"text": ?"<user_query>(\\.|[^"\\])*"' "$f" 2>/dev/null | head -n 1 | sed -E 's/^"text": ?"<user_query>(\\n)?/"firstPrompt":"/' | cut -c1-600;; esac"#
         } else {
             r#"h=${f%/brain/*}; i=${f%/.system_generated/*}; i=${i##*/}"#.to_string()
                 + r#"; head -c 2000 "$h/annotations/$i.pbtxt" 2>/dev/null | sed -n 's/^title: *"/xf-title "/p' | head -n 1 | cut -c1-600; echo"#

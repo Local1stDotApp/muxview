@@ -24,6 +24,7 @@ impl TempDir {
     }
 
     /// The folder's path as text, as the shell is given it.
+    #[allow(dead_code)]
     pub fn text(&self) -> &str {
         self.0
             .to_str()

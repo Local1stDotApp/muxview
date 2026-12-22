@@ -5,7 +5,7 @@ import UIKit
 
 /// Completion in the message box, as the CLIs complete what is typed into
 /// their own: `/` at the start offers the agent's commands, `@` before a word
-/// offers files and folders, and for Claude Code the next message it suggests
+/// offers files and folders, and the next message Claude Code or Grok suggests
 /// in its empty box. The list floats above the box. A tap takes a row; with a
 /// keyboard, ↑ and ↓ move, Tab takes the row, Return takes it (and sends a
 /// command, as the CLI runs it), and Esc closes the list until the word
@@ -45,7 +45,7 @@ final class AgentComposerCompletion: NSObject, UITableViewDataSource, UITableVie
     private var picked = -1
     /// Files still being looked for, or why the rows could not be read.
     private var note: Note?
-    /// The next message Claude Code suggests in its empty box.
+    /// The next message the agent suggests in its empty box.
     private(set) var suggestion: String?
     /// Esc put the suggestion away; a new one shows again.
     private var suggestionShut = false
@@ -271,10 +271,10 @@ final class AgentComposerCompletion: NSObject, UITableViewDataSource, UITableVie
         onTake?(suggestion, (suggestion as NSString).length, false)
     }
 
-    // MARK: - Claude Code's suggested next message
+    // MARK: - The next message the agent suggests
 
     /// What Herdr says of the agent, after each look: its first idle moment
-    /// after work brings Claude Code's suggestion; work takes it away.
+    /// after work brings the agent's suggestion; work takes it away.
     func live(_ agent: HerdrAgent?) {
         guard let agent, agent.status.acceptsPrompt else {
             working = true
@@ -283,10 +283,10 @@ final class AgentComposerCompletion: NSObject, UITableViewDataSource, UITableVie
         }
         guard working else { return }
         working = false
-        guard kind == .claude, let remote = remote() else { return }
+        guard kind == .claude || kind == .grok, let remote = remote() else { return }
         looks?.cancel()
         looks = Task { [weak self] in
-            // Claude Code writes its suggestion a moment after its turn ends.
+            // The suggestion comes a moment after the turn ends.
             var waited = 0
             for at in [800, 2500, 6000] {
                 try? await Task.sleep(for: .milliseconds(at - waited))
@@ -367,7 +367,7 @@ final class AgentComposerCompletion: NSObject, UITableViewDataSource, UITableVie
 }
 
 /// One row: a command or path, its argument hint, where it comes from, and
-/// what it does; or a note; or Claude Code's suggestion.
+/// what it does; or a note; or the agent's suggestion.
 private final class CompletionCell: UITableViewCell {
     static let id = "completion"
     private let label = UILabel()

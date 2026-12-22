@@ -150,13 +150,18 @@ impl AgentSessionSearch {
     /// GNU grep (`ggrep` on a Mac with Homebrew's) reads the logs where the
     /// server has it. BSD grep, the one macOS has, read 1.8 GB of logs in
     /// 45 s without regard to case; Perl took 1.9 s, so it stands in there.
-    /// Plain grep is last.
+    /// Plain grep is last. A session of Grok Build 2 is a database, which
+    /// `GrokStore::search_lines` asks.
     pub fn script(query: &str, paths: &[String]) -> Vec<String> {
         let trimmed = query.trim();
         let literal = Self::json_escaped(trimmed);
         let folds = Self::ignores_case(trimmed);
         let ignore = if folds { " -i" } else { "" };
-        let files = paths
+        let (stores, logs): (Vec<String>, Vec<String>) = paths
+            .iter()
+            .cloned()
+            .partition(|path| GrokStore::holds(path));
+        let files = logs
             .iter()
             .map(|path| AgentShell::quote(path))
             .collect::<Vec<_>>()
@@ -169,7 +174,7 @@ impl AgentSessionSearch {
         let perl = format!(r#"XFQ="$q" XFI={} perl -e"#, if folds { "1" } else { "" });
         let quoted_find = AgentShell::quote(&find);
         let quoted_lines = AgentShell::quote(&lines);
-        vec![
+        let mut script = vec![
             AgentShell::PATH_EXPORT.to_string(),
             "g=grep; command -v ggrep >/dev/null 2>&1 && g=ggrep".to_string(),
             format!(
@@ -194,8 +199,13 @@ impl AgentSessionSearch {
                 + &format!(r#" | LC_ALL=C $g -F{ignore} -e "$q" | LC_ALL=C awk "$v");"#)
                 + r#" [ -n "$l" ] && printf 'xf-hit %s\n%s\n' "$f" "$l";"#
                 + " done",
-            "echo xf-done".to_string(),
-        ]
+        ];
+        if logs.is_empty() {
+            script.truncate(1);
+        }
+        script.extend(GrokStore::search_lines(query, &stores));
+        script.push("echo xf-done".to_string());
+        script
     }
 
     /// The hits, and whether the server finished the batch.
@@ -232,8 +242,13 @@ impl AgentSessionSearch {
         // shows it.
         for line in hit.lines.iter().rev().chain(hit.tool_lines.iter().rev()) {
             let mut scanner = SessionTranscriptScanner::new();
-            let bytes = format!("{line}\n").into_bytes();
-            scanner.feed(&bytes);
+            if line.starts_with(r#"{"role":"#) {
+                for line in GrokStore::message_lines(line) {
+                    scanner.feed(format!("{line}\n").as_bytes());
+                }
+            } else {
+                scanner.feed(format!("{line}\n").as_bytes());
+            }
             let Some(transcript) = scanner
                 .finish(None, false)
                 .or_else(|| Self::partial(&scanner))

@@ -562,10 +562,14 @@ impl AgentRemote {
         ))
     }
 
-    /// The next message Claude Code suggests in its empty box, or None. Only
-    /// a screen read with its colours tells the dim suggestion from typed
-    /// text (herdr-core keeps none).
+    /// The next message Claude Code or Grok Build suggests in its empty box,
+    /// or None. Only a screen read with its colours tells Claude Code's dim
+    /// suggestion from typed text (herdr-core keeps none); Grok says so under
+    /// the box.
     pub fn prompt_suggestion(&self, agent: &HerdrAgent) -> Result<Option<String>> {
+        if agent.kind() == Some(AgentKind::Grok) {
+            return Ok(self.input_box(agent)?.and_then(|shown| shown.suggestion));
+        }
         if agent.kind() != Some(AgentKind::Claude) || !agent.screen_has_colours() {
             return Ok(None);
         }

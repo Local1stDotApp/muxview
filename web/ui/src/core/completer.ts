@@ -1,6 +1,6 @@
 // Completion in the message box, as the CLIs complete what is typed into
 // their own: `/` at the start offers the agent's commands, `@` before a word
-// offers files and folders, and for Claude Code the next message it suggests
+// offers files and folders, and the next message Claude Code or Grok suggests
 // in its empty box. The list floats above the box, inside the composer.
 //
 // Keys, as in the CLIs' menus: ↑ and ↓ move, Tab takes the row, Enter takes
@@ -13,7 +13,7 @@ import { api } from "./api";
 import { apply, type Item, sameToken, type Token, token } from "./completion-text";
 
 export interface CompletionState {
-  /** The rows, a note ("Looking for files…", a failure) or Claude Code's suggestion; null when the list is closed. */
+  /** The rows, a note ("Looking for files…", a failure) or the agent's suggestion; null when the list is closed. */
   list: { kind: "items"; items: Item[]; active: number } | { kind: "note"; text: string } | { kind: "suggestion"; text: string } | null;
 }
 
@@ -166,7 +166,7 @@ export function createCompleter(o: Options): Completer {
     drawItems();
   }
 
-  // ---- Claude Code's suggested next message ----
+  // ---- The next message the agent suggests ----
 
   function showSuggestion(): void {
     if (open() && word !== null) return;
@@ -281,8 +281,8 @@ export function createCompleter(o: Options): Completer {
       }
       if (!working) return;
       working = false;
-      if (o.kind !== "claude") return;
-      // Claude Code writes its suggestion a moment after the turn ends.
+      if (o.kind !== "claude" && o.kind !== "grok") return;
+      // The suggestion comes a moment after the turn ends.
       looks = [800, 2500, 6000].map((ms) => window.setTimeout(() => void lookForSuggestion(), ms));
     },
     sent: dropSuggestion,

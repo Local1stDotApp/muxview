@@ -20,7 +20,7 @@ pub struct ClaudeInputBox {
     pub text: String,
     /// Screen lines the text takes.
     pub lines: i32,
-    /// The next message Claude Code suggests, in dim text in the empty box,
+    /// The next message the agent suggests, in dim text in the empty box,
     /// which its Tab takes; None when the box holds nothing but a hint.
     pub suggestion: Option<String>,
 }

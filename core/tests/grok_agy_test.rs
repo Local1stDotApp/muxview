@@ -438,6 +438,20 @@ fn grok_box_empty_and_typed() {
     );
 }
 
+/// Grok Build 2 suggests the next message in its empty box (2.0.25). Taken for
+/// typed text, it kept every message from being sent.
+#[test]
+fn groks_suggestion_is_not_typed_text() {
+    let styled = fixture("grok/grok-suggestion.ansi");
+    for screen in [styled.clone(), ClaudeInputBox::plain_text(&styled)] {
+        let input = GrokScreens::input_box(&screen).unwrap();
+        assert!(input.is_empty());
+        assert_eq!(input.suggestion.as_deref(), Some("Water the squash too"));
+    }
+    let typed = GrokScreens::input_box(&fixture("grok/grok-typed.ansi")).unwrap();
+    assert_eq!(typed.suggestion, None);
+}
+
 #[test]
 fn grok_status_lines_are_the_box_edge_and_the_keys() {
     // Just started, Grok shows no keys under its box.
