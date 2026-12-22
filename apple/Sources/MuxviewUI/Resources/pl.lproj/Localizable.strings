@@ -82,6 +82,12 @@
 "agent_finished" = "Zakończono";
 "agent_global_instructions" = "Instrukcje globalne";
 "agent_home_folder" = "Folder domowy";
+"agent_other_folder" = "Inny folder…";
+"agent_choose" = "Wybierz";
+"agent_new_folder" = "Nowy folder";
+"agent_create" = "Utwórz";
+"agent_parent_folder" = "Folder nadrzędny";
+"agent_no_folders" = "Brak folderów";
 "agent_input_not_empty" = "Pole wprowadzania Claude Code wciąż zawiera tekst, więc wiadomość nie została wysłana. Wyczyść je w terminalu i wyślij ponownie.";
 "agent_install" = "Zainstaluj";
 "agent_instructions" = "Instrukcje";

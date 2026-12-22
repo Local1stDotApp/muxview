@@ -9,9 +9,9 @@ use std::sync::Arc;
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::{
     AgentCommand, AgentDialogLayout, AgentDialogLayoutChoice, AgentDialogLayoutCodeLine,
-    AgentDialogLayoutPart, AgentError, AgentHost, AgentHostFiles, AgentLiveChoice, AgentLiveMatch,
-    AgentLiveMatchRow, AgentLiveOutcome, AgentLiveState, AgentLiveStep, AgentLiveSummary,
-    AgentRemote, AgentRestingScreen, AgentServer, AgentSession, AgentSessionScan,
+    AgentDialogLayoutPart, AgentError, AgentFolder, AgentHost, AgentHostFiles, AgentLiveChoice,
+    AgentLiveMatch, AgentLiveMatchRow, AgentLiveOutcome, AgentLiveState, AgentLiveStep,
+    AgentLiveSummary, AgentRemote, AgentRestingScreen, AgentServer, AgentSession, AgentSessionScan,
     AgentStartOptions, ClaudeInputBox, ClaudeScreensBackgroundAgent, ClaudeScreensQuestion,
     ClaudeScreensQuestionChoice, ClaudeSwitchOutcome, CodexModelCatalog, CodexPickStep,
     CodexScreensPicker, CodexScreensPickerRow, HerdrAgent, HerdrAgentStatus,
@@ -118,6 +118,12 @@ pub enum AgentLiveState {
     Running { agents: Vec<HerdrAgent> },
     NotRunning,
     NotInstalled,
+}
+
+#[uniffi::remote(Record)]
+pub struct AgentFolder {
+    pub name: String,
+    pub path: String,
 }
 
 #[uniffi::remote(Record)]
@@ -531,6 +537,14 @@ impl FfiAgentRemote {
 
     pub fn completion_files(&self, cwd: String, query: String) -> FfiResult<Vec<String>> {
         Ok(self.remote.completion_files(&cwd, &query)?)
+    }
+
+    pub fn folders(&self, path: String) -> FfiResult<Vec<AgentFolder>> {
+        Ok(self.remote.folders(&path)?)
+    }
+
+    pub fn make_folder(&self, parent: String, name: String) -> FfiResult<String> {
+        Ok(self.remote.make_folder(&parent, &name)?)
     }
 
     pub fn focus(&self, agent: HerdrAgent) -> FfiResult<()> {

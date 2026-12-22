@@ -100,12 +100,14 @@ CLIs you use at your desk.
   path for the other agents. Up to 10 files at a time, 32 MB each. While
   they upload, Send (Start on the New session page) is off.
 - Starts a new session in a new Herdr tab. Pick a folder the agent has
-  worked in or the home folder, plus the permissions, model and effort
-  options available for that agent. The browser remembers your picks for
-  each host and agent, and "Continue this session" uses them too. Any
-  starting message is sent once the agent is at its prompt. Because Codex
-  is not given a session id when it starts, the page follows the new
-  terminal until Codex's log file appears, then switches to that session.
+  worked in, the home folder, or any folder on the host via "Other
+  folder…" (where you can also make a new folder), plus the permissions,
+  model and effort options available for that agent. The browser remembers
+  your picks for each host and agent, and "Continue this session" uses
+  them too. Any starting message is sent once the agent is at its prompt.
+  Because Codex is not given a session id when it starts, the page follows
+  the new terminal until Codex's log file appears, then switches to that
+  session.
 - Moves to the new conversation when you start one from the page in the
   same Herdr tab, as the apps do: Claude Code's `/new`, `/clear` or
   `/reset`, Grok Build's `/new`, the Antigravity CLI's `/new` or `/clear`,
@@ -402,7 +404,8 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET /api/hosts/{host}/agents` | The agents' folders on a host, and whether Herdr runs there. |
 | `GET …/agents/{kind}/sessions`, `POST …/sessions/details` | Sessions and whether a new one can start; titles for more sessions. |
 | `GET …/agents/{kind}/projects`, `GET …/agents/{kind}/project?key=` | The folders the sessions ran in, the one with the newest session first, each with its session count; one folder with its sessions. |
-| `GET …/agents/{kind}/new`, `POST …/agents/{kind}/start` | Options for a new session (folders, permissions, models, effort levels; `?project=` adds a folder that is not among the newest 30); starting one. In the paths below, a session the page has no id for yet is written as `agent:<agent id>`. |
+| `GET …/agents/{kind}/new`, `POST …/agents/{kind}/start` | Options for a new session (folders, permissions, models, effort levels; `?project=` adds a folder that is not among the newest 30); starting one, in any folder of the host given by its full path. In the paths below, a session the page has no id for yet is written as `agent:<agent id>`. |
+| `GET …/agents/{kind}/folders?path=`, `POST …/agents/{kind}/folders` | The folders in `path` on the host, or in the home folder if no path is given; making the folder `name` in `parent`. |
 | `GET …/agents/{kind}/search?q=` | A search of the sessions' logs: one JSON line per batch (`hits`, each a session id and the words around the match, plus `searched` and `total`), then `done` or `error`. Closing the request stops it. |
 | `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state, including what runs in the background), `runs` (the mode, model and effort the session runs, and the file the agent saves a switch in, where it saves one), `session` (the session id of a terminal started from the page, once it is known), `moved` (the new conversation started by `/new` or a similar command sent from the page), `earlier` (whether a read further back found anything, or why it failed), `takeBack` (the message the agent put back in its input box after a Stop), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
 | `POST /api/streams/{stream}/earlier` | Earlier entries of a long log; with `{"matching": words}`, back to the newest earlier entry that holds them (for Find). |

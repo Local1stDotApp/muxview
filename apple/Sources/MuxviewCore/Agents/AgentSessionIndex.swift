@@ -85,6 +85,17 @@ public struct AgentProject: Identifiable, Equatable, Sendable {
     }
 }
 
+/// A folder on the server that a new session can start in.
+public struct AgentFolder: Equatable, Sendable {
+    public let name: String
+    public let path: String
+
+    public init(name: String, path: String) {
+        self.name = name
+        self.path = path
+    }
+}
+
 /// What a list makes of the sessions the core found.
 public enum AgentSessionScan {
     /// Sessions by project, newest project first. A project goes by the

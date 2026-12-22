@@ -82,6 +82,12 @@
 "agent_finished" = "Terminé";
 "agent_global_instructions" = "Instructions globales";
 "agent_home_folder" = "Dossier de départ";
+"agent_other_folder" = "Autre dossier…";
+"agent_choose" = "Choisir";
+"agent_new_folder" = "Nouveau dossier";
+"agent_create" = "Créer";
+"agent_parent_folder" = "Dossier parent";
+"agent_no_folders" = "Aucun dossier ici";
 "agent_input_not_empty" = "La zone de saisie de Claude Code contient encore du texte : le message n’a pas été envoyé. Videz-la dans le terminal, puis renvoyez-le.";
 "agent_install" = "Installer";
 "agent_instructions" = "Instructions";

@@ -83,6 +83,12 @@
     <string name="agent_finished">Đã xong</string>
     <string name="agent_global_instructions">Chỉ dẫn chung</string>
     <string name="agent_home_folder">Thư mục chính</string>
+    <string name="agent_other_folder">Thư mục khác…</string>
+    <string name="agent_choose">Chọn</string>
+    <string name="agent_new_folder">Thư mục mới</string>
+    <string name="agent_create">Tạo</string>
+    <string name="agent_parent_folder">Thư mục mẹ</string>
+    <string name="agent_no_folders">Không có thư mục nào ở đây</string>
     <string name="agent_input_not_empty">Ô nhập của Claude Code vẫn còn chữ nên tin nhắn chưa được gửi. Hãy xóa nó trong terminal rồi gửi lại.</string>
     <string name="agent_install">Cài đặt</string>
     <string name="agent_instructions">Chỉ dẫn</string>

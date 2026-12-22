@@ -1073,11 +1073,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_focus(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_folders(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_follow_clears(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_input_box(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_live_state(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_make_folder(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_new_codex_session(
     ): Int
@@ -1290,11 +1294,15 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_focus(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_folders(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_follow_clears(`ptr`: Long,`home`: RustBuffer.ByValue,`agents`: RustBuffer.ByValue,`force`: Byte,`nowMs`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_input_box(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_live_state(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_make_folder(`ptr`: Long,`parent`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_new_codex_session(`ptr`: Long,`home`: RustBuffer.ByValue,`cwd`: RustBuffer.ByValue,`minutes`: Int,`excluding`: RustBuffer.ByValue,`bornWithinSeconds`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -2123,6 +2131,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_focus() and 0xFFFF) != 15750) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_folders() and 0xFFFF) != 30273) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_follow_clears() and 0xFFFF) != 52582) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2130,6 +2141,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_live_state() and 0xFFFF) != 53640) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_make_folder() and 0xFFFF) != 261) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_new_codex_session() and 0xFFFF) != 16086) {
@@ -4312,11 +4326,15 @@ public interface FfiAgentRemoteInterface {
     
     fun `focus`(`agent`: HerdrAgent)
     
+    fun `folders`(`path`: kotlin.String): List<AgentFolder>
+    
     fun `followClears`(`home`: FfiAgentHome, `agents`: List<HerdrAgent>, `force`: kotlin.Boolean, `nowMs`: kotlin.Long): List<HerdrAgent>
     
     fun `inputBox`(`agent`: HerdrAgent): ClaudeInputBox?
     
     fun `liveState`(): AgentLiveState
+    
+    fun `makeFolder`(`parent`: kotlin.String, `name`: kotlin.String): kotlin.String
     
     fun `newCodexSession`(`home`: FfiAgentHome, `cwd`: kotlin.String, `minutes`: kotlin.Int, `excluding`: List<kotlin.String>, `bornWithinSeconds`: kotlin.Double?): kotlin.String?
     
@@ -4654,6 +4672,21 @@ open class FfiAgentRemote: Disposable, AutoCloseable, FfiAgentRemoteInterface
     
     
 
+    
+    @Throws(FfiException::class)override fun `folders`(`path`: kotlin.String): List<AgentFolder> {
+            return FfiConverterSequenceTypeAgentFolder.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_folders(
+        it,
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    }
+    )
+    }
+    
+
     override fun `followClears`(`home`: FfiAgentHome, `agents`: List<HerdrAgent>, `force`: kotlin.Boolean, `nowMs`: kotlin.Long): List<HerdrAgent> {
             return FfiConverterSequenceTypeHerdrAgent.lift(
     callWithHandle {
@@ -4694,6 +4727,22 @@ open class FfiAgentRemote: Disposable, AutoCloseable, FfiAgentRemoteInterface
     UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_live_state(
         it,
         _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiException::class)override fun `makeFolder`(`parent`: kotlin.String, `name`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_make_folder(
+        it,
+        
+        FfiConverterString.lower(`parent`),
+        FfiConverterString.lower(`name`),_status)
 }
     }
     )
@@ -6760,6 +6809,44 @@ public object FfiConverterTypeAgentDocumentsLocation: FfiConverterRustBuffer<Age
     override fun write(value: AgentDocumentsLocation, buf: ByteBuffer) {
             FfiConverterString.write(value.`folder`, buf)
             FfiConverterString.write(value.`file`, buf)
+    }
+}
+
+
+
+data class AgentFolder (
+    val `name`: kotlin.String
+    , 
+    val `path`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAgentFolder: FfiConverterRustBuffer<AgentFolder> {
+    override fun read(buf: ByteBuffer): AgentFolder {
+        return AgentFolder(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AgentFolder) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`path`)
+    )
+
+    override fun write(value: AgentFolder, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`path`, buf)
     }
 }
 
@@ -13335,6 +13422,34 @@ public object FfiConverterSequenceTypeAgentDocumentSummary: FfiConverterRustBuff
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeAgentDocumentSummary.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeAgentFolder: FfiConverterRustBuffer<List<AgentFolder>> {
+    override fun read(buf: ByteBuffer): List<AgentFolder> {
+        val len = buf.getInt()
+        return List<AgentFolder>(len) {
+            FfiConverterTypeAgentFolder.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AgentFolder>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAgentFolder.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AgentFolder>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAgentFolder.write(it, buf)
         }
     }
 }

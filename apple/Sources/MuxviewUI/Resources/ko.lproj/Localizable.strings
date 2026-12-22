@@ -82,6 +82,12 @@
 "agent_finished" = "완료";
 "agent_global_instructions" = "전역 지침";
 "agent_home_folder" = "홈 폴더";
+"agent_other_folder" = "다른 폴더…";
+"agent_choose" = "선택";
+"agent_new_folder" = "새 폴더";
+"agent_create" = "만들기";
+"agent_parent_folder" = "상위 폴더";
+"agent_no_folders" = "폴더가 없습니다";
 "agent_input_not_empty" = "Claude Code 입력란에 아직 텍스트가 남아 있어 메시지를 보내지 않았습니다. 터미널에서 지운 뒤 다시 보내세요.";
 "agent_install" = "설치";
 "agent_instructions" = "지침";

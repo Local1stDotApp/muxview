@@ -82,6 +82,12 @@
 "agent_finished" = "Finished";
 "agent_global_instructions" = "Global instructions";
 "agent_home_folder" = "Home folder";
+"agent_other_folder" = "Other folder…";
+"agent_choose" = "Choose";
+"agent_new_folder" = "New folder";
+"agent_create" = "Create";
+"agent_parent_folder" = "Parent folder";
+"agent_no_folders" = "No folders here";
 "agent_input_not_empty" = "Claude Code’s own input box still holds text, so the message wasn’t sent. Clear it in the terminal and send again.";
 "agent_install" = "Install";
 "agent_instructions" = "Instructions";

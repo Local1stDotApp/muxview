@@ -83,6 +83,12 @@
     <string name="agent_finished">انتهى</string>
     <string name="agent_global_instructions">التعليمات العامة</string>
     <string name="agent_home_folder">المجلد الرئيسي</string>
+    <string name="agent_other_folder">مجلد آخر…</string>
+    <string name="agent_choose">اختيار</string>
+    <string name="agent_new_folder">مجلد جديد</string>
+    <string name="agent_create">إنشاء</string>
+    <string name="agent_parent_folder">المجلد الأصل</string>
+    <string name="agent_no_folders">لا توجد مجلدات هنا</string>
     <string name="agent_input_not_empty">لا يزال مربع الإدخال في Claude Code يحتوي على نص، لذا لم تُرسَل الرسالة. امسحه في الطرفية ثم أرسل مجددًا.</string>
     <string name="agent_install">تثبيت</string>
     <string name="agent_instructions">التعليمات</string>

@@ -82,6 +82,12 @@
 "agent_finished" = "Fertig";
 "agent_global_instructions" = "Globale Anweisungen";
 "agent_home_folder" = "Benutzerordner";
+"agent_other_folder" = "Anderer Ordner …";
+"agent_choose" = "Auswählen";
+"agent_new_folder" = "Neuer Ordner";
+"agent_create" = "Erstellen";
+"agent_parent_folder" = "Übergeordneter Ordner";
+"agent_no_folders" = "Hier gibt es keine Ordner";
 "agent_input_not_empty" = "Das Eingabefeld von Claude Code enthält noch Text, deshalb wurde die Nachricht nicht gesendet. Leere es im Terminal und sende erneut.";
 "agent_install" = "Installieren";
 "agent_instructions" = "Anweisungen";

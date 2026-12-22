@@ -150,6 +150,18 @@ class AgentRemote(val host: AgentHost) {
     /** The paths `@` offers in [cwd] for [query], the word typed after it (see [AgentFileSearch]). */
     fun completionFiles(cwd: String, query: String): List<String> = core { it.completionFiles(cwd, query) }
 
+    /**
+     * The folders in [path] on the server, for a session in one the agent has
+     * not worked in yet: by name, the hidden ones last.
+     */
+    fun folders(path: String): List<AgentFolder> = core { it.folders(path) }.map { AgentFolder(it.name, it.path) }
+
+    /**
+     * Makes the folder [name] in [parent] and returns its path; one that is
+     * there already is taken as it is.
+     */
+    fun makeFolder(parent: String, name: String): String = core { it.makeFolder(parent, name) }
+
     /** Brings the agent's pane to the front before the terminal attaches. */
     fun focus(agent: HerdrAgent) {
         core { it.focus(agent.toFfi()) }

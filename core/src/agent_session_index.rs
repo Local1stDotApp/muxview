@@ -1309,7 +1309,7 @@ impl AgentPath {
         }
     }
 
-    fn standardized(path: &str) -> String {
+    pub(crate) fn standardized(path: &str) -> String {
         let mut single = String::with_capacity(path.len());
         for ch in path.chars() {
             if ch == '/' && single.ends_with('/') {

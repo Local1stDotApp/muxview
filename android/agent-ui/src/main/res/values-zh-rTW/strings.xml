@@ -83,6 +83,12 @@
     <string name="agent_finished">已完成</string>
     <string name="agent_global_instructions">全域指示</string>
     <string name="agent_home_folder">家目錄</string>
+    <string name="agent_other_folder">其他資料夾…</string>
+    <string name="agent_choose">選擇</string>
+    <string name="agent_new_folder">新增資料夾</string>
+    <string name="agent_create">建立</string>
+    <string name="agent_parent_folder">上一層資料夾</string>
+    <string name="agent_no_folders">這裡沒有資料夾</string>
     <string name="agent_input_not_empty">Claude Code 自己的輸入框裡還有文字，訊息沒有送出。請在終端機裡清空後再傳送。</string>
     <string name="agent_install">安裝</string>
     <string name="agent_instructions">指示</string>

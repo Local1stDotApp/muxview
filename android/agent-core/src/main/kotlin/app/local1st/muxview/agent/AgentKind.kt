@@ -79,7 +79,18 @@ data class AgentHome(
     val path: String,
     /** Whether the agent's command is on PATH, so a new session can start. */
     val binaryInstalled: Boolean,
-)
+) {
+    /**
+     * The login's home folder, which holds the agent's. The Antigravity CLI's is
+     * two folders down (`~/.gemini/antigravity-cli`), so the folder right above
+     * it is not home.
+     */
+    val loginHome: String
+        get() {
+            val suffix = "/" + kind.folderName
+            return if (path.endsWith(suffix)) path.removeSuffix(suffix).ifEmpty { "/" } else AgentPath.deletingLastComponent(path)
+        }
+}
 
 /** What the agent check found on a server. */
 data class AgentServer(

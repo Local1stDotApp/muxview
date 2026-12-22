@@ -83,6 +83,12 @@
     <string name="agent_finished">已完成</string>
     <string name="agent_global_instructions">全局指令</string>
     <string name="agent_home_folder">主目录</string>
+    <string name="agent_other_folder">其他文件夹…</string>
+    <string name="agent_choose">选择</string>
+    <string name="agent_new_folder">新建文件夹</string>
+    <string name="agent_create">创建</string>
+    <string name="agent_parent_folder">上一级文件夹</string>
+    <string name="agent_no_folders">这里没有文件夹</string>
     <string name="agent_input_not_empty">Claude Code 自己的输入框里还有文字，消息没有发出。请在终端里清空后再发送。</string>
     <string name="agent_install">安装</string>
     <string name="agent_instructions">指令</string>

@@ -1754,11 +1754,15 @@ public protocol FfiAgentRemoteProtocol: AnyObject, Sendable {
     
     func focus(agent: HerdrAgent) throws 
     
+    func folders(path: String) throws  -> [AgentFolder]
+    
     func followClears(home: FfiAgentHome, agents: [HerdrAgent], force: Bool, nowMs: Int64)  -> [HerdrAgent]
     
     func inputBox(agent: HerdrAgent) throws  -> ClaudeInputBox?
     
     func liveState() throws  -> AgentLiveState
+    
+    func makeFolder(parent: String, name: String) throws  -> String
     
     func newCodexSession(home: FfiAgentHome, cwd: String, minutes: Int32, excluding: [String], bornWithinSeconds: Double?) throws  -> String?
     
@@ -1991,6 +1995,16 @@ open func focus(agent: HerdrAgent)throws   {try rustCallWithError(FfiConverterTy
 }
 }
     
+open func folders(path: String)throws  -> [AgentFolder]  {
+    return try  FfiConverterSequenceTypeAgentFolder.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentremote_folders(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+    
 open func followClears(home: FfiAgentHome, agents: [HerdrAgent], force: Bool, nowMs: Int64) -> [HerdrAgent]  {
     return try!  FfiConverterSequenceTypeHerdrAgent.lift(try! rustCall() {
         uniffiCallStatus in
@@ -2019,6 +2033,17 @@ open func liveState()throws  -> AgentLiveState  {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_method_ffiagentremote_live_state(
             self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func makeFolder(parent: String, name: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentremote_make_folder(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(parent),
+        FfiConverterString.lower(name),uniffiCallStatus
     )
 })
 }
@@ -3621,6 +3646,60 @@ public func FfiConverterTypeAgentDocumentsLocation_lift(_ buf: RustBuffer) throw
 #endif
 @Sendable public func FfiConverterTypeAgentDocumentsLocation_lower(_ value: AgentDocumentsLocation) -> RustBuffer {
     return FfiConverterTypeAgentDocumentsLocation.lower(value)
+}
+
+
+public struct AgentFolder: Equatable, Hashable {
+    public let name: String
+    public let path: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, path: String) {
+        self.name = name
+        self.path = path
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentFolder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentFolder: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentFolder {
+        return
+            try AgentFolder(
+                name: FfiConverterString.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentFolder, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentFolder_lift(_ buf: RustBuffer) throws -> AgentFolder {
+    return try FfiConverterTypeAgentFolder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentFolder_lower(_ value: AgentFolder) -> RustBuffer {
+    return FfiConverterTypeAgentFolder.lower(value)
 }
 
 
@@ -10794,6 +10873,31 @@ fileprivate struct FfiConverterSequenceTypeAgentDocumentSummary: FfiConverterRus
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAgentFolder: FfiConverterRustBuffer {
+    typealias SwiftType = [AgentFolder]
+
+    public static func write(_ value: [AgentFolder], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAgentFolder.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AgentFolder] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AgentFolder]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAgentFolder.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeAgentKindInfo: FfiConverterRustBuffer {
     typealias SwiftType = [AgentKindInfo]
 
@@ -13149,6 +13253,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_focus() != 15750) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentremote_folders() != 30273) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_follow_clears() != 52582) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13156,6 +13263,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_live_state() != 53640) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentremote_make_folder() != 261) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_new_codex_session() != 16086) {

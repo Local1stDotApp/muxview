@@ -83,6 +83,12 @@
     <string name="agent_finished">Klaar</string>
     <string name="agent_global_instructions">Algemene instructies</string>
     <string name="agent_home_folder">Thuismap</string>
+    <string name="agent_other_folder">Andere map…</string>
+    <string name="agent_choose">Kies</string>
+    <string name="agent_new_folder">Nieuwe map</string>
+    <string name="agent_create">Maken</string>
+    <string name="agent_parent_folder">Bovenliggende map</string>
+    <string name="agent_no_folders">Geen mappen hier</string>
     <string name="agent_input_not_empty">Het invoervak van Claude Code bevat nog tekst, dus het bericht is niet verstuurd. Maak het leeg in de terminal en verstuur het opnieuw.</string>
     <string name="agent_install">Installeer</string>
     <string name="agent_instructions">Instructies</string>

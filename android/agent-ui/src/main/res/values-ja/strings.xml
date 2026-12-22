@@ -83,6 +83,12 @@
     <string name="agent_finished">完了</string>
     <string name="agent_global_instructions">全体の指示</string>
     <string name="agent_home_folder">ホームフォルダ</string>
+    <string name="agent_other_folder">別のフォルダ…</string>
+    <string name="agent_choose">選択</string>
+    <string name="agent_new_folder">新しいフォルダ</string>
+    <string name="agent_create">作成</string>
+    <string name="agent_parent_folder">上の階層のフォルダ</string>
+    <string name="agent_no_folders">フォルダはありません</string>
     <string name="agent_input_not_empty">Claude Code の入力欄にまだテキストが残っているため、メッセージは送信されませんでした。ターミナルで消してから、もう一度送信してください。</string>
     <string name="agent_install">インストール</string>
     <string name="agent_instructions">指示</string>

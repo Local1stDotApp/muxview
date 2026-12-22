@@ -82,6 +82,12 @@
 "agent_finished" = "पूरा हुआ";
 "agent_global_instructions" = "वैश्विक निर्देश";
 "agent_home_folder" = "होम फ़ोल्डर";
+"agent_other_folder" = "दूसरा फ़ोल्डर…";
+"agent_choose" = "चुनें";
+"agent_new_folder" = "नया फ़ोल्डर";
+"agent_create" = "बनाएँ";
+"agent_parent_folder" = "ऊपर का फ़ोल्डर";
+"agent_no_folders" = "यहाँ कोई फ़ोल्डर नहीं है";
 "agent_input_not_empty" = "Claude Code के अपने इनपुट बॉक्स में अब भी टेक्स्ट है, इसलिए संदेश नहीं भेजा गया। टर्मिनल में उसे साफ़ करें और फिर से भेजें।";
 "agent_install" = "इंस्टॉल करें";
 "agent_instructions" = "निर्देश";

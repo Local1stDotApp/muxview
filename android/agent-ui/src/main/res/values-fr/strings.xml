@@ -83,6 +83,12 @@
     <string name="agent_finished">Terminé</string>
     <string name="agent_global_instructions">Instructions globales</string>
     <string name="agent_home_folder">Dossier de départ</string>
+    <string name="agent_other_folder">Autre dossier…</string>
+    <string name="agent_choose">Choisir</string>
+    <string name="agent_new_folder">Nouveau dossier</string>
+    <string name="agent_create">Créer</string>
+    <string name="agent_parent_folder">Dossier parent</string>
+    <string name="agent_no_folders">Aucun dossier ici</string>
     <string name="agent_input_not_empty">La zone de saisie de Claude Code contient encore du texte : le message n’a pas été envoyé. Videz-la dans le terminal, puis renvoyez-le.</string>
     <string name="agent_install">Installer</string>
     <string name="agent_instructions">Instructions</string>

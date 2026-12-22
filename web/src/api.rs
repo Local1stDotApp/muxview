@@ -7,9 +7,9 @@ use http::{Method, StatusCode};
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::json::Json;
 use muxview_core::{
-    AgentError, AgentHome, AgentKind, AgentLiveState, AgentScreens, AgentSession, AgentSessionScan,
-    AgentStartOptions, ClaudeScreens, ClaudeScreensSideQuestion, CodexCommandOutput,
-    CodexNewSession, HerdrAgentStatus,
+    AgentError, AgentFolders, AgentHome, AgentKind, AgentLiveState, AgentPath, AgentScreens,
+    AgentSession, AgentSessionScan, AgentStartOptions, ClaudeScreens, ClaudeScreensSideQuestion,
+    CodexCommandOutput, CodexNewSession, HerdrAgentStatus,
 };
 
 use crate::auth::Auth;
@@ -70,6 +70,8 @@ enum Endpoint {
     Start,
     Details,
     Projects,
+    Folders,
+    MakeFolder,
     Project,
     Complete,
     Suggestion,
@@ -149,6 +151,16 @@ static ROUTES: &[(Method, &str, Endpoint)] = &[
         Method::GET,
         "/api/hosts/{host}/agents/{kind}/project",
         Endpoint::Project,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/folders",
+        Endpoint::Folders,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/folders",
+        Endpoint::MakeFolder,
     ),
     (
         Method::GET,
@@ -464,6 +476,8 @@ async fn handle(state: &Arc<WebState>, request: Request) -> Reply {
         Some(Endpoint::Start) => start(state, call).await,
         Some(Endpoint::Details) => details(state, call).await,
         Some(Endpoint::Projects) => projects(state, &call).await,
+        Some(Endpoint::Folders) => folders(state, &call).await,
+        Some(Endpoint::MakeFolder) => make_folder(state, call).await,
         Some(Endpoint::Project) => project(state, &call).await,
         Some(Endpoint::Complete) => complete(state, &call).await,
         Some(Endpoint::Suggestion) => suggestion(state, &call).await,
@@ -766,9 +780,7 @@ impl WebError {
                  must be on the SSH login's PATH.",
                 kind.display_name()
             ),
-            WebError::UnknownFolder => {
-                "That folder is not one the agent has worked in.".to_string()
-            }
+            WebError::UnknownFolder => "A session starts in a folder's full path.".to_string(),
             WebError::NoFolder => {
                 "The session's folder is not known, so there are no files to offer.".to_string()
             }
@@ -1143,22 +1155,29 @@ async fn start(state: &WebState, mut call: Call) -> Reply {
                 .and_then(|body| body.get("cwd"))
                 .map(|cwd| cwd.text())
                 .filter(|cwd| !cwd.is_empty());
-            // A folder the agent has worked in, or the home folder: no path
-            // typed on the page.
+            // A folder the agent has worked in, the home folder, or another
+            // one on the host, picked on the page (`folders`).
             let project = match &asked {
                 Some(cwd) => AgentSessionScan::projects(&host.sessions(&home)?)
                     .into_iter()
                     .find(|project| project.cwd.as_deref() == Some(cwd.as_str())),
                 None => None,
             };
-            if let Some(cwd) = &asked
-                && *cwd != home_folder
-                && project.is_none()
-            {
-                return Err(WebError::UnknownFolder);
+            let picked = asked
+                .as_ref()
+                .filter(|cwd| **cwd != home_folder && project.is_none());
+            if let Some(cwd) = picked {
+                if !cwd.starts_with('/') {
+                    return Err(WebError::UnknownFolder);
+                }
+                // One that is not there, or not to be read, says so.
+                host.remote.folders(cwd)?;
             }
+            let name = project
+                .map(|project| project.name)
+                .or_else(|| picked.map(|cwd| AgentPath::last_component(cwd)))
+                .unwrap_or_else(|| home.kind.display_name().to_string());
             let cwd = asked.unwrap_or(home_folder);
-            let name = project.map_or_else(|| home.kind.display_name().to_string(), |p| p.name);
             let label = take_utf16(&name, 24);
             let options = start_options(&host, &home, body.as_ref());
             Ok(host
@@ -1778,6 +1797,67 @@ async fn projects(state: &WebState, call: &Call) -> Reply {
     })
     .await;
     handled(call, page.map(|page| Reply::json(StatusCode::OK, &page)))
+}
+
+/// The folders in one folder of the host, for starting a session where the
+/// agent has not worked yet: the query's `path`, or the login's home.
+async fn folders(state: &WebState, call: &Call) -> Reply {
+    if let Some(answer) = denied(state, call, false) {
+        return answer;
+    }
+    let (host, home) = match target(state, call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let asked = call.query.get("path").map(str::to_string);
+    let listed = io(move || {
+        let home_folder = views::home_folder(&home);
+        let path = asked
+            .filter(|path| path.starts_with('/'))
+            .unwrap_or_else(|| home_folder.clone());
+        let folders = host.remote.folders(&path)?;
+        Ok(obj! {
+            "path" => &path,
+            "parent" => AgentFolders::parent(&path),
+            "homeFolder" => home_folder,
+            "folders" => folders
+                .iter()
+                .map(|folder| obj! { "name" => &folder.name, "path" => &folder.path })
+                .collect::<Vec<_>>(),
+        })
+    })
+    .await;
+    handled(call, listed.map(|page| Reply::json(StatusCode::OK, &page)))
+}
+
+/// Makes a folder in `parent` for a new session.
+async fn make_folder(state: &WebState, mut call: Call) -> Reply {
+    if let Some(answer) = denied(state, &call, true) {
+        return answer;
+    }
+    let (host, _) = match target(state, &call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let body = body(&mut call).await;
+    let text = |key: &str| {
+        body.as_ref()
+            .and_then(|body| body.get(key))
+            .map(|value| value.text())
+            .unwrap_or_default()
+    };
+    let (parent, name) = (text("parent"), text("name"));
+    let made = io(move || {
+        if !parent.starts_with('/') {
+            return Err(WebError::UnknownFolder);
+        }
+        Ok(host.remote.make_folder(&parent, &name)?)
+    })
+    .await;
+    handled(
+        &call,
+        made.map(|path| Reply::json(StatusCode::OK, &obj! { "path" => path })),
+    )
 }
 
 // The key is a folder's name or path, so it comes as a query, slashes and

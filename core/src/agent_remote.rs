@@ -592,6 +592,23 @@ impl AgentRemote {
             .ok_or_else(|| AgentError::io("The server did not finish listing the files"))
     }
 
+    // ---- Folders for a new session ----
+
+    /// The folders in `path` on the server, for a session in one the agent
+    /// has not worked in yet.
+    pub fn folders(&self, path: &str) -> Result<Vec<AgentFolder>> {
+        AgentFolders::parse(&self.run(&AgentFolders::list_command(path), 15)?, path)
+    }
+
+    /// Makes the folder `name` in `parent` and returns its path; one that is
+    /// there already is taken as it is.
+    pub fn make_folder(&self, parent: &str, name: &str) -> Result<String> {
+        let path = AgentFolders::new_path(parent, name)
+            .ok_or_else(|| AgentError::other("A folder cannot have that name"))?;
+        AgentFolders::parse_made(&self.run(&AgentFolders::make_command(&path), 15)?)?;
+        Ok(path)
+    }
+
     /// The agent's screen with its colours where they are kept (Herdr's TUI
     /// and Rex keep them, core does not): they tell a step Claude Code draws
     /// as under way from a call that has ended

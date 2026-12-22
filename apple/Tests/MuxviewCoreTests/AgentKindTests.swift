@@ -20,4 +20,16 @@ final class AgentKindTests: XCTestCase {
         XCTAssertNil(AgentKind.kind(forFolderName: ".gemini"))
         XCTAssertEqual(AgentKind.agy.instructionsPath(home: "/home/dev/.gemini/antigravity-cli"), "/home/dev/.gemini/GEMINI.md")
     }
+
+    /// The login's home, where a new session starts without a project: the
+    /// Antigravity CLI's folder is two folders down.
+    func testTheLoginsHomeHoldsTheAgentsFolder() {
+        func home(_ kind: AgentKind, _ path: String) -> String {
+            AgentHome(kind: kind, path: path, binaryInstalled: true).loginHome
+        }
+        XCTAssertEqual(home(.claude, "/home/dev/.claude"), "/home/dev")
+        XCTAssertEqual(home(.agy, "/home/dev/.gemini/antigravity-cli"), "/home/dev")
+        XCTAssertEqual(home(.claude, "/.claude"), "/")
+        XCTAssertEqual(home(.claude, "/srv/agents/claude-home"), "/srv/agents")
+    }
 }

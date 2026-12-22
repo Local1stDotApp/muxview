@@ -1527,6 +1527,22 @@ textarea.field {
   flex: none;
 }
 
+/* The path of the folder shown; a long one wraps, never cut. */
+.folder-path {
+  margin: 0 0 var(--space-3);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* One height for every folder, so the sheet stays put from one to the next. */
+.folder-rows {
+  height: 52dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .step-rows {
   display: flex;
   flex-direction: column;

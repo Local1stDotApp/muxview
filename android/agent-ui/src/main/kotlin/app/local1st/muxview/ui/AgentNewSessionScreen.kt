@@ -1,5 +1,7 @@
 package app.local1st.muxview.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +15,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,8 +50,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Starts an agent in a new Herdr pane: what to do, in which folder, and with
- * which permissions, model and effort. A page of its own with Start in its
+ * Starts an agent in a new Herdr pane: what to do, in which folder (one it has
+ * worked in, or any other on the server), and with which permissions, model and
+ * effort. A page of its own with Start in its
  * bar, as iOS shows it in a sheet; Close leaves it, also while the agent
  * starts (it is then not opened).
  */
@@ -72,6 +78,10 @@ internal fun AgentNewSessionScreen(
         if (!picked && project == null) project = projects.firstOrNull()
     }
     var picking by remember { mutableStateOf(false) }
+    // The folders opened one after another to pick another one, the last shown in the
+    // form's place; none while the form is. What the form holds stays meanwhile.
+    var browsing by remember { mutableStateOf(emptyList<String>()) }
+    BackHandler(browsing.isNotEmpty()) { browsing = browsing.dropLast(1) }
     var starting by remember { mutableStateOf(false) }
     // A file still uploading has no mention in the message yet.
     var attaching by remember { mutableStateOf(false) }
@@ -80,7 +90,7 @@ internal fun AgentNewSessionScreen(
     var options by remember { mutableStateOf(context.startOptions) }
     val pick: (AgentStartOptions) -> Unit = { options = it; context.startOptions = it }
     // The folder the agent starts in: the chosen project, or the login's home.
-    val homeFolder = AgentPath.deletingLastComponent(context.home.path)
+    val homeFolder = context.home.loginHome
     val herdr = context.remote.herdr
     val codex = context.codexModels
     // Codex's or Grok Build's model list, read again in case it changed since.
@@ -110,102 +120,148 @@ internal fun AgentNewSessionScreen(
         }
     }
 
-    AgentSettingsScaffold(
-        title = stringResource(R.string.agent_new_session),
-        navigationIcon = {
-            TooltipIconButton(
-                stringResource(R.string.agent_cancel),
-                Icons.Outlined.Close,
-                modifier = Modifier.testTag("xfiles_agent_new_cancel"),
-                onClick = onCancel,
-            )
-        },
-        actions = {
-            if (starting) {
-                LoadingIndicator(Modifier.padding(horizontal = 12.dp).size(SmallIndicator).testTag("xfiles_agent_new_starting"))
-            } else {
-                TextButton(onClick = ::start, enabled = !attaching, modifier = Modifier.testTag("xfiles_agent_new_start")) {
-                    Text(stringResource(R.string.agent_start))
-                }
-            }
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(bottom = 24.dp)) {
-            OutlinedTextField(
-                value = prompt,
-                onValueChange = { prompt = it },
-                enabled = !starting,
-                placeholder = { Text(stringResource(R.string.agent_prompt_placeholder, context.kind.speakerName)) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 120.dp)
-                    .testTag("xfiles_agent_new_prompt"),
-            )
-            // The clip's 24 dp icon lines up with the text above it.
-            AgentAttachButton(
-                context = context,
-                enabled = !starting,
-                onUploadingChange = { attaching = it },
-                onAttached = { prompt = AgentAttachments.inserting(it, prompt).first },
-                onError = { error = it },
-                modifier = Modifier.padding(start = 4.dp),
-            )
-            Box {
-                FormRow(
-                    label = stringResource(R.string.agent_project),
-                    value = project?.name ?: stringResource(R.string.agent_home_folder),
-                    enabled = !starting,
-                    tag = "xfiles_agent_new_project",
-                    onClick = { picking = true },
+    fun choose(path: String) {
+        project = if (path == homeFolder) {
+            null
+        } else {
+            projects.firstOrNull { it.cwd == path }
+                ?: AgentProject(key = path, cwd = path, name = AgentPath.lastComponent(path), sessions = emptyList())
+        }
+        picked = true
+        browsing = emptyList()
+    }
+
+    val form: @Composable () -> Unit = {
+        AgentSettingsScaffold(
+            title = stringResource(R.string.agent_new_session),
+            navigationIcon = {
+                TooltipIconButton(
+                    stringResource(R.string.agent_cancel),
+                    Icons.Outlined.Close,
+                    modifier = Modifier.testTag("xfiles_agent_new_cancel"),
+                    onClick = onCancel,
                 )
-                DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
-                    projects.take(30).forEach { candidate ->
+            },
+            actions = {
+                if (starting) {
+                    LoadingIndicator(Modifier.padding(horizontal = 12.dp).size(SmallIndicator).testTag("xfiles_agent_new_starting"))
+                } else {
+                    TextButton(onClick = ::start, enabled = !attaching, modifier = Modifier.testTag("xfiles_agent_new_start")) {
+                        Text(stringResource(R.string.agent_start))
+                    }
+                }
+            },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(bottom = 24.dp)) {
+                OutlinedTextField(
+                    value = prompt,
+                    onValueChange = { prompt = it },
+                    enabled = !starting,
+                    placeholder = { Text(stringResource(R.string.agent_prompt_placeholder, context.kind.speakerName)) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 120.dp)
+                        .testTag("xfiles_agent_new_prompt"),
+                )
+                // The clip's 24 dp icon lines up with the text above it.
+                AgentAttachButton(
+                    context = context,
+                    enabled = !starting,
+                    onUploadingChange = { attaching = it },
+                    onAttached = { prompt = AgentAttachments.inserting(it, prompt).first },
+                    onError = { error = it },
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+                Box {
+                    FormRow(
+                        label = stringResource(R.string.agent_project),
+                        value = project?.name ?: stringResource(R.string.agent_home_folder),
+                        enabled = !starting,
+                        tag = "xfiles_agent_new_project",
+                        onClick = { picking = true },
+                    )
+                    DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                        // A folder picked from the server, not worked in yet, heads the list.
+                        val own = project?.takeIf { chosen -> projects.take(30).none { it.key == chosen.key } }
+                        (listOfNotNull(own) + projects.take(30)).forEach { candidate ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(candidate.name)
+                                        Text(
+                                            AgentDisplay.path(candidate.cwd.orEmpty()),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                },
+                                onClick = { project = candidate; picked = true; picking = false },
+                            )
+                        }
                         DropdownMenuItem(
                             text = {
                                 Column {
-                                    Text(candidate.name)
-                                    Text(
-                                        AgentDisplay.path(candidate.cwd.orEmpty()),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    Text(stringResource(R.string.agent_home_folder))
+                                    Text(AgentDisplay.path(homeFolder), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             },
-                            onClick = { project = candidate; picked = true; picking = false },
+                            onClick = { project = null; picked = true; picking = false },
+                        )
+                        HorizontalDivider()
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.agent_other_folder)) },
+                            leadingIcon = { Icon(Icons.Outlined.Folder, contentDescription = null) },
+                            modifier = Modifier.testTag("xfiles_agent_new_other_folder"),
+                            onClick = {
+                                picking = false
+                                // From beside the folder selected.
+                                browsing = listOf(project?.cwd?.let(AgentPath::deletingLastComponent) ?: homeFolder)
+                            },
                         )
                     }
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(stringResource(R.string.agent_home_folder))
-                                Text(AgentDisplay.path(homeFolder), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                        onClick = { project = null; picked = true; picking = false },
+                }
+                if (AgentStartOptions.appliesTo(context.kind)) {
+                    // Codex's and Grok Build's models come from the list each keeps; without one, its settings decide.
+                    AgentStartChoice.offered(context.kind, codex).forEach { choice ->
+                        AgentStartOptionRow(choice, options, context.kind, enabled = !starting, codex = codex, onPick = pick)
+                    }
+                }
+                error?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("xfiles_agent_new_error"),
                     )
                 }
-            }
-            if (AgentStartOptions.appliesTo(context.kind)) {
-                // Codex's and Grok Build's models come from the list each keeps; without one, its settings decide.
-                AgentStartChoice.offered(context.kind, codex).forEach { choice ->
-                    AgentStartOptionRow(choice, options, context.kind, enabled = !starting, codex = codex, onPick = pick)
+                if (herdr != null) {
+                    Footnote(appString(R.string.agent_new_note, context.kind.displayName, context.hostName, herdr.session))
+                    // The agent's own /new keeps the tab; idle tabs close by themselves.
+                    Box(Modifier.testTag("xfiles_agent_new_tip")) { Footnote(appString(R.string.agent_new_tip_clear)) }
+                } else if (context.remote.liveAllowed) {
+                    // Where the host keeps no Herdr, the session opens in Rex.
+                    Footnote(appString(R.string.agent_new_note_rex, context.kind.displayName, context.hostName))
+                    Box(Modifier.testTag("xfiles_agent_new_tip")) { Footnote(appString(R.string.agent_new_tip_clear_rex)) }
                 }
             }
-            error?.let {
-                Text(
-                    it,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("xfiles_agent_new_error"),
-                )
-            }
-            if (herdr != null) {
-                Footnote(appString(R.string.agent_new_note, context.kind.displayName, context.hostName, herdr.session))
-                // The agent's own /new keeps the tab; idle tabs close by themselves.
-                Box(Modifier.testTag("xfiles_agent_new_tip")) { Footnote(appString(R.string.agent_new_tip_clear)) }
-            } else if (context.remote.liveAllowed) {
-                // Where the host keeps no Herdr, the session opens in Rex.
-                Footnote(appString(R.string.agent_new_note_rex, context.kind.displayName, context.hostName))
-                Box(Modifier.testTag("xfiles_agent_new_tip")) { Footnote(appString(R.string.agent_new_tip_clear_rex)) }
-            }
+        }
+    }
+
+    AnimatedContent(
+        targetState = browsing,
+        contentKey = { it.lastOrNull() },
+        transitionSpec = pageMotion { it.size },
+        label = "agent folder",
+    ) { opened ->
+        val path = opened.lastOrNull()
+        if (path == null) {
+            form()
+        } else {
+            AgentFolderScreen(
+                context = context,
+                path = path,
+                onOpen = { if (browsing == opened) browsing = opened + it },
+                onPick = { choose(path) },
+                onClose = { browsing = emptyList() },
+            )
         }
     }
 }

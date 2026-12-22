@@ -64,6 +64,9 @@ data class AgentProject(
     val sessions: List<AgentSession>,
 )
 
+/** A folder on the server that a new session can start in. */
+data class AgentFolder(val name: String, val path: String)
+
 /** What a list makes of the sessions the core found. */
 object AgentSessionScan {
     /**

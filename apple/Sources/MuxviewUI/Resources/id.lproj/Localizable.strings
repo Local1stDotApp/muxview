@@ -82,6 +82,12 @@
 "agent_finished" = "Selesai";
 "agent_global_instructions" = "Instruksi global";
 "agent_home_folder" = "Folder beranda";
+"agent_other_folder" = "Folder lain…";
+"agent_choose" = "Pilih";
+"agent_new_folder" = "Folder baru";
+"agent_create" = "Buat";
+"agent_parent_folder" = "Folder induk";
+"agent_no_folders" = "Tidak ada folder di sini";
 "agent_input_not_empty" = "Kotak input Claude Code masih berisi teks, jadi pesan tidak dikirim. Kosongkan di terminal, lalu kirim lagi.";
 "agent_install" = "Pasang";
 "agent_instructions" = "Instruksi";

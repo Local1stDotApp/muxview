@@ -82,6 +82,12 @@
 "agent_finished" = "Klaar";
 "agent_global_instructions" = "Algemene instructies";
 "agent_home_folder" = "Thuismap";
+"agent_other_folder" = "Andere map…";
+"agent_choose" = "Kies";
+"agent_new_folder" = "Nieuwe map";
+"agent_create" = "Maken";
+"agent_parent_folder" = "Bovenliggende map";
+"agent_no_folders" = "Geen mappen hier";
 "agent_input_not_empty" = "Het invoervak van Claude Code bevat nog tekst, dus het bericht is niet verstuurd. Maak het leeg in de terminal en verstuur het opnieuw.";
 "agent_install" = "Installeer";
 "agent_instructions" = "Instructies";

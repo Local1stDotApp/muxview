@@ -83,6 +83,12 @@
     <string name="agent_finished">Finished</string>
     <string name="agent_global_instructions">Global instructions</string>
     <string name="agent_home_folder">Home folder</string>
+    <string name="agent_other_folder">Other folder…</string>
+    <string name="agent_choose">Choose</string>
+    <string name="agent_new_folder">New folder</string>
+    <string name="agent_create">Create</string>
+    <string name="agent_parent_folder">Parent folder</string>
+    <string name="agent_no_folders">No folders here</string>
     <string name="agent_input_not_empty">Claude Code’s own input box still holds text, so the message wasn’t sent. Clear it in the terminal and send again.</string>
     <string name="agent_install">Install</string>
     <string name="agent_instructions">Instructions</string>

@@ -324,3 +324,32 @@ async fn completion_asks_for_a_command_or_a_file() {
     assert_eq!(400, wrong.status);
     assert!(wrong.body.contains("Complete a command or a file"));
 }
+
+#[tokio::test]
+async fn folders_need_a_sign_in_a_known_host_and_the_header_to_make_one() {
+    let address = start().await;
+    let right = bearer(TOKEN);
+    let path = "/api/hosts/desk/agents/claude/folders";
+    let body = r#"{"parent":"/home/dev","name":"garden"}"#;
+    // Making one changes the host, so another site can't ask for it.
+    let elsewhere = call(
+        address,
+        "POST",
+        path,
+        &[("Authorization", &right)],
+        Some(body),
+    )
+    .await;
+    assert_eq!(403, elsewhere.status);
+    let signed_out = call(address, "GET", path, &[], None).await;
+    assert_eq!(401, signed_out.status);
+    let unknown = call(
+        address,
+        "GET",
+        "/api/hosts/lab/agents/claude/folders?path=/home",
+        &[("Authorization", &right)],
+        None,
+    )
+    .await;
+    assert_eq!(404, unknown.status);
+}

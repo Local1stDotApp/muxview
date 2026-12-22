@@ -83,6 +83,12 @@
     <string name="agent_finished">Selesai</string>
     <string name="agent_global_instructions">Instruksi global</string>
     <string name="agent_home_folder">Folder beranda</string>
+    <string name="agent_other_folder">Folder lain…</string>
+    <string name="agent_choose">Pilih</string>
+    <string name="agent_new_folder">Folder baru</string>
+    <string name="agent_create">Buat</string>
+    <string name="agent_parent_folder">Folder induk</string>
+    <string name="agent_no_folders">Tidak ada folder di sini</string>
     <string name="agent_input_not_empty">Kotak input Claude Code masih berisi teks, jadi pesan tidak dikirim. Kosongkan di terminal, lalu kirim lagi.</string>
     <string name="agent_install">Pasang</string>
     <string name="agent_instructions">Instruksi</string>

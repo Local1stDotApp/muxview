@@ -82,6 +82,12 @@
 "agent_finished" = "完了";
 "agent_global_instructions" = "全体の指示";
 "agent_home_folder" = "ホームフォルダ";
+"agent_other_folder" = "別のフォルダ…";
+"agent_choose" = "選択";
+"agent_new_folder" = "新しいフォルダ";
+"agent_create" = "作成";
+"agent_parent_folder" = "上の階層のフォルダ";
+"agent_no_folders" = "フォルダはありません";
 "agent_input_not_empty" = "Claude Code の入力欄にまだテキストが残っているため、メッセージは送信されませんでした。ターミナルで消してから、もう一度送信してください。";
 "agent_install" = "インストール";
 "agent_instructions" = "指示";

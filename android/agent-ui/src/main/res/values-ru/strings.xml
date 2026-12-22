@@ -83,6 +83,12 @@
     <string name="agent_finished">Завершено</string>
     <string name="agent_global_instructions">Общие инструкции</string>
     <string name="agent_home_folder">Домашняя папка</string>
+    <string name="agent_other_folder">Другая папка…</string>
+    <string name="agent_choose">Выбрать</string>
+    <string name="agent_new_folder">Новая папка</string>
+    <string name="agent_create">Создать</string>
+    <string name="agent_parent_folder">Родительская папка</string>
+    <string name="agent_no_folders">Здесь нет папок</string>
     <string name="agent_input_not_empty">В поле ввода Claude Code ещё есть текст, поэтому сообщение не отправлено. Очистите его в терминале и отправьте снова.</string>
     <string name="agent_install">Установить</string>
     <string name="agent_instructions">Инструкции</string>

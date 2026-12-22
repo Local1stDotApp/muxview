@@ -31,4 +31,14 @@ class AgentKindTest {
         assertNull(AgentKind.kind(".gemini"))
         assertEquals("/home/dev/.gemini/GEMINI.md", AgentKind.AGY.instructionsPath("/home/dev/.gemini/antigravity-cli"))
     }
+
+    /** The login's home, where a new session starts without a project: the Antigravity CLI's folder is two folders down. */
+    @Test
+    fun theLoginsHomeHoldsTheAgentsFolder() {
+        fun home(kind: AgentKind, path: String) = AgentHome(kind, path, binaryInstalled = true).loginHome
+        assertEquals("/home/dev", home(AgentKind.CLAUDE, "/home/dev/.claude"))
+        assertEquals("/home/dev", home(AgentKind.AGY, "/home/dev/.gemini/antigravity-cli"))
+        assertEquals("/", home(AgentKind.CLAUDE, "/.claude"))
+        assertEquals("/srv/agents", home(AgentKind.CLAUDE, "/srv/agents/claude-home"))
+    }
 }

@@ -2,8 +2,9 @@
 import MuxviewCore
 import UIKit
 
-/// Starts an agent in a new Herdr pane: what to do, in which folder, and
-/// for Claude Code with which permission mode, model and effort.
+/// Starts an agent in a new Herdr pane: what to do, in which folder (one it
+/// has worked in, or any other on the server), and for Claude Code with
+/// which permission mode, model and effort.
 @MainActor
 final class AgentNewSessionViewController: UITableViewController, UITextViewDelegate {
     /// The agent as started, the message it was started with, and when
@@ -106,7 +107,7 @@ final class AgentNewSessionViewController: UITableViewController, UITextViewDele
 
     /// The folder the agent starts in: the chosen project, or the login's home.
     private var workingFolder: String {
-        selected?.cwd ?? (context.home.path as NSString).deletingLastPathComponent
+        selected?.cwd ?? context.home.loginHome
     }
 
     // MARK: - Table
@@ -215,7 +216,10 @@ final class AgentNewSessionViewController: UITableViewController, UITextViewDele
     }
 
     private func projectMenu() -> UIMenu {
-        var choices = projects.prefix(30).map { project in
+        var offered = Array(projects.prefix(30))
+        // A folder picked from the server, not worked in yet, heads the list.
+        if let selected, !offered.contains(where: { $0.key == selected.key }) { offered.insert(selected, at: 0) }
+        var choices = offered.map { project in
             UIAction(
                 title: project.name,
                 subtitle: project.cwd.map(AgentDisplay.path),
@@ -224,10 +228,29 @@ final class AgentNewSessionViewController: UITableViewController, UITextViewDele
         }
         choices.append(UIAction(
             title: MuxviewL10n.string("agent_home_folder"),
-            subtitle: AgentDisplay.path((context.home.path as NSString).deletingLastPathComponent),
+            subtitle: AgentDisplay.path(context.home.loginHome),
             state: selected == nil ? .on : .off
         ) { [weak self] _ in self?.select(nil) })
-        return UIMenu(children: choices)
+        let other = UIAction(
+            title: MuxviewL10n.string("agent_other_folder"), image: UIImage(systemName: "folder")
+        ) { [weak self] _ in self?.pickFolder() }
+        return UIMenu(children: [
+            UIMenu(options: .displayInline, children: choices), UIMenu(options: .displayInline, children: [other]),
+        ])
+    }
+
+    /// Any folder on the server, or a new one, from beside the one selected.
+    private func pickFolder() {
+        view.endEditing(true)
+        let near = selected?.cwd.map { ($0 as NSString).deletingLastPathComponent } ?? workingFolder
+        AgentFolderPickerViewController.present(context: context, at: near, from: self) { [weak self] path in
+            guard let self else { return }
+            let name = path == "/" ? "/" : (path as NSString).lastPathComponent
+            self.select(
+                path == self.context.home.loginHome ? nil
+                    : self.projects.first { $0.cwd == path } ?? AgentProject(key: path, cwd: path, name: name, sessions: [])
+            )
+        }
     }
 
     private func select(_ project: AgentProject?) {

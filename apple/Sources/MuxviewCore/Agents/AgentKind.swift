@@ -74,6 +74,15 @@ public struct AgentHome: Equatable, Sendable, Hashable {
         self.path = path
         self.binaryInstalled = binaryInstalled
     }
+
+    /// The login's home folder, which holds the agent's. The Antigravity
+    /// CLI's is two folders down (`~/.gemini/antigravity-cli`), so the
+    /// folder right above it is not home.
+    public var loginHome: String {
+        let suffix = "/" + kind.folderName
+        guard path.hasSuffix(suffix) else { return (path as NSString).deletingLastPathComponent }
+        return path.count == suffix.count ? "/" : String(path.dropLast(suffix.count))
+    }
 }
 
 /// What the agent check found on a server.

@@ -82,6 +82,12 @@
 "agent_finished" = "Terminato";
 "agent_global_instructions" = "Istruzioni globali";
 "agent_home_folder" = "Cartella Home";
+"agent_other_folder" = "Altra cartella…";
+"agent_choose" = "Scegli";
+"agent_new_folder" = "Nuova cartella";
+"agent_create" = "Crea";
+"agent_parent_folder" = "Cartella superiore";
+"agent_no_folders" = "Nessuna cartella qui";
 "agent_input_not_empty" = "La casella di input di Claude Code contiene ancora del testo, quindi il messaggio non è stato inviato. Svuotala nel terminale e invia di nuovo.";
 "agent_install" = "Installa";
 "agent_instructions" = "Istruzioni";

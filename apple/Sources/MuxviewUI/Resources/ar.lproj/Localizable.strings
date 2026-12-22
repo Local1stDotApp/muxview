@@ -82,6 +82,12 @@
 "agent_finished" = "انتهى";
 "agent_global_instructions" = "التعليمات العامة";
 "agent_home_folder" = "المجلد الرئيسي";
+"agent_other_folder" = "مجلد آخر…";
+"agent_choose" = "اختيار";
+"agent_new_folder" = "مجلد جديد";
+"agent_create" = "إنشاء";
+"agent_parent_folder" = "المجلد الأصل";
+"agent_no_folders" = "لا توجد مجلدات هنا";
 "agent_input_not_empty" = "لا يزال مربع الإدخال في Claude Code يحتوي على نص، لذا لم تُرسَل الرسالة. امسحه في الطرفية ثم أرسل مجددًا.";
 "agent_install" = "تثبيت";
 "agent_instructions" = "التعليمات";

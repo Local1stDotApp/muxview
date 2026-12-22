@@ -6,6 +6,8 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -509,9 +511,6 @@ private fun AgentAppScreen(home: AgentHome, remote: AgentRemote, host: AgentAppH
 
     BackHandler { pop() }
 
-    val motion = MaterialTheme.motionScheme
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-
     // The background covers the whole screen, the browser underneath included.
     // Every page keeps clear of the keyboard and the side navigation bar here;
     // each draws under the gesture bar itself, its bars floating over its content.
@@ -527,20 +526,7 @@ private fun AgentAppScreen(home: AgentHome, remote: AgentRemote, host: AgentAppH
                 .imePadding(),
             // One composition per page: after a /new the page is replaced by another session's, with nothing carried over.
             contentKey = { it.last() },
-            transitionSpec = {
-                // A pushed screen comes in from the end, a popped one leaves towards it.
-                val shift = if (rtl) -1 else 1
-                val spatial = motion.defaultSpatialSpec<IntOffset>()
-                val effects = motion.defaultEffectsSpec<Float>()
-                when {
-                    targetState.size > initialState.size ->
-                        (slideInHorizontally(spatial) { shift * it / 4 } + fadeIn(effects)) togetherWith fadeOut(effects)
-                    targetState.size < initialState.size ->
-                        (fadeIn(effects) togetherWith (slideOutHorizontally(spatial) { shift * it / 4 } + fadeOut(effects)))
-                            .apply { targetContentZIndex = -1f }
-                    else -> fadeIn(effects) togetherWith fadeOut(effects)
-                }
-            },
+            transitionSpec = pageMotion { it.size },
             label = "agent page",
         ) { pages ->
             when (val page = pages.last()) {
@@ -1106,6 +1092,26 @@ internal fun Modifier.agentRow(
     .padding(horizontal = RowGutter)
     .clip(RowShape)
     .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+
+/** How screens follow one another: one that lies deeper comes in from the end, and leaves towards it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun <T> pageMotion(depth: (T) -> Int): AnimatedContentTransitionScope<T>.() -> ContentTransform {
+    val motion = MaterialTheme.motionScheme
+    val shift = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    return {
+        val spatial = motion.defaultSpatialSpec<IntOffset>()
+        val effects = motion.defaultEffectsSpec<Float>()
+        when {
+            depth(targetState) > depth(initialState) ->
+                (slideInHorizontally(spatial) { shift * it / 4 } + fadeIn(effects)) togetherWith fadeOut(effects)
+            depth(targetState) < depth(initialState) ->
+                (fadeIn(effects) togetherWith (slideOutHorizontally(spatial) { shift * it / 4 } + fadeOut(effects)))
+                    .apply { targetContentZIndex = -1f }
+            else -> fadeIn(effects) togetherWith fadeOut(effects)
+        }
+    }
+}
 
 /** The size of a loading indicator inside a row or a button, as the browser's rows use. */
 internal val SmallIndicator = 24.dp

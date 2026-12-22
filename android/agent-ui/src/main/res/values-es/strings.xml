@@ -83,6 +83,12 @@
     <string name="agent_finished">Terminado</string>
     <string name="agent_global_instructions">Instrucciones globales</string>
     <string name="agent_home_folder">Carpeta de inicio</string>
+    <string name="agent_other_folder">Otra carpeta…</string>
+    <string name="agent_choose">Elegir</string>
+    <string name="agent_new_folder">Nueva carpeta</string>
+    <string name="agent_create">Crear</string>
+    <string name="agent_parent_folder">Carpeta superior</string>
+    <string name="agent_no_folders">No hay carpetas aquí</string>
     <string name="agent_input_not_empty">El cuadro de entrada de Claude Code aún contiene texto, así que el mensaje no se envió. Bórralo en el terminal y vuelve a enviarlo.</string>
     <string name="agent_install">Instalar</string>
     <string name="agent_instructions">Instrucciones</string>

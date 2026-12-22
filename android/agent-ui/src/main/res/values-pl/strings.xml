@@ -83,6 +83,12 @@
     <string name="agent_finished">Zakończono</string>
     <string name="agent_global_instructions">Instrukcje globalne</string>
     <string name="agent_home_folder">Folder domowy</string>
+    <string name="agent_other_folder">Inny folder…</string>
+    <string name="agent_choose">Wybierz</string>
+    <string name="agent_new_folder">Nowy folder</string>
+    <string name="agent_create">Utwórz</string>
+    <string name="agent_parent_folder">Folder nadrzędny</string>
+    <string name="agent_no_folders">Brak folderów</string>
     <string name="agent_input_not_empty">Pole wprowadzania Claude Code wciąż zawiera tekst, więc wiadomość nie została wysłana. Wyczyść je w terminalu i wyślij ponownie.</string>
     <string name="agent_install">Zainstaluj</string>
     <string name="agent_instructions">Instrukcje</string>

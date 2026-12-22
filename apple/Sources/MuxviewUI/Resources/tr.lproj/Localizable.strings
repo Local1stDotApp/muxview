@@ -82,6 +82,12 @@
 "agent_finished" = "Bitti";
 "agent_global_instructions" = "Genel talimatlar";
 "agent_home_folder" = "Ana klasör";
+"agent_other_folder" = "Başka klasör…";
+"agent_choose" = "Seç";
+"agent_new_folder" = "Yeni klasör";
+"agent_create" = "Oluştur";
+"agent_parent_folder" = "Üst klasör";
+"agent_no_folders" = "Burada klasör yok";
 "agent_input_not_empty" = "Claude Code’un giriş kutusunda hâlâ metin var, bu yüzden mesaj gönderilmedi. Terminalde temizleyip yeniden gönderin.";
 "agent_install" = "Kur";
 "agent_instructions" = "Talimatlar";

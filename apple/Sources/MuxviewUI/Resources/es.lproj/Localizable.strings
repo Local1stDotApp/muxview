@@ -82,6 +82,12 @@
 "agent_finished" = "Terminado";
 "agent_global_instructions" = "Instrucciones globales";
 "agent_home_folder" = "Carpeta de inicio";
+"agent_other_folder" = "Otra carpeta…";
+"agent_choose" = "Elegir";
+"agent_new_folder" = "Nueva carpeta";
+"agent_create" = "Crear";
+"agent_parent_folder" = "Carpeta superior";
+"agent_no_folders" = "No hay carpetas aquí";
 "agent_input_not_empty" = "El cuadro de entrada de Claude Code aún contiene texto, así que el mensaje no se envió. Bórralo en el terminal y vuelve a enviarlo.";
 "agent_install" = "Instalar";
 "agent_instructions" = "Instrucciones";

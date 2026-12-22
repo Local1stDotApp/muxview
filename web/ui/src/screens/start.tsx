@@ -1,5 +1,5 @@
-// A new session: what to do, in which folder, and with which permissions,
-// model and effort, with Start in the bar, as the apps start one. The agent
+// A new session: what to do, in which folder (one the agent has worked in, or
+// any other on the host), and with which permissions, model and effort, with Start in the bar, as the apps start one. The agent
 // starts in a new Herdr tab; the conversation then takes the form's place
 // and sends the message once the agent is at its prompt.
 
@@ -18,6 +18,7 @@ import { BackButton, Bar, Button, Footnote, Loading, Problem, Screen, useLayout 
 import { ChevronDownIcon, FolderIcon } from "../ui/icons";
 import { DropOverlay, useAttachments } from "./attach";
 import { shownPath } from "./agent";
+import { FolderSheet } from "./folders";
 
 interface NewForm {
   home: { name: string; path: string };
@@ -29,6 +30,9 @@ interface NewForm {
   herdrSession: string | null;
   choices: StartChoices;
 }
+
+/** The project menu's last row. No folder's path: those start with "/". */
+const OTHER = "other";
 
 interface Started {
   agent: { id: string };
@@ -45,6 +49,7 @@ export function NewSessionScreen({ route }: { route: Extract<Route, { page: "new
   const [error, setError] = useState<string | null>(null);
   const [options, setOptions] = useState<StartOptions>({ mode: null, model: null, effort: null });
   const [folder, setFolder] = useState("");
+  const [browsing, setBrowsing] = useState(false);
   const prompt = useRef<HTMLTextAreaElement>(null);
   const closed = useRef(false);
   const layout = useLayout();
@@ -155,10 +160,13 @@ export function NewSessionScreen({ route }: { route: Extract<Route, { page: "new
               value={folder}
               disabled={starting}
               options={[
+                // A folder picked from the host, not worked in yet, heads the list.
+                ...(folder && !form.projects.some((project) => project.cwd === folder) ? [{ value: folder, title: `${folder.split("/").pop() || "/"} — ${shownPath(folder, form.homeFolder)}` }] : []),
                 ...form.projects.map((project) => ({ value: project.cwd, title: `${project.name} — ${shownPath(project.cwd, form.homeFolder)}` })),
                 { value: "", title: `${t("agent_home_folder")} — ${shownPath(form.homeFolder, form.homeFolder)}` },
+                { value: OTHER, title: t("agent_other_folder") },
               ]}
-              onChange={setFolder}
+              onChange={(value) => (value === OTHER ? setBrowsing(true) : setFolder(value))}
             />
             <SelectRow
               label={t("agent_permissions")}
@@ -203,6 +211,18 @@ export function NewSessionScreen({ route }: { route: Extract<Route, { page: "new
           </>
         ) : null}
         <DropOverlay shown={files.dragging} />
+        <FolderSheet
+          open={browsing}
+          host={route.host}
+          kind={route.kind}
+          // From beside the folder selected.
+          start={folder ? folder.slice(0, folder.lastIndexOf("/")) || "/" : form.homeFolder}
+          onPick={(picked) => {
+            setFolder(picked === form.homeFolder ? "" : picked);
+            setBrowsing(false);
+          }}
+          onDismiss={() => setBrowsing(false)}
+        />
       </div>
     );
   }

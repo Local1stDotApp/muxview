@@ -82,6 +82,12 @@
 "agent_finished" = "Đã xong";
 "agent_global_instructions" = "Chỉ dẫn chung";
 "agent_home_folder" = "Thư mục chính";
+"agent_other_folder" = "Thư mục khác…";
+"agent_choose" = "Chọn";
+"agent_new_folder" = "Thư mục mới";
+"agent_create" = "Tạo";
+"agent_parent_folder" = "Thư mục mẹ";
+"agent_no_folders" = "Không có thư mục nào ở đây";
 "agent_input_not_empty" = "Ô nhập của Claude Code vẫn còn chữ nên tin nhắn chưa được gửi. Hãy xóa nó trong terminal rồi gửi lại.";
 "agent_install" = "Cài đặt";
 "agent_instructions" = "Chỉ dẫn";

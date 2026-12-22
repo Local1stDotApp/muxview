@@ -168,6 +168,18 @@ public final class AgentRemote: @unchecked Sendable {
         try core { try $0.completionFiles(cwd: cwd, query: query) }
     }
 
+    /// The folders in `path` on the server, for a session in one the agent
+    /// has not worked in yet: by name, the hidden ones last.
+    public func folders(in path: String) throws -> [AgentFolder] {
+        try core { try $0.folders(path: path) }.map { AgentFolder(name: $0.name, path: $0.path) }
+    }
+
+    /// Makes the folder `name` in `parent` and returns its path; one that is
+    /// there already is taken as it is.
+    public func makeFolder(in parent: String, name: String) throws -> String {
+        try core { try $0.makeFolder(parent: parent, name: name) }
+    }
+
     /// Brings the agent's pane to the front before the terminal attaches.
     public func focus(_ agent: HerdrAgent) throws {
         try core { try $0.focus(agent: agent.ffi) }

@@ -83,6 +83,12 @@
     <string name="agent_finished">पूरा हुआ</string>
     <string name="agent_global_instructions">वैश्विक निर्देश</string>
     <string name="agent_home_folder">होम फ़ोल्डर</string>
+    <string name="agent_other_folder">दूसरा फ़ोल्डर…</string>
+    <string name="agent_choose">चुनें</string>
+    <string name="agent_new_folder">नया फ़ोल्डर</string>
+    <string name="agent_create">बनाएँ</string>
+    <string name="agent_parent_folder">ऊपर का फ़ोल्डर</string>
+    <string name="agent_no_folders">यहाँ कोई फ़ोल्डर नहीं है</string>
     <string name="agent_input_not_empty">Claude Code के अपने इनपुट बॉक्स में अब भी टेक्स्ट है, इसलिए संदेश नहीं भेजा गया। टर्मिनल में उसे साफ़ करें और फिर से भेजें।</string>
     <string name="agent_install">इंस्टॉल करें</string>
     <string name="agent_instructions">निर्देश</string>

@@ -82,6 +82,12 @@
 "agent_finished" = "Завершено";
 "agent_global_instructions" = "Общие инструкции";
 "agent_home_folder" = "Домашняя папка";
+"agent_other_folder" = "Другая папка…";
+"agent_choose" = "Выбрать";
+"agent_new_folder" = "Новая папка";
+"agent_create" = "Создать";
+"agent_parent_folder" = "Родительская папка";
+"agent_no_folders" = "Здесь нет папок";
 "agent_input_not_empty" = "В поле ввода Claude Code ещё есть текст, поэтому сообщение не отправлено. Очистите его в терминале и отправьте снова.";
 "agent_install" = "Установить";
 "agent_instructions" = "Инструкции";
