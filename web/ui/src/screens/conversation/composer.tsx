@@ -195,7 +195,7 @@ export function Composer({ c, composerRef }: { c: ConversationController; compos
 }
 
 /** Continue: Herdr opens the session again. A log written this recently may still be open in another terminal: it asks first. */
-function ContinueButton({ c }: { c: ConversationController }) {
+export function ContinueButton({ c }: { c: ConversationController }) {
   const [busy, run] = useBusy();
   const [asking, setAsking] = useState(false);
   const go = (): void => run(() => c.continueSession());
@@ -237,7 +237,7 @@ function ContinueButton({ c }: { c: ConversationController }) {
 }
 
 /** What the agent asks, Herdr's word when it can't be asked, and where Continue reopens the session. */
-function LivePanel({ c, live }: { c: ConversationController; live: Live | null }) {
+export function LivePanel({ c, live }: { c: ConversationController; live: Live | null }) {
   if (!live) return null;
   const running = c.running();
   const notes: string[] = [];

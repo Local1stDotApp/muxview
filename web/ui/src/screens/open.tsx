@@ -3,7 +3,7 @@
 // everything open at a glance.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { CSSProperties, MouseEvent, RefObject } from "react";
+import type { MouseEvent, ReactNode, Ref, RefObject } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { api, path } from "../core/api";
 import type { ListLive } from "../core/api";
@@ -17,7 +17,7 @@ import type { Route } from "../app/router";
 import { AgentMark, IconButton, useLayout } from "../ui/kit";
 import { CloseIcon, ComposeIcon, GridIcon, PlusIcon } from "../ui/icons";
 import { keptAt } from "./conversation/kept";
-import { Row } from "./conversation/rows";
+import { Row, openedOf } from "./conversation/rows";
 
 export const useOpen = (): OpenSession[] => useSyncExternalStore(subscribeOpen, openSessions);
 
@@ -28,7 +28,7 @@ const keyName = (key: string): string => (mac ? `⌃${key}` : `Alt+${key}`);
 export const currentOpen = (route: Route): string | null => (route.page === "conversation" ? openKey(route) : null);
 
 const hrefOf = (one: OpenSession): string => `${agentHref(one.host, one.kind)}/${encodeURIComponent(one.session)}`;
-const nameOf = (one: OpenSession): string => one.title ?? t("agent_web_conversation");
+export const nameOf = (one: OpenSession): string => one.title ?? t("agent_web_conversation");
 
 /** Shows one that is open: in the place of the one shown, so Back leaves them all at once. */
 export function showOpen(one: OpenSession, route: Route): void {
@@ -219,22 +219,22 @@ export function useOpenLooks(route: Route): void {
 // ---- A picture of one ----
 
 const nothing = (): void => {};
-const none: string = "";
 
 /** Its last rows as they were read, for a card and for the page a swipe brings in. */
-function OpenPicture({ one }: { one: OpenSession }) {
+export function OpenPicture({ one, rows = 12, foot, ref }: { one: OpenSession; rows?: number; foot?: ReactNode; ref?: Ref<HTMLDivElement> }) {
   const c = keptAt(openKey(one));
-  const from = Math.max(0, (c?.items.length ?? 0) - 12);
+  const from = Math.max(0, (c?.items.length ?? 0) - rows);
   return (
-    <div className="open-picture conversation" aria-hidden="true" inert>
+    <div className="open-picture conversation" ref={ref} aria-hidden="true" inert>
       <div className="conversation-column">
         {c ? (
           <div className="rows">
             {c.items.slice(from).map((item, index) => (
-              <Row key={c.keys[from + index]} item={item} rowKey={c.keys[from + index]} opened={none} toggle={nothing} />
+              <Row key={c.keys[from + index]} item={item} rowKey={c.keys[from + index]} opened={openedOf(c.open, c.keys[from + index])} toggle={nothing} />
             ))}
           </div>
         ) : null}
+        {foot}
       </div>
     </div>
   );
@@ -373,7 +373,7 @@ export function useOpenSwipe(composer: RefObject<HTMLElement | null>, route: Ext
       offset.current = x;
       const screen = composer.current?.closest(".screen");
       if (!screen) return;
-      const parts = [...screen.querySelectorAll<HTMLElement>(":scope > .screen-body, :scope > .bar-layer, :scope > .composer, :scope > .jumps")];
+      const parts = [...screen.querySelectorAll<HTMLElement>(":scope > .screen-body, :scope > .bar-layer .bar-row, :scope > .composer, :scope > .jumps")];
       for (const part of parts) {
         part.style.transition = transition;
         part.style.transform = x === 0 && !transition ? "" : `translateX(${x}px)`;
@@ -478,28 +478,6 @@ export function useOpenSwipe(composer: RefObject<HTMLElement | null>, route: Ext
     };
   }, [composer, key, on, place, route]);
   return [peek, beside];
-}
-
-/** The page a swipe brings in: what was read of it, under its title, over a box as this one's. */
-export function OpenPeek({ peek, ref }: { peek: Peek; ref: RefObject<HTMLDivElement | null> }) {
-  const dir = document.documentElement.dir === "rtl" ? -1 : 1;
-  const from = `${peek.step * dir * 100}%`;
-  return (
-    <div className="open-peek" ref={ref} data-from={from} style={{ transform: `translateX(${from})` } as CSSProperties} aria-hidden="true">
-      <OpenPicture one={peek.one} />
-      <div className="open-peek-bar">
-        <div className="bar-titles">
-          <div className="bar-title" dir="auto">
-            {nameOf(peek.one)}
-          </div>
-          <div className="bar-subtitle">{peek.one.hostName}</div>
-        </div>
-      </div>
-      <div className="open-peek-foot">
-        <div className="box" />
-      </div>
-    </div>
-  );
 }
 
 // ---- The tip ----

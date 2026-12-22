@@ -427,7 +427,7 @@ export class ConversationController {
         this.follow = true;
       } else if (!this.follow && this.keys[0] !== firstBefore) {
         // Rows came or went in front: the reader stays where they were, measured from the foot.
-        this.keepFromBottom = this.scrollHeight() - this.top();
+        this.keepFromBottom = this.fromEnd();
       }
     } else {
       const keys = this.keys.slice(0, event.from);
@@ -476,7 +476,9 @@ export class ConversationController {
     if (this.keepFromBottom !== null) {
       const fromBottom = this.keepFromBottom;
       this.keepFromBottom = null;
-      this.scrollTop(Math.max(0, this.scrollHeight() - fromBottom));
+      // A page just drawn has no room for the composer yet, and without it can't scroll as far.
+      if (!this.el.main?.style.paddingBottom) this.place();
+      this.scrollTop(Math.max(0, this.scrollHeight() - this.room() - fromBottom));
     }
     this.settle();
     this.finder.changed();
@@ -791,6 +793,16 @@ export class ConversationController {
 
   private scrollHeight(): number {
     return this.box ? this.box.scrollHeight : document.documentElement.scrollHeight;
+  }
+
+  /** Under the last row, for the composer: as tall as its text, which may be another when the reader is back. */
+  private room(): number {
+    return parseFloat(this.el.main?.style.paddingBottom || "0");
+  }
+
+  /** From the window's top to the last row's end. */
+  private fromEnd(): number {
+    return this.scrollHeight() - this.room() - this.top();
   }
 
   private maxTop(): number {
@@ -1225,7 +1237,12 @@ export class ConversationController {
 
   /** Before the page goes: where the reader was. */
   leave(): void {
-    this.leftAt = this.follow || !this.head ? null : this.scrollHeight() - this.top();
+    this.leftAt = this.follow || !this.head ? null : this.fromEnd();
+  }
+
+  /** How far over the last row's end the reader left it; null at the end itself. */
+  get leftFromEnd(): number | null {
+    return this.keepFromBottom;
   }
 
   /** Off the screen, still open: it follows nothing until it shows again, and keeps what was read. */

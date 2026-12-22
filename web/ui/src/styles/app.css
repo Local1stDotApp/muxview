@@ -3683,6 +3683,8 @@ pre.code {
 .open-card-main {
   display: flex;
   flex-direction: column;
+  /* Chrome before 124 starts a button's parts at its side, as wide as their words. */
+  align-items: stretch;
   width: 100%;
   padding: 0;
   border: 0;
@@ -3784,7 +3786,7 @@ pre.code {
   position: fixed;
   inset-block: 0;
   inset-inline: var(--main-start) 0;
-  z-index: 30;
+  z-index: 16;
   overflow: hidden;
   background: var(--bg);
   pointer-events: none;
@@ -3796,21 +3798,18 @@ pre.code {
   padding-top: var(--bar-height, 56px);
 }
 
-.open-peek-bar {
-  position: absolute;
-  inset: calc(var(--safe-top) + var(--space-1)) 60px auto;
-  display: flex;
-  justify-content: center;
+/* The tabs over a wide window's page stay where they are, over it; under them it keeps their room. */
+.open-peek .open-tabs {
+  visibility: hidden;
 }
 
-.open-peek-foot {
-  position: absolute;
-  inset: auto 0 0;
-  padding: 0 max(var(--space-2), var(--safe-right)) max(var(--space-2), var(--safe-bottom)) max(var(--space-2), var(--safe-left));
+.open-peek .bar {
+  width: 100%;
 }
 
-.open-peek-foot .box {
-  height: 52px;
+.open-peek .composer {
+  position: absolute;
+  inset-inline: 0;
 }
 
 html.open-sliding,

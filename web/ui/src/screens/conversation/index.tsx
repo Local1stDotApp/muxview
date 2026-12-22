@@ -12,16 +12,18 @@ import { agentName } from "../../core/options";
 import type { SwitchDialog } from "../../core/switcher";
 import { agentHref } from "../../app/router";
 import type { Route } from "../../app/router";
-import { arrive, BackButton, Bar, Empty, Loading, Problem, Screen, Spinner, statusWord, useBusy } from "../../ui/kit";
+import { arrive, BackButton, Bar, Empty, Loading, Problem, Screen, Spinner, useBusy } from "../../ui/kit";
 import { MenuButton, Sheet } from "../../ui/overlays";
 import type { MenuRow } from "../../ui/overlays";
 import { ArrowDownIcon, ChevronDownIcon, MoreIcon, PreviousMessageIcon } from "../../ui/icons";
 import { Composer, WorkingRow, keepFocus } from "./composer";
-import { OpenDots, OpenPeek, useOpen, useOpenSwipe } from "../open";
+import { OpenDots, useOpen, useOpenSwipe } from "../open";
 import { followsViewport } from "./controller";
 import type { ConversationController } from "./controller";
+import { subtitleOf } from "./heading";
 import { conversationAt, keepConversation, onScreen } from "./kept";
-import { Row } from "./rows";
+import { OpenPeek } from "./peek";
+import { Row, openedOf } from "./rows";
 
 const outgoingWords: Record<string, string> = {
   waiting: "agent_message_sending",
@@ -170,31 +172,6 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
     wasRead.current = read;
   }, [read]);
 
-  // The model, effort and mode the session runs; before them, the agent's state.
-  let chip: { word: string; tone: string } | null = null;
-  if (live) {
-    chip = running
-      ? { word: statusWord(live.status), tone: live.status ?? "idle" }
-      : { word: t(({ running: "agent_web_not_running", stopped: "agent_web_not_running", missing: "agent_web_history_only", off: "agent_web_history_only" } as Record<string, string>)[live.herdr] ?? "agent_web_herdr_unreachable"), tone: "off" };
-  }
-  const settings = head || c.noLog ? c.switcher.subtitle() ?? "" : "";
-  const subtitle: ReactNode =
-    c.connection === "reconnecting" ? (
-      <span className="subtitle-text">{t("agent_web_reconnecting")}</span>
-    ) : !head && !c.noLog ? (
-      <span className="subtitle-text">{t("agent_web_connecting")}</span>
-    ) : (
-      <>
-        {chip ? (
-          <span className={`status-chip tone-${chip.tone}`}>
-            <span className="live-dot" aria-hidden="true" />
-            {chip.word}
-          </span>
-        ) : null}
-        {settings ? <span className="subtitle-text">{settings}</span> : null}
-      </>
-    );
-
   const mirror = c.mirrorShown();
   const outgoing = [
     ...(head?.queued ?? []).map((text) => ({ text, state: "queued" })),
@@ -222,7 +199,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
         <Bar
           start={<BackButton href={back} />}
           title={<StatusTitle c={c} title={title} running={running} titleRef={titleRef} />}
-          subtitle={subtitle}
+          subtitle={subtitleOf(c)}
           under={<OpenDots current={c.openKey} />}
           end={
             <>
@@ -318,15 +295,6 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
       </div>
     </Screen>
   );
-}
-
-/** What the reader opened in one row, as the row reads it: "r" for the row, "o<step>" for an output. */
-function openedOf(open: Set<string>, key: number): string {
-  const parts: string[] = [];
-  if (open.has(`r${key}`)) parts.push("r");
-  const prefix = `o${key}:`;
-  for (const id of open) if (id.startsWith(prefix)) parts.push(`o${id.slice(prefix.length)}`);
-  return parts.join(" ");
 }
 
 /** What the agent still runs in the background, as the apps list it under the conversation. */

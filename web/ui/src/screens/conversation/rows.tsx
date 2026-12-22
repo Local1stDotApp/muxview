@@ -268,3 +268,12 @@ export function CopyButton({ text, className }: { text: string; className?: stri
     </button>
   );
 }
+
+/** What the reader opened in one row, as the row reads it: "r" for the row, "o<step>" for an output. */
+export function openedOf(open: Set<string>, key: number): string {
+  const parts: string[] = [];
+  if (open.has(`r${key}`)) parts.push("r");
+  const prefix = `o${key}:`;
+  for (const id of open) if (id.startsWith(prefix)) parts.push(`o${id.slice(prefix.length)}`);
+  return parts.join(" ");
+}
