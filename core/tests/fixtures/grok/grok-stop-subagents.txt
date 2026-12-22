@@ -1,0 +1,39 @@
+
+  ~/garden                                                                                     13 / 200k │ [Dashboard]
+
+     Session 7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c01, use /dashboard to switch between sessions
+
+
+     ❯ subagent 12                                                                                          5:07 PM
+
+
+     ◆ Subagent running: “Walks the beds” · Responding (Stand-in Default)
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ⠹ Waiting for subagent… 5.1s                                                                       5.1s ⇣13 [stop]
+
+   ▾ Subagents 1
+   ⸬ Subagent Walks the beds                                                                      Stand-in Default 5s
+
+  ┃
+  ┃  Subagents are still running. Stop them?
+  ┃  1 subagent running
+  ┃
+  ┃  1 (○) Stop running
+  ┃  2 (●) Continue to run
+  ┃  3 (○) Always continue
+  ┃  4 (○) Always stop
+  ┃
+
+  1/4:select  │  Tab:next choice  │  Enter:confirm  │  Esc:keep running                                     [unified]

@@ -379,8 +379,9 @@ impl AgentScreens {
     /// then what moves between them and what answers. Grok Build's permission
     /// prompt moves with Tab (its always-approve row has no number), takes
     /// Enter, and cancels with Ctrl+c; its Esc only moves the focus to the
-    /// scrollback, so it gets no button. The others move with the arrows and
-    /// cancel with Esc.
+    /// scrollback, so it gets no button there. It does under "Subagents are
+    /// still running. Stop them?", where it leaves everything running. The
+    /// others move with the arrows and cancel with Esc.
     pub fn dialog_keys(kind: AgentKind, dialog: &str) -> Vec<(String, String)> {
         let pair = |label: &str, key: &str| (label.to_string(), key.to_string());
         let mut keys: Vec<(String, String)> = Self::choice_keys(kind, dialog)
@@ -394,6 +395,9 @@ impl AgentScreens {
             keys.push(pair("⏎", "enter"));
             if dialog.contains("Ctrl+c:cancel") {
                 keys.push(pair("ctrl+c", "ctrl+c"));
+            }
+            if dialog.contains("Esc:keep running") {
+                keys.push(pair("esc", "esc"));
             }
             return keys;
         }

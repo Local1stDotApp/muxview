@@ -1121,6 +1121,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_start_in_core(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_stop(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_switch_effort(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_switch_model(
@@ -1336,6 +1338,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_start_in_core(`ptr`: Long,`kind`: RustBuffer.ByValue,`cwd`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`arguments`: RustBuffer.ByValue,`known`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_stop(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_switch_effort(`ptr`: Long,`agent`: RustBuffer.ByValue,`level`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_switch_model(`ptr`: Long,`agent`: RustBuffer.ByValue,`alias`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -2189,6 +2193,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_start_in_core() and 0xFFFF) != 40124) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_stop() and 0xFFFF) != 26692) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_switch_effort() and 0xFFFF) != 19824) {
@@ -4374,6 +4381,8 @@ public interface FfiAgentRemoteInterface {
      */
     fun `startInCore`(`kind`: FfiAgentKind, `cwd`: kotlin.String, `name`: kotlin.String, `arguments`: List<kotlin.String>, `known`: kotlin.String?): HerdrAgent?
     
+    fun `stop`(`agent`: HerdrAgent)
+    
     fun `switchEffort`(`agent`: HerdrAgent, `level`: kotlin.String): ClaudeSwitchOutcome
     
     fun `switchModel`(`agent`: HerdrAgent, `alias`: kotlin.String): ClaudeSwitchOutcome
@@ -5052,6 +5061,20 @@ open class FfiAgentRemote: Disposable, AutoCloseable, FfiAgentRemoteInterface
     }
     )
     }
+    
+
+    
+    @Throws(FfiException::class)override fun `stop`(`agent`: HerdrAgent)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_stop(
+        it,
+        
+        FfiConverterTypeHerdrAgent.lower(`agent`),_status)
+}
+    }
+    
     
 
     

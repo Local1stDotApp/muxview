@@ -68,20 +68,21 @@ CLIs you use at your desk.
 - Sends your words to the agent unchanged, answers a dialog with that
   dialog's own keys, stops a turn, and continues a session in a new Herdr
   tab. While the agent works and the message box is empty, Send becomes
-  Stop, which presses Esc, as in the apps. When you stop a turn before
-  Claude Code answers and it puts your message back in its input box, the
-  page puts the message back in its own box to edit and send again, and
-  hides it from the conversation in the meantime, as Claude Code's screen
-  does. A session whose Herdr tab the server closed after it sat idle keeps
-  its message box rather than offering "Continue this session": a message
-  sent there continues the session in a new tab with your saved start
-  options, then goes to the agent once it is ready. A message appears at the
-  end of the conversation as soon as you send it, marked "Sending…", "Sent"
-  or "Queued" until the agent writes it into its log. The page stays at the
-  end as new entries arrive, unless you scroll up to read; a button then
-  takes you back. A long log is read from its end; when you scroll to the
-  top of what has loaded, the page loads earlier entries by itself and keeps
-  your place.
+  Stop, which presses the key the agent takes to stop a turn, as in the
+  apps: Esc, or Ctrl+C for Grok Build, whose Esc never stops a turn. When
+  you stop a turn before Claude Code answers and it puts your message back
+  in its input box, the page puts the message back in its own box to edit
+  and send again, and hides it from the conversation in the meantime, as
+  Claude Code's screen does. A session whose Herdr tab the server closed
+  after it sat idle keeps its message box rather than offering "Continue
+  this session": a message sent there continues the session in a new tab
+  with your saved start options, then goes to the agent once it is ready.
+  A message appears at the end of the conversation as soon as you send it,
+  marked "Sending…", "Sent" or "Queued" until the agent writes it into its
+  log. The page stays at the end as new entries arrive, unless you scroll
+  up to read; a button then takes you back. A long log is read from its
+  end; when you scroll to the top of what has loaded, the page loads
+  earlier entries by itself and keeps your place.
 - Saves unsent text from a session's message box on the server, so it is
   still there after you leave the conversation, reload the page or open the
   session in another browser. Each browser keeps a copy too, which holds what
@@ -405,7 +406,7 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET …/agents/{kind}/search?q=` | A search of the sessions' logs: one JSON line per batch (`hits`, each a session id and the words around the match, plus `searched` and `total`), then `done` or `error`. Closing the request stops it. |
 | `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state, including what runs in the background), `runs` (the mode, model and effort the session runs, and the file the agent saves a switch in, where it saves one), `session` (the session id of a terminal started from the page, once it is known), `moved` (the new conversation started by `/new` or a similar command sent from the page), `earlier` (whether a read further back found anything, or why it failed), `takeBack` (the message the agent put back in its input box after a Stop), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
 | `POST /api/streams/{stream}/earlier` | Earlier entries of a long log; with `{"matching": words}`, back to the newest earlier entry that holds them (for Find). |
-| `POST …/sessions/{id}/send`, `/keys`, `/stop`, `/continue` | A message (it appears at once on the page whose `stream` id comes with it), a dialog's key, Esc, a new tab for the session. |
+| `POST …/sessions/{id}/send`, `/keys`, `/stop`, `/continue` | A message (it appears at once on the page whose `stream` id comes with it), a dialog's key, the agent's own key to stop a turn, a new tab for the session. |
 | `POST …/sessions/{id}/took-back`, `GET …/sessions/{id}/status-lines` | That the page put a stopped message back in its own box (the server then leaves it out of the conversation and stops showing it as on its way); what the terminal shows around the agent's input box. |
 | `POST …/sessions/{id}/integration` | Installing Herdr's integration hook for Claude Code or Codex, after the page has shown what it changes. |
 | `GET …/agents/{kind}/choices` | The permissions, models and effort levels "Continue this session" can use. |

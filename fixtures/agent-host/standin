@@ -16,7 +16,9 @@
 #   and updates.jsonl (with how the turn ended), the Antigravity CLI's
 #   transcript_full.jsonl, title and conversation record, Codex's rollout.
 # A turn takes 2 s (a message with "slowly" in it, 12 s) and is answered
-# "Done: <message>"; /exit ends it. /new starts another session in the same
+# "Done: <message>"; /exit ends it. Grok's Ctrl+C is its own: during a turn it
+# cancels the turn, and at the box two within 2 s quit Grok, as in 2.0.25,
+# where Esc stops nothing. /new starts another session in the same
 # process; Grok keeps the old one open beside it, as 1.0.92 does. The
 # Antigravity CLI's word for --dangerously-skip-permissions on its footer was
 # not seen, so that mode is taken and not drawn.
@@ -112,6 +114,19 @@ grok_answer() {
   printf '{"type":"assistant","content":"%s","model_id":"%s","reasoning_effort":"%s"}\n' "$(esc "$1")" "${MODEL:-grok-4.7}" "${EFFORT:-high}" >> "$DIR/chat_history.jsonl"
   grok_update session/update "{\"sessionUpdate\":\"agent_message_chunk\",\"content\":{\"type\":\"text\",\"text\":\"$(esc "$1")\"}}"
   grok_update _x.ai/session/update "{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"$(uuid)\",\"stop_reason\":\"end_turn\",\"elapsed_ms\":$2}"
+}
+grok_cancelled() { # seconds
+  say "Turn cancelled by user in $1.0s."
+  grok_update _x.ai/session/update "{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"$(uuid)\",\"stop_reason\":\"cancelled\",\"elapsed_ms\":$1000}" ',"cancellationCategory":"MidTurnAbort","cancelTrigger":"ctrl_c"'
+}
+# Grok's Ctrl+C: during a turn it cancels it; at the box the second one quits.
+TURNING=0; CANCEL=0; QUIT_BY=0
+grok_ctrl_c() {
+  if [ "$TURNING" = 1 ]; then CANCEL=1; return; fi
+  [ "$SECONDS" -lt "$QUIT_BY" ] && exit 0
+  QUIT_BY=$((SECONDS + 2))
+  draw idle
+  printf 'Press Ctrl+c again to quit\n'
 }
 grok_box() {
   local edge
@@ -272,13 +287,22 @@ begin() { "${KIND}_open"; }
 begin
 trap '[ "$KIND" = grok ] && { OPENED=(); grok_active; }' EXIT
 trap 'exit 0' HUP TERM
+[ "$KIND" = grok ] && trap grok_ctrl_c INT
 turn() {
   local text="$1" took=2 started=$SECONDS
   case "$text" in *slowly*) took=12 ;; esac
   case "$KIND" in grok) say "❯ $text" ;; agy) say "> $text" ;; *) say "› $text" ;; esac
   "${KIND}_user" "$text"
   local i
-  for (( i = 1; i <= took; i++ )); do draw working "$i"; sleep 1; done
+  TURNING=1; CANCEL=0
+  for (( i = 1; i <= took && ! CANCEL; i++ )); do draw working "$i"; sleep 1; done
+  TURNING=0
+  if [ "$CANCEL" = 1 ]; then
+    grok_cancelled "$((SECONDS - started))"
+    say ""
+    draw done
+    return
+  fi
   local answer="Done: $text"
   case "$KIND" in grok) say "⏺ $answer" ;; agy) say "✦ $answer" ;; *) say "• $answer" ;; esac
   say ""

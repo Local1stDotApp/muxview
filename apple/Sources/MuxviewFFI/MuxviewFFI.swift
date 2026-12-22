@@ -1823,6 +1823,8 @@ public protocol FfiAgentRemoteProtocol: AnyObject, Sendable {
      */
     func startInCore(kind: FfiAgentKind, cwd: String, name: String, arguments: [String], known: String?) throws  -> HerdrAgent?
     
+    func stop(agent: HerdrAgent) throws 
+    
     func switchEffort(agent: HerdrAgent, level: String) throws  -> ClaudeSwitchOutcome
     
     func switchModel(agent: HerdrAgent, alias: String) throws  -> ClaudeSwitchOutcome
@@ -2277,6 +2279,15 @@ open func startInCore(kind: FfiAgentKind, cwd: String, name: String, arguments: 
         FfiConverterOptionString.lower(known),uniffiCallStatus
     )
 })
+}
+    
+open func stop(agent: HerdrAgent)throws   {try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentremote_stop(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeHerdrAgent_lower(agent),uniffiCallStatus
+    )
+}
 }
     
 open func switchEffort(agent: HerdrAgent, level: String)throws  -> ClaudeSwitchOutcome  {
@@ -13208,6 +13219,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_start_in_core() != 40124) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentremote_stop() != 26692) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_switch_effort() != 19824) {

@@ -686,6 +686,57 @@ impl AgentRemote {
         }
     }
 
+    /// Stops the turn under way with the key the agent takes for it at the
+    /// desk: Esc, and Ctrl+C for Grok Build, whose Esc never stops a turn and
+    /// only shows "Press Ctrl+c to cancel the turn".
+    ///
+    /// Grok's Ctrl+C does more than that, so its screen is read first. At
+    /// rest it arms Grok's own exit, and a second press quits it: with
+    /// nothing running no key goes. Over text left in Grok's box the first
+    /// press only clears the box, and a second one stops the turn; it goes
+    /// only then, as it would stop the queued message that runs next. While
+    /// subagents run, Grok asks whether they stop too: that question is the
+    /// person's to answer, as any dialog.
+    pub fn stop(&self, agent: &HerdrAgent) -> Result<()> {
+        if agent.kind() != Some(AgentKind::Grok) {
+            return self.send_keys(agent, &["esc".to_string()]);
+        }
+        let key = ["ctrl+c".to_string()];
+        let shown = self.ansi_screen(agent)?;
+        if GrokScreens::dialog(&shown).is_some() {
+            return Ok(());
+        }
+        // A long queue or list of subagents can hide the working line; Herdr
+        // knows then.
+        if GrokScreens::activity(&shown).is_none()
+            && self.current(agent)?.status != HerdrAgentStatus::Working
+        {
+            return Ok(());
+        }
+        let holds_text = |shown: &str| {
+            AgentScreens::input_box(AgentKind::Grok, shown, !agent.screen_has_colours())
+                .is_some_and(|held| !held.is_empty())
+        };
+        let mut held = holds_text(&shown);
+        self.send_keys(agent, &key)?;
+        // Grok redraws a moment after the key lands; back only then, so the
+        // next look finds what came of it.
+        for _ in 0..8 {
+            sleep(120);
+            let Ok(shown) = self.ansi_screen(agent) else {
+                continue;
+            };
+            if GrokScreens::dialog(&shown).is_some() || GrokScreens::activity(&shown).is_none() {
+                break;
+            }
+            if held && !holds_text(&shown) {
+                held = false;
+                self.send_keys(agent, &key)?;
+            }
+        }
+        Ok(())
+    }
+
     /// The dialog a blocked agent shows, as its terminal draws it. Codex's
     /// question tool ("Question 1/1") opens at its question, without the
     /// message it answers.

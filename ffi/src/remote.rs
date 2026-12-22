@@ -541,6 +541,10 @@ impl FfiAgentRemote {
         Ok(self.remote.send_keys(&agent, &keys)?)
     }
 
+    pub fn stop(&self, agent: HerdrAgent) -> FfiResult<()> {
+        Ok(self.remote.stop(&agent)?)
+    }
+
     /// `lines` of the agent's history and its screen; Herdr's TUI and Rex
     /// join the lines they wrapped.
     pub fn read_recent(&self, agent: HerdrAgent, lines: i32) -> FfiResult<String> {

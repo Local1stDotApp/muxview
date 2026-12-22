@@ -159,6 +159,16 @@ class AgentRemote(val host: AgentHost) {
         core { it.sendKeys(agent.toFfi(), keys) }
     }
 
+    /**
+     * Stops the turn under way with the key the agent takes for it at the
+     * desk: Esc, and Ctrl+C for Grok Build, whose Esc never stops a turn. A
+     * Grok at rest gets no key, as a second Ctrl+C there quits it; one whose
+     * subagents run asks whether they stop too.
+     */
+    fun stop(agent: HerdrAgent) {
+        core { it.stop(agent.toFfi()) }
+    }
+
     fun screen(agent: HerdrAgent): String = core { it.screen(agent.toFfi()) }
 
     /**

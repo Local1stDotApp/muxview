@@ -1620,7 +1620,7 @@ async fn stop(state: &WebState, mut call: Call) -> Reply {
         let (host, id) = (host.clone(), id.clone());
         io(move || {
             let agent = host.agent(kind, &id).ok_or(WebError::NotRunning)?;
-            Ok(host.remote.send_keys(&agent, &["esc".to_string()])?)
+            Ok(host.remote.stop(&agent)?)
         })
         .await
     };

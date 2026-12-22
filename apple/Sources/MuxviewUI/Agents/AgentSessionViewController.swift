@@ -74,7 +74,11 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     private var pendingKeys: [String] = []
     private var sendingKeys = false
     /// An answering key (anything but a move) is on its way.
-    private var answerQueued = false
+    private var answerQueued = false {
+        didSet { if !answerQueued { stopping = false } }
+    }
+    /// The key on its way is Stop's.
+    private var stopping = false
     /// When the answer reached the terminal: the question stays dimmed until a
     /// look taken since shows what the agent does next, so it never reads as
     /// unanswered for the moment in between.
@@ -1739,11 +1743,11 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         send.contentInsets = .zero
         send.image = UIImage(systemName: stops ? "stop.fill" : "arrow.up")
         send.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: stops ? 12 : 15, weight: .bold)
-        send.showsActivityIndicator = sendingMessage
+        send.showsActivityIndicator = sendingMessage || (stops && stopping)
         sendButton.configuration = send
         sendButton.accessibilityLabel = MuxviewL10n.string(stops ? "agent_stop" : "agent_send")
         // A file still uploading has no path in the message yet.
-        sendButton.isEnabled = !busy && !attachments.uploading && (hasText || stops)
+        sendButton.isEnabled = !busy && !attachments.uploading && (hasText || (stops && !answerQueued))
         attachments.isEnabled = !busy
 
         continueButton.isHidden = !canContinue || resumes || finding
@@ -2446,6 +2450,47 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         }
     }
 
+    /// Stop, with the key the agent takes for it (`AgentRemote.stop`). The
+    /// button spins, and takes no second tap, until a look after the key
+    /// landed shows what came of it.
+    private func stopTurn() {
+        guard let agent, let remote = context.remote, !busy, !answerQueued else { return }
+        answerQueued = true
+        stopping = true
+        updateBottom()
+        Task { [weak self] in
+            var failure: Error?
+            do {
+                try await BlockingWork.run(priority: .userInitiated) { try remote.stop(agent) }
+            } catch {
+                failure = error
+            }
+            guard let self else { return }
+            if let failure {
+                self.answerQueued = false
+                self.report(failure)
+            } else {
+                self.answerLanded()
+            }
+            self.updateBottom()
+            self.poll()
+        }
+    }
+
+    /// An answer reached the agent: the next look that starts from now on
+    /// takes its keys back.
+    private func answerLanded() {
+        let landed = Date()
+        answerLandedAt = landed
+        // Looks that keep failing don't hold the question dimmed for good.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self, self.answerLandedAt == landed else { return }
+            self.answerLandedAt = nil
+            self.answerQueued = false
+            self.updateBottom()
+        }
+    }
+
     /// Reads what a slash command sent to Codex printed, and shows it in
     /// the conversation where the command went (see `CodexCommandOutput`):
     /// the command as the person's message from then on, its output under
@@ -2490,7 +2535,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
                 // Once the agent is back at its prompt, what Claude Code put
                 // back in its own box comes back to the field, as at the desk.
                 conversation?.stopped()
-                send(keys: ["esc"])
+                stopTurn()
             }
             return
         }
@@ -2677,15 +2722,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             self.pendingKeys = []
             self.sendingKeys = false
             if failure == nil, self.answerQueued {
-                let landed = Date()
-                self.answerLandedAt = landed
-                // Looks that keep failing don't hold the question dimmed for good.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-                    guard let self, self.answerLandedAt == landed else { return }
-                    self.answerLandedAt = nil
-                    self.answerQueued = false
-                    self.updateBottom()
-                }
+                self.answerLanded()
             } else {
                 self.answerQueued = false
             }

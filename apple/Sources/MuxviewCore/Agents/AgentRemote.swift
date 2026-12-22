@@ -177,6 +177,14 @@ public final class AgentRemote: @unchecked Sendable {
         try core { try $0.sendKeys(agent: agent.ffi, keys: keys) }
     }
 
+    /// Stops the turn under way with the key the agent takes for it at the
+    /// desk: Esc, and Ctrl+C for Grok Build, whose Esc never stops a turn.
+    /// A Grok at rest gets no key, as a second Ctrl+C there quits it; one
+    /// whose subagents run asks whether they stop too.
+    public func stop(_ agent: HerdrAgent) throws {
+        try core { try $0.stop(agent: agent.ffi) }
+    }
+
     public func screen(_ agent: HerdrAgent) throws -> String {
         try core { try $0.screen(agent: agent.ffi) }
     }

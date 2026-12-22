@@ -391,6 +391,8 @@ internal fun AgentSessionScreen(
     // A file still uploading has no mention in the message yet.
     var attaching by remember { mutableStateOf(false) }
     var answerQueued by remember { mutableStateOf(false) }
+    // The key on its way is Stop's.
+    var stopping by remember { mutableStateOf(false) }
     // The answer reached the terminal: the question stays dimmed until a look
     // taken since shows what the agent does next, so it never reads as
     // unanswered for the moment in between.
@@ -706,7 +708,10 @@ internal fun AgentSessionScreen(
         val live = agent ?: return
         if (busy || answerQueued) return
         pendingKeys += keys
-        if (keys.any { it !in setOf("up", "down", "shift+left", "shift+right") }) answerQueued = true
+        if (keys.any { it !in setOf("up", "down", "shift+left", "shift+right") }) {
+            answerQueued = true
+            stopping = false
+        }
         if (sendingKeys) return
         // Under Codex's plan, "Yes, clear context and implement" starts a new conversation.
         val startsFresh = context.kind == AgentKind.CODEX && keys.size == 1 && CodexNewSession.startsFresh(dialogText, keys[0])
@@ -738,6 +743,27 @@ internal fun AgentSessionScreen(
                 conversation.followFreshThread(live, sentAt)
                 onReplace(AgentPage.Session(null, live.withoutSession(), clearedFrom = oldId, newConversationAtMs = sentAt))
                 return@launch
+            }
+            pollNow++
+        }
+    }
+
+    // Stop, with the key the agent takes for it (AgentRemote.stop). The button
+    // spins, and takes no second tap, until a look after the key landed shows
+    // what came of it.
+    fun stopTurn() {
+        val live = agent ?: return
+        if (busy || answerQueued) return
+        answerQueued = true
+        stopping = true
+        scope.launch {
+            val failure = withContext(Dispatchers.IO) { runCatching { context.remote.stop(live) }.exceptionOrNull() }
+            if (failure == null) {
+                answerLandedAt = System.nanoTime()
+                answerLanded = true
+            } else {
+                answerQueued = false
+                error = failure.message
             }
             pollNow++
         }
@@ -872,7 +898,7 @@ internal fun AgentSessionScreen(
             if (live.status == HerdrAgentStatus.WORKING) {
                 // Once the agent is back at its prompt, what Claude Code put back in its own box comes back to the field.
                 conversation.stopped()
-                sendKeys(listOf("esc"))
+                stopTurn()
             }
             return
         }
@@ -2323,14 +2349,20 @@ internal fun AgentSessionScreen(
                                         .testTag("xfiles_agent_message"),
                                 )
                                 val stops = message.isBlank() && status == HerdrAgentStatus.WORKING
-                                TooltipIconButton(
-                                    stringResource(if (stops) R.string.agent_stop else R.string.agent_send),
-                                    if (stops) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
-                                    enabled = !busy && !attaching && (message.isNotBlank() || stops),
-                                    filled = true,
-                                    modifier = Modifier.padding(8.dp).size(40.dp).testTag("xfiles_agent_send"),
-                                    onClick = ::send,
-                                )
+                                if (stops && stopping && answerQueued) {
+                                    Box(Modifier.padding(8.dp).size(40.dp).testTag("xfiles_agent_stopping"), Alignment.Center) {
+                                        LoadingIndicator(Modifier.size(SmallIndicator))
+                                    }
+                                } else {
+                                    TooltipIconButton(
+                                        stringResource(if (stops) R.string.agent_stop else R.string.agent_send),
+                                        if (stops) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
+                                        enabled = !busy && !attaching && (message.isNotBlank() || stops),
+                                        filled = true,
+                                        modifier = Modifier.padding(8.dp).size(40.dp).testTag("xfiles_agent_send"),
+                                        onClick = ::send,
+                                    )
+                                }
                             }
                         }
                     }
