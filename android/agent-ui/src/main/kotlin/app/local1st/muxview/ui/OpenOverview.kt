@@ -1,7 +1,5 @@
 package app.local1st.muxview.ui
 
-import android.content.ClipData
-import android.content.ClipDescription
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -9,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +63,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
-import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.draganddrop.mimeTypes
 import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.ui.draw.clip
@@ -116,15 +112,7 @@ class OpenNew(val title: String, val icon: ImageVector, val choices: List<Choice
 }
 
 /** What a dragged card or tab carries, inside the app only. */
-private const val OPEN_PAGE_MIME = "application/x-muxview-open-page"
-
-/** A long press lifts [page], to be dropped on a pane. */
-fun Modifier.openPageDragSource(page: OpenPage): Modifier = dragAndDropSource { _: Offset ->
-    DragAndDropTransferData(
-        ClipData(ClipDescription(page.title, arrayOf(OPEN_PAGE_MIME)), ClipData.Item(page.id.toString())),
-        localState = page,
-    )
-}
+internal const val OPEN_PAGE_MIME = "application/x-muxview-open-page"
 
 /**
  * Takes a dragged page. [onOver] is told where the finger is, from the window's start edge in px,
@@ -160,7 +148,7 @@ private val WideFrom = 700.dp
 
 /** The height under which a window has no room for a card as tall as it is wide. */
 private val LowBelow = 500.dp
-private val CardCorner = 16.dp
+internal val CardCorner = 16.dp
 
 /**
  * Everything open at a glance, a card for each: a tap goes there, × closes it. The page in view
