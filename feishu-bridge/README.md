@@ -18,7 +18,9 @@ reach the real CLI unchanged.
   new tab and resumes the same session.
 - Only a message that starts with `//` is for the bridge (`//stop`,
   `//help`). Everything else goes to Herdr as typed, so `/model`, `/new` and
-  `/stop` do what they do at the desk.
+  `/stop` do what they do at the desk. With `model` or `effort` in the
+  config, a `/model` or `/effort` typed in a topic lasts until its tab
+  closes: the session resumes on the config's.
 
 ## Use
 
@@ -229,11 +231,17 @@ owner_open_id = "ou_..."
 domain = "https://open.feishu.cn"   # https://open.larksuite.com for Lark
 # herdr_session = "flow"
 # default_dir = "~/src/project"     # where sessions start until a group picks one with //dir
+# model = "opus"                    # opus, sonnet, haiku, fable or opusplan
+# effort = "xhigh"                  # low, medium, high, xhigh or max
 ```
 
 The file must be readable only by you (`chmod 600`), or the bridge refuses
 it. `default_dir` must name an existing folder, or the bridge refuses to
-start. `run` refuses to start without `owner_open_id`; with it empty,
+start. `model` and `effort` go to Claude Code each time the bridge starts
+or resumes a session (`claude --model opus --effort xhigh`), so a new
+model's own default never takes over; without them, Claude Code's settings
+decide. Any other value makes the bridge refuse to start. `run` refuses to
+start without `owner_open_id`; with it empty,
 `feishu-bridge spike` logs each sender's `open_id` and does nothing else,
 which is one way to find yours.
 

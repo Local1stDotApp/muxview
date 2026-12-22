@@ -713,6 +713,8 @@ impl Feishu for FakeFeishu {
 struct World {
     dir: PathBuf,
     default_dir: Option<String>,
+    /// The config's model and effort, from the next restart on.
+    start: AgentStartOptions,
     herdr: FakeHerdr,
     feishu: Arc<FakeFeishu>,
     bridge: Arc<Bridge<Arc<FakeFeishu>, FakeHerdr>>,
@@ -747,19 +749,24 @@ fn world_with(default_dir: impl FnOnce(&std::path::Path) -> Option<String>) -> W
     let bridge = Bridge::new(
         feishu.clone(),
         herdr.clone(),
-        settings(&dir, default_dir.clone()),
+        settings(&dir, default_dir.clone(), AgentStartOptions::default()),
     )
     .unwrap();
     World {
         dir,
         default_dir,
+        start: AgentStartOptions::default(),
         herdr,
         feishu,
         bridge,
     }
 }
 
-fn settings(dir: &std::path::Path, default_dir: Option<String>) -> Settings {
+fn settings(
+    dir: &std::path::Path,
+    default_dir: Option<String>,
+    start: AgentStartOptions,
+) -> Settings {
     Settings {
         session: "flow".into(),
         owner: OWNER.into(),
@@ -769,6 +776,7 @@ fn settings(dir: &std::path::Path, default_dir: Option<String>) -> Settings {
         store: Store::new(&dir.join("state")),
         systemd: false,
         default_dir,
+        start,
     }
 }
 
@@ -776,7 +784,7 @@ impl World {
     /// The bridge stops and starts again on its saved state, with the same
     /// Herdr and Feishu.
     fn restart(&mut self) {
-        let settings = settings(&self.dir, self.default_dir.clone());
+        let settings = settings(&self.dir, self.default_dir.clone(), self.start.clone());
         self.bridge = Bridge::new(self.feishu.clone(), self.herdr.clone(), settings).unwrap();
     }
 
@@ -1537,6 +1545,33 @@ async fn two_messages_to_a_closed_session_open_one_tab() {
     let prompts = w.herdr.calls("agent", "prompt");
     assert_eq!(prompts.len(), 1);
     assert_eq!(prompts[0][3], "second");
+}
+
+/// The config's model and effort go to Claude Code each time the bridge
+/// starts a session and each time it resumes one, so a new model's own
+/// default never takes over.
+#[tokio::test]
+async fn sessions_start_and_resume_on_the_configs_model_and_effort() {
+    let mut w = world_with_default();
+    w.start = AgentStartOptions {
+        mode: None,
+        effort: Some("xhigh".into()),
+        model: Some("opus".into()),
+    };
+    w.restart();
+    w.mention("om_new", "list the files").await;
+    w.with_topic("om_old", "s-1");
+    w.log("s-1", &[user_line("earlier"), answer_line("Done.")]);
+    w.say_in("om_old", "om_a", "go on").await;
+    let starts = w.herdr.calls("agent", "start");
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    for (start, how) in starts.iter().zip(["--session-id", "--resume"]) {
+        let at = start.iter().position(|a| a == "--model").unwrap();
+        assert_eq!(
+            start[at..at + 5],
+            ["--model", "opus", "--effort", "xhigh", how]
+        );
+    }
 }
 
 /// The tab the session ran in still wears its name, but a `/clear` typed

@@ -316,13 +316,12 @@ fn systemd_server(cli: &HerdrCLI) -> String {
 /// Claude Code's own arguments: a new session with the id the bridge chose,
 /// or a resumed one, and no flags of the bridge's own. `--resume` keeps the
 /// session id, so the log and the topic stay the same.
-pub fn claude_arguments(new_session: Option<&str>, resume: Option<&str>) -> Vec<String> {
-    HerdrCLI::agent_arguments(
-        AgentKind::Claude,
-        resume,
-        &AgentStartOptions::default(),
-        new_session,
-    )
+pub fn claude_arguments(
+    new_session: Option<&str>,
+    resume: Option<&str>,
+    options: &AgentStartOptions,
+) -> Vec<String> {
+    HerdrCLI::agent_arguments(AgentKind::Claude, resume, options, new_session)
 }
 
 #[cfg(test)]
@@ -443,7 +442,7 @@ mod tests {
         let got = r#"{"result":{"agent":{"pane_id":"w1:p2","name":"xf-a","agent":"claude","agent_status":"blocked"}}}"#;
         let script = Script::new(&[not_ready, got]);
         let herdr = Herdr::new("flow", script.clone());
-        let args = claude_arguments(Some("id-1"), None);
+        let args = claude_arguments(Some("id-1"), None, &AgentStartOptions::default());
         let agent = herdr
             .start_claude("xf-a", "w1:p2", &args, 45_000)
             .await
@@ -489,11 +488,39 @@ mod tests {
 
     #[test]
     fn resumes_with_the_same_id() {
+        let none = AgentStartOptions::default();
         assert_eq!(
-            claude_arguments(Some("new"), Some("old")),
+            claude_arguments(Some("new"), Some("old"), &none),
             ["--resume", "old"]
         );
-        assert_eq!(claude_arguments(Some("new"), None), ["--session-id", "new"]);
+        assert_eq!(
+            claude_arguments(Some("new"), None, &none),
+            ["--session-id", "new"]
+        );
+    }
+
+    #[test]
+    fn the_configs_model_and_effort_go_first() {
+        let set = AgentStartOptions {
+            mode: None,
+            effort: Some("xhigh".into()),
+            model: Some("opus".into()),
+        };
+        assert_eq!(
+            claude_arguments(None, Some("old"), &set),
+            ["--model", "opus", "--effort", "xhigh", "--resume", "old"]
+        );
+        assert_eq!(
+            claude_arguments(Some("new"), None, &set),
+            [
+                "--model",
+                "opus",
+                "--effort",
+                "xhigh",
+                "--session-id",
+                "new"
+            ]
+        );
     }
 
     #[test]

@@ -318,6 +318,8 @@ mod tests {
             domain: format!("http://127.0.0.1:{http_port}"),
             herdr_session: "flow".into(),
             default_dir: None,
+            model: None,
+            effort: None,
         };
         let handler = Arc::new(Recorder::default());
         let client = tokio::spawn(run(Arc::new(Api::new(&config).unwrap()), handler.clone()));

@@ -55,9 +55,10 @@ use crate::state::{
 use crate::transcript::{Entry, EntryKind, READER, Scanner, Transcript};
 use feishu::{Feishu, Threads, mark, post_card, post_markdown, uuid};
 use muxview_core::{
-    AgentHome, AgentHost, AgentIdleTabs, AgentKind, AgentRemote, AgentScreenText, ClaudeInputBox,
-    ClaudeNewSession, ClaudeScreens, ClaudeScreensSideQuestion, ClaudeScreensStep, HerdrAgent,
-    HerdrAgentStatus, HerdrCLI, LoginEnvHost, PaneSessionMemory, PaneSessionMemoryLook,
+    AgentHome, AgentHost, AgentIdleTabs, AgentKind, AgentRemote, AgentScreenText,
+    AgentStartOptions, ClaudeInputBox, ClaudeNewSession, ClaudeScreens, ClaudeScreensSideQuestion,
+    ClaudeScreensStep, HerdrAgent, HerdrAgentStatus, HerdrCLI, LoginEnvHost, PaneSessionMemory,
+    PaneSessionMemoryLook,
 };
 use outbox::State as Sending;
 
@@ -168,6 +169,9 @@ pub struct Bridge<F: Feishu, H: AgentHost + Clone + 'static> {
     systemd: bool,
     /// Where sessions start in a group that has not picked a folder.
     default_dir: Option<String>,
+    /// The config's model and effort, given to every session the bridge
+    /// starts or resumes.
+    start: AgentStartOptions,
     workers: Mutex<HashMap<String, mpsc::UnboundedSender<Job>>>,
     tails: tokio::sync::Mutex<HashMap<String, Tail>>,
     /// Topics from before the bridge started whose log it has not read
@@ -199,6 +203,7 @@ pub struct Settings {
     pub store: Store,
     pub systemd: bool,
     pub default_dir: Option<String>,
+    pub start: AgentStartOptions,
 }
 
 impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
@@ -218,6 +223,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
             names: Mutex::new(HashMap::new()),
             systemd: settings.systemd,
             default_dir: settings.default_dir,
+            start: settings.start,
             workers: Mutex::new(HashMap::new()),
             tails: tokio::sync::Mutex::new(HashMap::new()),
             behind: Mutex::new(behind),
@@ -1867,9 +1873,9 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
             None => herdr.create_pane(None, cwd, &workspace).await?,
         };
         let mut arguments = if resume {
-            herdr::claude_arguments(None, Some(session_id))
+            herdr::claude_arguments(None, Some(session_id), &self.start)
         } else {
-            herdr::claude_arguments(Some(session_id), None)
+            herdr::claude_arguments(Some(session_id), None, &self.start)
         };
         if !prompt.is_empty() {
             // Claude Code reads a leading dash as an option.
@@ -3726,6 +3732,7 @@ pub async fn run(config: crate::config::Config, state_dir: &Path) -> Result<()> 
         store: Store::new(state_dir),
         systemd,
         default_dir: config.default_dir.clone(),
+        start: config.start(),
     };
     let host = LoginEnvHost::new(Arc::new(LocalHost));
     let bridge = Bridge::new(api.clone(), host, settings)?;

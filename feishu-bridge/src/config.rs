@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use muxview_core::AgentStartOptions;
 use serde::Deserialize;
 
 const APP_DIR: &str = "xfiles-feishu-bridge";
@@ -29,6 +30,27 @@ pub struct Config {
     /// with `//dir`. Unset: the first @-mention in such a group asks.
     #[serde(default)]
     pub default_dir: Option<String>,
+    /// The model each session runs on, given to Claude Code whenever the
+    /// bridge starts or resumes one (`claude --model opus`), so a new
+    /// model's own default never takes over. Unset: Claude Code's settings
+    /// decide.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// The effort each session runs at, given the same way
+    /// (`claude --effort xhigh`).
+    #[serde(default)]
+    pub effort: Option<String>,
+}
+
+impl Config {
+    /// What goes on Claude Code's command line ahead of the session's id.
+    pub fn start(&self) -> AgentStartOptions {
+        AgentStartOptions {
+            mode: None,
+            effort: self.effort.clone(),
+            model: self.model.clone(),
+        }
+    }
 }
 
 fn default_domain() -> String {
@@ -92,7 +114,27 @@ pub fn load(path: &Path) -> Result<Config> {
     if let Some(dir) = &config.default_dir {
         folder(dir).with_context(|| format!("{}: default_dir", path.display()))?;
     }
+    // The core drops a value it does not know rather than pass it on.
+    one_of("model", config.model.as_deref(), AgentStartOptions::MODELS)
+        .and_then(|()| {
+            one_of(
+                "effort",
+                config.effort.as_deref(),
+                AgentStartOptions::EFFORTS,
+            )
+        })
+        .with_context(|| path.display().to_string())?;
     Ok(config)
+}
+
+/// `value`, when set, is one of `allowed`.
+fn one_of(key: &str, value: Option<&str>, allowed: &[&str]) -> Result<()> {
+    match value {
+        Some(value) if !allowed.contains(&value) => {
+            bail!("{key} must be one of {}, not `{value}`", allowed.join(", "))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// `path` as the folder a session starts in: a full path, or one under
@@ -138,6 +180,30 @@ mod tests {
         assert_eq!(config.herdr_session, "flow");
         assert!(config.owner_open_id.is_empty());
         assert_eq!(config.default_dir, None);
+        assert_eq!(config.start(), AgentStartOptions::default());
+    }
+
+    #[test]
+    fn model_and_effort_go_on_claudes_command_line() {
+        let config: Config = toml::from_str(
+            "app_id = \"cli_1\"\napp_secret = \"s\"\nmodel = \"opus\"\neffort = \"xhigh\"",
+        )
+        .unwrap();
+        assert_eq!(
+            config
+                .start()
+                .arguments(muxview_core::AgentKind::Claude, None),
+            ["--model", "opus", "--effort", "xhigh"]
+        );
+    }
+
+    #[test]
+    fn a_model_or_effort_claude_code_does_not_take_is_an_error() {
+        assert!(one_of("model", Some("opus"), AgentStartOptions::MODELS).is_ok());
+        assert!(one_of("model", None, AgentStartOptions::MODELS).is_ok());
+        assert!(one_of("model", Some("claude-opus-5-6"), AgentStartOptions::MODELS).is_err());
+        assert!(one_of("effort", Some("xhigh"), AgentStartOptions::EFFORTS).is_ok());
+        assert!(one_of("effort", Some("extra"), AgentStartOptions::EFFORTS).is_err());
     }
 
     #[test]
