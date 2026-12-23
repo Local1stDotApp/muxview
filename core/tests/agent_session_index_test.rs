@@ -609,7 +609,10 @@ fn codex_index_gives_every_session_its_folder_and_name() {
         CODEX_INDEX
     );
     assert_eq!(
-        AgentSessionScan::codex_name_command(&codex_home(), "01a0ad28-417e-7c71-a09e-5f3b2596cab6"),
+        AgentSessionScan::codex_name_command(
+            &codex_home(),
+            &["01a0ad28-417e-7c71-a09e-5f3b2596cab6".to_string()]
+        ),
         CODEX_NAME
     );
 }

@@ -22,8 +22,11 @@ internal class SessionPage(val context: AgentContext, args: AgentPage.Session) {
     var args by mutableStateOf(args)
 
     /** The conversation and the agent, as its screen knows them by now. */
-    var sessionId: String? = args.session?.id ?: args.agent?.sessionId?.lowercase()
-    var agentId: String? = args.agent?.id
+    var sessionId by mutableStateOf(args.session?.id ?: args.agent?.sessionId?.lowercase())
+    var agentId by mutableStateOf(args.agent?.id)
+
+    /** The conversation's title, once it has one. */
+    var ownTitle by mutableStateOf(args.session?.displayTitle ?: args.agent?.sessionTitle)
 
     /** Words to show in it, from a search of the list. */
     var find by mutableStateOf<String?>(null)
@@ -43,12 +46,14 @@ internal fun sessionPage(context: AgentContext, pages: OpenPages, args: AgentPag
         mark = OpenMark.Agent(context.kind),
         // A conversation is found by what it shows now, which a /new changes.
         key = "session/" + System.identityHashCode(session),
-        title = args.session?.displayTitle ?: args.agent?.sessionTitle ?: context.kind.displayName,
+        title = session.ownTitle ?: context.kind.displayName,
         server = context.hostName,
         serverId = context.remote.host.id,
     ) { SessionPageScreen(session, pages) }
     page.session = session
     page.detail = projectOf(args.session, args.agent)
+    // Until its screen looks for itself.
+    page.tell(args.agent?.status, words = null)
     return page
 }
 
@@ -79,23 +84,18 @@ private fun SessionPageScreen(session: SessionPage, pages: OpenPages) {
 /** Tells [page] what its conversation is and does, for its dot, its tab and its card, and takes over the agent while it is out of sight. */
 @Composable
 internal fun TellPage(page: OpenPage, shown: AgentSession?, agent: HerdrAgent?, asks: Boolean, context: AgentContext) {
-    val waits = agent != null && (asks || agent.status == HerdrAgentStatus.BLOCKED)
-    val status = agent?.let { statusLabel(if (waits) HerdrAgentStatus.BLOCKED else it.status).first }
-    val tone = toneOf(agent?.status, waits)
+    val status = agent?.let { if (asks) HerdrAgentStatus.BLOCKED else it.status }
+    val words = HerdrAgentStatus.entries.associateWith { statusLabel(it).first }
     val title = shown?.displayTitle ?: agent?.sessionTitle ?: context.kind.displayName
     val detail = projectOf(shown, agent)
     val visible = LocalOpenPlace.current.shown
-    LaunchedEffect(title, detail, status, tone, visible) {
+    LaunchedEffect(title, detail, status, words, visible) {
         page.title = title
         page.detail = detail
         // Out of sight, its server says (below) and not the last look.
-        if (visible) {
-            page.status = status
-            page.tone = tone
-        }
+        if (visible) page.tell(status, words[status])
     }
     SideEffect { page.follows = agent?.let { OpenFollow(context.remote, it) } }
-    val words = HerdrAgentStatus.entries.associateWith { statusLabel(it).first }
     SideEffect {
         page.onLiveAgent = { live, asking ->
             val now = when {
@@ -103,16 +103,7 @@ internal fun TellPage(page: OpenPage, shown: AgentSession?, agent: HerdrAgent?, 
                 live.status == HerdrAgentStatus.BLOCKED || (asking && live.status.acceptsPrompt) -> HerdrAgentStatus.BLOCKED
                 else -> live.status
             }
-            page.status = now?.let(words::get)
-            page.tone = toneOf(now, waits = now == HerdrAgentStatus.BLOCKED)
+            page.tell(now, words[now])
         }
     }
-}
-
-/** What a page says of an agent: waiting for the person, at work, or neither. */
-internal fun toneOf(status: HerdrAgentStatus?, waits: Boolean): OpenTone = when {
-    status == null -> OpenTone.IDLE
-    waits -> OpenTone.WAITING
-    status == HerdrAgentStatus.WORKING -> OpenTone.WORKING
-    else -> OpenTone.IDLE
 }

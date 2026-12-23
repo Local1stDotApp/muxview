@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
@@ -317,11 +318,10 @@ private val WorkingShapes = LoadingIndicatorDefaults.IndeterminateIndicatorPolyg
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun WorkingBadge() {
+private fun WorkingBadge(modifier: Modifier, moves: Boolean) {
     var round by remember { mutableFloatStateOf(0f) }
-    val shown = LocalOpenPlace.current.shown
-    LaunchedEffect(shown) {
-        while (shown) {
+    LaunchedEffect(moves) {
+        while (moves) {
             withFrameMillis { }
             val now = SystemClock.uptimeMillis()
             round = (now % WorkingRoundMillis) / WorkingRoundMillis.toFloat()
@@ -333,7 +333,7 @@ private fun WorkingBadge() {
     Box(Modifier.clearAndSetSemantics { }) {
         ContainedLoadingIndicator(
             progress = { round },
-            modifier = Modifier.size(BadgeSize).graphicsLayer { scaleX = -1f },
+            modifier = modifier.graphicsLayer { scaleX = -1f },
             polygons = WorkingShapes,
         )
     }
@@ -342,23 +342,21 @@ private fun WorkingBadge() {
 /**
  * What a running session is doing, ahead of its words: Material's loading indicator while it
  * works, a clover while it waits for an answer, a check once its turn is done, a keyboard while it
- * waits at its prompt. The row's words say the same, so this reads as decoration.
+ * waits at its prompt. The row's words say the same, so this reads as decoration. [modifier]
+ * carries the size. [moves]: false out of sight.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun StateBadge(status: HerdrAgentStatus) {
+fun AgentStateBadge(status: HerdrAgentStatus, modifier: Modifier = Modifier.size(BadgeSize), moves: Boolean = LocalOpenPlace.current.shown) {
     val colors = MaterialTheme.colorScheme
     when (status) {
-        HerdrAgentStatus.WORKING -> WorkingBadge()
-        HerdrAgentStatus.BLOCKED -> ShapedBadge(MaterialShapes.Clover4Leaf, colors.tertiaryContainer) {
-            Icon(Icons.Outlined.QuestionMark, contentDescription = null, tint = colors.onTertiaryContainer, modifier = Modifier.size(20.dp))
-        }
-        HerdrAgentStatus.DONE -> ShapedBadge(MaterialShapes.Circle, colors.surfaceContainerHighest) {
-            Icon(Icons.Outlined.Check, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        }
-        HerdrAgentStatus.IDLE, HerdrAgentStatus.UNKNOWN -> ShapedBadge(MaterialShapes.Circle, colors.surfaceContainerHighest) {
-            Icon(Icons.Outlined.Keyboard, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        }
+        HerdrAgentStatus.WORKING -> WorkingBadge(modifier, moves)
+        HerdrAgentStatus.BLOCKED ->
+            ShapedBadge(Icons.Outlined.QuestionMark, MaterialShapes.Clover4Leaf, colors.tertiaryContainer, colors.onTertiaryContainer, modifier)
+        HerdrAgentStatus.DONE ->
+            ShapedBadge(Icons.Outlined.Check, MaterialShapes.Circle, colors.surfaceContainerHighest, colors.onSurfaceVariant, modifier)
+        HerdrAgentStatus.IDLE, HerdrAgentStatus.UNKNOWN ->
+            ShapedBadge(Icons.Outlined.Keyboard, MaterialShapes.Circle, colors.surfaceContainerHighest, colors.onSurfaceVariant, modifier)
     }
 }
 
@@ -366,9 +364,8 @@ internal fun StateBadge(status: HerdrAgentStatus) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FolderBadge() {
-    ShapedBadge(MaterialShapes.Cookie6Sided, MaterialTheme.colorScheme.secondaryContainer) {
-        Icon(Icons.Outlined.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
-    }
+    val colors = MaterialTheme.colorScheme
+    ShapedBadge(Icons.Outlined.Folder, MaterialShapes.Cookie6Sided, colors.secondaryContainer, colors.onSecondaryContainer)
 }
 
 /** A Setup row's icon, in a circle. */
@@ -385,8 +382,11 @@ internal fun IconBadge(icon: ImageVector, destructive: Boolean = false) {
 
 private val BadgeSize = 40.dp
 
+/** [icon] at half the badge's size. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ShapedBadge(shape: RoundedPolygon, color: Color, content: @Composable () -> Unit) {
-    Box(Modifier.size(BadgeSize).clip(shape.toShape()).background(color), contentAlignment = Alignment.Center) { content() }
+private fun ShapedBadge(icon: ImageVector, shape: RoundedPolygon, color: Color, tint: Color, modifier: Modifier = Modifier.size(BadgeSize)) {
+    Box(modifier.clip(shape.toShape()).background(color), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.fillMaxSize(0.5f))
+    }
 }

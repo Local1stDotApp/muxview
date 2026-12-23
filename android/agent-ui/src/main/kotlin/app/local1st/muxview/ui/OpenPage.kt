@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import app.local1st.muxview.agent.AgentHome
 import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentRemote
+import app.local1st.muxview.agent.AgentSession
 import app.local1st.muxview.agent.HerdrAgent
 import app.local1st.muxview.agent.HerdrAgentStatus
 
@@ -62,12 +63,33 @@ class OpenPage(
 
     var title by mutableStateOf(title)
 
+    /** Its title in a list that has its server above it already. */
+    var shortTitle by mutableStateOf<String?>(null)
+
     /** Under the title: a project, or the server. */
     var detail by mutableStateOf(server)
 
     /** What it does now, in words ("Waiting for you"); null: nothing to say. */
     var status by mutableStateOf<String?>(null)
     var tone by mutableStateOf(OpenTone.IDLE)
+
+    /**
+     * The same of a conversation's agent, [HerdrAgentStatus.BLOCKED] whenever it asks something;
+     * null while no agent runs it.
+     */
+    var agentStatus by mutableStateOf<HerdrAgentStatus?>(null)
+        private set
+
+    /** What the conversation's agent does, in the page's mark and in [words]. */
+    internal fun tell(now: HerdrAgentStatus?, words: String?) {
+        agentStatus = now
+        status = words
+        tone = when (now) {
+            HerdrAgentStatus.BLOCKED -> OpenTone.WAITING
+            HerdrAgentStatus.WORKING -> OpenTone.WORKING
+            else -> OpenTone.IDLE
+        }
+    }
 
     /** It is dark whatever the theme, as a terminal is: what floats over it follows. */
     var isDark by mutableStateOf(false)
@@ -105,6 +127,19 @@ class OpenPage(
     /** A conversation; the others are terminals and the app's own. */
     val isSession: Boolean get() = session != null
     internal var session: SessionPage? = null
+
+    /** What a conversation's page shows, for an app that lists what is open. */
+    data class Conversation(
+        val kind: AgentKind,
+        /** The running agent it follows, by [HerdrAgent.id]. */
+        val agent: String?,
+        /** The session's id, once it has one. */
+        val session: String?,
+        /** Null until the conversation has a title of its own. */
+        val title: String?,
+    )
+
+    val conversation: Conversation? get() = session?.let { Conversation(it.context.kind, it.agentId, it.sessionId, it.ownTitle) }
 
     /** Remembers how the page looks. Where that can't be done it keeps the picture it has. */
     suspend fun takePicture() {
@@ -199,3 +234,13 @@ fun agentListPage(home: AgentHome, remote: AgentRemote, host: AgentAppHost): Ope
     server = remote.host.name,
     serverId = remote.host.id,
 ) { AgentApp(home, remote, host) }
+
+/**
+ * The conversation of a running agent: the one of the host's open pages that shows it, or a new
+ * page. [session]: what the app has read of its session.
+ */
+fun agentSessionPage(agent: HerdrAgent, session: AgentSession?, home: AgentHome, remote: AgentRemote, host: AgentAppHost, pages: OpenPages): OpenPage {
+    val asked = AgentPage.Session(session, agent)
+    val context = AgentContext(home, remote, host)
+    return context.pageOf(asked, pages) ?: sessionPage(context, pages, asked)
+}

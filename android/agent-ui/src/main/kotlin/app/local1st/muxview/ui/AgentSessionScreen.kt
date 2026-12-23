@@ -1661,6 +1661,7 @@ internal fun AgentSessionScreen(
         SideEffect {
             known.sessionId = session?.id ?: agent?.sessionId?.lowercase()?.takeIf { it != cleared } ?: followedId ?: discoveredId
             known.agentId = agent?.id
+            known.ownTitle = session?.displayTitle ?: agent?.sessionTitle
         }
     }
     // While the agent works, the transcript ends in a line saying so and for

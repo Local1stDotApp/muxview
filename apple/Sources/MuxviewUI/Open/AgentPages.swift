@@ -47,9 +47,15 @@ extension OpenPage {
         onLiveAgent = { [weak self] agent, asking in
             guard let self else { return }
             let waits = agent.map { $0.status == .blocked || (asking && $0.status.acceptsPrompt) } == true
-            self.tone = waits ? .waiting : agent?.status == .working ? .working : .idle
-            self.status = agent.map { AgentRowStyle.statusText(waits ? .blocked : $0.status).text }
+            self.tell(agent.map { waits ? .blocked : $0.status })
         }
+    }
+
+    /// What the conversation's agent does, in the page's mark and its words.
+    func tell(_ status: HerdrAgentStatus?) {
+        tone = status == .blocked ? .waiting : status == .working ? .working : .idle
+        self.status = status.map { AgentRowStyle.statusText($0).text }
+        agentStatus = status
     }
 
     /// The conversation shown now; a `/new` puts another in its place.
@@ -58,7 +64,41 @@ extension OpenPage {
     }
 }
 
+public extension OpenPage {
+    /// What a conversation's page shows, for an app that lists what is open.
+    struct Conversation: Equatable, Sendable {
+        public let kind: AgentKind
+        /// The running agent it follows, by `HerdrAgent.id`.
+        public let agent: String?
+        /// The session's id, once it has one.
+        public let session: String?
+        /// Nil until the conversation has a title of its own.
+        public let title: String?
+    }
+
+    var conversation: Conversation? {
+        session.map { Conversation(kind: $0.context.kind, agent: $0.followed?.id, session: $0.sessionId, title: $0.ownTitle) }
+    }
+}
+
 public extension AgentApp {
+    /// The conversation of a running agent: the one of `pages` that shows it,
+    /// or a new page. `session`: what the app has read of its session.
+    static func page(
+        of agent: HerdrAgent, session: AgentSession?, home: AgentHome, host: any AgentAppHost, among pages: [OpenPage]
+    ) -> OpenPage {
+        MuxviewL10n.appName = host.appName
+        let context = AgentContext(home: home, host: host)
+        return context.page(showing: session, agent: agent, among: pages)
+            ?? OpenPage(session: AgentSessionViewController(context: context, session: session, agent: agent))
+    }
+
+    /// How the agent's list says what an agent does.
+    static func statusText(_ status: HerdrAgentStatus) -> (text: String, color: UIColor) { AgentRowStyle.statusText(status) }
+
+    /// Stands for the title of a conversation that has none.
+    static var untitled: String { MuxviewL10n.string("agent_untitled") }
+
     /// The agent's list as an open page, for an app that shows its pages as
     /// tabs. The conversations it opens go to the host's `openPages`.
     static func page(home: AgentHome, host: any AgentAppHost) -> OpenPage {

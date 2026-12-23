@@ -388,10 +388,14 @@ internal class AgentContext(val home: AgentHome, val remote: AgentRemote, val ap
      * it, with Find on the words a search found.
      */
     fun open(pages: OpenPages, session: AgentPage.Session, from: OpenPage?) {
-        val open = pages.pages.firstOrNull { it.session?.shows(session, kind, remote.host.id) == true }
+        val open = pageOf(session, pages)
         if (open != null) session.find?.let { open.session?.find = it }
         pages.show(open ?: sessionPage(this, pages, session), from)
     }
+
+    /** The open page that shows the conversation. */
+    fun pageOf(session: AgentPage.Session, pages: OpenPages): OpenPage? =
+        pages.pages.firstOrNull { it.session?.shows(session, kind, remote.host.id) == true }
 
     /** After the agent of [session] started from New Session: a good moment to close the idle tabs, then its conversation. */
     fun openStarted(pages: OpenPages, session: AgentPage.Session, from: OpenPage?) {
@@ -1354,7 +1358,7 @@ private fun SessionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        agent?.let { StateBadge(it.status) }
+        agent?.let { AgentStateBadge(it.status) }
         Column(Modifier.weight(1f)) {
             Text(
                 // A title not read yet shows as a quiet mark, not as "Untitled".
@@ -1397,7 +1401,7 @@ private fun LiveOnlyRow(agent: HerdrAgent, segment: Segment, background: Int = 0
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        StateBadge(agent.status)
+        AgentStateBadge(agent.status)
         Column(Modifier.weight(1f)) {
             Text(
                 agent.sessionTitle ?: stringResource(R.string.agent_untitled),

@@ -301,7 +301,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    private var sessionId: String? {
+    var sessionId: String? {
         if let id = session?.id { return id }
         // After a /new Herdr may go on naming the conversation before it.
         if let id = agent?.sessionId?.lowercased(), id != clearedFrom { return id }
@@ -426,12 +426,13 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// What the page says about itself: its name, and what the agent does.
     func tellPage() {
         guard let page else { return }
-        page.title = session?.displayTitle ?? agent?.sessionTitle ?? context.kind.displayName
+        page.title = ownTitle ?? context.kind.displayName
         page.detail = (session?.projectName ?? (session?.cwd ?? agent?.cwd).map { ($0 as NSString).lastPathComponent }) ?? ""
-        let asks = agent != nil && (agent?.status == .blocked || !dialogText.isEmpty)
-        page.tone = asks ? .waiting : agent?.status == .working ? .working : .idle
-        page.status = agent.map { AgentRowStyle.statusText(asks ? .blocked : $0.status).text }
+        page.tell(agent.map { dialogText.isEmpty ? $0.status : .blocked })
     }
+
+    /// The conversation's title, once it has one.
+    var ownTitle: String? { session?.displayTitle ?? agent?.sessionTitle }
 
     func showBack(_ back: (() -> Void)?) {
         self.back = back

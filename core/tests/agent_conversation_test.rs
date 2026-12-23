@@ -1138,6 +1138,97 @@ fn a_session_the_client_has_is_read_without_looking_it_up() {
     );
 }
 
+#[test]
+fn the_titles_of_running_sessions_are_read_together() {
+    let dir = TempDir::new("muxview-titles");
+    let host = Arc::new(RecordingShell {
+        shell: LocalShell {
+            home: dir.text().to_string(),
+        },
+        commands: Mutex::new(Vec::new()),
+    });
+    let remote = AgentRemote::new(host.clone());
+    let home = |kind: AgentKind, folder: &str| AgentHome {
+        kind,
+        path: format!("{}/{folder}", dir.text()),
+        binary_installed: true,
+    };
+    let write = |path: &str, text: String| {
+        let path = dir.path().join(path);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("folders");
+        std::fs::write(path, text).expect("a file");
+    };
+    let titles = |home: &AgentHome, ids: &[&str]| {
+        let ids: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
+        let mut found: Vec<(String, Option<String>)> = remote
+            .sessions_of(home, &ids)
+            .expect("the sessions")
+            .into_iter()
+            .map(|session| (session.id.clone(), session.display_title()))
+            .collect();
+        found.sort();
+        let commands = std::mem::take(&mut *host.commands.lock().expect("the commands"));
+        (found, commands.len())
+    };
+    let [beans, roses, none] = [
+        "11111111-7e2b-4c3d-9f10-a1b2c3d4e5f6",
+        "22222222-7e2b-4c3d-9f10-a1b2c3d4e5f6",
+        "33333333-7e2b-4c3d-9f10-a1b2c3d4e5f6",
+    ];
+
+    for (id, project, prompt) in [
+        (beans, "garden", "Plant the beans"),
+        (roses, "yard", "Prune"),
+    ] {
+        write(
+            &format!(".claude/projects/-home-sam-{project}/{id}.jsonl"),
+            format!(
+                "{{\"type\":\"last-prompt\",\"lastPrompt\":\"{prompt}\",\"sessionId\":\"{id}\"}}\n"
+            ),
+        );
+    }
+    let claude = home(AgentKind::Claude, ".claude");
+    let (found, commands) = titles(&claude, &[roses, none, beans]);
+    assert_eq!(
+        found,
+        [
+            (beans.to_string(), Some("Plant the beans".to_string())),
+            (roses.to_string(), Some("Prune".to_string())),
+        ],
+        "one not written yet is left out"
+    );
+    assert_eq!(commands, 2, "a round trip for each session");
+
+    for id in [beans, roses] {
+        write(
+            &format!(".codex/sessions/2026/12/24/rollout-2026-12-24T09-00-00-{id}.jsonl"),
+            "{}\n".into(),
+        );
+    }
+    write(
+        ".codex/session_index.jsonl",
+        [
+            (beans, "Old name"),
+            (roses, "Prune the roses"),
+            (beans, "Plant the beans"),
+        ]
+        .map(|(id, name)| format!("{{\"id\":\"{id}\",\"thread_name\":\"{name}\"}}\n"))
+        .concat(),
+    );
+    let (found, commands) = titles(&home(AgentKind::Codex, ".codex"), &[beans, roses]);
+    assert_eq!(
+        found,
+        [
+            (beans.to_string(), Some("Plant the beans".to_string())),
+            (roses.to_string(), Some("Prune the roses".to_string())),
+        ],
+        "Codex keeps its names apart, the last one counts"
+    );
+    assert_eq!(commands, 3);
+
+    assert_eq!(titles(&claude, &[]), (Vec::new(), 0));
+}
+
 /// A server whose log reads wait until Herdr was asked, or give up.
 struct WaitingShell {
     shell: LocalShell,

@@ -1117,6 +1117,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_sessions(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_sessions_of(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_set_codex_plan(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_set_live_mode(
@@ -1337,6 +1339,8 @@ internal object UniffiLib {
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_session_after_new(`ptr`: Long,`agent`: RustBuffer.ByValue,`oldSessionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_sessions(`ptr`: Long,`home`: RustBuffer.ByValue,`known`: RustBuffer.ByValue,`firstPage`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_sessions_of(`ptr`: Long,`home`: RustBuffer.ByValue,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_set_codex_plan(`ptr`: Long,`agent`: RustBuffer.ByValue,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
@@ -2195,6 +2199,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_sessions() and 0xFFFF) != 958) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_sessions_of() and 0xFFFF) != 57256) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_set_codex_plan() and 0xFFFF) != 45564) {
@@ -4387,6 +4394,11 @@ public interface FfiAgentRemoteInterface {
      */
     fun `sessions`(`home`: FfiAgentHome, `known`: Map<kotlin.String, FfiAgentSession>, `firstPage`: kotlin.Int): List<FfiAgentSession>
     
+    /**
+     * The sessions with these ids, with their titles.
+     */
+    fun `sessionsOf`(`home`: FfiAgentHome, `ids`: List<kotlin.String>): List<FfiAgentSession>
+    
     fun `setCodexPlan`(`agent`: HerdrAgent, `on`: kotlin.Boolean)
     
     fun `setLiveMode`(`agent`: HerdrAgent, `mode`: kotlin.String)
@@ -5033,6 +5045,25 @@ open class FfiAgentRemote: Disposable, AutoCloseable, FfiAgentRemoteInterface
         FfiConverterTypeFfiAgentHome.lower(`home`),
         FfiConverterMapStringTypeFfiAgentSession.lower(`known`),
         FfiConverterInt.lower(`firstPage`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The sessions with these ids, with their titles.
+     */
+    @Throws(FfiException::class)override fun `sessionsOf`(`home`: FfiAgentHome, `ids`: List<kotlin.String>): List<FfiAgentSession> {
+            return FfiConverterSequenceTypeFfiAgentSession.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_sessions_of(
+        it,
+        
+        FfiConverterTypeFfiAgentHome.lower(`home`),
+        FfiConverterSequenceString.lower(`ids`),_status)
 }
     }
     )

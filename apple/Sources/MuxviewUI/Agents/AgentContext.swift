@@ -131,11 +131,7 @@ final class AgentContext {
     /// words to show in it, from a search.
     func open(_ session: AgentSession?, agent: HerdrAgent?, find: String? = nil, from presenter: UIViewController) {
         guard let pages = pages(from: presenter) else { return }
-        let server = remote?.host.id
-        if let open = pages.pages.first(where: { page in
-            guard let screen = page.session else { return false }
-            return screen.context.kind == kind && screen.context.remote?.host.id == server && screen.shows(session, agent: agent)
-        }) {
+        if let open = page(showing: session, agent: agent, among: pages.pages) {
             if let find { open.session?.find(find) }
             pages.show(open, from: presenter)
             return
@@ -143,6 +139,15 @@ final class AgentContext {
         pages.show(
             OpenPage(session: AgentSessionViewController(context: self, session: session, agent: agent, find: find)), from: presenter
         )
+    }
+
+    /// The one of `pages` that shows the conversation.
+    func page(showing session: AgentSession?, agent: HerdrAgent?, among pages: [OpenPage]) -> OpenPage? {
+        let server = remote?.host.id
+        return pages.first { page in
+            guard let screen = page.session else { return false }
+            return screen.context.kind == kind && screen.context.remote?.host.id == server && screen.shows(session, agent: agent)
+        }
     }
 
     /// Opens the conversation of an agent just started here.

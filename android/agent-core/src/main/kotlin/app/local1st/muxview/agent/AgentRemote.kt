@@ -84,6 +84,13 @@ class AgentRemote(val host: AgentHost) {
         core { remote -> remote.withDetails(sessions.map { it.toFfi() }, wanted.map { it.toFfi() }) }.map { it.toSession() }
 
     /**
+     * The sessions with these [ids], with their titles: what an app calls the
+     * running agents it lists. One the agent has not written yet is left out.
+     */
+    fun sessions(home: AgentHome, ids: List<String>): List<AgentSession> =
+        core { it.sessionsOf(home.toFfi(), ids) }.map { it.toSession() }
+
+    /**
      * The agents of every Herdr session running on the server, not only the
      * location's own: one started at the desk with a plain `herdr` lives in
      * the default session.

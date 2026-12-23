@@ -20,17 +20,18 @@ public enum AgentApp {
         )
     }
 
-    /// The row of open pages by itself, showing `page`: a terminal opened from
-    /// the app's files. A swipe on to a conversation puts its list under it.
+    /// The row of open pages over the app's files, showing `page`: its ‹ and
+    /// the swipe back uncover them again. A swipe on to a conversation opened
+    /// from an agent's list puts that list under it.
     public static func viewController(showing page: OpenPage, in row: OpenRowViewController) -> AgentAppNavigationController {
         AgentAppNavigationController(page: page, row: row)
     }
 }
 
-/// The agent app's container on a phone: an agent's list at the bottom, and
-/// the row of open pages over it. Reports its dismissal however it happens,
-/// so the app around it never keeps open an agent app that is no longer on
-/// screen; the row's pages stay open.
+/// The agent app's container on a phone: an agent's list or the app's files at
+/// the bottom, and the row of open pages over it. Reports its dismissal however
+/// it happens, so the app around it never keeps open an agent app that is no
+/// longer on screen; the row's pages stay open.
 @MainActor
 public final class AgentAppNavigationController: UINavigationController {
     public var onDismiss: (() -> Void)?
@@ -58,9 +59,11 @@ public final class AgentAppNavigationController: UINavigationController {
         super.init(nibName: nil, bundle: nil)
         takeRow()
         page.openedFromFiles = true
+        page.openedFrom = nil
         row.insert(page)
         row.select(page, animated: false)
-        setViewControllers([row], animated: false)
+        listKey = OpenList.files.key
+        setViewControllers([screen(of: .files)], animated: false)
     }
 
     @available(*, unavailable)
@@ -83,9 +86,21 @@ public final class AgentAppNavigationController: UINavigationController {
         row.onEmpty = { [weak self] in self?.leaveRow() }
     }
 
+    /// Puts the screens over the app's own, which stay under them. A page
+    /// opened from the files slides in over them, the way it goes back.
+    public func show(over presenter: UIViewController) {
+        modalPresentationStyle = .overFullScreen
+        modalPresentationCapturesStatusBarAppearance = true
+        let slidesIn = listKey == OpenList.files.key
+        presenter.present(self, animated: !slidesIn) { [row] in
+            if slidesIn { self.pushViewController(row, animated: true) }
+        }
+    }
+
     override public func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
+        view.accessibilityViewIsModal = true
     }
 
     override public func viewDidDisappear(_ animated: Bool) {
@@ -108,7 +123,7 @@ public final class AgentAppNavigationController: UINavigationController {
         let done = { [row] in if closing || page.isOver() { row.close(page) } }
         if let origin = page.openedFrom, origin !== page, row.pages.contains(where: { $0 === origin }) {
             row.select(origin, then: done)
-        } else if page.openedFromFiles || viewControllers.count < 2 {
+        } else if viewControllers.count < 2 {
             page.onLeft(self)
             dismiss(animated: true, completion: done)
         } else {
@@ -117,7 +132,7 @@ public final class AgentAppNavigationController: UINavigationController {
         }
     }
 
-    /// The list is on screen again, by ‹ or by the swipe back.
+    /// The list or the files are on screen again, by ‹ or by the swipe back.
     private func leftRow() {
         defer { closesBehind = false }
         guard let page = row.current else { return }
@@ -144,10 +159,10 @@ public final class AgentAppNavigationController: UINavigationController {
         }
     }
 
-    /// Under the page on screen lies the list its way back shows.
+    /// Under the page on screen lies what its way back shows.
     private func settled(on page: OpenPage) {
         setNeedsStatusBarAppearanceUpdate()
-        guard topViewController === row, let list = page.list, list.key != listKey else { return }
+        guard topViewController === row, let list = page.openedFromFiles ? .files : page.list, list.key != listKey else { return }
         listKey = list.key
         setViewControllers([screen(of: list), row], animated: false)
     }
@@ -177,7 +192,9 @@ extension AgentAppNavigationController: UINavigationControllerDelegate {
         let isRow = screen === row
         guard isRow == backGates.isEmpty else { return }
         letSwipeBack(over: isRow)
-        if !isRow { leftRow() }
+        guard !isRow else { return }
+        leftRow()
+        if screen is FilesUnderneathViewController { dismiss(animated: false) }
     }
 
     /// The swipe back goes on working over the row, which has no title bar the
@@ -204,11 +221,29 @@ extension AgentAppNavigationController: UINavigationControllerDelegate {
     }
 }
 
+/// Stands for the app's files at the bottom: they show through it.
+private final class FilesUnderneathViewController: UIViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        navigationItem.backButtonDisplayMode = .minimal
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        navigationController?.setNavigationBarHidden(true, animated: false)
+    }
+}
+
+private extension OpenList {
+    static var files: OpenList { OpenList(key: "files") { FilesUnderneathViewController() } }
+}
+
 /// Answers for the system's swipe back whether there is somewhere to go. The
 /// rest stays the system's to say, such as which other gesture goes first.
 @MainActor
 private final class BackGate: NSObject, UIGestureRecognizerDelegate {
-    private weak var system: (any UIGestureRecognizerDelegate)?
+    private nonisolated(unsafe) weak var system: (any UIGestureRecognizerDelegate)?
     private let isOpen: () -> Bool
 
     init(system: (any UIGestureRecognizerDelegate)?, isOpen: @escaping () -> Bool) {
@@ -219,7 +254,7 @@ private final class BackGate: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { isOpen() }
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool { isOpen() }
 
-    private func passesOn(_ selector: Selector) -> Bool {
+    private nonisolated func passesOn(_ selector: Selector) -> Bool {
         // Asked about every touch before anything else, the system says no
         // without a title bar of its own.
         !NSStringFromSelector(selector).hasSuffix("shouldReceiveEvent:") && system?.responds(to: selector) == true

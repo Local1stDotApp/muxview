@@ -91,6 +91,12 @@ public final class AgentRemote: @unchecked Sendable {
             .map(AgentSession.init)
     }
 
+    /// The sessions with these ids, with their titles: what an app calls the
+    /// running agents it lists. One the agent has not written yet is left out.
+    public func sessions(home: AgentHome, ids: [String]) throws -> [AgentSession] {
+        try core { try $0.sessionsOf(home: home.ffi, ids: ids) }.map(AgentSession.init)
+    }
+
     /// Uploads files for a message and returns their paths, in order: to
     /// `/tmp`, or the home folder when the server has no `/tmp`. See
     /// `AgentAttachments`. A file that fails takes the ones before it along.

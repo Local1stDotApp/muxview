@@ -150,11 +150,20 @@ class OpenRowTest {
     }
 
     @Test
-    fun aQuestionOutranksTheRest() {
-        assertEquals(OpenTone.WAITING, toneOf(HerdrAgentStatus.IDLE, waits = true))
-        assertEquals(OpenTone.WORKING, toneOf(HerdrAgentStatus.WORKING, waits = false))
-        assertEquals(OpenTone.IDLE, toneOf(HerdrAgentStatus.DONE, waits = false))
+    fun aPagesMarkSaysWhatItsAgentDoes() {
+        val page = page("a")
+        fun tone(status: HerdrAgentStatus?): OpenTone {
+            page.tell(status, status?.name)
+            assertEquals(status, page.agentStatus)
+            assertEquals(status?.name, page.status)
+            return page.tone
+        }
+        assertEquals(OpenTone.WAITING, tone(HerdrAgentStatus.BLOCKED))
+        assertEquals(OpenTone.WORKING, tone(HerdrAgentStatus.WORKING))
+        assertEquals(OpenTone.IDLE, tone(HerdrAgentStatus.DONE))
         // No agent runs it any more.
-        assertEquals(OpenTone.IDLE, toneOf(null, waits = true))
+        assertEquals(OpenTone.IDLE, tone(null))
+        // A terminal has no conversation.
+        assertNull(page.conversation)
     }
 }

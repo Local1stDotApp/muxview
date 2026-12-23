@@ -30,11 +30,16 @@ public final class OpenPage {
     /// What the page shows, so that opening the same thing again finds it.
     public var key: String
     public var title: String { didSet { if title != oldValue { changed() } } }
+    /// Its title in a list that has its server above it already.
+    public var shortTitle: String?
     /// Where it is: the server, and the project.
     public var detail: String { didSet { if detail != oldValue { changed() } } }
     /// What it is doing, in words, for its card.
     public var status: String? { didSet { if status != oldValue { changed() } } }
     public var tone: Tone = .idle { didSet { if tone != oldValue { changed() } } }
+    /// The same of a conversation's agent, `.blocked` whenever it asks
+    /// something; nil while no agent runs it.
+    public internal(set) var agentStatus: HerdrAgentStatus? { didSet { if agentStatus != oldValue { changed() } } }
     /// The server it is on, by name: the overview groups by it.
     public var server: String
     /// The same server, by the id its `AgentHost` has.

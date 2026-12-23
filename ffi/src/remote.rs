@@ -497,6 +497,15 @@ impl FfiAgentRemote {
         )?))
     }
 
+    /// The sessions with these ids, with their titles.
+    pub fn sessions_of(
+        &self,
+        home: FfiAgentHome,
+        ids: Vec<String>,
+    ) -> FfiResult<Vec<FfiAgentSession>> {
+        Ok(sessions(self.remote.sessions_of(&home.into(), &ids)?))
+    }
+
     pub fn live_state(&self) -> FfiResult<AgentLiveState> {
         Ok(self.remote.live_state()?)
     }

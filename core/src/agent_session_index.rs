@@ -224,24 +224,33 @@ impl AgentSessionScan {
     /// Prints the same lines as [`AgentSessionScan::list_command`]; for
     /// Codex, one per file.
     pub fn find_command(home: &AgentHome, session_id: &str) -> String {
-        let id = Self::safe_id(session_id);
+        Self::find_all_command(home, &[session_id.to_string()])
+    }
+
+    /// [`AgentSessionScan::find_command`] for several sessions at once.
+    pub fn find_all_command(home: &AgentHome, session_ids: &[String]) -> String {
+        let ids: Vec<String> = session_ids.iter().map(|id| Self::safe_id(id)).collect();
         let glob = home.kind.session_dir_glob();
-        let files = match home.kind {
-            AgentKind::Claude => format!("{glob}{id}.jsonl"),
-            AgentKind::Codex => {
-                format!("{glob}rollout-*-{id}.jsonl {glob}rollout-*-{id}_*.jsonl")
-            }
-            AgentKind::Grok => format!(
-                "sessions/*/{id}/{} {}{id}/{}",
-                home.kind.session_file_glob(),
-                GrokStore::FOLDERS,
-                GrokStore::LISTED_FILE,
-            ),
-            AgentKind::Agy => format!(
-                "brain/{id}/.system_generated/logs/{}",
-                home.kind.session_file_glob()
-            ),
-        };
+        let files: Vec<String> = ids
+            .iter()
+            .map(|id| match home.kind {
+                AgentKind::Claude => format!("{glob}{id}.jsonl"),
+                AgentKind::Codex => {
+                    format!("{glob}rollout-*-{id}.jsonl {glob}rollout-*-{id}_*.jsonl")
+                }
+                AgentKind::Grok => format!(
+                    "sessions/*/{id}/{} {}{id}/{}",
+                    home.kind.session_file_glob(),
+                    GrokStore::FOLDERS,
+                    GrokStore::LISTED_FILE,
+                ),
+                AgentKind::Agy => format!(
+                    "brain/{id}/.system_generated/logs/{}",
+                    home.kind.session_file_glob()
+                ),
+            })
+            .collect();
+        let files = files.join(" ");
         let mut lines = vec![
             Self::cd_line(home),
             format!(
@@ -251,11 +260,13 @@ impl AgentSessionScan {
         if home.kind == AgentKind::Grok {
             // Asked for by its id, it is one Grok's screen opened, or is
             // about to.
-            lines.push(format!(
-                "echo 'xf-s 0 0 {}{id}/{}'",
-                GrokStore::FOLDERS,
-                GrokStore::OPENED_FILE
-            ));
+            lines.extend(ids.iter().map(|id| {
+                format!(
+                    "echo 'xf-s 0 0 {}{id}/{}'",
+                    GrokStore::FOLDERS,
+                    GrokStore::OPENED_FILE
+                )
+            }));
         }
         lines.push(format!("echo {}", Self::DONE_MARKER));
         AgentShell::posix(&lines)
@@ -854,20 +865,19 @@ impl AgentSessionScan {
             .ok()
     }
 
-    /// The name Codex gave one thread, e.g. one that started a moment ago.
-    /// Prints the same lines as the names part of
+    /// The names Codex gave these threads, e.g. one that started a moment
+    /// ago. Prints the same lines as the names part of
     /// [`AgentSessionScan::codex_index_command`].
-    pub fn codex_name_command(home: &AgentHome, session_id: &str) -> String {
-        let id = Self::safe_id(session_id);
-        AgentShell::posix(&[
-            Self::cd_line(home),
-            format!("echo {}", Self::NAMES_MARKER),
+    pub fn codex_name_command(home: &AgentHome, session_ids: &[String]) -> String {
+        let mut lines = vec![Self::cd_line(home), format!("echo {}", Self::NAMES_MARKER)];
+        lines.extend(session_ids.iter().map(|id| {
             format!(
                 "grep -F {} session_index.jsonl 2>/dev/null | tail -n 1 | cut -c1-1000",
-                AgentShell::quote(&format!("\"{id}\""))
-            ),
-            format!("echo {}", Self::DONE_MARKER),
-        ])
+                AgentShell::quote(&format!("\"{}\"", Self::safe_id(id)))
+            )
+        }));
+        lines.push(format!("echo {}", Self::DONE_MARKER));
+        AgentShell::posix(&lines)
     }
 
     /// None when the output did not reach the end marker.

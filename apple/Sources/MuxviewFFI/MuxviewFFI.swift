@@ -1815,6 +1815,11 @@ public protocol FfiAgentRemoteProtocol: AnyObject, Sendable {
      */
     func sessions(home: FfiAgentHome, known: [String: FfiAgentSession], firstPage: Int32) throws  -> [FfiAgentSession]
     
+    /**
+     * The sessions with these ids, with their titles.
+     */
+    func sessionsOf(home: FfiAgentHome, ids: [String]) throws  -> [FfiAgentSession]
+    
     func setCodexPlan(agent: HerdrAgent, on: Bool) throws 
     
     func setLiveMode(agent: HerdrAgent, mode: String) throws 
@@ -2249,6 +2254,20 @@ open func sessions(home: FfiAgentHome, known: [String: FfiAgentSession], firstPa
         FfiConverterTypeFfiAgentHome_lower(home),
         FfiConverterDictionaryStringTypeFfiAgentSession.lower(known),
         FfiConverterInt32.lower(firstPage),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The sessions with these ids, with their titles.
+     */
+open func sessionsOf(home: FfiAgentHome, ids: [String])throws  -> [FfiAgentSession]  {
+    return try  FfiConverterSequenceTypeFfiAgentSession.lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentremote_sessions_of(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiAgentHome_lower(home),
+        FfiConverterSequenceString.lower(ids),uniffiCallStatus
     )
 })
 }
@@ -13317,6 +13336,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_sessions() != 958) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentremote_sessions_of() != 57256) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_set_codex_plan() != 45564) {

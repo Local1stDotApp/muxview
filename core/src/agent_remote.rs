@@ -117,27 +117,36 @@ impl AgentRemote {
 
     /// One session's log, or None while the agent has not written it yet.
     pub fn session(&self, home: &AgentHome, id: &str) -> Result<Option<AgentSession>> {
-        let output = self.run(&AgentSessionScan::find_command(home, id), 12)?;
-        let Some(mut found) = AgentSessionScan::parse_list(&output, home)
-            .and_then(|sessions| sessions.into_iter().next())
-        else {
-            return Ok(None);
-        };
-        if home.kind == AgentKind::Codex {
-            let name = self
-                .run(&AgentSessionScan::codex_name_command(home, &found.id), 12)
+        Ok(self
+            .sessions_of(home, &[id.to_string()])?
+            .into_iter()
+            .next())
+    }
+
+    /// The sessions with these ids, with their titles: what an app calls the
+    /// running agents it lists. One the agent has not written yet is left out.
+    pub fn sessions_of(&self, home: &AgentHome, ids: &[String]) -> Result<Vec<AgentSession>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let output = self.run(&AgentSessionScan::find_all_command(home, ids), 12)?;
+        let mut found = AgentSessionScan::parse_list(&output, home).unwrap_or_default();
+        if home.kind == AgentKind::Codex && !found.is_empty() {
+            let known: Vec<String> = found.iter().map(|session| session.id.clone()).collect();
+            let index = self
+                .run(&AgentSessionScan::codex_name_command(home, &known), 12)
                 .ok()
-                .and_then(|output| AgentSessionScan::parse_codex_index(&output))
-                .and_then(|index| index.names.get(&found.id).cloned());
-            if let Some(name) = name {
-                found = AgentSession {
-                    title: Some(name),
-                    ..found
-                };
+                .and_then(|output| AgentSessionScan::parse_codex_index(&output));
+            for session in &mut found {
+                let name = index
+                    .as_ref()
+                    .and_then(|index| index.names.get(&session.id));
+                if let Some(name) = name {
+                    session.title = Some(name.clone());
+                }
             }
         }
-        let one = std::slice::from_ref(&found);
-        Ok(self.with_details(one, one)?.into_iter().next())
+        self.with_details(&found, &found)
     }
 
     /// Fills in titles for `wanted`, e.g. the rows that scrolled into view.
