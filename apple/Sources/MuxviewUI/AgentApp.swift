@@ -39,7 +39,11 @@ public final class AgentAppNavigationController: UINavigationController {
     private var lists: [String: UIViewController] = [:]
     /// The list at the bottom now.
     private var listKey: String?
-    private var popGates: [PopGate] = []
+    /// The page in front is closed once the list under it is back.
+    private var closesBehind = false
+    /// The swipe back while the row is on screen, and the system's own rules
+    /// for it, which hold on every other.
+    private var backGates: [(gesture: UIGestureRecognizer, gate: BackGate, system: (any UIGestureRecognizerDelegate)?)] = []
 
     init(list: OpenList, row: OpenRowViewController) {
         self.row = row
@@ -81,15 +85,7 @@ public final class AgentAppNavigationController: UINavigationController {
 
     override public func viewDidLoad() {
         super.viewDidLoad()
-        // A hidden title bar turns the swipe back off; the row has its own bar.
-        var gestures = [interactivePopGestureRecognizer]
-        if #available(iOS 26.0, *) { gestures.append(interactiveContentPopGestureRecognizer) }
-        popGates = gestures.compactMap { gesture in
-            guard let gesture else { return nil }
-            let gate = PopGate(navigation: self, system: gesture.delegate)
-            gesture.delegate = gate
-            return gate
-        }
+        delegate = self
     }
 
     override public func viewDidDisappear(_ animated: Bool) {
@@ -106,37 +102,36 @@ public final class AgentAppNavigationController: UINavigationController {
     // MARK: - Ways back
 
     /// Back to where `page` was opened: another page, the files, or a list.
-    /// The page stays open.
-    private func goBack(from page: OpenPage) {
-        goBack(from: page) { [row] in if page.isOver() { row.close(page) } }
-    }
-
-    private func goBack(from page: OpenPage, then done: @escaping () -> Void) {
+    /// The page stays open, unless there is nothing to come back to on it or
+    /// `closing` it is what the person asked for, as a terminal's own Close does.
+    private func goBack(from page: OpenPage, closing: Bool = false) {
+        let done = { [row] in if closing || page.isOver() { row.close(page) } }
         if let origin = page.openedFrom, origin !== page, row.pages.contains(where: { $0 === origin }) {
             row.select(origin, then: done)
-            return
-        }
-        page.onLeft(self)
-        if page.openedFromFiles || viewControllers.count < 2 {
+        } else if page.openedFromFiles || viewControllers.count < 2 {
+            page.onLeft(self)
             dismiss(animated: true, completion: done)
-            return
+        } else {
+            closesBehind = closing
+            popViewController(animated: true)
         }
-        popViewController(animated: true)
-        guard let transitionCoordinator else {
-            done()
-            return
-        }
-        transitionCoordinator.animate(alongsideTransition: nil) { _ in done() }
     }
 
-    /// Closes `page` for good and goes back to where it was opened, as a
-    /// terminal's own Close does.
+    /// The list is on screen again, by ‹ or by the swipe back.
+    private func leftRow() {
+        defer { closesBehind = false }
+        guard let page = row.current else { return }
+        page.onLeft(self)
+        if closesBehind || page.isOver() { row.close(page) }
+    }
+
+    /// Closes `page` for good and goes back to where it was opened.
     public func closeAndGoBack(_ page: OpenPage) {
         guard row.current === page, topViewController === row else {
             row.close(page)
             return
         }
-        goBack(from: page) { [row] in row.close(page) }
+        goBack(from: page, closing: true)
     }
 
     /// The last page closed.
@@ -177,33 +172,60 @@ extension AgentAppNavigationController: OpenPages {
     }
 }
 
-/// Lets the swipe back work over the row, whose own title bars the system
-/// does not count; on any other screen the system's own rules hold.
-@MainActor
-private final class PopGate: NSObject, UIGestureRecognizerDelegate {
-    private weak var navigation: AgentAppNavigationController?
-    private weak var system: (any UIGestureRecognizerDelegate)?
-
-    init(navigation: AgentAppNavigationController, system: (any UIGestureRecognizerDelegate)?) {
-        self.navigation = navigation
-        self.system = system
+extension AgentAppNavigationController: UINavigationControllerDelegate {
+    public func navigationController(_ navigation: UINavigationController, didShow screen: UIViewController, animated: Bool) {
+        let isRow = screen === row
+        guard isRow == backGates.isEmpty else { return }
+        letSwipeBack(over: isRow)
+        if !isRow { leftRow() }
     }
 
-    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-        guard let navigation, navigation.topViewController === navigation.row else {
-            return system?.gestureRecognizerShouldBegin?(recognizer) ?? true
+    /// The swipe back goes on working over the row, which has no title bar the
+    /// system knows of: each page brings its own.
+    private func letSwipeBack(over isRow: Bool) {
+        guard isRow else {
+            for entry in backGates { entry.gesture.delegate = entry.system }
+            backGates = []
+            return
         }
+        var gestures = [interactivePopGestureRecognizer]
+        if #available(iOS 26.0, *) { gestures.append(interactiveContentPopGestureRecognizer) }
+        backGates = gestures.compactMap { $0 }.map { gesture in
+            let system = gesture.delegate, gate = BackGate(system: system) { [weak self] in self?.swipesBack == true }
+            gesture.delegate = gate
+            return (gesture, gate, system)
+        }
+    }
+
+    private var swipesBack: Bool {
         // A terminal takes sideways drags itself.
-        return navigation.viewControllers.count > 1 && navigation.transitionCoordinator == nil
-            && navigation.row.current?.isTerminal == false && !navigation.row.showsOverview
+        topViewController === row && viewControllers.count > 1 && transitionCoordinator == nil
+            && row.current?.isTerminal == false && !row.showsOverview
+    }
+}
+
+/// Answers for the system's swipe back whether there is somewhere to go. The
+/// rest stays the system's to say, such as which other gesture goes first.
+@MainActor
+private final class BackGate: NSObject, UIGestureRecognizerDelegate {
+    private weak var system: (any UIGestureRecognizerDelegate)?
+    private let isOpen: () -> Bool
+
+    init(system: (any UIGestureRecognizerDelegate)?, isOpen: @escaping () -> Bool) {
+        self.system = system
+        self.isOpen = isOpen
     }
 
-    override func responds(to selector: Selector!) -> Bool {
-        super.responds(to: selector) || system?.responds(to: selector) == true
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { isOpen() }
+    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool { isOpen() }
+
+    private func passesOn(_ selector: Selector) -> Bool {
+        // Asked about every touch before anything else, the system says no
+        // without a title bar of its own.
+        !NSStringFromSelector(selector).hasSuffix("shouldReceiveEvent:") && system?.responds(to: selector) == true
     }
 
-    override func forwardingTarget(for selector: Selector!) -> Any? {
-        system?.responds(to: selector) == true ? system : nil
-    }
+    override func responds(to selector: Selector!) -> Bool { super.responds(to: selector) || passesOn(selector) }
+    override func forwardingTarget(for selector: Selector!) -> Any? { passesOn(selector) ? system : nil }
 }
 #endif
