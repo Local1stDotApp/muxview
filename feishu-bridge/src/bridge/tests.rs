@@ -1356,6 +1356,29 @@ async fn claude_quitting_before_its_log_says_so() {
     assert_eq!(w.feishu.marks_on("om_root").len(), 2, "said once");
 }
 
+/// Claude Code deletes a log older than its `cleanupPeriodDays` while the
+/// bridge follows it. The topic then stands as one with no log: a message
+/// Claude Code can't resume the session for is said not to have arrived.
+#[tokio::test]
+async fn a_log_claude_code_deletes_is_let_go() {
+    let w = world();
+    w.with_topic("om_root", "s-1");
+    let log = w.log(
+        "s-1",
+        &[user_line("first"), answer_line("One."), turn_line()],
+    );
+    w.bridge.sweep().await.unwrap();
+
+    std::fs::remove_file(log).unwrap();
+    w.say_in("om_root", "om_a", "go on").await;
+    w.herdr.0.lock().unwrap().agents.clear();
+    for _ in 0..QUIT_LOOKS {
+        w.bridge.sweep().await.unwrap();
+    }
+    assert_eq!(w.feishu.marks_on("om_a"), [mark::ON_ITS_WAY, mark::FAILED]);
+    assert!(w.feishu.texts().last().unwrap().contains("quit before"));
+}
+
 const CHROME: &str = "➜  work claude --session-id x 'list the files'\n\n\
     ────────────────────────────────────────\n  \
     Claude in Chrome extension detected\n\n  \

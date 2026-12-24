@@ -2116,13 +2116,17 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
         tail.scanner.snapshot()
     }
 
-    /// The topic's tail, once its log exists.
+    /// The topic's tail, while its log exists: Claude Code deletes logs
+    /// older than its `cleanupPeriodDays`, the ones followed here included.
     fn tail<'t>(
         &self,
         tails: &'t mut HashMap<String, Tail>,
         root: &str,
         session_id: &str,
     ) -> Option<&'t mut Tail> {
+        if tails.get(root).is_some_and(|tail| !tail.path.is_file()) {
+            tails.remove(root);
+        }
         if !tails.contains_key(root) {
             let path = self.claude.log(session_id)?;
             tails.insert(
