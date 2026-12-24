@@ -328,10 +328,8 @@ struct Flags {
     /// Whether the agent sat at its prompt (or was gone) on the last look.
     agent_idle: bool,
     agent_working: bool,
-    /// Herdr's word on the agent at the last look, and since when a blocked
-    /// one has read unknown.
+    /// Herdr's word on the agent at the last look.
     last_status: Option<HerdrAgentStatus>,
-    blocked_unknown_since: Option<i64>,
     /// Stop went from a client: once the agent is back at its prompt, what
     /// it put back in its own box goes to the client's.
     take_back_after_stop: bool,
@@ -418,8 +416,8 @@ pub struct AgentConversationLook {
     pub has_session: bool,
     /// Earlier text came in: the rows before the ones shown changed too.
     pub from_start: bool,
-    /// What Herdr shows of the agent; None while it holds as last given (a
-    /// blocked agent Herdr reads as unknown for a moment).
+    /// What Herdr shows of the agent; None while it holds as last given (its
+    /// pane left out of Herdr's list once).
     pub live: Option<AgentConversationLive>,
     /// What the session runs, by its log and its screen.
     pub runs: AgentRuns,
@@ -546,10 +544,6 @@ impl AgentConversation {
     pub const HOLDER_AFTER_MS: i64 = 6_000;
     pub const HOLDER_UNTIL_MS: i64 = 120_000;
     pub const HOLDER_SEARCH_MS: i64 = 5_000;
-
-    /// Herdr reports a blocked agent as unknown for 3–4 s now and then
-    /// (seen ~20 s after a start): for up to this long the question stays.
-    pub const BLOCKED_UNKNOWN_MS: i64 = 5_000;
 
     pub fn new(
         memory: Arc<AgentHostMemory>,
@@ -1615,19 +1609,6 @@ impl AgentConversation {
         let status = agent.as_ref().map(|agent| agent.status);
         let (was, working) = {
             let mut flags = self.flags();
-            // Herdr reports a blocked agent as unknown for 3–4 s now and then
-            // (seen ~20 s after a start): for up to 5 s the question stays.
-            if status == Some(HerdrAgentStatus::Unknown)
-                && flags.last_status == Some(HerdrAgentStatus::Blocked)
-            {
-                let now = time::now_millis();
-                let since = *flags.blocked_unknown_since.get_or_insert(now);
-                if now - since < Self::BLOCKED_UNKNOWN_MS {
-                    return None;
-                }
-            } else {
-                flags.blocked_unknown_since = None;
-            }
             flags.last_status = status;
             // A turn that ended may have left work running in the background,
             // and the desk may have switched something while it ran.

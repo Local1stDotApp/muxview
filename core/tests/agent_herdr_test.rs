@@ -980,3 +980,37 @@ fn a_screen_with_windows_line_ends_and_no_break_spaces_reads_the_same() {
     let short = format!("{}\nshort rule above", "─".repeat(19));
     assert_eq!(short, AgentScreenText::dialog(&short, 40));
 }
+
+#[test]
+fn a_question_stays_through_a_short_unknown() {
+    use HerdrAgentStatus::{Blocked, Idle, Unknown};
+    let memory = BlockedMemory::new();
+    let looked = |connection: &str, status: HerdrAgentStatus, now: i64| {
+        let agent = HerdrAgent {
+            agent: Some("claude".to_string()),
+            status,
+            ..HerdrAgent::new("w1:p1")
+        };
+        memory.hold(connection, vec![agent], now)[0].status
+    };
+    // It was not at a question before, as far as anyone here saw.
+    assert_eq!(Unknown, looked("studio", Unknown, 0));
+    // The time runs from the first look that reads unknown.
+    assert_eq!(Blocked, looked("studio", Blocked, 1_000));
+    assert_eq!(Blocked, looked("studio", Unknown, 9_000));
+    assert_eq!(Unknown, looked("annex", Unknown, 9_000), "another server");
+    assert_eq!(Blocked, looked("studio", Unknown, 13_999));
+    // Back at the question: the next time starts over.
+    assert_eq!(Blocked, looked("studio", Blocked, 14_000));
+    assert_eq!(Blocked, looked("studio", Unknown, 20_000));
+    assert_eq!(Unknown, looked("studio", Unknown, 25_000));
+    assert_eq!(Unknown, looked("studio", Unknown, 25_100), "for good");
+    // Answered in between.
+    assert_eq!(Blocked, looked("studio", Blocked, 30_000));
+    assert_eq!(Idle, looked("studio", Idle, 31_000));
+    assert_eq!(Unknown, looked("studio", Unknown, 32_000));
+    // Its agent has left the pane.
+    assert_eq!(Blocked, looked("studio", Blocked, 40_000));
+    let left = memory.hold("studio", vec![HerdrAgent::new("w1:p1")], 41_000);
+    assert_eq!(Unknown, left[0].status);
+}

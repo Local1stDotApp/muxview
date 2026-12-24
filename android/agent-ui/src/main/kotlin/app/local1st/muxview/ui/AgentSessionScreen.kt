@@ -624,7 +624,7 @@ internal fun AgentSessionScreen(
         commandOutputs = found.commandOutputs.map { CommandOutput(it.after, it.command, it.text) }
         runs = found.runs
         when (val live = found.live) {
-            // Held as last shown: Herdr reads a blocked agent as unknown for a moment, or left its pane out once.
+            // Held as last shown: Herdr left its pane out of the list once.
             null -> Unit
             is AgentConversation.Live.Agent -> showAgent(live, lookedAt)
             AgentConversation.Live.NotInstalled -> {

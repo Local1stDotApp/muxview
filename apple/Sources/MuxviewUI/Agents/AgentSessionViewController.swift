@@ -2289,8 +2289,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             prepended = earlier.entries
         }
         switch look.live {
-        // Held as last shown: Herdr reads a blocked agent as unknown for a
-        // moment, or left its pane out once.
+        // Held as last shown: Herdr left its pane out of the list once.
         case nil: break
         case .agent(let live): showAgent(live, lookedAt: lookedAt)
         case .notInstalled:

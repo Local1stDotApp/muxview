@@ -25,7 +25,7 @@ struct LocalShell {
 
 impl AgentHost for LocalShell {
     fn id(&self) -> String {
-        "local-shell".into()
+        self.home.clone()
     }
 
     fn name(&self) -> String {
@@ -661,6 +661,8 @@ struct ScreenShell {
     reads: Mutex<i32>,
     /// The session each pane's process says it runs.
     processes: Mutex<HashMap<String, String>>,
+    /// What Herdr's list says the garden's agent does.
+    listed: Mutex<Option<&'static str>>,
 }
 
 impl ScreenShell {
@@ -672,7 +674,12 @@ impl ScreenShell {
             screens: Mutex::new(HashMap::new()),
             reads: Mutex::new(0),
             processes: Mutex::new(HashMap::new()),
+            listed: Mutex::new(None),
         })
+    }
+
+    fn list(&self, status: &'static str) {
+        *self.listed.lock().expect("the list") = Some(status);
     }
 
     fn reads(&self) -> i32 {
@@ -712,6 +719,13 @@ impl AgentHost for ScreenShell {
                     + "\n"
             });
             return Ok((records.collect::<String>() + "xf-done\n").into_bytes());
+        }
+        let listed = *self.listed.lock().expect("the list");
+        if let Some(status) = listed.filter(|_| command.contains("agent list")) {
+            let list = format!(
+                r#"{{"id":"cli:agent:list","result":{{"agents":[{{"agent":"claude","agent_session":{{"value":"{SESSION}"}},"agent_status":"{status}","pane_id":"w1:p1"}}]}}}}"#
+            );
+            return Ok(format!("xf-session default\n{list}\n\nxf-no-hc\nxf-done\n").into_bytes());
         }
         let shown = self
             .screens
@@ -811,6 +825,29 @@ fn a_question_before_the_box_shows_as_a_dialog() {
     let reads = host.reads();
     live();
     assert_eq!(reads, host.reads());
+}
+
+/// Herdr reads an agent at its question as unknown for 3–4 s now and then. A
+/// conversation opened just then shows the question that the list of sessions
+/// saw before.
+#[test]
+fn a_question_herdr_loses_sight_of_shows_in_a_conversation_just_opened() {
+    let garden = Garden::new(&[&user("Plant the beans"), &assistant("Planted.")]);
+    let host = ScreenShell::new(garden.dir.text());
+    let question = ["Do you want to water them?", "❯ 1. Yes", "  2. No"];
+    host.show("w1:p1", &question);
+    let remote = AgentRemote::new(host.clone());
+    host.list("blocked");
+    remote.live_state().expect("the list");
+    host.list("unknown");
+    let look = garden.on(host).look(Some(|| remote.live_state()));
+    match look.expect("a look").live {
+        Some(AgentConversationLive::Agent(live)) => {
+            assert_eq!(HerdrAgentStatus::Blocked, live.status);
+            assert!(live.dialog.is_some(), "its question does not show");
+        }
+        other => panic!("no agent: {other:?}"),
+    }
 }
 
 /// Claude Code ends a log with its `cost-state` as it leaves the session, and

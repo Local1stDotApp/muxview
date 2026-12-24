@@ -188,7 +188,11 @@ impl AgentRemote {
         )?)?;
         Ok(match state {
             AgentLiveState::Running { agents } => AgentLiveState::Running {
-                agents: self.with_process_sessions(&agents),
+                agents: BlockedMemory::shared().hold(
+                    &self.host.id(),
+                    self.with_process_sessions(&agents),
+                    time::now_millis(),
+                ),
             },
             other => other,
         })

@@ -13,6 +13,7 @@ pub mod text;
 pub mod time;
 
 pub mod agent_attachments;
+pub mod agent_blocked_memory;
 pub mod agent_command_list;
 pub mod agent_completion;
 pub mod agent_conversation;
@@ -61,6 +62,7 @@ pub mod transcript;
 pub use error::*;
 
 pub use agent_attachments::*;
+pub use agent_blocked_memory::*;
 pub use agent_command_list::*;
 pub use agent_completion::*;
 pub use agent_conversation::*;
