@@ -246,21 +246,28 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
             && (top.map { same > $0 } ?? true)
         if let selected = selectedRow, !inPlace || selected >= same { return false }
 
-        self.transcript = transcript
-        self.outgoing = outgoing
-        rows = new
-        (findMatches, findCurrent) = found
-        outputMatches.removeAll()
+        let take = { [self] in
+            self.transcript = transcript
+            self.outgoing = outgoing
+            rows = new
+            (findMatches, findCurrent) = found
+            outputMatches.removeAll()
+            rendered = rendered.filter { $0.key < same }
+            heights = heights.filter { $0.key < same }
+        }
         guard same < max(old.count, new.count) else {
+            take()
             keepAtEnd()
             return true
         }
-        rendered = rendered.filter { $0.key < same }
-        heights = heights.filter { $0.key < same }
         if inPlace {
             let paths = { (range: Range<Int>) in range.map { IndexPath(row: $0, section: 0) } }
             UIView.performWithoutAnimation {
                 table.performBatchUpdates {
+                    // In here, not before: a table about to get another width
+                    // reads its rows once more as the batch starts, and UIKit
+                    // throws when it finds them changed already.
+                    take()
                     table.deleteRows(at: paths(new.count..<max(new.count, old.count)), with: .none)
                     table.reloadRows(at: paths(same..<min(old.count, new.count)), with: .none)
                     table.insertRows(at: paths(old.count..<max(old.count, new.count)), with: .none)
@@ -269,6 +276,7 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         } else {
             // The top row on screen changed, or the table has not shown
             // rows yet: all of them again, the reader kept on what they read.
+            take()
             reloadKeepingPlace()
         }
         keepAtEnd()
@@ -492,11 +500,12 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         // reads them as they were.
         let shown = table.numberOfRows(inSection: Self.activitySection) > 0
         guard shows != shown || (shows && abs(height - activityHeight) > 0.5) else { return }
-        activityShown = shows
-        activityHeight = height
         let path = IndexPath(row: 0, section: Self.activitySection)
         UIView.performWithoutAnimation {
             table.performBatchUpdates {
+                // In here, as in `apply`.
+                activityShown = shows
+                activityHeight = height
                 if !shows {
                     table.deleteRows(at: [path], with: .none)
                 } else if shown {

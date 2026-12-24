@@ -42,6 +42,8 @@ public final class AgentAppNavigationController: UINavigationController {
     private var listKey: String?
     /// The page in front is closed once the list under it is back.
     private var closesBehind = false
+    /// The app's own screen under these, which VoiceOver leaves out meanwhile.
+    private weak var covered: UIView?
     /// The swipe back while the row is on screen, and the system's own rules
     /// for it, which hold on every other.
     private var backGates: [(gesture: UIGestureRecognizer, gate: BackGate, system: (any UIGestureRecognizerDelegate)?)] = []
@@ -91,6 +93,8 @@ public final class AgentAppNavigationController: UINavigationController {
     public func show(over presenter: UIViewController) {
         modalPresentationStyle = .overFullScreen
         modalPresentationCapturesStatusBarAppearance = true
+        covered = presenter.view
+        covered?.accessibilityElementsHidden = true
         let slidesIn = listKey == OpenList.files.key
         presenter.present(self, animated: !slidesIn) { [row] in
             if slidesIn { self.pushViewController(row, animated: true) }
@@ -100,12 +104,12 @@ public final class AgentAppNavigationController: UINavigationController {
     override public func viewDidLoad() {
         super.viewDidLoad()
         delegate = self
-        view.accessibilityViewIsModal = true
     }
 
     override public func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         if isBeingDismissed {
+            covered?.accessibilityElementsHidden = false
             onDismiss?()
         }
     }
