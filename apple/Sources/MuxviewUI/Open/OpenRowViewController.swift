@@ -385,6 +385,11 @@ public final class OpenRowViewController: UIViewController {
 
     override public var canBecomeFirstResponder: Bool { true }
 
+    /// Nothing is typed here. While this had the focus for its keys, iOS 27
+    /// brought up the on-screen keyboard with every menu.
+    override public var inputView: UIView? { noKeyboard }
+    private let noKeyboard = UIView()
+
     override public var keyCommands: [UIKeyCommand]? {
         OpenKeys.commands(count: pages.count, offersNew: false, target: self, move: #selector(moveKey(_:)), pick: #selector(pickKey(_:)))
     }

@@ -1,23 +1,32 @@
 package app.local1st.muxview.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentStartOptions
@@ -91,7 +100,7 @@ internal fun unsetDetail(kind: AgentKind): String =
     if (kind == AgentKind.CLAUDE) stringResource(R.string.agent_mode_unset_detail)
     else stringResource(R.string.agent_unset_detail, kind.displayName)
 
-/** "Bypass permissions · Effort: Max", or null when XFiles adds nothing. */
+/** "Bypass permissions · Effort: Max · Ultracode", or null when XFiles adds nothing. */
 @Composable
 internal fun startSummary(options: AgentStartOptions, kind: AgentKind, codex: CodexModelCatalog? = null): String? {
     if (!AgentStartOptions.appliesTo(kind)) return null
@@ -100,6 +109,7 @@ internal fun startSummary(options: AgentStartOptions, kind: AgentKind, codex: Co
         known.mode?.let { modeTitle(it) },
         known.model?.let { modelTitle(it, kind, codex) },
         known.effort?.let { stringResource(R.string.agent_effort_value, effortTitle(it)) },
+        if (known.ultracode) stringResource(R.string.agent_ultracode) else null,
     )
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
@@ -203,6 +213,52 @@ internal fun AgentStartChoiceItems(
             onClick = { onPick(choice.picking(known, value)) },
             modifier = Modifier.testTag("${tagPrefix}_${value ?: "unset"}"),
         )
+    }
+}
+
+/**
+ * Claude Code's Ultracode in a menu, checked while it is on: it is on or off beside the effort,
+ * not one of its levels. [detail]: what it does, or why it can't change now.
+ */
+@Composable
+internal fun UltracodeMenuItem(on: Boolean, detail: String, enabled: Boolean, tag: String, onSwitch: (Boolean) -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                Text(stringResource(R.string.agent_ultracode))
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        trailingIcon = { if (on) Icon(Icons.Outlined.Check, contentDescription = null) },
+        enabled = enabled,
+        onClick = { onSwitch(!on) },
+        // The check is only drawn: a screen reader hears whether it is on.
+        modifier = Modifier.semantics { toggleableState = ToggleableState(on) }.testTag(tag),
+    )
+}
+
+/** New Session's row for Claude Code's Ultracode, a switch after the effort. */
+@Composable
+internal fun AgentStartUltracodeRow(options: AgentStartOptions, enabled: Boolean, onPick: (AgentStartOptions) -> Unit) {
+    Row(
+        Modifier
+            .agentRow()
+            .toggleable(options.ultracode, enabled = enabled, role = Role.Switch) { onPick(options.copy(ultracode = it)) }
+            .testTag("xfiles_agent_new_ultracode")
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.agent_ultracode), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.agent_ultracode_detail),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // The whole row takes the tap.
+        Switch(checked = options.ultracode, onCheckedChange = null, enabled = enabled)
     }
 }
 

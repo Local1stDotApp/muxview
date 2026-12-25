@@ -189,6 +189,28 @@ fn pasted_text_shows_without_its_wrapper() {
     );
 }
 
+/// Claude Code 2.1.358 says the mode on every message typed, and on a line of
+/// its own only now and then: whichever came last holds.
+#[test]
+fn a_message_says_the_mode_it_was_typed_in() {
+    let own = |mode: &str| format!(r#"{{"type":"permission-mode","permissionMode":"{mode}"}}"#);
+    let typed = |mode: &str| {
+        format!(
+            r#"{{"type":"user","permissionMode":"{mode}","message":{{"role":"user","content":"Plant the beans"}}}}"#
+        )
+    };
+    let mode = |lines: &[String]| parse(&lines.join("\n")).unwrap().run.permission_mode;
+    assert_eq!(Some("default"), mode(&[typed("default")]).as_deref());
+    let switched = [own("auto"), typed("default")];
+    assert_eq!(Some("default"), mode(&switched).as_deref());
+    let after = [typed("default"), own("plan")];
+    assert_eq!(Some("plan"), mode(&after).as_deref());
+    // An agent has a mode of its own.
+    let sub =
+        typed("acceptEdits").replace(r#""type":"user","#, r#""type":"user","isSidechain":true,"#);
+    assert_eq!(Some("plan"), mode(&[own("plan"), sub]).as_deref());
+}
+
 #[test]
 fn claude_code_run_says_model_effort_mode_and_turn_start() {
     let log = [
@@ -262,6 +284,18 @@ fn claude_code_run_follows_what_is_picked_between_answers() {
         ),
         // The model's own default, which shows with its next answer.
         ("Effort level set to auto", None, None),
+        // What `/effort status` says sets nothing.
+        (
+            "Effort level: auto (currently medium)",
+            None,
+            Some("medium"),
+        ),
+        (
+            "Effort level: auto (currently xhigh) · Ultracode on",
+            None,
+            Some("xhigh"),
+        ),
+        ("Effort level: low", None, Some("low")),
         ("Cancelled", None, Some("high")),
         // Only as Claude Code words it.
         ("Set model to opus", None, Some("high")),

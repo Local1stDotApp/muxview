@@ -659,10 +659,14 @@ struct ScreenShell {
     screens: Mutex<HashMap<String, String>>,
     /// How often a screen was read: each one is a round trip to the server.
     reads: Mutex<i32>,
+    /// The commands the shell ran.
+    commands: Mutex<Vec<String>>,
     /// The session each pane's process says it runs.
     processes: Mutex<HashMap<String, String>>,
     /// What Herdr's list says the garden's agent does.
     listed: Mutex<Option<&'static str>>,
+    /// herdr-core's own record of a terminal.
+    record: Mutex<String>,
 }
 
 impl ScreenShell {
@@ -673,8 +677,10 @@ impl ScreenShell {
             },
             screens: Mutex::new(HashMap::new()),
             reads: Mutex::new(0),
+            commands: Mutex::new(Vec::new()),
             processes: Mutex::new(HashMap::new()),
             listed: Mutex::new(None),
+            record: Mutex::new(String::new()),
         })
     }
 
@@ -684,6 +690,12 @@ impl ScreenShell {
 
     fn reads(&self) -> i32 {
         *self.reads.lock().expect("the reads")
+    }
+
+    /// How many commands held `words`.
+    fn sent(&self, words: &str) -> usize {
+        let commands = self.commands.lock().expect("the commands");
+        commands.iter().filter(|it| it.contains(words)).count()
     }
 
     fn show(&self, pane: &str, screen: &[&str]) {
@@ -720,6 +732,10 @@ impl AgentHost for ScreenShell {
             });
             return Ok((records.collect::<String>() + "xf-done\n").into_bytes());
         }
+        let record = self.record.lock().expect("the record").clone();
+        if !record.is_empty() && command.contains("--json") {
+            return Ok(record.into_bytes());
+        }
         let listed = *self.listed.lock().expect("the list");
         if let Some(status) = listed.filter(|_| command.contains("agent list")) {
             let list = format!(
@@ -739,7 +755,12 @@ impl AgentHost for ScreenShell {
                 *self.reads.lock().expect("the reads") += 1;
                 Ok(screen)
             }
-            None => self.shell.exec(command, timeout_millis),
+            None => {
+                let mut commands = self.commands.lock().expect("the commands");
+                commands.push(command.to_string());
+                drop(commands);
+                self.shell.exec(command, timeout_millis)
+            }
         }
     }
 
@@ -945,6 +966,675 @@ fn a_resting_screen_is_read_for_a_reason() {
     assert_eq!(reads, host.reads());
 }
 
+/// Claude Code is at its prompt once its turn ends, though its terminal's
+/// title, and with it Herdr, goes on saying that it works for as long as the
+/// agents and workflows it started do.
+#[test]
+fn a_session_that_waits_for_its_workflow_is_at_its_prompt() {
+    let garden = Garden::new(&[&user("Check the notes"), ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let live = |status| {
+        let agents = vec![gardener(status)];
+        let look = conversation.look(Some(move || Ok(AgentLiveState::Running { agents })));
+        match look.expect("a look").live {
+            Some(AgentConversationLive::Agent(live)) => live,
+            other => panic!("{other:?}"),
+        }
+    };
+    let running = "  ◯ release-notes  ▰▰▰▰▰▱▱▱  3/8 · 19s · ↓ 3.0k tokens";
+    let rule = "─".repeat(60);
+    let show = |said: &[&str], row: &str| {
+        let shown = ["❯ ", &rule, "  ⏵⏵ auto mode on · ↓ to manage", "", row];
+        let edge = format!("{} ultracode ─", "─".repeat(48));
+        host.show("w1:p1", &[said, &[&edge], &shown].concat());
+    };
+    let workflows = |live: &AgentConversationAgent| match &live.background {
+        Some(AgentConversationBackground::Claude { workflows, .. }) => {
+            workflows.iter().map(|it| it.stats.clone()).collect()
+        }
+        _ => Vec::new(),
+    };
+    let stats = vec!["3/8 · 19s · ↓ 3.0k tokens".to_string()];
+    const WAITS: &str = "✻ Waiting for 1 dynamic workflow to finish";
+
+    show(&["✽ Weeding… (12s)", ""], running);
+    let turn = live(WORKING);
+    assert_eq!((WORKING, true), (turn.status, turn.working.is_some()));
+    assert_eq!(stats, workflows(&turn));
+    assert_eq!(AgentConversation::FAST_LOOK, conversation.pause());
+
+    // The turn ends before the workflow does.
+    show(&["● On it.", "", WAITS, ""], running);
+    let reads = host.reads();
+    let waiting = live(WORKING);
+    assert_eq!(reads + 1, host.reads(), "one round trip for its screen");
+    assert_eq!((IDLE, WORKING), (waiting.status, waiting.agent.status));
+    assert_eq!(
+        (None, &stats),
+        (waiting.working.as_ref(), &workflows(&waiting))
+    );
+    assert_eq!(AgentConversation::SLOW_LOOK, conversation.pause());
+    assert!(conversation.runs().ultracode);
+
+    // A switch from a client: its command and its picker cover those words.
+    conversation.set_switching(true);
+    show(&["  /effort    Set effort level", ""], running);
+    assert_eq!(IDLE, live(WORKING).status);
+    conversation.set_switching(false);
+
+    // The workflow reports back, which starts the next turn.
+    let done = "● Dynamic workflow \"Check the notes\" completed · 31s";
+    show(&[WAITS, "", done, "", "✽ Weeding…", ""], "");
+    let next = live(WORKING);
+    assert_eq!((WORKING, None), (next.status, next.background));
+
+    // A workflow that ended keeps its row for a moment, and so does the block.
+    let ended = "  \u{1B}[38;2;78;186;101m◯ \u{1B}[0mrelease-notes  ▰▰▰▰▰  8/8 · 31s";
+    show(&["✻ Brewed for 2s · done 8:10 PM", ""], ended);
+    assert_eq!(vec!["8/8 · 31s"], workflows(&live(IDLE)));
+    show(&["✻ Brewed for 2s · done 8:10 PM", ""], "");
+    live(IDLE);
+    assert_eq!(None, live(IDLE).background);
+}
+
+/// A session with a name of its own shows that in its box's edge, where
+/// `ultracode` would stand, and a long log is read from its end: whether
+/// Ultracode is on is then looked for further up, once.
+#[test]
+fn ultracode_is_found_further_up_a_long_log() {
+    let turned = |on: bool| {
+        let word = if on { "enter" } else { "exit" };
+        format!(
+            r#"{{"type":"attachment","timestamp":"2026-12-15T10:14:00.000Z","attachment":{{"type":"ultra_effort_{word}"}}}}"#
+        )
+    };
+    let long = assistant(&"The beans need water. ".repeat(60_000));
+    let garden = Garden::new(&[&user("Plant the beans"), &turned(true), &long, ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let rule = "─".repeat(60);
+    let named = format!("{} red-kite ─", "─".repeat(49));
+    let show = |edge: &str| {
+        host.show("w1:p1", &[edge, "❯ ", &rule, "  ⏵⏵ auto mode on"]);
+    };
+    let ultracode = |of: &AgentConversation| runs(of, IDLE).ultracode;
+
+    show(&named);
+    let conversation = garden.on(host.clone());
+    let finds = || host.sent("ultra_effort_e");
+    assert!(ultracode(&conversation) || ultracode(&conversation));
+    assert!(ultracode(&conversation) && ultracode(&conversation));
+    assert_eq!(1, finds(), "it was looked for again");
+    // The log says so when it goes, as ever.
+    garden.write(&[&turned(false), &user("Water them"), ANSWER]);
+    assert!(!ultracode(&conversation) && !ultracode(&conversation));
+    assert_eq!(1, finds());
+
+    // Read to its end by another client: the log has it, so nobody looks.
+    let short = Garden::new(&[&user("Plant the beans"), &turned(true), ANSWER]);
+    let near = ScreenShell::new(short.dir.text());
+    near.show("w1:p1", &[&named, "❯ ", &rule, "  ⏵⏵ auto mode on"]);
+    assert!(ultracode(&short.on(near.clone())));
+    assert_eq!(0, near.sent("ultra_effort_e"));
+    // The edge without a name says itself that it is off.
+    show(&rule);
+    let conversation = garden.on(host.clone());
+    assert!(!ultracode(&conversation) && !ultracode(&conversation));
+}
+
+/// The agent as a look that finds it in `status` shows it.
+fn live(conversation: &AgentConversation, agent: HerdrAgent) -> AgentConversationAgent {
+    let agents = vec![agent];
+    let look = conversation.look(Some(move || Ok(AgentLiveState::Running { agents })));
+    match look.expect("a look").live {
+        Some(AgentConversationLive::Agent(live)) => live,
+        other => panic!("no agent: {other:?}"),
+    }
+}
+
+/// A log whose last turn left a workflow running.
+const LAUNCHED: &str = r#"{"type":"user","toolUseResult":{"status":"async_launched","taskId":"wf1","taskType":"local_workflow","summary":"Check the notes"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"Workflow launched in background. Task ID: wf1"}]}}"#;
+const WAITS: &str =
+    r#"{"type":"system","subtype":"turn_duration","durationMs":900,"pendingWorkflowCount":1}"#;
+
+/// What the desk does in Claude Code may cover what tells a turn from a rest
+/// beside a workflow: then the log tells.
+#[test]
+fn the_log_tells_what_the_desk_hides() {
+    let garden = Garden::new(&[&user("Check the notes"), LAUNCHED, ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let rule = "─".repeat(60);
+    let footer = "  ⏵⏵ auto mode on (shift+tab to cycle)";
+    let row = "  ◯ check-notes  ▰▰▰▰▰▱▱▱  3/8 · 19s · ↓ 3.0k tokens";
+    let agent = "  ● seed-check  Check the seeds  12s · ↑ 1.0k tokens";
+    let line = "✽ Weeding… (12s)";
+    let shows = |over: &str, typed: &str, rows: &[&str]| {
+        let typed = format!("❯ {typed}");
+        let shown = ["● On it.", "", over, "", &rule, &typed, &rule, footer, ""];
+        host.show("w1:p1", &[&shown, rows].concat());
+        let live = live(&conversation, gardener(WORKING));
+        (live.status, live.working.is_some())
+    };
+    let scrolled = format!("{:>58}", "Jump to bottom (ctrl+end) ↓");
+    let command = "  ❯ /effort   Set the effort level";
+    let hidden = [
+        (command, "/eff", vec![row]),
+        ("", "Look at @no", vec![row]),
+        (scrolled.as_str(), "", vec![row]),
+        // The agent's own working line, not the session's.
+        (line, "Message @seed-check…", vec!["  ◯ main", agent, row]),
+        (line, "Message @seed-check…", vec![]),
+    ];
+    for (over, typed, rows) in &hidden {
+        assert_eq!((WORKING, false), shows(over, typed, rows), "{typed}");
+    }
+    garden.write(&[WAITS]);
+    for (over, typed, rows) in &hidden {
+        assert_eq!((IDLE, false), shows(over, typed, rows), "{typed}");
+    }
+    // A turn whose signs do show, whatever is typed meanwhile.
+    garden.write(&[&user("Water them")]);
+    assert_eq!((WORKING, true), shows(line, "Look at @no", &[row]));
+}
+
+/// Over the detailed transcript (Ctrl+O) Herdr keeps to its last word, and
+/// herdr-core and Rex call a dialog one that its footer only names.
+#[test]
+fn the_detailed_transcript_shows_the_session_under_it() {
+    let garden = Garden::new(&[&user("Plant the beans"), ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let rule = "─".repeat(60);
+    let open = |says: &str, status| {
+        let footer = format!("  {says}Showing detailed transcript · ctrl+o to toggle");
+        let shown = ["● On it.", "", "  1. Dig", "  2. Water", "", &rule, &footer];
+        host.show("w1:p1", &shown);
+        live(&conversation, gardener(status))
+    };
+    const BLOCKED: HerdrAgentStatus = HerdrAgentStatus::Blocked;
+    for said in [WORKING, BLOCKED] {
+        for (says, status) in [("", IDLE), ("working · ", WORKING)] {
+            let shown = open(says, said);
+            assert_eq!(
+                (status, None),
+                (shown.status, shown.dialog),
+                "{says}{said:?}"
+            );
+        }
+        let asks = open("dialog waiting · ", said);
+        assert_eq!((BLOCKED, None), (asks.status, asks.working));
+        let Some(AgentConversationDialog::Asked { text, keys, layout }) = asks.dialog else {
+            panic!("no way to the dialog");
+        };
+        assert!(
+            text.trim().starts_with("dialog waiting · Showing detailed"),
+            "{text}"
+        );
+        assert_eq!((vec![("esc".into(), "esc".into())], None), (keys, layout));
+    }
+    // On a narrow terminal Herdr does not see it, and calls the agent done.
+    let cut = [
+        "● On it.",
+        "",
+        &rule,
+        "  dialog waiting · Showing detailed transcr…",
+    ];
+    host.show("w1:p1", &cut);
+    let asks = live(&conversation, gardener(HerdrAgentStatus::Done));
+    assert_eq!(BLOCKED, asks.status);
+    assert!(asks.dialog.is_some());
+}
+
+/// A permission that comes while a panel is open waits behind it until the desk
+/// closes that; herdr-core and Rex know of it.
+#[test]
+fn a_permission_behind_a_panel_is_asked_for() {
+    let garden = Garden::new(&[&user("Plant the beans"), ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let edge = "▔".repeat(60);
+    let panel = [
+        "● On it.",
+        &edge,
+        "  Dynamic workflows",
+        "",
+        "  esc to close",
+    ];
+    host.show("t1", &panel);
+    let agent = HerdrAgent {
+        pane_id: "t1".into(),
+        session: Some(HerdrCore::SESSION.into()),
+        ..gardener(HerdrAgentStatus::Blocked)
+    };
+    let record = |status: &str| {
+        let terminal = format!(
+            r#"{{"address":"t1","state":"live","status":{{"app":"claude-code",{status}}}}}"#
+        );
+        *host.record.lock().expect("the record") = terminal;
+        let live = live(&conversation, agent.clone());
+        (live.status, live.dialog)
+    };
+    let (status, dialog) = record(r#""state":"blocked","msg":"dialog open""#);
+    assert_eq!((IDLE, None), (status, dialog));
+    let asked = r#""state":"blocked","kind":"permission","msg":"approve Bash: rm -rf build""#;
+    let (status, dialog) = record(asked);
+    assert_eq!(HerdrAgentStatus::Blocked, status);
+    match dialog {
+        // Its Esc closes the panel, and the permission shows.
+        Some(AgentConversationDialog::Asked { text, keys, .. }) => {
+            assert!(text.contains("Dynamic workflows"), "{text}");
+            assert!(keys.iter().any(|(_, key)| key == "esc"));
+        }
+        other => panic!("nothing asks: {other:?}"),
+    }
+}
+
+/// While something stands over Claude Code's box its screen doesn't tell what
+/// runs in the background; the log does once that has ended.
+#[test]
+fn work_that_ends_behind_a_panel_leaves_the_block() {
+    let garden = Garden::new(&[&user("Check the notes"), LAUNCHED, ANSWER, WAITS]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let rule = "─".repeat(60);
+    let row = "  ◯ check-notes  ▰▰▰▰▰▱▱▱  3/8 · 19s · ↓ 3.0k tokens";
+    let footer = "  ⏵⏵ auto mode on · 2 background tasks";
+    let shown = [&rule, "❯ ", &rule, footer, "", row];
+    host.show("w1:p1", &shown);
+    let runs = |status| match live(&conversation, gardener(status)).background {
+        Some(AgentConversationBackground::Claude {
+            workflows, shells, ..
+        }) => (workflows.len(), shells),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((1, 1), runs(WORKING));
+    let keys = "  Showing detailed transcript · ctrl+o to toggle";
+    host.show("w1:p1", &["● On it.", "", &rule, keys]);
+    assert_eq!((1, 1), runs(WORKING));
+    garden.write(&[
+        r#"{"type":"user","origin":{"kind":"task-notification"},"message":{"role":"user","content":"<task-notification>\n<task-id>wf1</task-id>\n<status>completed</status>\n<summary>Dynamic workflow \"Check the notes\" completed</summary>\n</task-notification>"}}"#,
+        ANSWER,
+    ]);
+    // The screen of an agent at rest is read on every other look. A command
+    // counts on: the log may not know of each.
+    runs(IDLE);
+    assert_eq!((0, 1), runs(IDLE));
+    assert_eq!((0, 1), runs(IDLE));
+}
+
+/// A question Herdr reads as idle is on the screen until it is answered,
+/// however often a client looks.
+#[test]
+fn a_question_at_rest_shows_until_it_is_answered() {
+    let garden = Garden::new(&[&user("Plant the beans"), ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let rule = "─".repeat(60);
+    let at_rest = [&rule, "❯ ", &rule, "  ⏵⏵ auto mode on"];
+    let asks = || live(&conversation, gardener(IDLE)).dialog.is_some();
+    host.show("w1:p1", &at_rest);
+    while asks() || host.reads() == 0 {}
+    let panel = "▔".repeat(60);
+    let question = [
+        &panel,
+        "  Switch model?",
+        "",
+        "  ❯ 1. Yes, switch to Sonnet 5.6",
+        "    2. No, go back",
+        "",
+        "  enter to confirm · esc to cancel",
+    ];
+    host.show("w1:p1", &question);
+    let (id, _) = conversation.add("Water them", None);
+    conversation.hold(id);
+    for look in 0..4 {
+        assert!(asks(), "look {look}");
+    }
+    host.show("w1:p1", &at_rest);
+    assert!(!asks());
+}
+
+/// Another Claude Code on the same session in the same pane: what the one
+/// before it ran, and ran at, ended with it.
+#[test]
+fn a_new_process_in_the_same_pane_starts_with_nothing() {
+    let garden = Garden::new(&[&user("Plant the beans"), ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let rule = "─".repeat(40);
+    let shown = [&rule, "❯ ", &rule, "  ⏵⏵ accept edits on · 2 shells"];
+    host.show("w1:p1", &shown);
+    let before = live(&conversation, gardener(IDLE));
+    assert!(before.background.is_some());
+    assert_eq!(Some("acceptEdits"), conversation.runs().mode.as_deref());
+    // It ended: Herdr no longer lists it.
+    for _ in 0..2 {
+        let nobody = || Ok(AgentLiveState::Running { agents: vec![] });
+        conversation.look(Some(nobody)).expect("a look");
+    }
+    host.show("w1:p1", &["Claude Code v2.1.358"]);
+    let next = live(&conversation, gardener(IDLE));
+    assert_eq!(None, next.background);
+    assert_eq!(None, conversation.runs().mode);
+}
+
+/// The footer counts commands, agents and workflows together. A workflow marked
+/// as failed may still run, and is counted, or have ended, and isn't: the log
+/// knows the commands.
+#[test]
+fn commands_are_counted_right_beside_a_stopped_workflow() {
+    let call = |id: &str| {
+        format!(
+            r#"{{"type":"assistant","message":{{"role":"assistant","model":"claude-opus-5-6","content":[{{"type":"tool_use","id":"{id}","name":"Bash","input":{{"command":"sleep 70","description":"Wait for {id}","run_in_background":true}}}}]}}}}"#
+        )
+    };
+    let started = |id: &str| {
+        format!(
+            r#"{{"type":"user","message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"{id}","content":"Command running in background"}}]}},"toolUseResult":{{"backgroundTaskId":"task-{id}"}}}}"#
+        )
+    };
+    let garden = Garden::new(&[
+        &user("Check the notes"),
+        &call("rain"),
+        &started("rain"),
+        &call("sun"),
+        &started("sun"),
+        ANSWER,
+    ]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let shells = |tasks: i32, mark: &str| {
+        let rule = "─".repeat(60);
+        let footer = format!("  ⏵⏵ auto mode on · {tasks} background tasks · ↓ to manage");
+        let stopped = match mark {
+            "" => "  ◯ never-mind  ██████  6/6 · 23s".to_string(),
+            mark => format!("  {mark}◯ \u{1B}[0mnever-mind  ▰▰▰▱▱▱  3/6 · 23s"),
+        };
+        let runs = "  \u{1B}[90m◯ \u{1B}[0mrelease-notes  ▰▰▱▱▱▱  3/8 · 27s";
+        let box_ = [&rule, "❯ ", &rule, &footer, "", &stopped, runs];
+        host.show("w1:p1", &box_);
+        let agents = vec![gardener(WORKING)];
+        let look = conversation.look(Some(move || Ok(AgentLiveState::Running { agents })));
+        match look.expect("a look").live {
+            Some(AgentConversationLive::Agent(live)) => match live.background {
+                Some(AgentConversationBackground::Claude { shells, titles, .. }) => {
+                    assert_eq!(vec!["Wait for rain", "Wait for sun"], titles);
+                    shells
+                }
+                other => panic!("{other:?}"),
+            },
+            other => panic!("{other:?}"),
+        }
+    };
+    let red = "\u{1B}[38;2;255;107;128m";
+    assert_eq!(2, shells(4, "\u{1B}[90m"), "both run");
+    assert_eq!(2, shells(3, red), "it was stopped");
+    assert_eq!(2, shells(4, red), "an agent of it failed, and it goes on");
+    // herdr-core keeps no colours.
+    assert_eq!(2, shells(3, ""), "it is through");
+    assert_eq!(
+        1,
+        shells(2, red),
+        "a command that ended is not in the log yet"
+    );
+}
+
+/// The footer counts agents and workflows with the commands, also those that a
+/// low window has no rows for. The log knows of them.
+#[test]
+fn work_out_of_sight_is_not_taken_for_commands() {
+    let started = |id: &str, result: &str| {
+        format!(
+            r#"{{"type":"user","message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"{id}","content":"Launched"}}]}},"toolUseResult":{result}}}"#
+        )
+    };
+    let call = |id: &str, name: &str| {
+        format!(
+            r#"{{"type":"assistant","message":{{"role":"assistant","model":"claude-opus-5-6","content":[{{"type":"tool_use","id":"{id}","name":"{name}","input":{{"description":"Look at {id}","run_in_background":true}}}}]}}}}"#
+        )
+    };
+    let garden = Garden::new(&[
+        &user("Check the notes"),
+        &call("rain", "Bash"),
+        &started("rain", r#"{"backgroundTaskId":"b1"}"#),
+        &call("beds", "Agent"),
+        &started(
+            "beds",
+            r#"{"isAsync":true,"status":"async_launched","agentId":"a1"}"#,
+        ),
+        &call("bugs", "Agent"),
+        &started(
+            "bugs",
+            r#"{"isAsync":true,"status":"async_launched","agentId":"a2"}"#,
+        ),
+        ANSWER,
+    ]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let rule = "─".repeat(60);
+    let footer = "  ⏵⏵ auto mode on · 3 background tasks · ↓ to manage";
+    let seen = |rows: &[&str]| {
+        let shown = [&[rule.as_str(), "❯ ", &rule, footer], rows].concat();
+        host.show("w1:p1", &shown);
+        match live(&conversation, gardener(WORKING)).background {
+            Some(AgentConversationBackground::Claude {
+                agents,
+                more_agents,
+                shells,
+                ..
+            }) => (agents.len(), more_agents, shells),
+            other => panic!("{other:?}"),
+        }
+    };
+    let row = "  ◯ general-purpose  Look at beds  9s · ↑ 1.0k tokens";
+    assert_eq!((0, 2, 1), seen(&[]));
+    assert_eq!((1, 1, 1), seen(&["", "  ● main", row]));
+    assert_eq!((2, 0, 1), seen(&["", "  ● main", row, row]));
+}
+
+/// A low window has no room for the work's rows, and Claude Code says only
+/// once that it waits: there the log tells that the turn is over.
+#[test]
+fn in_a_low_window_the_log_tells_that_it_waits() {
+    let waits =
+        r#"{"type":"system","subtype":"turn_duration","durationMs":900,"pendingWorkflowCount":1}"#;
+    let garden = Garden::new(&[&user("Check the notes"), ANSWER, waits]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let status = || {
+        let agents = vec![gardener(WORKING)];
+        let look = conversation.look(Some(move || Ok(AgentLiveState::Running { agents })));
+        match look.expect("a look").live {
+            Some(AgentConversationLive::Agent(live)) => live.status,
+            other => panic!("{other:?}"),
+        }
+    };
+    let rule = "─".repeat(60);
+    let show = |said: &[&str]| {
+        let shown = [&rule, "❯ ", &rule, "  ⏵⏵ auto mode on"];
+        host.show("w1:p1", &[said, &shown].concat());
+    };
+    // A command in the background ended, and the same workflow goes on.
+    garden.write(&[
+        r#"{"type":"user","origin":{"kind":"task-notification"},"message":{"role":"user","content":"<task-notification>\n<status>completed</status>\n<summary>Background command \"Wait\" completed (exit code 0)</summary>\n</task-notification>"}}"#,
+    ]);
+    show(&["✽ Weeding… (1s)", ""]);
+    assert_eq!(WORKING, status());
+    garden.write(&[&assistant("Noted.")]);
+    show(&["● Noted.", ""]);
+    assert_eq!(WORKING, status(), "the turn's end is not in the log yet");
+    garden.write(&[waits]);
+    assert_eq!(IDLE, status());
+    // Its own commands start no turn, nor does what Claude Code notes.
+    garden.write(&[
+        r#"{"type":"user","message":{"role":"user","content":"<command-name>/effort</command-name>"}}"#,
+        r#"{"type":"user","message":{"role":"user","content":"<local-command-stdout>Kept effort level as high</local-command-stdout>"}}"#,
+        r#"{"type":"system","subtype":"away_summary","content":"The notes are nearly checked."}"#,
+    ]);
+    assert_eq!(IDLE, status());
+    // A message does.
+    garden.write(&[&user("Plant the beans")]);
+    assert_eq!(WORKING, status());
+}
+
+/// What Claude Code asks before a switch made during a turn, over its box where
+/// it draws without the terminal's alternate screen. Herdr goes on saying that
+/// it works, and the keys a client pressed are the question's.
+#[test]
+fn a_question_asked_during_a_turn_shows_while_it_goes_on() {
+    let garden = Garden::new(&[&user("Plant the beans"), ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let live = |status| {
+        let agents = vec![gardener(status)];
+        let look = conversation.look(Some(move || Ok(AgentLiveState::Running { agents })));
+        match look.expect("a look").live {
+            Some(AgentConversationLive::Agent(live)) => live,
+            other => panic!("{other:?}"),
+        }
+    };
+    let rule = "─".repeat(60);
+    let turn = ["✽ Weeding… (12s)", ""];
+    let asked = [
+        "  Switch model?",
+        "  Your next response will be slower and use more tokens",
+        "",
+        "  ❯ 1. Yes, switch to Sonnet 5.6",
+        "    2. No, go back",
+        "",
+        "  enter to confirm · esc to cancel",
+        "",
+    ];
+    let box_ = [&rule, "❯ ", &rule, "  ⏵⏵ auto mode on · esc to interrupt"];
+    let panel = "▔".repeat(60);
+
+    host.show("w1:p1", &[&turn[..], &box_].concat());
+    let works = live(WORKING);
+    assert_eq!((WORKING, None), (works.status, works.dialog));
+    assert!(works.working.is_some());
+    for screen in [
+        [&turn[..], &[&panel], &asked].concat(),
+        [&turn[..], &[&rule], &asked, &box_].concat(),
+    ] {
+        // While a client switches, the question is its own to show.
+        host.show("w1:p1", &screen);
+        conversation.set_switching(true);
+        assert_eq!(None, live(WORKING).dialog);
+        let blocked = live(HerdrAgentStatus::Blocked);
+        assert_eq!((WORKING, None), (blocked.status, blocked.dialog));
+        conversation.set_switching(false);
+
+        let asks = live(WORKING);
+        assert_eq!(HerdrAgentStatus::Blocked, asks.status);
+        assert_eq!(None, asks.working);
+        match asks.dialog {
+            Some(AgentConversationDialog::Asked { text, keys, layout }) => {
+                assert!(text.contains("Switch model?"), "{text}");
+                assert!(!text.contains("auto mode"), "{text}");
+                let keys: Vec<&str> = keys.iter().map(|(key, _)| key.as_str()).collect();
+                assert_eq!(vec!["1", "2"], keys[..2]);
+                assert!(layout.is_some(), "no native card for it");
+            }
+            other => panic!("its question does not show: {other:?}"),
+        }
+        host.show("w1:p1", &[&turn[..], &box_].concat());
+        let answered = live(WORKING);
+        assert_eq!((WORKING, None), (answered.status, answered.dialog));
+    }
+}
+
+/// herdr-core and Rex may call a session with a panel left open blocked. That
+/// asks nothing, and a message closes it, so the session shows as at rest.
+#[test]
+fn a_panel_left_open_is_no_question() {
+    let garden = Garden::new(&[&user("Plant the beans"), ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let live = || {
+        let agents = vec![gardener(HerdrAgentStatus::Blocked)];
+        let look = conversation.look(Some(move || Ok(AgentLiveState::Running { agents })));
+        match look.expect("a look").live {
+            Some(AgentConversationLive::Agent(live)) => (live.status, live.dialog.is_some()),
+            other => panic!("{other:?}"),
+        }
+    };
+    let edge = "▔".repeat(60);
+    let workflows = [
+        "✻ Waiting for 1 dynamic workflow to finish",
+        "",
+        "Background update waiting while this panel is open",
+        &edge,
+        "  Dynamic workflows",
+        "  ❯ ✔ release-notes   9s · 2 agents · 2k tokens",
+        "",
+        "  ↑/↓ to navigate · s to save · enter to view · esc to close",
+    ];
+    host.show("w1:p1", &workflows);
+    assert_eq!((IDLE, false), live());
+    let rule = "─".repeat(60);
+    let permission = [
+        &rule,
+        " Bash command",
+        "   rm -rf build",
+        "",
+        " Do you want to proceed?",
+        " ❯ 1. Yes",
+        "   2. No",
+        "",
+        " Esc to cancel · Tab to amend",
+    ];
+    host.show("w1:p1", &permission);
+    assert_eq!((HerdrAgentStatus::Blocked, true), live());
+}
+
+/// A resting agent's screen is read again after a message that did not get to
+/// it: it may be at a question that Herdr doesn't see.
+#[test]
+fn a_message_turned_away_has_the_next_look_read_the_screen() {
+    let garden = Garden::new(&[&user("Plant the beans"), ANSWER]);
+    let host = ScreenShell::new(garden.dir.text());
+    let conversation = garden.on(host.clone());
+    let rule = "─".repeat(40);
+    let at_rest = [&rule, "❯ ", &rule, "  ⏵⏵ auto mode on"];
+    let blocked = || {
+        let agents = vec![gardener(IDLE)];
+        let look = conversation.look(Some(move || Ok(AgentLiveState::Running { agents })));
+        match look.expect("a look").live {
+            Some(AgentConversationLive::Agent(live)) => {
+                assert_eq!(
+                    live.dialog.is_some(),
+                    live.status == HerdrAgentStatus::Blocked
+                );
+                live.dialog.is_some()
+            }
+            other => panic!("{other:?}"),
+        }
+    };
+    let panel = "▔".repeat(40);
+    let asks = [
+        &panel,
+        "  Switch model?",
+        "",
+        "  ❯ 1. Yes, switch to Sonnet 5.6",
+        "    2. No, go back",
+        "",
+        "  enter to confirm · esc to cancel",
+    ];
+    for turned_away in [AgentConversation::hold, AgentConversation::unsent] {
+        host.show("w1:p1", &at_rest);
+        while blocked() {}
+        assert!(!blocked());
+        host.show("w1:p1", &asks);
+        let reads = host.reads();
+        assert!(!blocked());
+        assert_eq!(reads, host.reads(), "nothing says to read it");
+        let (id, _) = conversation.add("Water them", None);
+        turned_away(&conversation, id);
+        assert!(blocked(), "its question does not show");
+    }
+}
+
 #[test]
 fn a_model_picked_from_a_client_or_at_the_desk_shows_on_the_next_look() {
     let garden = Garden::new(&[&user("Plant the beans"), ANSWER]);
@@ -998,6 +1688,9 @@ fn a_model_picked_from_a_client_or_at_the_desk_shows_on_the_next_look() {
     let runs = look.expect("a look").runs;
     assert_eq!(Some("plan"), runs.mode.as_deref());
     assert_eq!(Some("high"), runs.effort.as_deref());
+    // So did the model picked in it.
+    assert_eq!(Some("Opus 5.5"), runs.model.as_deref());
+    assert_eq!(None, conversation.bypass_options().model);
 }
 
 /// The Antigravity CLI says what it runs on its screen alone, which is read

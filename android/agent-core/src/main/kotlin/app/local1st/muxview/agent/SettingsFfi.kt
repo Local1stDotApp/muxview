@@ -33,9 +33,9 @@ internal fun AgentDocumentSummary.toFfi() =
 internal fun FfiAgentDocumentSummary.toSummary() =
     AgentDocumentSummary(kind.toKind(), path, name, description, excerpt, readOnly, group)
 
-internal fun AgentStartOptions.toFfi() = FfiAgentStartOptions(mode, effort, model)
+internal fun AgentStartOptions.toFfi() = FfiAgentStartOptions(mode, effort, model, ultracode)
 
-internal fun FfiAgentStartOptions.toOptions() = AgentStartOptions(mode, effort, model)
+internal fun FfiAgentStartOptions.toOptions() = AgentStartOptions(mode, effort, model, ultracode)
 
 internal fun CodexModel.toFfi() = FfiCodexModel(slug, displayName, summary, efforts, defaultEffort, listed)
 

@@ -2,10 +2,11 @@
 //! `$CLAUDE_CONFIG_DIR`). Read only: the bridge never writes there.
 
 use std::fs::File;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use muxview_core::{AgentIdleTabs, time};
 use serde_json::Value;
 
 pub struct ClaudeHome {
@@ -339,6 +340,15 @@ fn first_cwd(log: &Path) -> Option<String> {
             let value: Value = serde_json::from_str(line).ok()?;
             value["cwd"].as_str().map(str::to_string)
         })
+}
+
+/// Whether Claude Code has a scheduled task to come in this session, which
+/// lives in its process alone.
+pub fn runs_later(log: &Path) -> std::io::Result<bool> {
+    let lines = BufReader::new(File::open(log)?).split(b'\n');
+    let lines = lines.map_while(Result::ok);
+    let lines = lines.map(|line| String::from_utf8_lossy(&line).into_owned());
+    Ok(AgentIdleTabs::runs_later(lines, time::now_millis()))
 }
 
 /// What the latest answer in the log was given, in tokens: what the next

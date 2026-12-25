@@ -180,6 +180,27 @@ fn which_agent_a_terminal_runs() {
     assert_eq!(None, Rex::root_record(Some(&none)));
 }
 
+/// As herdr-core does, by the program's own record.
+#[test]
+fn a_blocked_agent_may_name_its_question() {
+    let names = |records: &str| {
+        let reply =
+            format!(r#"{{"rex":1,"block":{{"block":"b1","status":{{"records":[{records}]}}}}}}"#);
+        TerminalRuntime::Rex.names_question(&reply)
+    };
+    let asked = r#""state":"blocked","kind":"permission","msg":"approve Bash: rm -rf build""#;
+    assert!(names(&format!(r#"{{"app":"claude-code",{asked}}}"#)));
+    assert!(!names(
+        r#"{"app":"claude-code","state":"blocked","msg":"dialog open"}"#
+    ));
+    // A worker's.
+    assert!(!names(&format!(
+        r#"{{"id":"build",{asked}}},{{"state":"working"}}"#
+    )));
+    assert!(!TerminalRuntime::Rex.names_question(DESK));
+    assert!(!TerminalRuntime::Rex.names_question(GONE));
+}
+
 #[test]
 fn terminal_states() {
     let shell = Rex::terminal_state(SHELL).unwrap();
@@ -303,6 +324,36 @@ fn screens() {
 #[test]
 fn screens_as_plain_text() {
     assert_eq!("Try it\n\n", Rex::screen(VT, false).unwrap());
+}
+
+/// Claude Code 2.1.358 leaves the cells between its words as they are, and
+/// Rex moves the cursor over those.
+#[test]
+fn skipped_cells_read_as_spaces() {
+    let rule = "─".repeat(40);
+    let vt = [
+        "\u{1B}[0m\u{1B}[38;2;255;255;255m●\u{1B}[1C\u{1B}[0mWater\u{1B}[1Cthe\u{1B}[Cbeans",
+        "",
+        &format!(
+            "\u{1B}[0m\u{1B}[38;2;136;136;136m{rule}\u{1B}[0m \u{1B}[38;2;175;135;255multracode\u{1B}[1C\u{1B}[38;2;136;136;136m─"
+        ),
+        "❯ dig\u{1B}[1Ca\u{1B}[1Cbed",
+        &format!("\u{1B}[38;2;136;136;136m{rule}{}", "─".repeat(13)),
+        "\u{1B}[2C\u{1B}[0m\u{1B}[38;2;255;107;128m⏵⏵ bypass permissions on",
+        "",
+        "\u{1B}[2C◯\u{1B}[1Cbeans\u{1B}[2C▰▰▱▱\u{1B}[2C1/2",
+    ]
+    .join("\r\n");
+    let shown = Rex::screen(&vt, false).unwrap();
+    assert!(shown.starts_with("● Water the beans\n"), "{shown}");
+    assert!(shown.contains(" ultracode ─\n"), "{shown}");
+    let drawn = Rex::screen(&vt, true).unwrap();
+    assert_eq!(shown, ClaudeInputBox::plain_text(&drawn));
+    let input = ClaudeInputBox::parse(&drawn).expect("the box");
+    assert_eq!("dig a bed", input.text);
+    assert_eq!(Some(true), ClaudeScreens::ultracode(&drawn));
+    let work = ClaudeScreens::background(&drawn).expect("the box");
+    assert_eq!("beans", work.workflows[0].name);
 }
 
 #[test]

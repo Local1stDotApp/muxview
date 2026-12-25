@@ -26,7 +26,9 @@ impl ClaudeTranscriptRules {
     /// What `/model` prints ahead of the model the session runs from there on, in backticks.
     pub const MODEL_OUTPUTS: &[&str] = &["Set model to ", "Kept model as "];
     /// What `/effort` prints ahead of the effort the session runs at from there on.
-    pub const EFFORT_OUTPUTS: &[&str] = &["Set effort level to ", "Effort level set to "];
+    pub const EFFORT_OUTPUTS: &[&str] = &["Set effort level to ", "Effort level set to ", "Effort level: ", "Current effort level: "];
+    /// What `/effort` prints ahead of whether Ultracode is on or off from there on, on a line of its own or behind another output.
+    pub const ULTRACODE_OUTPUTS: &[&str] = &["Ultracode "];
     /// In a line without an origin, a message that starts with the tag shows as a note made of the inner tag's text.
     pub const NOTE_TAGS_WITHOUT_ORIGIN: &[(&str, &str)] = &[("task-notification", "summary")];
     /// In a line without an origin, a whole message that reads exactly so is a note.

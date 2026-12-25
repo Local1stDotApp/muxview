@@ -27,6 +27,11 @@ data class AgentStartOptions(
      * Claude Code also saves as the default for new sessions.
      */
     val model: String? = null,
+    /**
+     * Claude Code starts with Ultracode on, at whatever effort. It holds for the
+     * process, so a session continued without this has it off.
+     */
+    val ultracode: Boolean = false,
 ) {
     /**
      * The values this version knows for [kind]; one stored by a newer version is

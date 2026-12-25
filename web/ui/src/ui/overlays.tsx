@@ -2,9 +2,9 @@
 // Esc closes it, and the screen reader hears what it is.
 
 import { useSyncExternalStore } from "react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Button as AriaButton, Dialog, Heading, Menu, MenuItem, MenuTrigger, Modal, ModalOverlay, Popover, Separator } from "react-aria-components";
-import type { Placement } from "react-aria-components";
+import type { Placement, PopoverProps } from "react-aria-components";
 import { currentToasts, subscribeToasts } from "../core/toast";
 import { CheckIcon, ChevronIcon } from "./icons";
 import { Spinner } from "./kit";
@@ -84,6 +84,14 @@ export function Sheet({
   );
 }
 
+/**
+ * A popover at its button. It opens in a layer that keeps its place in the
+ * window: in the page, it would ride up with a conversation that grows.
+ */
+export function Popup({ className, ...props }: Omit<PopoverProps, "className"> & { className?: string }) {
+  return <Popover {...props} className={className ? `popover ${className}` : "popover"} containerPadding={10} UNSTABLE_portalContainer={document.getElementById("menus") ?? undefined} />;
+}
+
 export interface MenuRow {
   title: string;
   detail?: string | null;
@@ -131,14 +139,17 @@ export function MenuButton({
   isDisabled?: boolean;
 }) {
   const choices = rows.some((row) => row !== "divider" && row.checked !== undefined);
+  // Each page is a menu of its own: the focus starts at its checked row or its
+  // first, not at the row that stands where the one picked before stood.
+  const first = rows.find((row) => row !== "divider");
   return (
     <MenuTrigger isOpen={open} onOpenChange={onOpenChange}>
       <AriaButton className={triggerClassName ?? "icon-btn icon-btn-plain"} aria-label={label} isDisabled={isDisabled} aria-busy={busy || undefined}>
         {busy ? <Spinner size={18} /> : trigger}
       </AriaButton>
-      <Popover className={className ? `popover ${className}` : "popover"} placement={placement} offset={6} containerPadding={10}>
+      <Popup className={className} placement={placement} offset={6}>
         {header ? <div className="menu-header">{header}</div> : null}
-        <Menu className="menu" aria-label={label} onAction={(key) => {
+        <Menu key={first?.back ? rows.length : "first"} className="menu" aria-label={label} onAction={(key) => {
           const row = rows[Number(key)];
           if (row && row !== "divider" && !row.disabled) row.act();
         }}>
@@ -152,6 +163,8 @@ export function MenuButton({
                 textValue={row.title}
                 isDisabled={row.disabled}
                 shouldCloseOnSelect={!row.stays}
+                // The check only shows which choice is on: this says it to a screen reader.
+                render={row.checked === undefined ? undefined : (props) => <div {...(props as ComponentProps<"div">)} role="menuitemcheckbox" aria-checked={row.checked} />}
                 className={["menu-item", row.back ? "menu-back" : "", choices ? "has-check" : ""].filter(Boolean).join(" ")}
               >
                 {choices ? (
@@ -178,7 +191,7 @@ export function MenuButton({
             ),
           )}
         </Menu>
-      </Popover>
+      </Popup>
     </MenuTrigger>
   );
 }

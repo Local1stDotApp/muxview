@@ -56,9 +56,9 @@ use crate::transcript::{Entry, EntryKind, READER, Scanner, Transcript};
 use feishu::{Feishu, Threads, mark, post_card, post_markdown, uuid};
 use muxview_core::{
     AgentHome, AgentHost, AgentIdleTabs, AgentKind, AgentRemote, AgentScreenText,
-    AgentStartOptions, ClaudeInputBox, ClaudeNewSession, ClaudeScreens, ClaudeScreensSideQuestion,
-    ClaudeScreensStep, HerdrAgent, HerdrAgentStatus, HerdrCLI, LoginEnvHost, PaneSessionMemory,
-    PaneSessionMemoryLook,
+    AgentStartOptions, ClaudeInputBox, ClaudeNewSession, ClaudeScreens, ClaudeScreensBackground,
+    ClaudeScreensFront, ClaudeScreensSideQuestion, ClaudeScreensStep, ClaudeWayBack, HerdrAgent,
+    HerdrAgentStatus, HerdrCLI, LoginEnvHost, PaneSessionMemory, PaneSessionMemoryLook,
 };
 use outbox::State as Sending;
 
@@ -169,8 +169,8 @@ pub struct Bridge<F: Feishu, H: AgentHost + Clone + 'static> {
     systemd: bool,
     /// Where sessions start in a group that has not picked a folder.
     default_dir: Option<String>,
-    /// The config's model and effort, given to every session the bridge
-    /// starts or resumes.
+    /// The config's model, effort and Ultracode, given to every session the
+    /// bridge starts or resumes.
     start: AgentStartOptions,
     workers: Mutex<HashMap<String, mpsc::UnboundedSender<Job>>>,
     tails: tokio::sync::Mutex<HashMap<String, Tail>>,
@@ -1433,9 +1433,16 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                     HerdrAgentStatus::Working | HerdrAgentStatus::Blocked
                 ) =>
             {
-                self.herdr(&session)
-                    .send_keys(agent.target(), &["esc"])
-                    .await?;
+                // Claude Code's Esc stops the turn from the session's own box
+                // only, and one of its agents while the desk looks at that.
+                let herdr = self.herdr(&session);
+                let way = ClaudeScreens::way_to_stop;
+                let there = self.lead_back(&herdr, &agent, way).await.is_some();
+                if !there || !ClaudeScreens::esc_stops(&herdr.screen(&agent, false).await?) {
+                    let why = "Nothing was stopped: a subagent, a menu or a panel is still open in the terminal. Go back to the main session there, then press Esc.";
+                    return self.refuse(root, message_id, why).await;
+                }
+                herdr.send_keys(agent.target(), &["esc"]).await?;
                 // Nothing is posted for it: the turn's card answers, as it
                 // changes to show the turn stopped.
                 self.mark_until_answered(root, message_id).await;
@@ -1497,7 +1504,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
             return Ok(());
         };
         let herdr = self.herdr(&session);
-        let screen = herdr.screen(agent.target(), false).await?;
+        let screen = herdr.screen(&agent, false).await?;
         let side = ClaudeScreens::side_question(&screen);
         if side
             .as_ref()
@@ -1509,43 +1516,86 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
         herdr.send_keys(agent.target(), &keys).await
     }
 
-    /// Claude Code's `/btw` panel takes every key while it is up, and a
-    /// message typed then is lost: Esc closes it first, as at the desk.
-    async fn close_side_panel(&self, herdr: &Herdr<H>, agent: &HerdrAgent) {
-        let shows = || async {
-            herdr
-                .screen(agent.target(), false)
-                .await
-                .ok()
-                .is_some_and(|s| ClaudeScreens::side_question(&s).is_some())
+    /// What Claude Code shows in its box's place takes every key while it
+    /// is up, and a message typed then is lost: the `/btw` panel, a menu or
+    /// a panel left open (`/model`, `/config`), the detailed transcript, the
+    /// list of sessions. One typed while the desk looks at one of the
+    /// session's agents goes to that agent. So the way leads back first, as
+    /// at the desk, a step of `way` at a time. How many it took; None when
+    /// one is left.
+    async fn lead_back(
+        &self,
+        herdr: &Herdr<H>,
+        agent: &HerdrAgent,
+        way: impl Fn(&str) -> Option<ClaudeWayBack>,
+    ) -> Option<usize> {
+        // A screen that can't be read shows no step.
+        let look = || async {
+            let screen = herdr.screen(agent, false).await.unwrap_or_default();
+            (way(&screen), screen)
         };
-        if agent.status == HerdrAgentStatus::Blocked || !shows().await {
-            return;
-        }
-        if let Err(error) = herdr.send_keys(agent.target(), &["esc"]).await {
-            warn!("closing the side question in {}: {error:#}", agent.pane_id);
-            return;
-        }
-        for _ in 0..8 {
-            tokio::time::sleep(Duration::from_millis(120)).await;
-            if !shows().await {
-                return;
+        let (mut step, mut screen) = look().await;
+        // `/config` goes back a step at a time, and so does the way from an
+        // agent, over the rows under the box.
+        for taken in 0..8 {
+            let Some(now) = &step else {
+                return Some(taken);
+            };
+            if let Err(error) = herdr.send_keys(agent.target(), &as_strs(&now.keys)).await {
+                warn!("leading {} back: {error:#}", agent.pane_id);
+                return None;
+            }
+            // With the panel gone, another Esc would stop the turn: the next
+            // one goes only once this one has done something.
+            let pressed = tokio::time::Instant::now();
+            loop {
+                tokio::time::sleep(Duration::from_millis(120)).await;
+                let (after, shows) = look().await;
+                let waited = pressed.elapsed();
+                if after.as_ref() != Some(now)
+                    || waited >= ClaudeWayBack::REDRAW && now.goes_again(&screen, &shows)
+                {
+                    (step, screen) = (after, shows);
+                    break;
+                }
+                if waited >= ClaudeWayBack::GIVES_UP {
+                    return None;
+                }
             }
         }
+        step.is_none().then_some(8)
     }
 
     /// Types a message into an agent at its prompt and presses Return,
     /// never while a dialog is up: Return would answer it, and the bridge
     /// never answers a dialog on its own.
     async fn type_in(&self, session: &str, agent: &HerdrAgent, text: &str) -> Result<()> {
-        if agent.status == HerdrAgentStatus::Blocked
-            || self.dialog_on_screen(session, agent).await?.is_some()
+        let herdr = self.herdr(session);
+        let led = self.lead_back(&herdr, agent, ClaudeScreens::way_back).await;
+        let mut now = agent.clone();
+        // Claude Code calls itself waiting once its work in the background
+        // reports back behind a panel, until that is closed.
+        if led.is_some_and(|steps| steps > 0) {
+            for _ in 0..10 {
+                now = herdr.agent(agent.target()).await?;
+                if now.status != HerdrAgentStatus::Blocked {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(150)).await;
+            }
+        }
+        if now.status == HerdrAgentStatus::Blocked
+            || led.is_none()
+            || self.dialog_on_screen(session, &now).await?.is_some()
         {
             bail!("Claude Code is waiting at a dialog; answer it, then send the message again.");
         }
-        let herdr = self.herdr(session);
-        self.close_side_panel(&herdr, agent).await;
-        self.empty_input_box(&herdr, agent).await?;
+        if ClaudeScreens::shows_agent(&herdr.screen(agent, false).await?) {
+            bail!(
+                "Not sent: the terminal shows a subagent. Press the down arrow there, pick main and press Enter, then send the message again."
+            );
+        }
+        self.empty_input_box(&herdr, &now).await?;
         let typed = ClaudeInputBox::submittable(text);
         herdr.prompt(agent.target(), &typed).await?;
         self.see_it_taken(&herdr, agent, &typed).await
@@ -1560,7 +1610,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
     async fn see_it_taken(&self, herdr: &Herdr<H>, agent: &HerdrAgent, typed: &str) -> Result<()> {
         let left = || async {
             herdr
-                .screen(agent.target(), true)
+                .screen(agent, true)
                 .await
                 .ok()
                 .and_then(|s| ClaudeInputBox::parse(&s))
@@ -1590,7 +1640,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
     /// box. Herdr does not see every dialog: Claude Code's questions at
     /// startup (the Chrome extension, say) leave it reporting "idle".
     async fn dialog_on_screen(&self, session: &str, agent: &HerdrAgent) -> Result<Option<String>> {
-        let screen = self.herdr(session).screen(agent.target(), false).await?;
+        let screen = self.herdr(session).screen(agent, false).await?;
         // The `/btw` panel has no input box either, and the prompts over it
         // start with `❯`: it has a card of its own (`show_side`).
         if ClaudeScreens::side_question(&screen).is_some() {
@@ -1601,6 +1651,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
             return Ok(None);
         }
         let shows = agent.status == HerdrAgentStatus::Blocked
+            || ClaudeScreens::front(&screen) == Some(ClaudeScreensFront::Asks)
             || (ClaudeInputBox::parse(&screen).is_none() && has_a_cursor(&dialog));
         Ok(shows.then_some(dialog))
     }
@@ -1973,7 +2024,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
         }
         let read = || async {
             herdr
-                .screen(agent.target(), true)
+                .screen(agent, true)
                 .await
                 .ok()
                 .and_then(|s| ClaudeInputBox::parse(&s))
@@ -1985,10 +2036,20 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
         if herdr.agent(agent.target()).await?.status == HerdrAgentStatus::Blocked {
             return Ok(());
         }
-        for _ in 0..3 {
-            herdr
-                .send_keys(agent.target(), &as_strs(&input.clearing_keys()))
-                .await?;
+        let held =
+            "Claude Code's input box holds text that would not clear; clear it in the terminal";
+        // On a row under the box, that would take the keys.
+        let way_up = ClaudeScreens::way_up;
+        if self.lead_back(herdr, agent, way_up).await.is_none() {
+            bail!(held);
+        }
+        for attempt in 0..3 {
+            let keys = if attempt > 0 {
+                input.clearing_keys_again()
+            } else {
+                input.clearing_keys()
+            };
+            herdr.send_keys(agent.target(), &as_strs(&keys)).await?;
             let mut after = None;
             for _ in 0..5 {
                 tokio::time::sleep(Duration::from_millis(120)).await;
@@ -2002,7 +2063,7 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                 _ => return Ok(()),
             }
         }
-        bail!("Claude Code's input box holds text that would not clear; clear it in the terminal")
+        bail!(held)
     }
 
     // ---- Feishu ----------------------------------------------------------
@@ -2218,13 +2279,13 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                 if a.status == HerdrAgentStatus::Working
                     || (watch && a.status.accepts_prompt()) =>
             {
-                self.herdr(session).screen(a.target(), false).await.ok()
+                self.herdr(session).screen(a, false).await.ok()
             }
             _ => None,
         };
         let side = screen.as_deref().and_then(ClaudeScreens::side_question);
         self.show_side(root, side.as_ref()).await;
-        let resting;
+        let on_screen;
         let agent = match (agent, &side, screen.as_deref()) {
             // Only the panel is up: the turn before it ended, and Claude Code
             // waits there as it does at its prompt.
@@ -2232,8 +2293,17 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                 if a.status == HerdrAgentStatus::Working
                     && ClaudeScreens::activity(screen).is_none() =>
             {
-                resting = (session.clone(), a.with_status(HerdrAgentStatus::Idle));
-                Some(&resting)
+                on_screen = (session.clone(), a.with_status(HerdrAgentStatus::Idle));
+                Some(&on_screen)
+            }
+            // What Claude Code asks before a switch made during a turn
+            // ("Switch model?"), which Herdr sees once the turn is over.
+            (Some((session, a)), None, Some(screen))
+                if a.status == HerdrAgentStatus::Working
+                    && ClaudeScreens::front(screen) == Some(ClaudeScreensFront::Asks) =>
+            {
+                on_screen = (session.clone(), a.with_status(HerdrAgentStatus::Blocked));
+                Some(&on_screen)
             }
             _ => agent,
         };
@@ -2436,7 +2506,8 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                                 (dialog_elements(root, &dialog, &fingerprint), vec![dialog])
                             }
                             None => {
-                                let (steps, lines) = self.working_lines(session, agent).await;
+                                let (steps, lines, background) =
+                                    self.working_lines(session, agent).await;
                                 working = !lines.is_empty();
                                 let steps = if working { steps } else { Vec::new() };
                                 // Steps under way are on the screen before
@@ -2471,6 +2542,17 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
                                 }
                                 tail.extend(render::working_tail(&lines));
                                 words.extend(lines);
+                                // The work's rows count up for as long as it
+                                // runs, an hour past the turn's own last word
+                                // at times: only a card entity takes so many
+                                // changes.
+                                let entity = live
+                                    .as_ref()
+                                    .and_then(|l| l.cards.first())
+                                    .is_some_and(|card| card.card_id.is_some());
+                                if let Some(background) = background.filter(|_| entity) {
+                                    tail.extend(render::background_tail(&background));
+                                }
                                 (tail, words)
                             }
                         }
@@ -2537,20 +2619,29 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
     }
 
     /// What Claude Code's screen shows of the turn under way that its log
-    /// does not hold: the steps it draws as under way, top first, and the
-    /// lines over its input box while it works. Nothing when the screen
-    /// can't be read.
+    /// does not hold: the steps it draws as under way, top first, the lines
+    /// over its input box while it works, and what it lists under the box as
+    /// running in the background. Nothing when the screen can't be read.
     async fn working_lines(
         &self,
         session: &str,
         agent: &HerdrAgent,
-    ) -> (Vec<ClaudeScreensStep>, Vec<String>) {
-        // With its colours: they tell a step under way from a finished one.
-        match self.herdr(session).screen(agent.target(), true).await {
-            Ok(screen) => (shown_steps(&screen), working_line(&screen)),
+    ) -> (
+        Vec<ClaudeScreensStep>,
+        Vec<String>,
+        Option<ClaudeScreensBackground>,
+    ) {
+        // With its colours: they tell a step under way from a finished one,
+        // and how a workflow stands.
+        match self.herdr(session).screen(agent, true).await {
+            Ok(screen) => (
+                shown_steps(&screen),
+                working_line(&screen),
+                ClaudeScreens::background(&screen),
+            ),
             Err(error) => {
                 warn!("reading the screen of {}: {error:#}", agent.pane_id);
-                (Vec::new(), Vec::new())
+                (Vec::new(), Vec::new(), None)
             }
         }
     }
@@ -3205,7 +3296,8 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
 
     /// Closes a tab the bridge opened, or one a group took over, once its
     /// session has sat idle past the prompt cache: at its prompt with an
-    /// empty box, not in front, its log unchanged for the hour (six for a
+    /// empty box, nothing running in the background and no scheduled task to
+    /// come, not in front, its log unchanged for the hour (six for a
     /// conversation big enough for idle compaction). As `AgentIdleTabs`.
     async fn close_if_idle(
         &self,
@@ -3240,8 +3332,14 @@ impl<F: Feishu + 'static, H: AgentHost + Clone + 'static> Bridge<F, H> {
             return Ok(());
         }
         let herdr = self.herdr(session);
-        let screen = herdr.screen(agent.target(), true).await?;
-        if ClaudeInputBox::parse(&screen).is_none_or(|b| !b.is_empty()) {
+        let screen = herdr.screen(agent, true).await?;
+        // The log stands still while a workflow, an agent or a shell command
+        // runs in the background, and closing the tab would end it.
+        let plain_read = !agent.screen_has_colours();
+        if !AgentIdleTabs::rests_empty(&screen, AgentKind::Claude, plain_read) {
+            return Ok(());
+        }
+        if claude_home::runs_later(log)? {
             return Ok(());
         }
         // The bridge tidying its own tabs: nothing in the conversation changed.

@@ -15,7 +15,7 @@ use std::fmt;
 use anyhow::{Context, Result, anyhow};
 use muxview_core::{
     AgentError, AgentHost, AgentIdleTabs, AgentKind, AgentLiveState, AgentShell, AgentStartOptions,
-    HerdrAgent, HerdrCLI, HerdrReadSource, HerdrReply, Json, JsonObject,
+    ClaudeBoxEdges, HerdrAgent, HerdrCLI, HerdrReply, Json, JsonObject,
 };
 
 /// How long a command may take, as the apps allow: a read, a typed
@@ -234,16 +234,13 @@ impl<H: AgentHost + Clone + 'static> Herdr<H> {
         self.check(self.cli.send_keys(target, &keys), READ_MS).await
     }
 
-    /// The agent's screen as text; with `ansi`, with its colours, which the
-    /// input-box reader needs.
-    pub async fn screen(&self, target: &str, ansi: bool) -> Result<String> {
-        let read = self.cli.read(target, HerdrReadSource::Visible, None, ansi);
-        let output = self.run(read, READ_MS).await?;
-        // A read prints text; only an error is JSON.
-        if output.starts_with('{') && output.contains("\"error\"") {
-            HerdrReply::check(&output).map_err(worded)?;
-        }
-        Ok(output)
+    /// The agent's screen as text, also while someone at the desk has it
+    /// scrolled back; with `ansi`, with its colours, which the input-box
+    /// reader needs.
+    pub async fn screen(&self, agent: &HerdrAgent, ansi: bool) -> Result<String> {
+        let read = self.cli.read_screen(agent, ansi);
+        let screen = HerdrReply::screen(self.run(read, READ_MS).await?).map_err(worded)?;
+        Ok(ClaudeBoxEdges::closed(screen))
     }
 
     /// What a pane shows, agent or not: a shell where the agent failed to start.
@@ -499,27 +496,32 @@ mod tests {
         );
     }
 
+    /// Also ahead of `--resume`: Claude Code resumes a session with
+    /// Ultracode off unless it is asked for again.
     #[test]
-    fn the_configs_model_and_effort_go_first() {
+    fn the_configs_model_effort_and_ultracode_go_first() {
         let set = AgentStartOptions {
             mode: None,
             effort: Some("xhigh".into()),
             model: Some("opus".into()),
+            ultracode: true,
         };
+        let ultracode = r#"{"ultracode":true}"#;
+        let first = [
+            "--model",
+            "opus",
+            "--effort",
+            "xhigh",
+            "--settings",
+            ultracode,
+        ];
         assert_eq!(
             claude_arguments(None, Some("old"), &set),
-            ["--model", "opus", "--effort", "xhigh", "--resume", "old"]
+            [&first[..], &["--resume", "old"]].concat()
         );
         assert_eq!(
             claude_arguments(Some("new"), None, &set),
-            [
-                "--model",
-                "opus",
-                "--effort",
-                "xhigh",
-                "--session-id",
-                "new"
-            ]
+            [&first[..], &["--session-id", "new"]].concat()
         );
     }
 

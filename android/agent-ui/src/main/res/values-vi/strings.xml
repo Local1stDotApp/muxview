@@ -6,7 +6,9 @@
     <string name="agent_approvals">Phê duyệt</string>
     <string name="agent_back">Quay lại</string>
     <string name="agent_background">Đang chạy nền</string>
+    <string name="agent_background_more_agents">Tác nhân khác: %d</string>
     <string name="agent_background_shells">Lệnh shell: %d</string>
+    <string name="agent_background_trouble">Đã dừng, hoặc có phần bị lỗi</string>
     <string name="agent_bypass_needs_start">Claude Code chỉ bật Bỏ qua quyền khi khởi động, và {app} không biết ô này đang chạy cuộc trò chuyện nào. Hãy khởi động lại từ terminal của nó.</string>
     <string name="agent_bypass_restart_body">Claude Code chỉ bật Bỏ qua quyền khi khởi động. {app} sẽ thoát Claude Code trong ô này trên %1$s rồi khởi động lại nó trên cuộc trò chuyện này:\n\n%2$s\n\nCuộc trò chuyện vẫn tiếp tục.</string>
     <string name="agent_bypass_restart_title">Khởi động lại với Bỏ qua quyền?</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">Dừng</string>
     <string name="agent_subagent_description_footer">Cho %s biết khi nào giao việc cho tác nhân con này.</string>
     <string name="agent_subagents">Tác nhân con</string>
+    <string name="agent_switch_after_answer">Sau khi bạn trả lời Claude Code</string>
+    <string name="agent_switch_blocked">Claude Code đang hỏi bạn. Hãy trả lời trước rồi thử lại.</string>
     <string name="agent_switch_box_not_empty">Ô nhập của Claude Code đang có chữ nên chưa có gì thay đổi. Hãy xóa nó trong terminal rồi thử lại.</string>
-    <string name="agent_switch_idle_only">Khi Claude Code đang chờ</string>
     <string name="agent_switch_no_choice">Menu của Claude Code không có “%s” nên chưa có gì thay đổi.</string>
     <string name="agent_switch_no_menu">Claude Code không hiện menu nên chưa có gì thay đổi. Hãy thử lại, hoặc đổi trong terminal của nó.</string>
     <string name="agent_switch_saves_continue">Tiếp tục</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">Tải lên máy chủ và chèn đường dẫn</string>
     <string name="agent_terminal_attach_paste">Dán từ bảng nhớ tạm</string>
     <string name="agent_terminal_attach_photos">Thư viện ảnh</string>
+    <string name="agent_terminal_blank">Terminal đang trống.</string>
     <string name="agent_terminal_paste_busy">Đang dán một tệp khác.</string>
     <string name="agent_terminal_paste_failed">Không dán được tệp đó.</string>
     <string name="agent_terminal_paste_not_connected">Hãy kết nối trước, rồi mới dán tệp.</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">Không tải được tin nhắn trước. Chạm để thử lại.</string>
     <string name="agent_transcript_loading_earlier">Đang tải tin nhắn trước…</string>
     <string name="agent_transcript_you">Bạn</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">Lập quy trình động cho mỗi tác vụ lớn. Dùng nhiều token hơn.</string>
     <string name="agent_unset_detail">%s dùng mặc định của chính nó.</string>
     <string name="agent_untitled">Phiên chưa đặt tên</string>
     <string name="agent_use_recycle_bin">Dùng Thùng rác</string>

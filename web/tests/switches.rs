@@ -31,6 +31,11 @@ fn each_agent_offers_what_its_own_keys_switch() {
         vec!["opus", "sonnet", "haiku", "fable"],
         texts(field(&claude, "models"))
     );
+    // Ultracode is Claude Code's alone.
+    assert_eq!(&Json::Bool(true), field(&claude, "ultracode"));
+    for kind in [AgentKind::Codex, AgentKind::Grok, AgentKind::Agy] {
+        assert!(Switches::choices(kind).get("ultracode").is_none());
+    }
     assert_eq!(
         AgentStartOptions::CODEX_MODES,
         texts(field(&Switches::choices(AgentKind::Codex), "modes"))
@@ -108,6 +113,7 @@ fn bypass_restarts_the_session_with_the_effort_and_model_shown() {
         mode: Some(AgentStartOptions::BYPASS_MODE.to_string()),
         effort: Some("low".to_string()),
         model: Some("opus".to_string()),
+        ultracode: false,
     };
     let restart = Switches::bypass_restart("7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c01", &options);
     assert_eq!(
@@ -123,14 +129,40 @@ fn bypass_restarts_the_session_with_the_effort_and_model_shown() {
     );
 }
 
+/// Ultracode ends with the process, so a restart names it, in quotes as it is
+/// typed at the desk.
+#[test]
+fn a_restart_keeps_ultracode_on() {
+    let options = AgentStartOptions {
+        mode: Some(AgentStartOptions::BYPASS_MODE.to_string()),
+        effort: Some("max".to_string()),
+        model: None,
+        ultracode: true,
+    };
+    let restart = Switches::bypass_restart("7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c01", &options);
+    assert_eq!(
+        Some(concat!(
+            "claude --dangerously-skip-permissions --effort max ",
+            r#"--settings '{"ultracode":true}' "#,
+            "--resume 7a1c2e90-3b4d-4f6a-9c1e-2d3f4a5b6c01",
+        )),
+        field(&restart, "command").as_str()
+    );
+    assert_eq!(
+        options,
+        Switches::restart_options(Some(field(&restart, "options")))
+    );
+}
+
 #[test]
 fn a_restart_takes_only_bypass_and_the_effort_and_model_claude_lists() {
-    let body = Json::parse(r#"{"effort":"--rm","model":"x; y"}"#).unwrap();
+    let body = Json::parse(r#"{"effort":"--rm","model":"x; y","ultracode":"yes"}"#).unwrap();
     assert_eq!(
         AgentStartOptions {
             mode: Some(AgentStartOptions::BYPASS_MODE.to_string()),
             effort: None,
             model: None,
+            ultracode: false,
         },
         Switches::restart_options(Some(&body))
     );

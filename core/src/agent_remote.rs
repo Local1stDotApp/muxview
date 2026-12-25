@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What Herdr (or herdr-core, or Rex) says about the agents on the server.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -453,17 +453,16 @@ impl AgentRemote {
     /// (Herdr's TUI and Rex keep them; core does not, see
     /// `AgentScreens::input_box`).
     pub fn read_screen(&self, agent: &HerdrAgent, ansi: bool) -> Result<String> {
-        if let Some(runtime) = agent.runtime() {
-            return runtime.screen(&self.run(&runtime.read(&agent.pane_id, None), 12)?, ansi);
-        }
-        let read = self
-            .cli(agent)?
-            .read(agent.target(), HerdrReadSource::Visible, None, ansi);
-        let output = self.run(&read, 12)?;
-        if output.starts_with('{') && output.contains("\"error\"") {
-            HerdrReply::check(&output)?;
-        }
-        Ok(output)
+        let screen = match agent.runtime() {
+            Some(runtime) => {
+                runtime.screen(&self.run(&runtime.read(&agent.pane_id, None), 12)?, ansi)?
+            }
+            None => HerdrReply::screen(self.run(&self.cli(agent)?.read_screen(agent, ansi), 12)?)?,
+        };
+        Ok(match agent.kind() {
+            Some(AgentKind::Claude) => ClaudeBoxEdges::closed(screen),
+            _ => screen,
+        })
     }
 
     /// `lines` of the agent's history and its screen; Herdr's TUI and Rex
@@ -481,11 +480,7 @@ impl AgentRemote {
             Some(lines),
             false,
         );
-        let output = self.run(&read, 12)?;
-        if output.starts_with('{') && output.contains("\"error\"") {
-            HerdrReply::check(&output)?;
-        }
-        Ok(output)
+        HerdrReply::screen(self.run(&read, 12)?)
     }
 
     pub fn integration_state(&self, kind: AgentKind) -> Result<Option<HerdrIntegrationState>> {
@@ -551,10 +546,11 @@ impl AgentRemote {
     /// Herdr types after whatever the agent's input box holds: text typed at
     /// the desk, or the message Claude Code puts back when it is stopped
     /// before it answers. The box is emptied first, so only `text` goes. A
-    /// box that will not empty stops the message (`input_not_empty`). Claude
-    /// Code's side-question panel (`/btw`) is closed first: it would take the
-    /// message's keys.
+    /// box that will not empty stops the message (`input_not_empty`). A panel
+    /// left open in Claude Code (`/btw`, `/workflows`, `/config`) is closed
+    /// first: it would take the message's keys.
     pub fn prompt(&self, agent: &HerdrAgent, text: &str) -> Result<()> {
+        let _keys = self.keys_of(agent);
         self.empty_input_box(agent)?;
         // A message that ends on an `@` mention gets a space, or the agent's
         // file completion (Claude Code's and Codex's) takes the Enter.
@@ -634,78 +630,274 @@ impl AgentRemote {
         self.read_screen(agent, true)
     }
 
-    fn empty_input_box(&self, agent: &HerdrAgent) -> Result<()> {
-        if agent.status == HerdrAgentStatus::Blocked {
-            return Ok(());
+    /// Leads Claude Code's screen, `shown`, back to the session's own box from
+    /// what the desk left open: a panel, the detailed transcript, the list of
+    /// all sessions, the view of one of its agents. That takes every key while
+    /// it is up, and Herdr reads it as idle, so a message typed then is lost,
+    /// changes a setting, or goes to that agent. Returns the screen after it,
+    /// which still shows what would not go.
+    pub(crate) fn to_own_box(&self, agent: &HerdrAgent, shown: String) -> Result<String> {
+        self.lead_back(agent, shown, ClaudeScreens::way_back)
+    }
+
+    /// Takes the steps `step` finds on Claude Code's screen, `shown`, one after
+    /// the other, until there is none. Returns the screen after the last.
+    pub(crate) fn lead_back(
+        &self,
+        agent: &HerdrAgent,
+        mut shown: String,
+        step: impl Fn(&str) -> Option<ClaudeWayBack>,
+    ) -> Result<String> {
+        let way = |shown: &str| step(&ClaudeInputBox::plain_text(shown));
+        let mut left = false;
+        // `/config` goes back a step at a time, and so does the way from an
+        // agent, over the rows under the box.
+        for _ in 0..8 {
+            let Some(step) = way(&shown) else {
+                break;
+            };
+            left = true;
+            self.press_at(agent, &step.seen, &step.keys, |now| way(now).is_some())?;
+            let pressed = Instant::now();
+            let next = self.wait_for(agent, ClaudeWayBack::GIVES_UP, true, |after| {
+                let moved = way(after).as_ref() != Some(&step)
+                    || pressed.elapsed() >= ClaudeWayBack::REDRAW && step.goes_again(&shown, after);
+                moved.then(|| after.to_string())
+            })?;
+            let Some(next) = next else {
+                break;
+            };
+            shown = next;
         }
+        // herdr-core and Rex, which may have taken it for a question, turn a
+        // message away until they have seen it go.
+        if left && (agent.known_by_process() || agent.status == HerdrAgentStatus::Blocked) {
+            for _ in 0..10 {
+                let now = self.current(agent)?;
+                if now.status != HerdrAgentStatus::Blocked {
+                    break;
+                }
+                sleep(150);
+            }
+        }
+        Ok(shown)
+    }
+
+    // ---- Keys for what is on the screen ----
+
+    /// What the script of `press_while` prints when it pressed nothing.
+    const MOVED_ON: &str = "xf-moved-on";
+
+    /// Presses `keys` for what the screen showed at the last look, which had
+    /// the words `seen` on it, unless that is gone; whether they went.
+    ///
+    /// A look is a round trip old by the time its key lands. A picker may have
+    /// been closed at the desk meanwhile, where Left opens another view and
+    /// Esc stops the turn, or a permission may have come up, which takes the
+    /// key for its answer. So the server looks again, right before it presses
+    /// them. Where it finds the words drawn anew, `still_there` tells from
+    /// another look from here.
+    pub(crate) fn press_at(
+        &self,
+        agent: &HerdrAgent,
+        seen: &str,
+        keys: &[String],
+        still_there: impl Fn(&str) -> bool,
+    ) -> Result<bool> {
+        if self.press_while(agent, seen, keys)? {
+            return Ok(true);
+        }
+        let there = still_there(&self.screen(agent)?);
+        if there {
+            self.send_keys(agent, keys)?;
+        }
+        Ok(there)
+    }
+
+    /// Presses `keys` if the agent's screen has the words `seen` on one of its
+    /// lines, looked at and pressed in one go on the server; whether it did.
+    fn press_while(&self, agent: &HerdrAgent, seen: &str, keys: &[String]) -> Result<bool> {
+        let script = format!(
+            "if xf_look | grep -qF -- {}; then xf_press; else echo {}; fi",
+            AgentShell::quote(seen),
+            Self::MOVED_ON
+        );
+        let output = self.at_screen(agent, keys, &script, 15)?;
+        if output.trim() == Self::MOVED_ON {
+            return Ok(false);
+        }
+        match agent.runtime() {
+            Some(runtime) => runtime.check(&output)?,
+            None => HerdrReply::check(&output)?,
+        }
+        Ok(true)
+    }
+
+    /// Runs `script` on the server with two functions to use: `xf_look` prints
+    /// the agent's screen as plain text, and `xf_press` presses `keys`.
+    pub(crate) fn at_screen(
+        &self,
+        agent: &HerdrAgent,
+        keys: &[String],
+        script: &str,
+        timeout_seconds: i32,
+    ) -> Result<String> {
+        let (look, press) = match agent.runtime() {
+            Some(runtime) => (
+                runtime.read_plain(&agent.pane_id),
+                runtime.keys(&agent.pane_id, keys),
+            ),
+            None => {
+                let herdr = self.cli(agent)?;
+                (
+                    herdr.read_screen(agent, false),
+                    herdr.send_keys(agent.target(), keys),
+                )
+            }
+        };
+        let lines: Vec<String> = [("xf_look", &look), ("xf_press", &press)]
+            .into_iter()
+            .filter_map(|(name, command)| AgentShell::function(name, command))
+            .chain([script.to_string()])
+            .collect();
+        self.run(&AgentShell::login(&lines), timeout_seconds)
+    }
+
+    /// Looks at the agent's screen, with its colours if `ansi`, until `found`
+    /// has what it looks for; `None` when it is not there within `time`. The
+    /// agent redraws a moment after a key lands.
+    ///
+    /// Over a slow link the first looks may take longer than that, so there
+    /// are three at the least. One that fails is not the end: what stopped half
+    /// way would leave a menu up. The third in a row is.
+    pub(crate) fn wait_for<T>(
+        &self,
+        agent: &HerdrAgent,
+        time: Duration,
+        ansi: bool,
+        mut found: impl FnMut(&str) -> Option<T>,
+    ) -> Result<Option<T>> {
+        let start = Instant::now();
+        let mut looks = 0;
+        let mut failed = 0;
+        loop {
+            match self.read_screen(agent, ansi) {
+                Ok(screen) => {
+                    if let Some(found) = found(&screen) {
+                        return Ok(Some(found));
+                    }
+                    looks += 1;
+                    failed = 0;
+                }
+                Err(error) => {
+                    failed += 1;
+                    if failed == 3 {
+                        return Err(error);
+                    }
+                }
+            }
+            if looks >= 3 && start.elapsed() >= time {
+                return Ok(None);
+            }
+            sleep(150);
+        }
+    }
+
+    /// The agent's screen in its colours, looked at again where a look fails.
+    pub(crate) fn look_again(&self, agent: &HerdrAgent) -> Result<String> {
+        let shown = self.wait_for(agent, Duration::ZERO, true, |shown| Some(shown.to_string()));
+        Ok(shown?.unwrap_or_default())
+    }
+
+    /// Whether a Claude Code the multiplexer calls blocked only has a panel
+    /// open that Esc closes, as its screen `shown` tells: nothing is asked.
+    pub(crate) fn has_panel_open(shown: &str) -> bool {
+        ClaudeScreens::esc_closes(&ClaudeInputBox::plain_text(shown))
+    }
+
+    /// Whether a blocked Claude Code asks something that a panel left open
+    /// hides, which its screen doesn't tell: herdr-core and Rex know it.
+    pub(crate) fn asks_behind(&self, agent: &HerdrAgent) -> bool {
+        agent.runtime().is_some_and(|runtime| {
+            self.run(&runtime.get(&agent.pane_id), 12)
+                .is_ok_and(|output| runtime.names_question(&output))
+        })
+    }
+
+    pub(crate) fn empty_input_box(&self, agent: &HerdrAgent) -> Result<()> {
         let Some(kind) = agent.kind() else {
             return Ok(());
         };
-        let Ok(mut shown) = self.ansi_screen(agent) else {
+        let blocked = agent.status == HerdrAgentStatus::Blocked;
+        if blocked && kind != AgentKind::Claude {
             return Ok(());
-        };
-        if kind == AgentKind::Claude
-            && ClaudeScreens::side_question(&ClaudeInputBox::plain_text(&shown)).is_some()
-        {
-            // Claude Code's `/btw` panel takes every key while it is up, and a
-            // message typed then is lost. Esc closes it, as at the desk.
-            self.send_keys(agent, &["esc".to_string()])?;
-            for _ in 0..8 {
-                sleep(120);
-                let Ok(after) = self.ansi_screen(agent) else {
-                    continue;
-                };
-                shown = after;
-                if ClaudeScreens::side_question(&ClaudeInputBox::plain_text(&shown)).is_none() {
-                    break;
-                }
+        }
+        let mut shown = self.look_again(agent)?;
+        if blocked && !Self::has_panel_open(&shown) {
+            return Ok(());
+        }
+        let read = |shown: &str| AgentScreens::input_box(kind, shown, !agent.screen_has_colours());
+        for attempt in 0..4 {
+            if kind == AgentKind::Claude {
+                shown = self.to_own_box(agent, shown)?;
             }
-        }
-        // A dialog Herdr reads as idle would take the message for its answer.
-        if AgentScreens::idle_dialog(kind, &ClaudeInputBox::plain_text(&shown)).is_some() {
-            return Err(AgentError::herdr(
-                HerdrError::AGENT_BLOCKED,
-                "The agent is waiting for an answer",
-            ));
-        }
-        // A box that cannot be read is left as it is, as before.
-        let Some(mut held) = AgentScreens::input_box(kind, &shown, !agent.screen_has_colours())
-            .filter(|held| !held.is_empty())
-        else {
-            return Ok(());
-        };
-        // Keys must never land on a dialog that came up since the last look;
-        // Herdr's prompt turns a blocked agent away on its own.
-        let now = self.current(agent).ok();
-        if now.is_some_and(|now| now.status == HerdrAgentStatus::Blocked) {
-            return Ok(());
-        }
-        for _ in 0..3 {
-            self.send_keys(agent, &held.clearing_keys())?;
-            // The agent redraws a moment after the keys land.
-            let mut after: Option<ClaudeInputBox> = None;
-            for _ in 0..5 {
-                sleep(120);
-                after = self.input_box(agent).ok().flatten();
-                if after.as_ref() != Some(&held) {
-                    break;
-                }
-            }
-            let Some(next) = after.filter(|next| !next.is_empty()) else {
+            Self::require_free(kind, &shown)?;
+            // A box that cannot be read is left as it is, as before.
+            let Some(held) = read(&shown).filter(|held| !held.is_empty()) else {
                 return Ok(());
             };
-            // Read without colours, a hint XFiles does not know looks typed;
-            // keys that change nothing found no text to clear. Rex's colours
-            // are newer to XFiles than Herdr's: the same holds there.
-            if agent.known_by_process() && next == held {
+            if kind == AgentKind::Claude {
+                // On a row under the box, that would take the keys.
+                shown = self.lead_back(agent, shown, ClaudeScreens::way_up)?;
+                if ClaudeScreens::way_up(&ClaudeInputBox::plain_text(&shown)).is_some() {
+                    break;
+                }
+            }
+            // Keys must never land on a dialog that came up since the last
+            // look; Herdr's prompt turns a blocked agent away on its own.
+            let now = self.current(agent).ok();
+            if now.is_some_and(|now| now.status == HerdrAgentStatus::Blocked) {
                 return Ok(());
             }
-            held = next;
+            let keys = if attempt > 0 && kind == AgentKind::Claude {
+                held.clearing_keys_again()
+            } else {
+                held.clearing_keys()
+            };
+            self.send_keys(agent, &keys)?;
+            let cleared = self.wait_for(agent, Duration::from_millis(600), true, |after| {
+                (read(after).as_ref() != Some(&held)).then(|| after.to_string())
+            })?;
+            match cleared {
+                Some(after) => shown = after,
+                // Read without colours, a hint XFiles does not know looks
+                // typed; keys that change nothing found no text to clear.
+                // Rex's colours are newer to XFiles than Herdr's: the same
+                // holds there.
+                None if agent.known_by_process() => return Ok(()),
+                None => {}
+            }
         }
         Err(AgentError::herdr(
             HerdrError::INPUT_NOT_EMPTY,
             "The agent's input box still holds text",
         ))
+    }
+
+    /// Fails while something else than the agent's box would take what is typed
+    /// on the screen `shown`: a dialog Herdr reads as idle, for its answer, or
+    /// what the desk left open and would not go.
+    fn require_free(kind: AgentKind, shown: &str) -> Result<()> {
+        let plain = ClaudeInputBox::plain_text(shown);
+        let covered = kind == AgentKind::Claude
+            && (ClaudeScreens::front(&plain).is_some() || ClaudeScreens::shows_agent(&plain));
+        if covered || AgentScreens::idle_dialog(kind, &plain).is_some() {
+            return Err(AgentError::herdr(
+                HerdrError::AGENT_BLOCKED,
+                "The agent is waiting for an answer",
+            ));
+        }
+        Ok(())
     }
 
     /// Brings the agent's pane to the front before the terminal attaches.
@@ -731,6 +923,12 @@ impl AgentRemote {
     /// desk: Esc, and Ctrl+C for Grok Build, whose Esc never stops a turn and
     /// only shows "Press Ctrl+c to cancel the turn".
     ///
+    /// Claude Code's Esc does that only from the session's own box: it closes a
+    /// panel the desk left open, leaves the rows under the box, stops one of the
+    /// session's agents while that one is in view, and takes vim's keys from
+    /// INSERT to NORMAL. So the way leads there first. A question about a
+    /// switch, which Esc would answer, stays.
+    ///
     /// Grok's Ctrl+C does more than that, so its screen is read first. At
     /// rest it arms Grok's own exit, and a second press quits it: with
     /// nothing running no key goes. Over text left in Grok's box the first
@@ -739,6 +937,17 @@ impl AgentRemote {
     /// subagents run, Grok asks whether they stop too: that question is the
     /// person's to answer, as any dialog.
     pub fn stop(&self, agent: &HerdrAgent) -> Result<()> {
+        let _keys = self.keys_of(agent);
+        if agent.kind() == Some(AgentKind::Claude) {
+            let shown = self.look_again(agent)?;
+            let shown = self.lead_back(agent, shown, ClaudeScreens::way_to_stop)?;
+            if !ClaudeScreens::esc_stops(&ClaudeInputBox::plain_text(&shown)) {
+                return Err(AgentError::herdr(
+                    ClaudeLiveSwitch::MENU_MISSING,
+                    "Claude Code did not go back to the session",
+                ));
+            }
+        }
         if agent.kind() != Some(AgentKind::Grok) {
             return self.send_keys(agent, &["esc".to_string()]);
         }
@@ -793,36 +1002,26 @@ impl AgentRemote {
     /// Claude Code also sorted for a native card when it sorts cleanly: one
     /// read of the screen for both.
     pub fn dialog_read(&self, agent: &HerdrAgent) -> Result<AgentDialogRead> {
-        let shown = self.screen(agent)?;
-        let Some(kind) = agent.kind() else {
-            return Ok(AgentDialogRead {
-                text: AgentScreenText::dialog(&shown, 40),
-                layout: None,
-            });
-        };
-        Ok(AgentDialogRead {
-            text: AgentScreens::dialog(kind, &shown),
-            layout: if kind == AgentKind::Claude {
-                AgentDialogLayout::claude(&shown)
-            } else {
-                None
-            },
-        })
+        Ok(Self::dialog_on(agent.kind(), &self.screen(agent)?))
     }
 
+    /// The dialog on a screen, `shown` without its colours, of an agent that
+    /// waits at one.
+    pub(crate) fn dialog_on(kind: Option<AgentKind>, shown: &str) -> AgentDialogRead {
+        AgentDialogRead {
+            text: match kind {
+                Some(kind) => AgentScreens::dialog(kind, shown),
+                None => AgentScreenText::dialog(shown, 40),
+            },
+            layout: (kind == Some(AgentKind::Claude))
+                .then(|| AgentDialogLayout::claude(shown))
+                .flatten(),
+        }
+    }
+
+    /// The agent's screen, without its colours.
     pub fn screen(&self, agent: &HerdrAgent) -> Result<String> {
-        if agent.known_by_process() {
-            return self.read_screen(agent, false);
-        }
-        let read = self
-            .cli(agent)?
-            .read(agent.target(), HerdrReadSource::Visible, None, false);
-        let output = self.run(&read, 12)?;
-        // A read prints text; only an error is JSON.
-        if output.contains("\"error\"") {
-            HerdrReply::check(&output)?;
-        }
-        Ok(output)
+        self.read_screen(agent, false)
     }
 
     // ---- What a Codex command printed ----
@@ -1230,7 +1429,20 @@ impl AgentRemote {
         }
         let screens =
             HerdrReply::screen_bottoms(&self.run(&HerdrCLI::screen_bottoms(&idle, 24, true), 20)?);
-        let closing = AgentIdleTabs::closable(&idle, &logs, &screens, &claimed, now_seconds);
+        let mut closing = AgentIdleTabs::closable(&idle, &logs, &screens, &claimed, now_seconds);
+        if home.kind == AgentKind::Claude && !closing.is_empty() {
+            let current = |agent: &HerdrAgent| -> Option<String> {
+                let id = agent.session_id.as_deref()?.to_lowercase();
+                let others = AgentIdleTabs::without(&claimed, &id);
+                Some(AgentIdleTabs::current(logs.get(&id)?, &others, false).id)
+            };
+            let ids: Vec<String> = closing.iter().filter_map(current).collect();
+            let told = self.run(&AgentIdleTabs::scheduled_command(home, &ids), 20)?;
+            let Some(scheduled) = AgentIdleTabs::parse_scheduled(&told, now_ms) else {
+                return Ok(Vec::new());
+            };
+            closing.retain(|agent| current(agent).is_some_and(|id| !scheduled.contains(&id)));
+        }
         if closing.is_empty() {
             return Ok(Vec::new());
         }
@@ -1745,8 +1957,11 @@ impl AgentRemote {
         self.r#type(agent, "/exit")?;
         let mut shell = false;
         let mut finished = false;
-        for _ in 0..40 {
+        for attempt in 1..=40 {
             sleep(250);
+            if attempt % 4 == 0 && self.stays(agent) {
+                return Err(ClaudeLiveSwitch::busy());
+            }
             let Ok(output) = self.run(&runtime.get(&agent.pane_id), 12) else {
                 continue;
             };
@@ -1774,6 +1989,7 @@ impl AgentRemote {
         }
         let folder = agent.cwd.as_deref().or(cwd);
         let Some(folder) = folder.filter(|_| finished) else {
+            self.leave_sessions(agent);
             return Err(AgentError::herdr(
                 ClaudeLiveSwitch::RESTART_FAILED,
                 format!(
@@ -1792,6 +2008,30 @@ impl AgentRemote {
             TerminalRuntime::Rex => {
                 self.start_in_rex(kind, folder, label, &name, arguments, Some(session_id))
             }
+        }
+    }
+
+    /// Whether Claude Code asked, on `/exit`, what becomes of its work in the
+    /// background ("Background work is running": shells, agents, jobs it is to
+    /// run later). It is told to go on then: that is the person's to decide.
+    pub(crate) fn stays(&self, agent: &HerdrAgent) -> bool {
+        let asks = ClaudeScreens::asks_before_exit;
+        self.screen(agent).is_ok_and(|shown| asks(&shown))
+            && self
+                .press_at(
+                    agent,
+                    ClaudeScreens::EXIT_QUESTION,
+                    &["esc".to_string()],
+                    asks,
+                )
+                .is_ok()
+    }
+
+    /// Leads Claude Code back from its list of all sessions, where `/exit` only
+    /// goes from one that runs on without its terminal.
+    pub(crate) fn leave_sessions(&self, agent: &HerdrAgent) {
+        if let Ok(shown) = self.ansi_screen(agent) {
+            let _ = self.to_own_box(agent, shown);
         }
     }
 

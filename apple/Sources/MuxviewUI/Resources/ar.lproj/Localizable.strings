@@ -5,7 +5,9 @@
 "agent_approvals" = "الموافقات";
 "agent_back" = "رجوع";
 "agent_background" = "في الخلفية";
+"agent_background_more_agents" = "وكلاء آخرون: %d";
 "agent_background_shells" = "أوامر الطرفية: %d";
+"agent_background_trouble" = "توقّف أو فشل جزء منه";
 "agent_bypass_needs_start" = "لا يفعّل Claude Code تجاوز الأذونات إلا عند بدء تشغيله، ولا يستطيع {app} معرفة المحادثة التي تعمل في هذه اللوحة. أعد تشغيله من الطرفية.";
 "agent_bypass_restart_body" = "لا يفعّل Claude Code تجاوز الأذونات إلا عند بدء تشغيله. سينهي {app} تشغيل Claude Code في هذه اللوحة على %1$@ ويشغّله مجددًا على هذه المحادثة:\n\n%2$@\n\nتستمر المحادثة كما هي.";
 "agent_bypass_restart_title" = "إعادة التشغيل مع تجاوز الأذونات؟";
@@ -201,8 +203,9 @@
 "agent_stop" = "إيقاف";
 "agent_subagent_description_footer" = "يخبر %@ متى يسلّم العمل إلى هذا الوكيل الفرعي.";
 "agent_subagents" = "الوكلاء الفرعيون";
+"agent_switch_after_answer" = "بعد الرد على Claude Code";
+"agent_switch_blocked" = "يطرح Claude Code عليك سؤالًا. أجب عنه أولًا، ثم حاول مجددًا.";
 "agent_switch_box_not_empty" = "يحتوي مربع الإدخال في Claude Code على نص، لذا لم يتغير شيء. امسحه في الطرفية ثم حاول مجددًا.";
-"agent_switch_idle_only" = "عندما ينتظر Claude Code";
 "agent_switch_no_choice" = "لا تحتوي قائمة Claude Code على «%@»، لذا لم يتغير شيء.";
 "agent_switch_no_menu" = "لم يعرض Claude Code قائمته، لذا لم يتغير شيء. حاول مجددًا، أو غيّره من الطرفية.";
 "agent_switch_saves_continue" = "متابعة";
@@ -218,6 +221,7 @@
 "agent_terminal_attach_hint" = "يُرفع إلى الخادم ويُدرج المسار";
 "agent_terminal_attach_paste" = "لصق من الحافظة";
 "agent_terminal_attach_photos" = "مكتبة الصور";
+"agent_terminal_blank" = "الطرفية فارغة.";
 "agent_terminal_paste_busy" = "جارٍ لصق ملف بالفعل.";
 "agent_terminal_paste_failed" = "تعذر لصق ذلك الملف.";
 "agent_terminal_paste_not_connected" = "اتصل أولاً ثم الصق الملفات.";
@@ -230,6 +234,8 @@
 "agent_transcript_earlier_failed" = "تعذّر تحميل الرسائل السابقة. اضغط للمحاولة مجددًا.";
 "agent_transcript_loading_earlier" = "جارٍ تحميل الرسائل السابقة…";
 "agent_transcript_you" = "أنت";
+"agent_ultracode" = "Ultracode";
+"agent_ultracode_detail" = "يخطّط لسير عمل ديناميكي لكل مهمة كبيرة. يستهلك رموزًا (tokens) أكثر.";
 "agent_unset_detail" = "يستخدم %@ إعداده الافتراضي.";
 "agent_untitled" = "جلسة بلا عنوان";
 "agent_use_recycle_bin" = "استخدام سلة المحذوفات";

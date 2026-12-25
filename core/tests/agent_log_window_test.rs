@@ -807,6 +807,50 @@ fn the_script_run_by_the_shell_reads_whole_lines() {
     assert_eq!(shown(0, whole), pages.concat());
 }
 
+/// Whether Ultracode is on can be many megabytes back, where the log last
+/// said it: only that word is sent, not the lines around it. Words in a
+/// message, which the log escapes, say nothing.
+#[test]
+fn the_last_word_on_ultracode_is_found_before_what_was_read() {
+    let dir = TempDir::new("xf ultra's log");
+    let path = dir.path().join("a log.jsonl");
+    let path_text = format!("{}/a log.jsonl", dir.text());
+    let run = |lines: &[String]| {
+        let mut shell = Command::new("/bin/sh");
+        let output = shell.arg("-c").arg(lines.join("\n")).output();
+        let output = output.expect("a shell").stdout;
+        assert!(output.len() < 200, "more than the word came back");
+        output
+    };
+    let said = |word: &str| {
+        format!(r#"{{"type":"attachment","attachment":{{"type":"{word}"}},"uuid":"u1"}}"#)
+    };
+    let (on, off) = (said("ultra_effort_enter"), said("ultra_effort_exit"));
+    let quoted = user(r#"What does {\"attachment\":{\"type\":\"ultra_effort_enter\"}} mean?"#);
+    let filler = log(1..=40);
+    let find = |before: &str, after: &str| {
+        std::fs::write(&path, format!("{before}\n{after}")).expect("the log");
+        let from = before.len() as i64 + 1;
+        let script = AgentLogRange::ultracode_script(&path_text, from);
+        AgentLogRange::parse_ultracode(&run(&script))
+    };
+    assert_eq!(
+        Some(true),
+        find(&format!("{filler}{on}\n{filler}"), &filler)
+    );
+    assert_eq!(
+        Some(false),
+        find(&format!("{on}\n{off}\n{filler}"), &filler)
+    );
+    assert_eq!(Some(true), find(&format!("{off}\n{filler}{on}"), &quoted));
+    // Not there, or only in what the client has read.
+    assert_eq!(None, find(&format!("{filler}{quoted}"), &on));
+    assert_eq!(None, find("", ""));
+    std::fs::remove_file(&path).expect("the log");
+    let gone = AgentLogRange::ultracode_script(&path_text, 1000);
+    assert_eq!(None, AgentLogRange::parse_ultracode(&run(&gone)));
+}
+
 // ---- gzip ----
 
 #[test]

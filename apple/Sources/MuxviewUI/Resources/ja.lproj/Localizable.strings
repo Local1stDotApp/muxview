@@ -5,7 +5,9 @@
 "agent_approvals" = "承認";
 "agent_back" = "戻る";
 "agent_background" = "バックグラウンド";
+"agent_background_more_agents" = "ほかのエージェント：%d";
 "agent_background_shells" = "シェルコマンド：%d";
+"agent_background_trouble" = "停止したか、一部が失敗しました";
 "agent_bypass_needs_start" = "Claude Code が「権限確認をスキップ」を有効にできるのは起動時だけで、{app} にはこのペインの会話がわかりません。ターミナルから再起動してください。";
 "agent_bypass_restart_body" = "Claude Code が「権限確認をスキップ」を有効にできるのは起動時だけです。{app} は %1$@ のこのペインで Claude Code を終了し、この会話で再起動します：\n\n%2$@\n\n会話はそのまま続きます。";
 "agent_bypass_restart_title" = "「権限確認をスキップ」で再起動しますか？";
@@ -201,8 +203,9 @@
 "agent_stop" = "停止";
 "agent_subagent_description_footer" = "このサブエージェントに作業を任せる場面を %@ に伝えます。";
 "agent_subagents" = "サブエージェント";
+"agent_switch_after_answer" = "Claude Code に回答したあと";
+"agent_switch_blocked" = "Claude Code が質問しています。先に回答してから、もう一度試してください。";
 "agent_switch_box_not_empty" = "Claude Code の入力欄にテキストがあるため、何も変更していません。ターミナルで消してから、もう一度試してください。";
-"agent_switch_idle_only" = "Claude Code が待機中のとき";
 "agent_switch_no_choice" = "Claude Code のメニューに「%@」がないため、何も変更していません。";
 "agent_switch_no_menu" = "Claude Code がメニューを表示しなかったため、何も変更していません。もう一度試すか、ターミナルで変更してください。";
 "agent_switch_saves_continue" = "続ける";
@@ -218,6 +221,7 @@
 "agent_terminal_attach_hint" = "サーバーにアップロードしてパスを挿入します";
 "agent_terminal_attach_paste" = "クリップボードからペースト";
 "agent_terminal_attach_photos" = "写真ライブラリ";
+"agent_terminal_blank" = "ターミナルには何も表示されていません。";
 "agent_terminal_paste_busy" = "すでにファイルをペースト中です。";
 "agent_terminal_paste_failed" = "そのファイルをペーストできませんでした。";
 "agent_terminal_paste_not_connected" = "先に接続してからファイルをペーストしてください。";
@@ -230,6 +234,8 @@
 "agent_transcript_earlier_failed" = "以前のメッセージを読み込めませんでした。タップして再試行。";
 "agent_transcript_loading_earlier" = "以前のメッセージを読み込み中…";
 "agent_transcript_you" = "あなた";
+"agent_ultracode" = "Ultracode";
+"agent_ultracode_detail" = "まとまった作業ごとに動的ワークフローを計画します。トークンの使用量が増えます。";
 "agent_unset_detail" = "%@ 自身のデフォルトを使います。";
 "agent_untitled" = "無題のセッション";
 "agent_use_recycle_bin" = "ゴミ箱を使う";

@@ -20,7 +20,8 @@ use crate::lark::content;
 use crate::state::{HistoryPage, TurnView};
 use crate::transcript::{ADVISOR_DECLINED, Entry, EntryKind, time};
 use muxview_core::{
-    ClaudeScreensStep, SessionTranscriptAgent, SessionTranscriptScanner, TranscriptFold,
+    ClaudeScreensBackground, ClaudeScreensStep, ClaudeScreensWorkflowState, SessionTranscriptAgent,
+    SessionTranscriptScanner, TranscriptFold,
 };
 
 /// What the core names a call to Claude Code's web-fetch agent.
@@ -87,6 +88,52 @@ pub fn step_tail(step: &ClaudeScreensStep) -> Vec<Value> {
             .map(|line| format!("<font color='grey'>{}</font>", escape(line))),
     );
     vec![content::markdown(&lines.join("\n"))]
+}
+
+/// What runs in the background, as Claude Code lists it under its input box,
+/// for the foot of a turn's card, under the working line: an agent with what
+/// it is doing, a workflow with its bar and how far it has got. The mark
+/// before a workflow takes the terminal's colour once it has ended or
+/// something in it failed; a sign after it says so without the colour. The
+/// bar has half the terminal's cells, to leave a phone room for the rest.
+pub fn background_tail(work: &ClaudeScreensBackground) -> Vec<Value> {
+    let colored = |color: &str, text: &str| match text {
+        "" => String::new(),
+        text => format!("<font color='{color}'>{}</font>", escape(text)),
+    };
+    let joined = |parts: &[&str], by: &str| {
+        let said: Vec<&str> = parts.iter().copied().filter(|p| !p.is_empty()).collect();
+        said.join(by)
+    };
+    let mut rows: Vec<String> = Vec::new();
+    for agent in &work.agents {
+        let said = joined(&[&agent.name, &agent.activity, &agent.stats], " · ");
+        rows.push(colored("grey", &format!("◯ {said}")));
+    }
+    if work.more_agents > 0 {
+        rows.push(colored("grey", &format!("↓ {} more", work.more_agents)));
+    }
+    for workflow in &work.workflows {
+        let (color, sign) = match workflow.state {
+            ClaudeScreensWorkflowState::Running => ("grey", ""),
+            ClaudeScreensWorkflowState::Completed => ("green", "✓"),
+            ClaudeScreensWorkflowState::Failed => ("red", "!"),
+        };
+        let done = (workflow.percent.clamp(0, 100) / 10) as usize;
+        let bar = "▰".repeat(done) + &colored("grey", &"▱".repeat(10 - done));
+        let row = [
+            &colored(color, "◯"),
+            &colored("grey", &workflow.name),
+            &bar,
+            &colored("grey", &workflow.stats),
+            &colored(color, sign),
+        ];
+        rows.push(joined(&row.map(String::as_str), " "));
+    }
+    if rows.is_empty() {
+        return Vec::new();
+    }
+    vec![content::markdown(&rows.join("\n"))]
 }
 
 /// Whether the step the screen shows as under way is the last call in the
@@ -739,14 +786,23 @@ fn tools_title(run: &[Entry]) -> String {
 }
 
 /// What a call's line shows of its input: all of it, on one line, but for
-/// what Claude Code's detailed view adds under a Fetch or an agent (its
-/// prompt), which shows whole below the line.
+/// what Claude Code's detailed view adds, a Fetch's or an agent's prompt, a
+/// workflow's script, a monitor's command, which shows whole below the line.
 fn title_input<'a>(name: &str, text: &'a str) -> &'a str {
-    if matches!(name, "WebFetch" | "Agent" | "Task") || name == WEB_FETCH_NAME {
-        text.lines().next().unwrap_or("")
-    } else {
-        text
+    match name {
+        "WebFetch" | "Agent" | "Task" | "Workflow" | "Monitor" | WEB_FETCH_NAME => {
+            text.lines().next().unwrap_or("")
+        }
+        _ => text,
     }
+}
+
+/// A call's input whole, when its line can't show it all (a script, a file
+/// written), to go under the line.
+fn long_input(text: &str) -> Option<String> {
+    let long = text.contains('\n')
+        || text.chars().count() > SessionTranscriptScanner::ONE_LINE_LIMIT as usize;
+    long.then(|| fenced(text))
 }
 
 /// Every call in a run: its input on a line, then its output.
@@ -762,13 +818,7 @@ fn tools_text(run: &[Entry]) -> String {
                     format!("{name}  {input}")
                 };
                 parts.push(format!("**{}**", escape(&call)));
-                // A long input (a script, a file written) shows whole below.
-                if entry.text.contains('\n')
-                    || entry.text.chars().count()
-                        > SessionTranscriptScanner::ONE_LINE_LIMIT as usize
-                {
-                    parts.push(fenced(&entry.text));
-                }
+                parts.extend(long_input(&entry.text));
             }
             EntryKind::ToolResult { failed } => {
                 let label = if *failed { "Failed:\n" } else { "" };
@@ -794,6 +844,8 @@ pub fn turn_markdown(run: &[Entry]) -> String {
                 let (result, next) = result_at(run, &pairs, index);
                 let (line, whole) = row_markdown(&run[index], result, false);
                 parts.push(line);
+                // A post has no line to tap: what opens in a card is here.
+                parts.extend(long_input(&run[index].text));
                 parts.extend(whole.map(|whole| fenced(&whole)));
                 index = next;
                 continue;
@@ -1712,6 +1764,7 @@ fn cut_line(line: &str, limit: usize) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use muxview_core::{ClaudeScreensBackgroundAgent, ClaudeScreensBackgroundWorkflow};
     use serde_json::json;
 
     fn entry(kind: EntryKind, text: &str) -> Entry {
@@ -2501,6 +2554,81 @@ mod tests {
         assert_eq!(plain[0]["tag"], "markdown");
     }
 
+    /// What runs in the background stands at the card's foot as Claude Code
+    /// lists it under its box: agents, how many it keeps out of sight, then
+    /// workflows, each with its bar.
+    #[test]
+    fn background_work_shows_as_the_terminal_lists_it() {
+        let agent = |name: &str, activity: &str, stats: &str| ClaudeScreensBackgroundAgent {
+            name: name.into(),
+            activity: activity.into(),
+            stats: stats.into(),
+        };
+        let workflow = |name: &str, state, percent, stats: &str| ClaudeScreensBackgroundWorkflow {
+            name: name.into(),
+            state,
+            percent,
+            stats: stats.into(),
+        };
+        let tail = background_tail(&ClaudeScreensBackground {
+            shells: 1,
+            more_shells: 0,
+            agents: vec![
+                agent("general-purpose", "Check the docs", "6s · ↓ 1.2k tokens"),
+                agent("code-review", "", "4s"),
+            ],
+            more_agents: 5,
+            workflows: vec![
+                workflow(
+                    "audit_notes",
+                    ClaudeScreensWorkflowState::Running,
+                    85,
+                    "8/9 · 49m06s · ↓ 2.2m tokens",
+                ),
+                workflow(
+                    "recipe-check",
+                    ClaudeScreensWorkflowState::Completed,
+                    100,
+                    "4/4 · 9s",
+                ),
+                workflow(
+                    "tile-map",
+                    ClaudeScreensWorkflowState::Failed,
+                    50,
+                    "2/4 · 8s",
+                ),
+                // A narrow terminal leaves no room for the numbers.
+                workflow("garden-plan", ClaudeScreensWorkflowState::Running, 0, ""),
+            ],
+        });
+        assert_eq!(tail.len(), 1, "one element, however many rows");
+        let rows: Vec<&str> = tail[0]["content"].as_str().unwrap().lines().collect();
+        assert_eq!(
+            rows,
+            [
+                "<font color='grey'>◯ general-purpose · Check the docs · 6s · ↓ 1.2k tokens</font>",
+                "<font color='grey'>◯ code-review · 4s</font>",
+                "<font color='grey'>↓ 5 more</font>",
+                "<font color='grey'>◯</font> <font color='grey'>audit\\_notes</font> \
+                 ▰▰▰▰▰▰▰▰<font color='grey'>▱▱</font> \
+                 <font color='grey'>8/9 · 49m06s · ↓ 2.2m tokens</font>",
+                "<font color='green'>◯</font> <font color='grey'>recipe-check</font> \
+                 ▰▰▰▰▰▰▰▰▰▰ <font color='grey'>4/4 · 9s</font> <font color='green'>✓</font>",
+                "<font color='red'>◯</font> <font color='grey'>tile-map</font> \
+                 ▰▰▰▰▰<font color='grey'>▱▱▱▱▱</font> <font color='grey'>2/4 · 8s</font> \
+                 <font color='red'>!</font>",
+                "<font color='grey'>◯</font> <font color='grey'>garden-plan</font> \
+                 <font color='grey'>▱▱▱▱▱▱▱▱▱▱</font>",
+            ]
+        );
+        // Claude Code only counts shell commands, and lists none.
+        let shells = ClaudeScreensBackground {
+            shells: 2,
+            ..ClaudeScreensBackground::NONE
+        };
+        assert!(background_tail(&shells).is_empty());
+    }
+
     #[test]
     fn a_turn_keeps_its_thinking_text_and_tool_output() {
         let run = vec![
@@ -2940,6 +3068,106 @@ mod tests {
         assert_eq!(
             turn_card("r", 1, &run, Vec::new(), gone, &running()),
             turn_card("r", 1, &run, Vec::new(), TurnView::Main, &running())
+        );
+    }
+
+    /// A workflow as the core reads its call: what it does, then the script
+    /// Claude Code wrote for it, `lines` long.
+    fn workflow(lines: usize) -> Entry {
+        let script: Vec<String> = (0..lines)
+            .map(|n| format!("await agent(`Check recipe {n}`, {{ label: \"recipe-{n}\" }})"))
+            .collect();
+        tool(
+            "Workflow",
+            &format!("Draft the release notes\n\nScript:\n{}", script.join("\n")),
+        )
+    }
+
+    /// A workflow's line is what it does, as the terminal draws it, over
+    /// what became of the call. Its script runs to hundreds of lines and is
+    /// not in the card: a tap on the line pages through all of it.
+    #[test]
+    fn a_workflows_script_opens_behind_its_line() {
+        let run = vec![
+            entry(EntryKind::Assistant, "Starting it."),
+            workflow(600),
+            ok("Running in background"),
+            entry(EntryKind::Assistant, "It checks every recipe."),
+            entry(
+                EntryKind::Turn { at_millis: None },
+                "Waiting for 1 dynamic workflow to finish",
+            ),
+        ];
+        let card = turn_card("r", 7, &run, Vec::new(), TurnView::Main, &Progress::Ended);
+        assert_eq!(
+            texts(&card),
+            [
+                "Starting it.",
+                "<font color='green'>●</font> **Workflow**(Draft the release notes)\n\
+                 <font color='grey'>⎿ Running in background</font>",
+                "It checks every recipe.",
+                // It is not done: the line says what it waits for, no time.
+                "<font color='grey'>✻ Waiting for 1 dynamic workflow to finish</font>",
+            ]
+        );
+        assert!(!card.to_string().contains("await agent"));
+
+        let taps = taps(card["body"]["elements"].as_array().unwrap());
+        assert_eq!(taps.len(), 1);
+        let pages = opened_pages(&run, &taps[0]);
+        assert!(pages.len() > 1);
+        let all: String = pages.iter().map(Value::to_string).collect();
+        assert_eq!(all.matches("await agent(").count(), 600, "every line, once");
+        assert!(all.contains("Check recipe 599"));
+        for page in &pages {
+            let shown = texts(page);
+            assert!(
+                shown.first().is_some_and(|text| text == "Starting it.")
+                    && shown
+                        .last()
+                        .is_some_and(|text| text.contains("Waiting for 1")),
+                "the turn stays around the open script"
+            );
+        }
+
+        // A post has nothing to tap, so the script is in it.
+        let post = turn_markdown(&run);
+        assert!(post.contains("**Workflow**(Draft the release notes)"));
+        assert_eq!(post.matches("await agent(").count(), 600);
+    }
+
+    /// The step on the screen is the workflow the log just wrote, so the
+    /// card shows it once.
+    #[test]
+    fn a_workflow_on_the_screen_is_found_in_the_log_by_what_it_does() {
+        let logged = vec![workflow(3)];
+        let starting = step("Workflow(Draft the release notes)", &[]);
+        assert!(is_last_call(&logged, None, &starting));
+        let other = step("Workflow(Check the recipes)", &[]);
+        assert!(!is_last_call(&logged, None, &other));
+    }
+
+    /// A monitor's line is what it watches, as the terminal draws it; the
+    /// command it runs opens under it.
+    #[test]
+    fn a_monitors_command_opens_behind_its_line() {
+        let run = vec![
+            tool("Monitor", "Watch the build log\ntail -f build.log"),
+            ok("Monitor started (task b1, expires in 1m unless the source ends first)."),
+        ];
+        let card = turn_card("r", 7, &run, Vec::new(), TurnView::Main, &Progress::Ended);
+        assert_eq!(
+            texts(&card),
+            [
+                "<font color='green'>●</font> **Monitor**(Watch the build log)\n\
+              <font color='grey'>⎿ Monitor started (task b1, expires in 1m unless the source ends first).</font>"
+            ]
+        );
+        let tap = &taps(card["body"]["elements"].as_array().unwrap())[0];
+        assert!(
+            opened_pages(&run, tap)[0]
+                .to_string()
+                .contains("tail -f build.log")
         );
     }
 

@@ -6,7 +6,9 @@
     <string name="agent_approvals">الموافقات</string>
     <string name="agent_back">رجوع</string>
     <string name="agent_background">في الخلفية</string>
+    <string name="agent_background_more_agents">وكلاء آخرون: %d</string>
     <string name="agent_background_shells">أوامر الطرفية: %d</string>
+    <string name="agent_background_trouble">توقّف أو فشل جزء منه</string>
     <string name="agent_bypass_needs_start">لا يفعّل Claude Code تجاوز الأذونات إلا عند بدء تشغيله، ولا يستطيع {app} معرفة المحادثة التي تعمل في هذه اللوحة. أعد تشغيله من الطرفية.</string>
     <string name="agent_bypass_restart_body">لا يفعّل Claude Code تجاوز الأذونات إلا عند بدء تشغيله. سينهي {app} تشغيل Claude Code في هذه اللوحة على %1$s ويشغّله مجددًا على هذه المحادثة:\n\n%2$s\n\nتستمر المحادثة كما هي.</string>
     <string name="agent_bypass_restart_title">إعادة التشغيل مع تجاوز الأذونات؟</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">إيقاف</string>
     <string name="agent_subagent_description_footer">يخبر %s متى يسلّم العمل إلى هذا الوكيل الفرعي.</string>
     <string name="agent_subagents">الوكلاء الفرعيون</string>
+    <string name="agent_switch_after_answer">بعد الرد على Claude Code</string>
+    <string name="agent_switch_blocked">يطرح Claude Code عليك سؤالًا. أجب عنه أولًا، ثم حاول مجددًا.</string>
     <string name="agent_switch_box_not_empty">يحتوي مربع الإدخال في Claude Code على نص، لذا لم يتغير شيء. امسحه في الطرفية ثم حاول مجددًا.</string>
-    <string name="agent_switch_idle_only">عندما ينتظر Claude Code</string>
     <string name="agent_switch_no_choice">لا تحتوي قائمة Claude Code على «%s»، لذا لم يتغير شيء.</string>
     <string name="agent_switch_no_menu">لم يعرض Claude Code قائمته، لذا لم يتغير شيء. حاول مجددًا، أو غيّره من الطرفية.</string>
     <string name="agent_switch_saves_continue">متابعة</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">يُرفع إلى الخادم ويُدرج المسار</string>
     <string name="agent_terminal_attach_paste">لصق من الحافظة</string>
     <string name="agent_terminal_attach_photos">مكتبة الصور</string>
+    <string name="agent_terminal_blank">الطرفية فارغة.</string>
     <string name="agent_terminal_paste_busy">جارٍ لصق ملف بالفعل.</string>
     <string name="agent_terminal_paste_failed">تعذر لصق ذلك الملف.</string>
     <string name="agent_terminal_paste_not_connected">اتصل أولاً ثم الصق الملفات.</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">تعذّر تحميل الرسائل السابقة. اضغط للمحاولة مجددًا.</string>
     <string name="agent_transcript_loading_earlier">جارٍ تحميل الرسائل السابقة…</string>
     <string name="agent_transcript_you">أنت</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">يخطّط لسير عمل ديناميكي لكل مهمة كبيرة. يستهلك رموزًا (tokens) أكثر.</string>
     <string name="agent_unset_detail">يستخدم %s إعداده الافتراضي.</string>
     <string name="agent_untitled">جلسة بلا عنوان</string>
     <string name="agent_use_recycle_bin">استخدام سلة المحذوفات</string>

@@ -6,7 +6,9 @@
     <string name="agent_approvals">Aprobaciones</string>
     <string name="agent_back">Atrás</string>
     <string name="agent_background">En segundo plano</string>
+    <string name="agent_background_more_agents">Más agentes: %d</string>
     <string name="agent_background_shells">Comandos de shell: %d</string>
+    <string name="agent_background_trouble">Detenido, o falló una parte</string>
     <string name="agent_bypass_needs_start">Claude Code solo activa Omitir permisos al iniciarse, y {app} no sabe qué conversación se ejecuta en este panel. Reinícialo desde su terminal.</string>
     <string name="agent_bypass_restart_body">Claude Code solo activa Omitir permisos al iniciarse. {app} cierra Claude Code en este panel de %1$s y lo vuelve a iniciar en esta conversación:\n\n%2$s\n\nLa conversación continúa.</string>
     <string name="agent_bypass_restart_title">¿Reiniciar con Omitir permisos?</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">Detener</string>
     <string name="agent_subagent_description_footer">Indica a %s cuándo pasar trabajo a este subagente.</string>
     <string name="agent_subagents">Subagentes</string>
+    <string name="agent_switch_after_answer">Cuando respondas a Claude Code</string>
+    <string name="agent_switch_blocked">Claude Code te está preguntando algo. Respóndele primero y vuelve a intentarlo.</string>
     <string name="agent_switch_box_not_empty">El cuadro de entrada de Claude Code contiene texto, así que no se cambió nada. Bórralo en el terminal y vuelve a intentarlo.</string>
-    <string name="agent_switch_idle_only">Cuando Claude Code esté esperando</string>
     <string name="agent_switch_no_choice">El menú de Claude Code no tiene «%s», así que no se cambió nada.</string>
     <string name="agent_switch_no_menu">Claude Code no mostró su menú, así que no se cambió nada. Inténtalo de nuevo o cámbialo en su terminal.</string>
     <string name="agent_switch_saves_continue">Continuar</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">Se sube al servidor y se inserta la ruta</string>
     <string name="agent_terminal_attach_paste">Pegar del portapapeles</string>
     <string name="agent_terminal_attach_photos">Fototeca</string>
+    <string name="agent_terminal_blank">El terminal está en blanco.</string>
     <string name="agent_terminal_paste_busy">Ya se está pegando un archivo.</string>
     <string name="agent_terminal_paste_failed">No se pudo pegar ese archivo.</string>
     <string name="agent_terminal_paste_not_connected">Conéctate primero y luego pega archivos.</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">No se pudieron cargar los mensajes anteriores. Toca para reintentar.</string>
     <string name="agent_transcript_loading_earlier">Cargando mensajes anteriores…</string>
     <string name="agent_transcript_you">Tú</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">Planifica un flujo de trabajo dinámico para cada tarea importante. Usa más tokens.</string>
     <string name="agent_unset_detail">%s usa su propio valor predeterminado.</string>
     <string name="agent_untitled">Sesión sin título</string>
     <string name="agent_use_recycle_bin">Usar la papelera</string>

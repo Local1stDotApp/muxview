@@ -350,6 +350,48 @@ impl HerdrCLI {
         self.run(&arguments)
     }
 
+    /// The agent's screen as it draws it, with `ansi` in its colours.
+    pub fn read_screen(&self, agent: &HerdrAgent, ansi: bool) -> String {
+        AgentShell::login(&[
+            HerdrCLI::NEEDS_HERDR.to_string(),
+            self.screen_line(agent, None, ansi),
+        ])
+    }
+
+    /// The shell line that prints the agent's screen, or the last `lines` of
+    /// it. Herdr's `visible` is what the desk looks at: once someone scrolled
+    /// the pane back, that is the history, without the box and the footer an
+    /// agent keeps at the bottom. `recent` ends at the bottom always.
+    fn screen_line(&self, agent: &HerdrAgent, lines: Option<i32>, ansi: bool) -> String {
+        let herdr = |arguments: &[&str]| {
+            let mut words = self.program();
+            words.extend(arguments.iter().map(|argument| argument.to_string()));
+            quoted(&words)
+        };
+        let read = |source: HerdrReadSource| {
+            let source = source.raw_value();
+            herdr(&["agent", "read", agent.target(), "--source", source])
+        };
+        let pane = herdr(&["pane", "get", &agent.pane_id]);
+        let visible = read(HerdrReadSource::Visible);
+        let recent = read(HerdrReadSource::Recent);
+        let last = lines.map_or_else(String::new, |lines| format!(" --lines {lines}"));
+        // As much as the pane shows, where the caller doesn't say.
+        let rows = if lines.is_some() {
+            last.clone()
+        } else {
+            r#" --lines "${xf_r%%[!0-9]*}""#.to_string()
+        };
+        let format = if ansi { " --format ansi" } else { "" };
+        [
+            format!("xf_p=$({pane} </dev/null 2>/dev/null); "),
+            r#"xf_r=${xf_p#*'"viewport_rows":'}; "#.to_string(),
+            r#"case $xf_p in *'"offset_from_bottom":'[1-9]*) "#.to_string(),
+            format!("{recent}{rows}{format};; *) {visible}{last}{format};; esac </dev/null 2>&1"),
+        ]
+        .concat()
+    }
+
     /// Brings the agent's pane to the front, so the terminal opens on it.
     pub fn focus(&self, target: &str) -> String {
         self.run(&["agent", "focus", target])
@@ -562,27 +604,11 @@ impl HerdrCLI {
                     .as_deref()
                     .unwrap_or(HerdrCLI::HERDR_DEFAULT_SESSION),
             );
-            let mut words = cli.program();
-            words.extend(
-                [
-                    "agent",
-                    "read",
-                    agent.target(),
-                    "--source",
-                    "visible",
-                    "--lines",
-                ]
-                .map(str::to_string),
-            );
-            words.push(lines.to_string());
-            if ansi {
-                words.extend(["--format".to_string(), "ansi".to_string()]);
-            }
             // An ANSI read ends without a line break; the next marker needs
             // its own line.
             script.push(format!(
-                "{marker}{} </dev/null 2>&1{}",
-                quoted(&words),
+                "{marker}{}{}",
+                cli.screen_line(agent, Some(lines), ansi),
                 if ansi { "; echo" } else { "" }
             ));
         }
@@ -903,14 +929,13 @@ impl HerdrReply {
         let close = |current: &Option<String>,
                      text: &mut Vec<&str>,
                      screens: &mut IndexMap<String, String>| {
-            if let Some(id) = current
-                && !text
-                    .iter()
-                    .any(|line| line.starts_with("{\"") && line.contains("\"error\""))
-            {
-                screens.insert(id.clone(), text.join("\n"));
-            }
+            let shown = text.join("\n");
             text.clear();
+            if let Some(id) = current
+                && HerdrReply::failed_read(&shown).is_none()
+            {
+                screens.insert(id.clone(), shown);
+            }
         };
         for raw in AgentText::lines(output, false) {
             if let Some(id) = raw.strip_prefix("xf-screen ") {
@@ -983,6 +1008,36 @@ impl HerdrReply {
     /// Fails when the reply is an error; otherwise the command went through.
     pub fn check(output: &str) -> Result<()> {
         HerdrReply::json_object(output).map(|_| ())
+    }
+
+    /// The screen a `read` printed. One that failed prints Herdr's error in
+    /// its place, which fails here.
+    pub fn screen(output: String) -> Result<String> {
+        if let Some(error) = HerdrReply::failed_read(&output) {
+            HerdrReply::check(error)?;
+        }
+        if output.trim() == HerdrCLI::NOT_INSTALLED_MARKER {
+            HerdrReply::check(&output)?;
+        }
+        Ok(output)
+    }
+
+    /// The error a failed `read` ends on, a JSON object on a line of its own
+    /// (a login shell may print a banner over it). Looking for `"error"`
+    /// anywhere takes a screen for a failure as soon as an agent shows a line
+    /// of code with that word in it.
+    pub(crate) fn failed_read(output: &str) -> Option<&str> {
+        let last = AgentText::lines(output, true)
+            .into_iter()
+            .rev()
+            .map(AgentText::trim_spaces)
+            .find(|line| !line.is_empty())?;
+        let reply = parse_object(last)?;
+        reply
+            .get("error")
+            .and_then(Json::as_object)
+            .is_some()
+            .then_some(last)
     }
 
     pub fn integration_state(output: &str, kind: AgentKind) -> Option<HerdrIntegrationState> {
@@ -1095,17 +1150,48 @@ impl AgentScreenText {
             .into_iter()
             .map(|line| line.trim_end_matches(AgentText::is_whitespace))
             .collect();
-        while lines.last().is_some_and(|line| line.is_empty()) {
+        if let Some((_, under)) = ClaudeBoxEdges::covered(&lines) {
+            lines.truncate(under);
+        }
+        // Under a dialog Claude Code leaves its box's top edge when that has
+        // the session's name in it.
+        let is_named_edge =
+            |line: &str| AgentScreenText::is_edge_line(line) && !AgentScreenText::is_rule(line);
+        while lines
+            .last()
+            .is_some_and(|line| line.is_empty() || is_named_edge(line))
+        {
             lines.pop();
         }
+        // Claude Code's own panels ("Switch model?") have an edge of theirs.
+        let at_edge = |line: &&str| {
+            AgentScreenText::is_rule(line) && !line.starts_with(' ') || is_panel_edge(line)
+        };
+        // Where edges start at the left, a rule that is set in is part of what
+        // is asked about: a plan's, or a comment in a file to write, wrapped so
+        // that a line is nothing else.
+        let has_edge = lines.iter().any(at_edge);
+        let is_top = |line: &str| at_edge(&line) || !has_edge && AgentScreenText::is_rule(line);
         // Indices are signed: -1 is "no rule".
         let last_rule = |lines: &[&str]| -> isize {
             lines
                 .iter()
-                .rposition(|line| AgentScreenText::is_rule(line))
+                .rposition(|line| is_top(line))
                 .map_or(-1, |at| at as isize)
         };
         let mut rule = last_rule(&lines);
+        // A plan's approval has a rule of its own between the plan and the
+        // question about it, next after the plan's dashed end: plain as every
+        // edge where Claude Code draws without the terminal's alternate screen.
+        // In a low window the edge over the plan is out of sight.
+        if rule > 0 {
+            let at = rule as usize;
+            let above = lines[..at].iter().rfind(|line| !line.is_empty());
+            if above.is_some_and(|line| line.trim_start().starts_with("╌╌╌")) {
+                lines.remove(at);
+                rule = last_rule(&lines[..at]);
+            }
+        }
         while rule >= 0 {
             let Some(next) = lines[rule as usize + 1..]
                 .iter()
@@ -1141,12 +1227,24 @@ impl AgentScreenText {
         }
         let mut after_rule = false;
         if rule >= 0 && (rule as usize) + 1 < lines.len() {
-            after_rule = AgentScreenText::is_rule(lines[rule as usize]);
+            after_rule = is_top(lines[rule as usize]);
             lines.drain(..=rule as usize);
         }
         AgentScreenTextDialogRegion {
-            lines: lines.into_iter().map(str::to_string).collect(),
+            lines: lines.into_iter().map(Self::with_mark_near).collect(),
             after_rule,
+        }
+    }
+
+    /// A line without the gap before the `↓` that a text with more of it out of
+    /// sight has at the terminal's right edge, as a phone would wrap it.
+    fn with_mark_near(line: &str) -> String {
+        let marked = line
+            .strip_suffix(['↑', '↓'])
+            .filter(|words| words.ends_with("  "));
+        match marked {
+            Some(words) => format!("{}  {}", words.trim_end(), &line[words.len()..]),
+            None => line.to_string(),
         }
     }
 
@@ -1164,6 +1262,22 @@ impl AgentScreenText {
     /// A full-width rule (`────`), as opposed to a dashed separator.
     pub fn is_rule_line(line: &str) -> bool {
         AgentScreenText::is_rule(line)
+    }
+
+    /// An edge of Claude Code's input box, from the first column on: a rule,
+    /// or one with words set into it (see `ClaudeBoxEdges`).
+    pub fn is_edge_line(line: &str) -> bool {
+        let line = line.trim_end();
+        let words = line.trim_matches('─');
+        if words.is_empty() {
+            return AgentScreenText::is_rule(line);
+        }
+        line.ends_with('─')
+            && words.starts_with(' ')
+            && words.ends_with(' ')
+            && !line.starts_with("  ")
+            && !words.trim().is_empty()
+            && ClaudeScreens::display_width(line) >= 20
     }
 
     /// A separator line of any kind: a rule or dashes.
@@ -1188,10 +1302,25 @@ impl AgentScreenText {
         lines[lines.len().saturating_sub(count)..].join("\n")
     }
 
+    /// The line a dialog's numbered choices start at: the last "1." down to
+    /// the marked choice, for what is asked about may be numbered as well (a
+    /// workflow's phases, a plan's steps). None when that line is out of sight.
+    fn first_choice(lines: &[&str]) -> Option<usize> {
+        let marked = lines
+            .iter()
+            .rposition(|line| AgentScreenText::marked_number(line).is_some());
+        let until = marked.map_or(lines.len(), |marked| marked + 1);
+        lines[..until]
+            .iter()
+            .rposition(|line| AgentScreenText::choice_number(line) == Some(1))
+    }
+
     /// Digits the dialog offers as numbered choices (`❯ 1. Yes`, `2. No`).
     pub fn choice_keys(dialog: &str) -> Vec<String> {
         let mut keys: Vec<String> = Vec::new();
-        for raw in AgentText::lines(dialog, true) {
+        let lines = AgentText::lines(dialog, true);
+        let first = AgentScreenText::first_choice(&lines).unwrap_or(0);
+        for raw in &lines[first..] {
             let Some(number) = AgentScreenText::choice_number(raw) else {
                 continue;
             };
@@ -1209,13 +1338,19 @@ impl AgentScreenText {
     /// The numbered choice the dialog's marker is on (`› 2. No`); `None` when
     /// none is marked.
     pub fn marked_choice(dialog: &str) -> Option<i32> {
-        AgentText::lines(dialog, true).into_iter().find_map(|raw| {
-            let line = AgentText::trim_spaces(raw);
-            if !(line.starts_with('❯') || line.starts_with('›') || line.starts_with('>')) {
-                return None;
-            }
-            AgentScreenText::choice_number(raw)
-        })
+        let lines = AgentText::lines(dialog, true);
+        let first = AgentScreenText::first_choice(&lines).unwrap_or(0);
+        lines[first..]
+            .iter()
+            .find_map(|line| AgentScreenText::marked_number(line))
+    }
+
+    /// The number of a choice line the marker is on.
+    fn marked_number(line: &str) -> Option<i32> {
+        let marked = AgentText::trim_spaces(line).starts_with(['❯', '›', '>']);
+        marked
+            .then(|| AgentScreenText::choice_number(line))
+            .flatten()
     }
 
     /// The line a dialog opens on when it is taller than its card: where its
@@ -1228,10 +1363,7 @@ impl AgentScreenText {
     pub fn question_line(dialog: &str) -> Option<i32> {
         let lines: Vec<&str> = dialog.split('\n').collect();
         let blank = |index: usize| AgentText::trim_spaces(lines[index]).is_empty();
-        let numbered = lines
-            .iter()
-            .position(|line| AgentScreenText::choice_number(line) == Some(1));
-        let first = numbered.or_else(|| {
+        let first = AgentScreenText::first_choice(&lines).or_else(|| {
             let mut first = lines.iter().rposition(|line| {
                 let line = AgentText::trim_spaces(line);
                 line.starts_with("❯ ") || line.starts_with("› ")
@@ -1252,10 +1384,11 @@ impl AgentScreenText {
     }
 
     /// The number of a choice line (`❯ 2. No`, `  6. Chat about this`).
-    fn choice_number(raw: &str) -> Option<i32> {
+    pub(crate) fn choice_number(raw: &str) -> Option<i32> {
         let mut line = AgentText::trim_spaces(raw);
-        // Claude Code marks the selected choice with ❯, Codex with ›.
-        if let Some(marker) = line.chars().next().filter(|c| matches!(c, '❯' | '›' | '>')) {
+        // Claude Code marks the selected choice with ❯, Codex with ›; and in a
+        // low window the first and last in sight with where the list goes on.
+        if let Some(marker) = (line.chars().next()).filter(|c| "❯›>↑↓".contains(*c)) {
             line = AgentText::trim_spaces(&line[marker.len_utf8()..]);
         }
         let end = line
@@ -1273,7 +1406,8 @@ impl AgentScreenText {
     }
 
     fn is_separator(line: &str) -> bool {
-        let trimmed = AgentText::trim_spaces(line);
+        // With more out of sight it ends in a mark at the terminal's edge.
+        let trimmed = AgentText::trim_spaces(line).trim_end_matches(['↑', '↓', ' ']);
         trimmed.chars().count() >= 20
             && trimmed
                 .chars()

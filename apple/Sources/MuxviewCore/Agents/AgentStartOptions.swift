@@ -16,11 +16,24 @@ public struct AgentStartOptions: Codable, Equatable, Sendable {
     /// the command line it holds for that session only, unlike `/model`,
     /// which Claude Code also saves as the default for new sessions.
     public var model: String?
+    /// Claude Code starts with Ultracode on, at whatever effort. It holds for
+    /// the process, so a session continued without this has it off.
+    public var ultracode: Bool
 
-    public init(mode: String? = nil, effort: String? = nil, model: String? = nil) {
+    public init(mode: String? = nil, effort: String? = nil, model: String? = nil, ultracode: Bool = false) {
         self.mode = mode
         self.effort = effort
         self.model = model
+        self.ultracode = ultracode
+    }
+
+    /// Options kept by an older version have no `ultracode`.
+    public init(from decoder: Decoder) throws {
+        let kept = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try kept.decodeIfPresent(String.self, forKey: .mode)
+        effort = try kept.decodeIfPresent(String.self, forKey: .effort)
+        model = try kept.decodeIfPresent(String.self, forKey: .model)
+        ultracode = try kept.decodeIfPresent(Bool.self, forKey: .ultracode) ?? false
     }
 
     private static let constants = startConstants()

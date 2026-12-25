@@ -40,6 +40,12 @@ pub struct Config {
     /// (`claude --effort xhigh`).
     #[serde(default)]
     pub effort: Option<String>,
+    /// Ultracode on in each session, at whatever effort, given the same way
+    /// (`claude --settings '{"ultracode":true}'`). Claude Code keeps it for
+    /// the running process only, so a session resumed without it would have
+    /// lost it. False, like unset: Claude Code's settings decide.
+    #[serde(default)]
+    pub ultracode: bool,
 }
 
 impl Config {
@@ -49,6 +55,7 @@ impl Config {
             mode: None,
             effort: self.effort.clone(),
             model: self.model.clone(),
+            ultracode: self.ultracode,
         }
     }
 }
@@ -184,17 +191,37 @@ mod tests {
     }
 
     #[test]
-    fn model_and_effort_go_on_claudes_command_line() {
+    fn model_effort_and_ultracode_go_on_claudes_command_line() {
         let config: Config = toml::from_str(
-            "app_id = \"cli_1\"\napp_secret = \"s\"\nmodel = \"opus\"\neffort = \"xhigh\"",
+            "app_id = \"cli_1\"\napp_secret = \"s\"\n\
+             model = \"opus\"\neffort = \"xhigh\"\nultracode = true",
         )
         .unwrap();
         assert_eq!(
             config
                 .start()
                 .arguments(muxview_core::AgentKind::Claude, None),
-            ["--model", "opus", "--effort", "xhigh"]
+            [
+                "--model",
+                "opus",
+                "--effort",
+                "xhigh",
+                "--settings",
+                r#"{"ultracode":true}"#
+            ]
         );
+    }
+
+    #[test]
+    fn ultracode_is_true_or_false() {
+        let with = |value: &str| {
+            toml::from_str::<Config>(&format!(
+                "app_id = \"cli_1\"\napp_secret = \"s\"\nultracode = {value}"
+            ))
+        };
+        assert!(with("true").unwrap().start().ultracode);
+        assert_eq!(with("false").unwrap().start(), AgentStartOptions::default());
+        assert!(with("\"on\"").is_err());
     }
 
     #[test]

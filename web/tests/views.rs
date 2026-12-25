@@ -3,13 +3,16 @@
 
 use muxview_core::json::Json;
 use muxview_core::{
-    AgentCommandOutput, AgentConversation, AgentDialogLayout, AgentDialogLayoutChoice,
-    AgentDialogLayoutCodeLine, AgentDialogLayoutPart, AgentKind, AgentRestingScreen, AgentRuns,
-    HerdrAgent, HerdrAgentStatus, SessionTranscriptAgent, SessionTranscriptEntry,
-    SessionTranscriptEntryKind as Kind, SessionTranscriptEntryReply,
+    AgentCommandOutput, AgentConversation, AgentConversationBackground, AgentDialogLayout,
+    AgentDialogLayoutChoice, AgentDialogLayoutCodeLine, AgentDialogLayoutPart, AgentKind,
+    AgentRestingScreen, AgentRuns, ClaudeScreensBackgroundAgent, ClaudeScreensBackgroundWorkflow,
+    ClaudeScreensWorkflowState, HerdrAgent, HerdrAgentStatus, SessionTranscriptAgent,
+    SessionTranscriptEntry, SessionTranscriptEntryKind as Kind, SessionTranscriptEntryReply,
 };
-use muxview_web::streams::first_change;
-use muxview_web::views::{dialog_layout, items, live_row, other_agent, runs, session_runs};
+use muxview_web::streams::{background_payload, first_change};
+use muxview_web::views::{
+    dialog_layout, items, live_row, other_agent, runs, session_runs, unseen_dialog,
+};
 
 fn json(value: &Json) -> String {
     value.to_string()
@@ -217,10 +220,86 @@ fn what_a_session_runs_reaches_the_page_ready_to_show() {
         alias: Some("opus".into()),
         effort: None,
         plan: false,
+        ultracode: true,
     };
     assert_eq!(
-        r#"{"mode":"plan","model":"Opus 5.5","alias":"opus","effort":null,"plan":false}"#,
+        concat!(
+            r#"{"mode":"plan","model":"Opus 5.5","alias":"opus","effort":null,"#,
+            r#""plan":false,"ultracode":true}"#,
+        ),
         session_runs(AgentKind::Claude, &claude).to_string()
+    );
+}
+
+/// The block under the conversation: what a row doesn't say is null, and a
+/// workflow says how it stands and how far it has got.
+#[test]
+fn background_work_reaches_the_page_row_by_row() {
+    let agent = |name: &str, activity: &str, stats: &str| ClaudeScreensBackgroundAgent {
+        name: name.into(),
+        activity: activity.into(),
+        stats: stats.into(),
+    };
+    let workflow = |name: &str, state: ClaudeScreensWorkflowState, percent: i32, stats: &str| {
+        ClaudeScreensBackgroundWorkflow {
+            name: name.into(),
+            state,
+            percent,
+            stats: stats.into(),
+        }
+    };
+    let claude = AgentConversationBackground::Claude {
+        agents: vec![
+            agent("general-purpose", "Count the beans", "6s · ↓ 31.2k tokens"),
+            agent("Explore", "", ""),
+        ],
+        more_agents: 5,
+        workflows: vec![
+            workflow(
+                "plant-the-garden",
+                ClaudeScreensWorkflowState::Running,
+                85,
+                "8/9 · 49m06s · ↓ 2.2m tokens",
+            ),
+            workflow(
+                "water-it",
+                ClaudeScreensWorkflowState::Completed,
+                100,
+                "4/4",
+            ),
+            workflow("weed-it", ClaudeScreensWorkflowState::Failed, 40, ""),
+        ],
+        shells: 1,
+        titles: vec!["Sleep a while".into()],
+    };
+    let sent = background_payload(&claude);
+    assert_eq!(
+        concat!(
+            r#"[{"name":"general-purpose","activity":"Count the beans","stats":"6s · ↓ 31.2k tokens"},"#,
+            r#"{"name":"Explore","activity":null,"stats":null}]"#,
+        ),
+        json(&field(&sent, "agents"))
+    );
+    assert_eq!("5", json(&field(&sent, "moreAgents")));
+    assert_eq!(
+        concat!(
+            r#"[{"name":"plant-the-garden","state":"running","percent":85,"#,
+            r#""stats":"8/9 · 49m06s · ↓ 2.2m tokens"},"#,
+            r#"{"name":"water-it","state":"completed","percent":100,"stats":"4/4"},"#,
+            r#"{"name":"weed-it","state":"failed","percent":40,"stats":null}]"#,
+        ),
+        json(&field(&sent, "workflows"))
+    );
+    assert_eq!("1", json(&field(&sent, "shells")));
+    assert_eq!(r#"["Sleep a while"]"#, json(&field(&sent, "titles")));
+
+    let codex = AgentConversationBackground::Codex {
+        shells: 2,
+        commands: None,
+    };
+    assert_eq!(
+        r#"{"shells":2,"commands":null}"#,
+        json(&background_payload(&codex))
     );
 }
 
@@ -374,4 +453,23 @@ fn a_dialog_goes_to_the_page_sorted_for_its_native_card() {
         ),
         json(&dialog_layout(&layout))
     );
+}
+
+#[test]
+fn a_question_before_a_switch_during_a_turn_has_rows_to_pick() {
+    let edge = "▔".repeat(60);
+    let rule = "─".repeat(60);
+    let over = |under: &str| format!("❯ Water the garden\n\n✻ Watering… (12s)\n{under}\n");
+    let asked = over(&format!(
+        "{edge}\n  Switch model?\n  Your next response will be slower and use more tokens\n\n  \
+         ❯ 1. Yes, switch to Sonnet 5.6\n    2. No, go back\n\n  enter to confirm · esc to cancel"
+    ));
+    // Herdr says it works, so its screen alone tells.
+    let layout = unseen_dialog(AgentKind::Claude, &asked).unwrap();
+    let keys: Vec<Vec<String>> = layout.choices.iter().map(|it| layout.keys(it)).collect();
+    assert_eq!(vec![vec!["1"], vec!["2"]], keys);
+    // Its box, and another agent's screen.
+    let box_alone = over(&format!("{rule}\n❯ \n{rule}\n  ⏵⏵ auto mode on"));
+    assert_eq!(None, unseen_dialog(AgentKind::Claude, &box_alone));
+    assert_eq!(None, unseen_dialog(AgentKind::Codex, &asked));
 }

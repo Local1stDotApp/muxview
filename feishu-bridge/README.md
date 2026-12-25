@@ -14,13 +14,17 @@ reach the real CLI unchanged.
   session of its own, started in a tab of the Herdr session `flow`. Its
   `.jsonl` log is what the topic shows, including what was typed at the
   desk or on the phone.
-- An idle tab closes as it does on the phone. A message in the topic opens a
-  new tab and resumes the same session.
+- An idle tab closes as it does on the phone, but not while a workflow, an
+  agent or a shell command runs in the background, or while a scheduled task
+  is waiting to run. Once the tab has closed, a message in the topic opens a
+  new one and resumes the same session.
 - Only a message that starts with `//` is for the bridge (`//stop`,
   `//help`). Everything else goes to Herdr as typed, so `/model`, `/new` and
-  `/stop` do what they do at the desk. If the config sets `model` or
-  `effort`, changing that one with `/model` or `/effort` in a topic lasts
-  until its tab closes; the session resumes with the config's value.
+  `/stop` do what they do at the desk. If the config sets `model`,
+  `effort` or `ultracode`, changing that one with `/model` or `/effort` in
+  a topic lasts until its tab closes; the session resumes with the config's
+  value. Without `ultracode` in the config, Ultracode turned on in a topic
+  ends with the tab too, as Claude Code does not save it.
 
 ## Use
 
@@ -89,9 +93,11 @@ reach the real CLI unchanged.
   the turn ends, the same card holds the finished turn. Its words show
   whole. Each run of tools is one line ("Read 3 files, ran 2 shell
   commands ›"). A call the terminal draws on a line of its own stays on
-  its own, even when made together with others: a skill, or a page read
+  its own, even when made together with others: a skill, a page read
   by Claude Code's web-fetch agent ("● Fetch(https://…) ⎿ Received
-  5.5KB ›"). Its calls and their output are not in the card: a tap on
+  5.5KB ›"), or a workflow ("● Workflow(Draft the release notes) ⎿ Running
+  in background ›"), whose script opens under it when tapped. The turn's
+  calls and their output are not in the card: a tap on
   the line opens that run, and only that one, under its line, as ctrl+o
   shows it at the desk, and a tap on the open line ("∨") folds it again,
   leaving the card as it was. Long output pages under the line (Previous,
@@ -102,18 +108,30 @@ reach the real CLI unchanged.
   the turn's words fill the card, so the turn stays in view. So a
   card's 30 KB goes to the turn's words, and far fewer turns need their
   middle folded. A dialog the turn stops at shows at the foot of the card,
-  with its buttons.
+  with its buttons, and so does "Switch model?", which Claude Code may ask
+  in the middle of a turn when someone picks another model.
+- A turn that leaves a workflow or an agent running in the background is
+  not over. Its card shows Claude Code's waiting line ("✻ Waiting for 1
+  dynamic workflow to finish"), lists the rows Claude Code draws under its
+  input box ("◯ release-notes ▰▰▰▰▰▱▱▱▱▱ 4/8 · 36s · ↓ 4.0k tokens"), and
+  goes on with the turn Claude Code starts by itself once the work reports
+  back.
 - A dialog (a permission, a question, trusting a new folder) comes as a
   card with a button per choice. A button only presses its key if the same
   dialog is still on screen. Once the dialog is answered or gone, the card
   keeps the words and loses the buttons.
 - `/btw` (a side question, typed in the topic or at the desk) comes as a
   card of its own, read off the screen: Claude Code keeps none of it in
-  its log. The card follows the panel as the answer comes, with a button
-  per key its footer offers (scroll, browse, fork, clear, Esc). Once Esc
-  closes the panel, the card keeps the words and loses the buttons. A
-  message written while the panel is up closes it first, as the panel
-  would otherwise take the message's keys.
+  its log. The card follows Claude Code's panel in the terminal as the
+  answer comes, with a button for each thing the panel's footer offers
+  (scroll, browse, fork, clear, Esc). Once Esc closes the panel, the card
+  keeps the words and loses the buttons.
+- A message in the topic first closes what is open over the input box, a
+  `/btw` panel or a menu left open at the desk (`/model`, `/workflows`,
+  `/config`), as that would otherwise take what is typed. Where the terminal
+  shows one of the session's subagents, the bridge goes back to the session
+  itself before it sends a message or `//stop`, which would otherwise reach
+  the subagent. If it can't, it sends nothing and says so in the topic.
 - `//stop` sends Esc and `//help` lists the commands. `//dir` sets the
   folder for new topics in the group, and for this topic while its session
   has not started; a started session stays in its folder, because Claude
@@ -202,7 +220,9 @@ published or approved first.
 `cardkit:card:write` lets a turn's card be a card entity (CardKit): it
 streams while the turn runs and takes as many changes as a turn needs, where
 an edited message reportedly stops taking them after a few dozen. Without it
-the bridge sends the card as a message and edits it.
+the bridge sends the card as a message and edits it, leaving out the rows
+that show what runs in the background, which count up for as long as the work
+runs.
 
 `im:chat.members:read` gives the names of a group's people, so a quoted
 message or a topic's discussion reaches Claude Code saying who wrote each
@@ -233,14 +253,19 @@ domain = "https://open.feishu.cn"   # https://open.larksuite.com for Lark
 # default_dir = "~/src/project"     # where sessions start until a group picks one with //dir
 # model = "opus"                    # opus, sonnet, haiku, fable or opusplan
 # effort = "xhigh"                  # low, medium, high, xhigh or max
+# ultracode = true                  # true or false
 ```
 
 The file must be readable only by you (`chmod 600`), or the bridge refuses
 it. `default_dir` must name an existing folder, or the bridge refuses to
-start. `model` and `effort` go to Claude Code each time the bridge starts
-or resumes a session (`claude --model opus --effort xhigh`), so a new
-model's own default never takes over; without them, Claude Code's settings
-decide. A value not listed above makes the bridge refuse to start. `run`
+start. `model`, `effort` and `ultracode` go to Claude Code each time the
+bridge starts or resumes a session (`claude --model opus --effort xhigh
+--settings '{"ultracode":true}'`), so a new model's own default never takes
+over and Ultracode stays on; without them, Claude Code's settings decide. A
+value not listed above makes the bridge refuse to start. `ultracode = false`
+is the same as leaving the line out. Where Claude Code has no Ultracode (with
+an older model such as Haiku 4.5, or with dynamic workflows turned off),
+sessions start without it, whatever the config says. `run`
 refuses to start without `owner_open_id`; with it empty,
 `feishu-bridge spike` logs each sender's `open_id` and does nothing else,
 which is one way to find yours.

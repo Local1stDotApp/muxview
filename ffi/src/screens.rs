@@ -95,10 +95,10 @@ pub fn claude_is_side_question(text: String) -> bool {
     ClaudeScreens::is_side_question(&text)
 }
 
-/// The lines under `kind`'s box (mode, model, context); null when the
-/// screen shows none.
+/// The lines around `kind`'s box (mode, model, context), or the terminal's
+/// last ones while it shows none; empty only when the terminal is.
 #[uniffi::export]
-pub fn screens_status_lines(kind: FfiAgentKind, screen: String) -> Option<Vec<String>> {
+pub fn screens_status_lines(kind: FfiAgentKind, screen: String) -> Vec<String> {
     AgentScreens::status_lines(kind.into(), &screen)
 }
 
@@ -201,6 +201,7 @@ pub struct FfiClaudeSwitchCodes {
     pub menu_missing: String,
     pub choice_missing: String,
     pub restart_failed: String,
+    pub agent_busy: String,
 }
 
 #[uniffi::export]
@@ -209,6 +210,7 @@ pub fn claude_switch_codes() -> FfiClaudeSwitchCodes {
         menu_missing: ClaudeLiveSwitch::MENU_MISSING.to_string(),
         choice_missing: ClaudeLiveSwitch::CHOICE_MISSING.to_string(),
         restart_failed: ClaudeLiveSwitch::RESTART_FAILED.to_string(),
+        agent_busy: ClaudeLiveSwitch::AGENT_BUSY.to_string(),
     }
 }
 

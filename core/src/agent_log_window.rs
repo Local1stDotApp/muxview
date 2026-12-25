@@ -119,6 +119,23 @@ impl AgentLogRange {
         ]
     }
 
+    /// The newest word before `before` on whether Claude Code runs with
+    /// Ultracode: it writes one as Ultracode comes on or goes, at the next
+    /// message, which can be many megabytes back.
+    pub fn ultracode_script(path: &str, before: i64) -> Vec<String> {
+        vec![format!(
+            r#"LC_ALL=C head -c {} {} 2>/dev/null | LC_ALL=C grep -a -o '"attachment":{{"type":"ultra_effort_e[nx][a-z]*"' | tail -n 1"#,
+            before.max(0),
+            AgentShell::quote(path)
+        )]
+    }
+
+    /// What `ultracode_script` found; None for no word.
+    pub fn parse_ultracode(output: &[u8]) -> Option<bool> {
+        let said = String::from_utf8_lossy(output);
+        (!said.trim().is_empty()).then(|| said.contains("ultra_effort_enter"))
+    }
+
     /// The offset `find_script` printed; None for none. Fails on another
     /// reply.
     pub fn parse_find(output: &[u8]) -> Result<Option<i64>> {
@@ -359,6 +376,17 @@ impl AgentLogReader {
         run: &dyn AgentLogReaderRunner,
     ) -> Result<AgentLogReaderOutcome> {
         self.state().read_more(new_parts, run)
+    }
+
+    /// Whether Ultracode was on by the log's last word before what was read;
+    /// None for no word.
+    pub fn ultracode_before(&self, run: &dyn AgentLogReaderRunner) -> Result<Option<bool>> {
+        let (path, before) = {
+            let state = self.state();
+            (state.part(state.start_part)?, state.start_offset)
+        };
+        let said = run.run(&AgentLogRange::ultracode_script(&path, before))?;
+        Ok(AgentLogRange::parse_ultracode(&said))
     }
 
     /// Reads the stretch before what was read. None when the log begins

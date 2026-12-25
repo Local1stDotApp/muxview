@@ -77,6 +77,14 @@ fn a_terminal_opened_here_runs_its_session_while_herdr_names_none() {
 }
 
 #[test]
+fn a_host_that_cannot_be_reached_does_not_say_who_runs_a_session() {
+    let host = host();
+    for id in [SESSION, "agent:t1"] {
+        assert!(host.agent(AgentKind::Codex, id).is_err(), "{id}");
+    }
+}
+
+#[test]
 fn a_closed_terminal_is_forgotten() {
     let host = host();
     let started = codex("t3", None);

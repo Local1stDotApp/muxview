@@ -25,6 +25,9 @@ impl AgentDialogLayout {
         ("[X] ", true),
     ];
 
+    /// A dashed line, as `is_dashed` knows one.
+    const DASHED: &str = "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌";
+
     /// The marks a line of a list starts with.
     const LIST_MARKS: &[&str] = &["●", "•", "→", "⚠", "- ", "* ", "↳"];
 
@@ -66,22 +69,36 @@ impl AgentDialogLayout {
         top_shown: bool,
     ) -> Option<AgentDialogLayout> {
         // A rule inside the list ("Chat about this" sits under one) sets a
-        // choice apart, as a blank line does.
+        // choice apart, as a blank line does. The one under a plan with no room
+        // for its end shuts what the dashed line over it opened.
+        let mut dashed = 0;
         let shown: Vec<&str> = lines
             .iter()
             .map(|line| {
-                if AgentScreenText::is_rule_line(line) {
-                    ""
-                } else {
+                dashed += i32::from(is_dashed(line));
+                if !AgentScreenText::is_rule_line(line) {
                     line.as_str()
+                } else if dashed == 1 && line.starts_with(' ') {
+                    dashed += 1;
+                    Self::DASHED
+                } else {
+                    ""
                 }
             })
             .collect();
-        let starts: Vec<(usize, ChoiceStart)> = shown
+        let mut starts: Vec<(usize, ChoiceStart)> = shown
             .iter()
             .enumerate()
             .filter_map(|(index, line)| choice_start(line).map(|start| (index, start)))
             .collect();
+        // What it asks about may be numbered as well (a workflow's phases):
+        // the choices start at the last "1." down to the marked one.
+        let marked = starts.iter().rposition(|(_, start)| start.marked);
+        let until = marked.map_or(starts.len(), |marked| marked + 1);
+        let first = starts[..until]
+            .iter()
+            .rposition(|(_, start)| start.number == Some(1));
+        starts.drain(..first.unwrap_or(0));
         let (first_index, first) = starts.first()?;
         if first.number != Some(1) {
             return None;
@@ -150,6 +167,18 @@ impl AgentDialogLayout {
             index += 1;
         }
         close(&mut current, &mut choices, width);
+        // "↓" on a choice: more of them are out of sight, so the arrows to one
+        // without a digit can't be counted. It stays among the words below.
+        let goes_on = shown[*first_index..end]
+            .iter()
+            .any(|line| AgentText::trim_spaces(line).starts_with('↓'));
+        let mut unreached: Vec<String> = Vec::new();
+        if goes_on {
+            let (reached, without): (Vec<_>, Vec<_>) =
+                choices.into_iter().partition(|it| it.key.is_some());
+            choices = reached;
+            unreached = without.into_iter().map(|it| it.label).collect();
+        }
         if choices.is_empty() {
             return None;
         }
@@ -159,7 +188,10 @@ impl AgentDialogLayout {
             .map(|line| AgentText::trim_spaces(line))
             .filter(|line| !line.is_empty() && !AgentScreenText::is_separator_line(line))
             .collect();
-        let footer = (!footer_lines.is_empty()).then(|| join(&footer_lines, width, false));
+        if !footer_lines.is_empty() {
+            unreached.push(join(&footer_lines, width, false));
+        }
+        let footer = (!unreached.is_empty()).then(|| unreached.join("\n"));
 
         let parts = head_parts(&shown[..*first_index], width, top_shown);
         Some(AgentDialogLayout {
@@ -175,7 +207,8 @@ impl AgentDialogLayout {
 fn head_parts(head: &[&str], width: Option<i32>, top_shown: bool) -> Vec<AgentDialogLayoutPart> {
     let mut lines = trim_blank(head);
     let mut parts = Vec::new();
-    if let Some(first_line) = lines.first().filter(|line| is_tabs(line)) {
+    let has_tabs = lines.first().is_some_and(|line| is_tabs(line));
+    if let Some(first_line) = lines.first().filter(|_| has_tabs) {
         parts.push(AgentDialogLayoutPart::Tabs {
             text: AgentText::trim_spaces(first_line).to_string(),
         });
@@ -279,7 +312,7 @@ fn head_parts(head: &[&str], width: Option<i32>, top_shown: bool) -> Vec<AgentDi
     if dashed.is_empty()
         && before.is_empty()
         && let Some([heading]) = rest.first().map(Vec::as_slice)
-        && is_heading(heading)
+        && is_heading(heading, top_shown && !has_tabs)
     {
         // "Review your answers", "Accessing workspace:": a heading over
         // the rest.
@@ -301,8 +334,16 @@ fn head_parts(head: &[&str], width: Option<i32>, top_shown: bool) -> Vec<AgentDi
                 .join("\n");
             parts.push(AgentDialogLayoutPart::Text { text });
         } else {
-            parts.push(AgentDialogLayoutPart::Question {
-                text: join(&question, width, true),
+            let text = join(&question, width, true);
+            // Where the title asks ("Run a dynamic workflow?"), these are
+            // words about it.
+            let title_asks = parts.iter().any(|part| {
+                matches!(part, AgentDialogLayoutPart::Title { text, .. } if text.ends_with('?'))
+            });
+            parts.push(if title_asks && !text.ends_with('?') {
+                AgentDialogLayoutPart::Text { text }
+            } else {
+                AgentDialogLayoutPart::Question { text }
             });
         }
     }
@@ -358,7 +399,8 @@ fn close(
     ));
 }
 
-/// `❯ 1. Yes`, `  2. [✔] Android`.
+/// `❯ 1. Yes`, `  2. [✔] Android`, and in a low window `↓ 3. No`, where the list
+/// goes on.
 fn choice_start(line: &str) -> Option<ChoiceStart> {
     let characters = AgentText::characters(line);
     let mut index = 0;
@@ -367,8 +409,8 @@ fn choice_start(line: &str) -> Option<ChoiceStart> {
     }
     let indent = index;
     let mut marked = false;
-    if index < characters.len() && characters[index] == "❯" {
-        marked = true;
+    if index < characters.len() && matches!(characters[index], "❯" | "↑" | "↓") {
+        marked = characters[index] == "❯";
         index += 1;
         while index < characters.len() && characters[index] == " " {
             index += 1;
@@ -439,7 +481,10 @@ fn make_choice(
             detail_lines.push(line);
         }
     }
-    let mut label = label_lines.join(" ");
+    let mut label = String::new();
+    for line in label_lines {
+        go_on(&mut label, line);
+    }
     let mut hint = None;
     let found = HINT.find(&label).map(|found| {
         (
@@ -548,8 +593,8 @@ fn is_unit_digit(ch: char) -> bool {
 }
 
 /// Lines joined again where the terminal wrapped them. Prose joins every
-/// line of a block except one that starts a list item; a key hint line joins
-/// only lines the terminal filled.
+/// line of a block except one that starts an item of a list, numbered or
+/// not; a key hint line joins only lines the terminal filled.
 fn join<S: AsRef<str>>(lines: &[S], width: Option<i32>, prose: bool) -> String {
     let mut out = String::new();
     for (index, raw) in lines.iter().enumerate() {
@@ -560,28 +605,44 @@ fn join<S: AsRef<str>>(lines: &[S], width: Option<i32>, prose: bool) -> String {
             continue;
         }
         let wrapped = if prose {
-            !is_list_line(raw)
+            !is_list_line(raw) && !is_numbered(line)
         } else {
             is_full(lines[index - 1].as_ref(), Some(raw), width)
         };
-        out.push(if wrapped { ' ' } else { '\n' });
-        out.push_str(line);
+        if wrapped {
+            go_on(&mut out, line);
+        } else {
+            out.push('\n');
+            out.push_str(line);
+        }
     }
     out
 }
 
+/// A line goes on where the terminal wrapped it. Wide text breaks between any
+/// two characters, with no space there to put back.
+fn go_on(text: &mut String, line: &str) {
+    let wide = |c: char| ClaudeScreens::display_width(c.encode_utf8(&mut [0; 4])) > 1;
+    let broken =
+        text.chars().next_back().is_some_and(wide) && line.chars().next().is_some_and(wide);
+    if !text.is_empty() && !broken {
+        text.push(' ');
+    }
+    text.push_str(line);
+}
+
 /// Whether the terminal moved to a new line because this one was full: the
-/// next line's first word would not have fitted.
+/// next line's first word would not have fitted, or its first character where
+/// that is a wide one. Claude Code leaves two columns at the right free.
 fn is_full(line: &str, next: Option<&str>, width: Option<i32>) -> bool {
     let (Some(width), Some(next)) = (width, next) else {
         return false;
     };
     let next = AgentText::trim_spaces(next);
-    let word = &next[..next.find(AgentText::is_whitespace).unwrap_or(next.len())];
-    if word.is_empty() {
+    let Some(next) = ClaudeScreens::next_unit_width(next) else {
         return false;
-    }
-    count(line) + 1 + count(word) > width
+    };
+    ClaudeScreens::display_width(line) + next > width - 2
 }
 
 fn blocks<'a>(lines: &[&'a str]) -> Vec<Vec<&'a str>> {
@@ -623,11 +684,6 @@ fn indentation(line: &str) -> usize {
         count += 1;
     }
     count
-}
-
-/// Characters, not UTF-16 units.
-fn count(text: &str) -> i32 {
-    AgentText::characters(text).len() as i32
 }
 
 fn is_blank(line: &str) -> bool {
@@ -693,15 +749,23 @@ fn is_list_line(line: &str) -> bool {
         .any(|mark| AgentText::has_prefix(trimmed, mark))
 }
 
-/// A short line that heads what follows: "Review your answers".
-fn is_heading(line: &str) -> bool {
+/// An item of a numbered list: "2. Check".
+fn is_numbered(line: &str) -> bool {
+    line.split_once(". ").is_some_and(|(number, _)| {
+        matches!(number.len(), 1 | 2) && number.bytes().all(|digit| digit.is_ascii_digit())
+    })
+}
+
+/// A short line that heads what follows: "Review your answers". The first
+/// line under a dialog's rule may ask, too: "Run a dynamic workflow?".
+fn is_heading(line: &str, may_ask: bool) -> bool {
     let trimmed = AgentText::trim_spaces(line);
     let words = AgentText::split(trimmed, ' ', true);
     if words.is_empty() || words.len() > 6 {
         return false;
     }
     let last = AgentText::last(trimmed);
-    !last.is_empty() && last != "." && last != "?" && last != "!"
+    !last.is_empty() && last != "." && last != "!" && (may_ask || last != "?")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -1,4 +1,5 @@
 use crate::prelude::*;
+use std::fmt;
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -12,13 +13,17 @@ pub struct ClaudeLiveSettings {
 
 impl ClaudeLiveSettings {
     /// What `screen` shows; `None` without an input box on it (a menu or a
-    /// dialog is up).
+    /// dialog is up), or without a footer that says something of the mode.
     pub fn read(screen: &str) -> Option<ClaudeLiveSettings> {
         ClaudeInputBox::parse(screen)?;
+        let mode = ClaudeScreens::permission_mode(screen);
+        if mode.is_none() && ClaudeScreens::hides_mode(screen) {
+            return None;
+        }
         Some(ClaudeLiveSettings {
             // A footer that names no mode is Manual, as versions before
             // 2.1.3xx draw it.
-            mode: ClaudeScreens::permission_mode(screen).unwrap_or_else(|| "default".to_string()),
+            mode: mode.unwrap_or_else(|| "default".to_string()),
             effort: ClaudeScreens::effort_indicator(screen),
         })
     }
@@ -71,6 +76,15 @@ impl ClaudeLiveSwitch {
 
     /// Claude Code did not exit for a restart; nothing was started.
     pub const RESTART_FAILED: &str = "restart_failed";
+
+    /// Claude Code works, or waits for work in the background, so it was not
+    /// restarted. (At a question a switch fails with
+    /// `HerdrError::AGENT_BLOCKED`.)
+    pub const AGENT_BUSY: &str = "agent_busy";
+
+    pub(crate) fn busy() -> AgentError {
+        AgentError::herdr(Self::AGENT_BUSY, "Claude Code is busy")
+    }
 }
 
 /// An agent that ended its turn, as its screen shows it.
@@ -93,150 +107,158 @@ impl AgentRemote {
     /// Presses Shift+Tab until the footer shows `mode`. False when a whole
     /// round passes without it: Claude Code offers Bypass only when it was
     /// started with it allowed.
+    ///
+    /// The keys go out in one script on the server, each once the footer was
+    /// seen to name a mode right before it. A key sent from here lands a round
+    /// trip after the look it rests on: a plan or an edit that asks meanwhile
+    /// takes Shift+Tab as its approval, and on the way from one mode to another
+    /// a turn would run for as long in those between, Bypass among them.
     pub fn switch_permission_mode(&self, agent: &HerdrAgent, mode: &str) -> Result<bool> {
+        let _keys = self.keys_of(agent);
         self.require_not_blocked(agent)?;
-        let mut current = self.permission_mode(agent)?.ok_or_else(menu_up)?;
-        let mut seen: Vec<String> = Vec::new();
-        for _ in 0..ClaudeScreens::MODE_CYCLE.len() + 1 {
-            if current == mode {
-                return Ok(true);
-            }
-            if seen.contains(&current) {
-                return Ok(false);
-            }
-            seen.push(current.clone());
-            self.send_keys(agent, &["shift+tab".to_string()])?;
-            let before = current.clone();
-            current = self
-                .wait_for(agent, 10, |screen| {
-                    live_mode(screen).filter(|it| *it != before)
-                })?
-                .ok_or_else(menu_up)?;
+        let shown = self.require_box(agent)?;
+        self.lead_back(agent, shown, ClaudeScreens::way_up)?;
+        let script = ClaudeScreens::mode_walk(mode);
+        let output = self.at_screen(agent, &["shift+tab".to_string()], &script, 45)?;
+        let last = AgentText::lines(&output, true).pop().unwrap_or_default();
+        match last.strip_prefix(ClaudeScreens::MODE_WALKED).map(str::trim) {
+            Some(reached) if !reached.is_empty() => Ok(reached == mode),
+            // What Claude Code asks meanwhile has taken the box's place.
+            _ => Err(no_box(&self.look_again(agent)?)),
         }
-        Ok(current == mode)
     }
 
     /// Picks `alias` (`opus`, `sonnet`, `haiku`, `fable`) in Claude Code's
     /// `/model` picker for this session only.
     pub fn switch_model(&self, agent: &HerdrAgent, alias: &str) -> Result<ClaudeSwitchOutcome> {
-        self.open_picker(agent, "/model")?;
-        let mut picker = self
-            .wait_for(agent, 10, ClaudeScreens::model_picker)?
-            .ok_or_else(menu_up)?;
-        let target = match picker.index_of_model(alias) {
-            Some(target) if picker.offers_session_only => target,
-            _ => {
-                let _ = self.send_keys(agent, &["esc".to_string()]);
-                return Err(AgentError::herdr(
-                    ClaudeLiveSwitch::CHOICE_MISSING,
-                    format!("Claude Code's menu has no \"{alias}\""),
-                ));
+        self.in_picker(agent, "/model", |menu| {
+            let mut picker = menu.shows(OPENS, ClaudeScreens::model_picker, |_| true)?;
+            let missing = || choice_missing(format!("\"{alias}\""));
+            if !picker.offers_session_only {
+                return Err(missing());
             }
-        };
-        let is_current = usize::try_from(target)
-            .ok()
-            .and_then(|index| picker.rows.get(index))
-            .is_some_and(|row| row.is_current);
-        if is_current {
-            // Already the session's model, whatever the log said last.
-            self.send_keys(agent, &["esc".to_string()])?;
-            return Ok(ClaudeSwitchOutcome::Done {
-                effort: picker.effort,
-            });
-        }
-        for _ in 0..3 {
-            let Some(at) = picker.cursor else {
-                break;
-            };
-            if at == target {
-                break;
+            let mut seen: Vec<i32> = Vec::new();
+            for _ in 0..20 {
+                let at = picker.cursor.ok_or_else(menu_up)?;
+                let next = match picker.index_of_model(alias) {
+                    // Already the session's model, whatever the log said last.
+                    Some(target) if picker.rows[target as usize].is_current => {
+                        return Ok(Picked::Before(picker.effort));
+                    }
+                    Some(target) if target == at => {
+                        menu.press(&["s".to_string()])?;
+                        return Ok(Picked::Now(picker.effort));
+                    }
+                    Some(target) => target,
+                    None => {
+                        // A low window has no room for all the rows: down to the
+                        // next one that it keeps out of sight, until none is new.
+                        // Under the last comes the first again.
+                        let known = seen.len();
+                        for row in &picker.rows {
+                            if !seen.contains(&row.number) {
+                                seen.push(row.number);
+                            }
+                        }
+                        if !picker.is_cut || seen.len() == known {
+                            return Err(missing());
+                        }
+                        picker.rows.len() as i32
+                    }
+                };
+                let before = picker.chosen();
+                menu.press(&ClaudeScreens::moves(at, next, "up", "down"))?;
+                picker = menu.shows(MOVES, ClaudeScreens::model_picker, |it| {
+                    it.chosen() != before
+                })?;
             }
-            self.send_keys(agent, &ClaudeScreens::moves(at, target, "up", "down"))?;
-            picker = self
-                .wait_for(agent, 10, |screen| {
-                    ClaudeScreens::model_picker(screen).filter(|it| it.cursor != Some(at))
-                })?
-                .unwrap_or(picker);
-        }
-        if picker.cursor != Some(target) {
-            return Err(self.give_up(agent));
-        }
-        self.send_keys(agent, &["s".to_string()])?;
-        self.after_pick(agent, picker.effort.as_deref())
+            Err(menu_up())
+        })
     }
 
     /// Sets `level` (`low` … `max`) in Claude Code's `/effort` slider for
     /// this session only.
     pub fn switch_effort(&self, agent: &HerdrAgent, level: &str) -> Result<ClaudeSwitchOutcome> {
-        self.open_picker(agent, "/effort")?;
-        let mut slider = self
-            .wait_for(agent, 10, ClaudeScreens::effort_slider)?
-            .ok_or_else(menu_up)?;
-        let target = match slider.levels.iter().position(|it| it == level) {
-            Some(target) if slider.offers_session_only => target as i32,
-            _ => {
-                let _ = self.send_keys(agent, &["esc".to_string()]);
-                return Err(AgentError::herdr(
-                    ClaudeLiveSwitch::CHOICE_MISSING,
-                    format!("Claude Code's menu has no \"{level}\""),
-                ));
-            }
-        };
-        if slider.selected == Some(target) {
-            self.send_keys(agent, &["esc".to_string()])?;
-            return Ok(ClaudeSwitchOutcome::Done {
-                effort: Some(level.to_string()),
-            });
-        }
-        for _ in 0..3 {
+        self.in_picker(agent, "/effort", |menu| {
+            let mut slider = menu
+                .opens(ClaudeScreens::effort_slider)?
+                .ok_or_else(menu_up)?;
+            let target = slider
+                .levels
+                .iter()
+                .position(|it| it == level)
+                .filter(|_| slider.offers_session_only)
+                .map(|at| at as i32)
+                .ok_or_else(|| choice_missing(format!("\"{level}\"")))?;
+            let effort = Some(level.to_string());
             if slider.selected == Some(target) {
-                break;
+                return Ok(Picked::Before(effort));
             }
-            let before = slider.selected;
-            // From automatic (no mark) the slider is walked down to its first
-            // level.
-            let keys = match before {
-                Some(at) => ClaudeScreens::moves(at, target, "left", "right"),
-                None => vec!["left".to_string(); slider.levels.len()],
-            };
-            self.send_keys(agent, &keys)?;
-            slider = self
-                .wait_for(agent, 10, |screen| {
-                    ClaudeScreens::effort_slider(screen).filter(|it| it.selected != before)
-                })?
-                .unwrap_or(slider);
-        }
-        if slider.selected != Some(target) {
-            return Err(self.give_up(agent));
-        }
-        self.send_keys(agent, &["s".to_string()])?;
-        self.after_pick(agent, Some(level))
+            for _ in 0..3 {
+                let before = slider.selected;
+                // From automatic (no mark) the slider is walked down to its
+                // first level.
+                let keys = match before {
+                    Some(at) => ClaudeScreens::moves(at, target, "left", "right"),
+                    None => vec!["left".to_string(); slider.levels.len()],
+                };
+                menu.press(&keys)?;
+                slider = menu.shows(MOVES, ClaudeScreens::effort_slider, |it| {
+                    it.selected != before
+                })?;
+                if slider.selected == Some(target) {
+                    menu.press(&["s".to_string()])?;
+                    return Ok(Picked::Now(effort));
+                }
+            }
+            Err(menu_up())
+        })
+    }
+
+    /// Turns Ultracode on or off with the switch beside Claude Code's
+    /// `/effort` slider, for this session only; the effort stays as it was.
+    /// A Claude Code without the switch (on a model that can't, or with
+    /// workflows turned off) fails with `CHOICE_MISSING`.
+    pub fn switch_ultracode(&self, agent: &HerdrAgent, on: bool) -> Result<ClaudeSwitchOutcome> {
+        self.in_picker(agent, "/effort", |menu| {
+            let slider = menu
+                .opens(ClaudeScreens::effort_slider)?
+                .ok_or_else(menu_up)?;
+            let effort = slider.level().map(str::to_string);
+            let missing = || choice_missing("switch for Ultracode");
+            let is_on = menu.opens(ClaudeScreens::ultracode_switch)?;
+            let is_on = is_on.filter(|_| slider.offers_session_only);
+            if is_on.ok_or_else(missing)? == on {
+                return Ok(Picked::Before(effort));
+            }
+            menu.press(&["tab".to_string()])?;
+            if menu.shows(MOVES, ClaudeScreens::ultracode_switch, |&it| it == on)? != on {
+                return Err(menu_up());
+            }
+            menu.press(&["s".to_string()])?;
+            Ok(Picked::Now(effort))
+        })
     }
 
     /// Answers the question a switch brought up, by the choice's digit.
     /// Claude Code's "No, go back" goes back to the picker it came from; that
     /// is closed without a pick, as Esc does at the desk, so Claude Code is at
-    /// its prompt again either way.
+    /// its prompt again either way. A question answered at the desk meanwhile
+    /// is gone, and nothing is typed.
     pub fn answer(&self, agent: &HerdrAgent, key: &str) -> Result<()> {
-        self.send_keys(agent, &[key.to_string()])?;
-        let back_in_picker = self.wait_for(agent, 10, |screen| {
-            if ClaudeScreens::question(screen).is_some() {
-                // Still closing.
-                None
-            } else if ClaudeInputBox::parse(screen).is_some() {
-                Some(false)
-            } else if ClaudeScreens::model_picker(screen).is_some()
-                || ClaudeScreens::effort_slider(screen).is_some()
-            {
-                Some(true)
-            } else {
-                None
-            }
-        })?;
-        if back_in_picker == Some(true) {
-            self.send_keys(agent, &["esc".to_string()])?;
+        let _keys = self.keys_of(agent);
+        let asked = ClaudeScreens::question(&ClaudeInputBox::plain_text(&self.look_again(agent)?))
+            .ok_or_else(menu_up)?;
+        let still = |shown: &str| ClaudeScreens::question(shown).as_ref() == Some(&asked);
+        if !self.press_at(agent, &asked.title, &[key.to_string()], still)? {
+            return Err(menu_up());
         }
-        Ok(())
+        // Still closing while the question shows.
+        self.wait_for(agent, MOVES, false, |shown| {
+            let gone = ClaudeScreens::question(shown).is_none();
+            (gone && ClaudeScreens::front(shown).is_some() || has_box(shown)).then_some(())
+        })?;
+        self.close_picker(agent)
     }
 
     /// Ends Claude Code in its pane with `/exit` and starts it again on the
@@ -250,7 +272,18 @@ impl AgentRemote {
         options: &AgentStartOptions,
         label: &str,
     ) -> Result<HerdrAgent> {
-        self.require_idle_and_empty(agent)?;
+        let _keys = self.keys_of(agent);
+        // `/exit` would end the turn, and what runs in the background. What the
+        // screen doesn't show of that, Claude Code asks about (see `stays`).
+        if !self.current(agent)?.status.accepts_prompt() {
+            return Err(ClaudeLiveSwitch::busy());
+        }
+        // The row of an agent that has ended stays while the desk looks at it.
+        self.to_own_box(agent, self.look_again(agent)?)?;
+        let shown = self.require_empty(agent)?;
+        if ClaudeScreens::background(&shown).is_some_and(|work| work.count() > 0) {
+            return Err(ClaudeLiveSwitch::busy());
+        }
         if agent.known_by_process() {
             let arguments =
                 HerdrCLI::agent_arguments(AgentKind::Claude, Some(session_id), options, None);
@@ -266,8 +299,11 @@ impl AgentRemote {
         let herdr = self.cli(agent)?;
         HerdrReply::check(&self.run(&herdr.prompt(agent.target(), "/exit"), 20)?)?;
         let mut gone = false;
-        for _ in 0..40 {
+        for attempt in 1..=40 {
             sleep(Duration::from_millis(250));
+            if attempt % 4 == 0 && self.stays(agent) {
+                return Err(ClaudeLiveSwitch::busy());
+            }
             let Ok(agents) = self
                 .run(&herdr.agent_list(), 12)
                 .and_then(|output| HerdrReply::agents(&output))
@@ -280,6 +316,7 @@ impl AgentRemote {
             }
         }
         if !gone {
+            self.leave_sessions(agent);
             return Err(AgentError::herdr(
                 ClaudeLiveSwitch::RESTART_FAILED,
                 "Claude Code did not exit, so it was not restarted",
@@ -325,18 +362,18 @@ impl AgentRemote {
         if !self.host.uses_herdr() || agents.is_empty() {
             return Ok(IndexMap::new());
         }
-        let screens = HerdrReply::screen_bottoms(
-            &self.run(&HerdrCLI::screen_bottoms(agents, 24, false), 15)?,
-        );
+        let screens =
+            HerdrReply::screen_bottoms(&self.run(&HerdrCLI::screen_bottoms(agents, 24, true), 15)?);
         let mut found: IndexMap<String, AgentRestingScreen> = IndexMap::new();
         for agent in agents {
             let id = agent.id();
-            let Some(screen) = screens.get(&id) else {
+            let Some(coloured) = screens.get(&id) else {
                 continue;
             };
+            let screen = &ClaudeInputBox::plain_text(coloured);
             match agent.kind() {
                 Some(AgentKind::Claude) => {
-                    let Some(work) = ClaudeScreens::background(screen) else {
+                    let Some(work) = ClaudeScreens::background(coloured) else {
                         continue;
                     };
                     found.insert(
@@ -375,88 +412,271 @@ impl AgentRemote {
 
     // ---- Steps ----
 
-    /// Types a slash command into an idle Claude Code whose box is empty. A
-    /// box with text in it is left alone: the command would join that text.
-    fn open_picker(&self, agent: &HerdrAgent, command: &str) -> Result<()> {
-        self.require_idle_and_empty(agent)?;
-        self.r#type(agent, command)
+    /// Opens a picker with its slash command in a Claude Code whose box is
+    /// empty, and lets `pick` pick in it. It opens during a turn too, and the
+    /// turn goes on (everywhere since 2.1.243). A pick that fails leaves
+    /// neither the picker behind, over what the turn may ask next, nor a word
+    /// in the box.
+    fn in_picker(
+        &self,
+        agent: &HerdrAgent,
+        command: &str,
+        pick: impl FnOnce(&mut Menu) -> Result<Picked>,
+    ) -> Result<ClaudeSwitchOutcome> {
+        let _keys = self.keys_of(agent);
+        self.require_not_blocked(agent)?;
+        let mut menu = Menu {
+            remote: self,
+            agent,
+            shown: self.require_empty(agent)?,
+        };
+        let outcome = self
+            .r#type(agent, command)
+            .and_then(|()| pick(&mut menu))
+            .and_then(|picked| match picked {
+                Picked::Before(effort) => {
+                    self.close_picker(agent)?;
+                    Ok(ClaudeSwitchOutcome::Done { effort })
+                }
+                Picked::Now(effort) => self.after_pick(agent, effort),
+            });
+        if outcome.is_err() {
+            let _ = self.back_out(agent);
+            let _ = self.take_back(agent, &[command, "s"]);
+        }
+        outcome
     }
 
-    fn require_idle_and_empty(&self, agent: &HerdrAgent) -> Result<()> {
-        let now = self.current(agent)?;
-        if !now.status.accepts_prompt() {
-            return Err(AgentError::herdr(
-                HerdrError::AGENT_BLOCKED,
-                "Claude Code is busy",
-            ));
-        }
-        let input = self.input_box(agent)?.ok_or_else(menu_up)?;
-        if !input.is_empty() {
-            return Err(AgentError::herdr(
-                HerdrError::INPUT_NOT_EMPTY,
-                "Claude Code's input box holds text",
-            ));
-        }
+    /// Leaves the menus of a switch that failed. A question among them, whose
+    /// answers a low window may have no room for, takes Esc as "No, go back".
+    fn back_out(&self, agent: &HerdrAgent) -> Result<()> {
+        let shown = self.look_again(agent)?;
+        self.lead_back(agent, shown, |shown| {
+            Some(ClaudeWayBack {
+                keys: vec!["esc".to_string()],
+                seen: ClaudeScreens::words_in_front(shown).filter(|_| Menu::is_up(shown))?,
+                drops_draft: false,
+            })
+        })?;
         Ok(())
+    }
+
+    /// Closes the picker of a switch without a pick, if one is up.
+    fn close_picker(&self, agent: &HerdrAgent) -> Result<()> {
+        let shown = self.look_again(agent)?;
+        self.lead_back(agent, shown, |shown| {
+            ClaudeScreens::way_out(shown).filter(|_| ClaudeScreens::switch_menu(shown))
+        })?;
+        Ok(())
+    }
+
+    /// Takes what was typed for a picker out of the box, where it went instead.
+    fn take_back(&self, agent: &HerdrAgent, typed: &[&str]) -> Result<()> {
+        let held = AgentScreens::input_box(
+            AgentKind::Claude,
+            &self.look_again(agent)?,
+            !agent.screen_has_colours(),
+        );
+        match held.filter(|held| typed.contains(&held.text.trim())) {
+            Some(held) => self.send_keys(agent, &held.clearing_keys()),
+            None => Ok(()),
+        }
+    }
+
+    /// Claude Code's screen once its box has the keys; what the desk left open
+    /// over it is closed for that. Something typed into the list of sessions is
+    /// left alone.
+    fn require_box(&self, agent: &HerdrAgent) -> Result<String> {
+        let shown = self.look_again(agent)?;
+        let shown = self.lead_back(agent, shown, |shown| {
+            ClaudeScreens::way_out(shown).filter(|step| !step.drops_draft)
+        })?;
+        if has_box(&shown) {
+            Ok(shown)
+        } else {
+            Err(no_box(&shown))
+        }
+    }
+
+    /// `require_box`, with nothing typed in the box: a slash command would join
+    /// that. What a client took back from it is cleared, as a message would.
+    fn require_empty(&self, agent: &HerdrAgent) -> Result<String> {
+        let shown = self.require_box(agent)?;
+        let plain = !agent.screen_has_colours();
+        let Some(held) = AgentScreens::input_box(AgentKind::Claude, &shown, plain) else {
+            return Err(not_empty());
+        };
+        if held.is_empty() {
+            return Ok(shown);
+        }
+        if !self.is_taken_back(agent, &held) {
+            return Err(not_empty());
+        }
+        self.empty_input_box(agent)?;
+        self.require_box(agent)
     }
 
     fn require_not_blocked(&self, agent: &HerdrAgent) -> Result<()> {
         let now = self.current(agent)?;
-        if now.status == HerdrAgentStatus::Blocked {
-            return Err(AgentError::herdr(
-                HerdrError::AGENT_BLOCKED,
-                "Claude Code is waiting at a question",
-            ));
+        if now.status == HerdrAgentStatus::Blocked
+            && !Self::has_panel_open(&self.look_again(agent)?)
+        {
+            return Err(asking());
         }
         Ok(())
     }
 
     /// After `s`: the picker closes, or Claude Code asks first.
-    fn after_pick(&self, agent: &HerdrAgent, effort: Option<&str>) -> Result<ClaudeSwitchOutcome> {
-        let outcome = self.wait_for(agent, 15, |screen| {
-            if let Some(question) = ClaudeScreens::question(screen) {
-                return Some(ClaudeSwitchOutcome::Question {
-                    question,
-                    effort: effort.map(str::to_string),
-                });
-            }
-            ClaudeInputBox::parse(screen).map(|_| ClaudeSwitchOutcome::Done {
-                effort: effort.map(str::to_string),
-            })
-        })?;
-        outcome.ok_or_else(|| self.give_up(agent))
-    }
-
-    /// The picker did not do what was asked: it is closed without a pick.
-    /// Returns the error for the caller to throw.
-    fn give_up(&self, agent: &HerdrAgent) -> AgentError {
-        let _ = self.send_keys(agent, &["esc".to_string()]);
-        menu_up()
-    }
-
-    /// Reads the screen until `parse` finds what it looks for; `None` when it
-    /// never does. The agent redraws a moment after a key lands. `tries` is
-    /// usually 10.
-    fn wait_for<T>(
+    fn after_pick(
         &self,
         agent: &HerdrAgent,
-        tries: i32,
-        mut parse: impl FnMut(&str) -> Option<T>,
-    ) -> Result<Option<T>> {
-        for attempt in 0..tries {
-            if attempt > 0 {
-                sleep(Duration::from_millis(200));
-            }
-            if let Some(found) = parse(&self.screen(agent)?) {
-                return Ok(Some(found));
-            }
+        effort: Option<String>,
+    ) -> Result<ClaudeSwitchOutcome> {
+        let mut last = String::new();
+        let question = self.wait_for(agent, PICKS, true, |shown| {
+            last = ClaudeInputBox::plain_text(shown);
+            let question = ClaudeScreens::question(&last);
+            (question.is_some() || has_box(&last)).then_some(question)
+        })?;
+        if let Some(Some(question)) = question {
+            return Ok(ClaudeSwitchOutcome::Question { question, effort });
         }
-        Ok(None)
+        // The key came too late for the picker, and is in the box now.
+        let missed = ClaudeInputBox::parse(&last).is_some_and(|held| held.text == "s");
+        if missed || ClaudeScreens::switch_menu(&last) {
+            return Err(menu_up());
+        }
+        // With the box out of sight, what the turn asks meanwhile (a
+        // permission) came up where the picker was.
+        Ok(ClaudeSwitchOutcome::Done { effort })
+    }
+}
+
+/// How long a slash command may take to open its picker, the picker to follow
+/// its arrow keys, and Claude Code to close it on a pick, or to ask.
+const OPENS: Duration = Duration::from_secs(5);
+const MOVES: Duration = Duration::from_secs(2);
+const PICKS: Duration = Duration::from_secs(3);
+
+/// What came of a pick in a picker, with the effort the session runs at then.
+enum Picked {
+    /// The session has it already: no key was pressed for it.
+    Before(Option<String>),
+    /// `s` was pressed on it.
+    Now(Option<String>),
+}
+
+/// The picker a switch goes through, as the last look at the agent showed it.
+struct Menu<'a> {
+    remote: &'a AgentRemote,
+    agent: &'a HerdrAgent,
+    shown: String,
+}
+
+impl Menu<'_> {
+    /// Whether the picker is up, moments after it opened: any panel that shows
+    /// no more than its middle is taken for it.
+    fn is_up(shown: &str) -> bool {
+        ClaudeScreens::switch_menu(shown) || ClaudeScreens::shows_a_middle(shown)
+    }
+
+    /// Looks until `done` holds for the screen, for `time` at the most.
+    fn wait(&mut self, time: Duration, done: impl Fn(&str) -> bool) -> Result<()> {
+        self.remote.wait_for(self.agent, time, false, |shown| {
+            self.shown = shown.to_string();
+            done(shown).then_some(())
+        })?;
+        Ok(())
+    }
+
+    /// What `read` makes of the picker, once `done` holds for it or else after
+    /// `time`. Fails when that is nothing: the picker is not there, or not any
+    /// more.
+    fn shows<T>(
+        &mut self,
+        time: Duration,
+        read: impl Fn(&str) -> Option<T>,
+        done: impl Fn(&T) -> bool,
+    ) -> Result<T> {
+        self.wait(time, |shown| read(shown).is_some_and(|it| done(&it)))?;
+        read(&self.shown).ok_or_else(menu_up)
+    }
+
+    /// What `read` finds in the picker once it is up. A low window has no room
+    /// for all of it: Down brings the rest into sight, a line at a time.
+    fn opens<T>(&mut self, read: impl Fn(&str) -> Option<T>) -> Result<Option<T>> {
+        self.wait(OPENS, |shown| {
+            read(shown).is_some() || ClaudeScreens::part_shown(shown).is_some()
+        })?;
+        for _ in 0..8 {
+            let part = ClaudeScreens::part_shown(&self.shown);
+            if read(&self.shown).is_some() || part.is_none() {
+                break;
+            }
+            // By two, and three are in sight at the least.
+            self.press(&["down".to_string(), "down".to_string()])?;
+            self.wait(MOVES, |shown| ClaudeScreens::part_shown(shown) != part)?;
+        }
+        Ok(read(&self.shown))
+    }
+
+    /// Presses `keys` in the picker, unless it is gone by then: at the box,
+    /// Left opens the list of sessions, and `s` is typed.
+    fn press(&self, keys: &[String]) -> Result<()> {
+        let words = ClaudeScreens::words_in_front(&self.shown);
+        let words = words.filter(|_| Self::is_up(&self.shown));
+        let words = words.ok_or_else(menu_up)?;
+        if self
+            .remote
+            .press_at(self.agent, &words, keys, Self::is_up)?
+        {
+            Ok(())
+        } else {
+            Err(menu_up())
+        }
     }
 }
 
 fn live_mode(screen: &str) -> Option<String> {
     ClaudeLiveSettings::read(screen).map(|read| read.mode)
+}
+
+/// Whether Claude Code's box has the keys on `screen`.
+fn has_box(screen: &str) -> bool {
+    ClaudeInputBox::parse(screen).is_some()
+}
+
+/// Why it has not.
+fn no_box(shown: &str) -> AgentError {
+    let shown = ClaudeInputBox::plain_text(shown);
+    if ClaudeScreens::way_out(&shown).is_some_and(|step| step.drops_draft) {
+        not_empty()
+    } else if ClaudeScreens::front(&shown) == Some(ClaudeScreensFront::Asks) {
+        asking()
+    } else {
+        menu_up()
+    }
+}
+
+fn not_empty() -> AgentError {
+    AgentError::herdr(
+        HerdrError::INPUT_NOT_EMPTY,
+        "Claude Code's input box holds text",
+    )
+}
+
+fn choice_missing(what: impl fmt::Display) -> AgentError {
+    AgentError::herdr(
+        ClaudeLiveSwitch::CHOICE_MISSING,
+        format!("Claude Code's menu has no {what}"),
+    )
+}
+
+fn asking() -> AgentError {
+    AgentError::herdr(
+        HerdrError::AGENT_BLOCKED,
+        "Claude Code is waiting at a question",
+    )
 }
 
 fn menu_up() -> AgentError {

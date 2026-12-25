@@ -6,7 +6,9 @@
     <string name="agent_approvals">Aprovações</string>
     <string name="agent_back">Voltar</string>
     <string name="agent_background">Em segundo plano</string>
+    <string name="agent_background_more_agents">Outros agentes: %d</string>
     <string name="agent_background_shells">Comandos de shell: %d</string>
+    <string name="agent_background_trouble">Parado, ou algo nele falhou</string>
     <string name="agent_bypass_needs_start">O Claude Code só ativa “Ignorar permissões” ao iniciar, e o {app} não sabe qual conversa roda neste painel. Reinicie-o pelo terminal.</string>
     <string name="agent_bypass_restart_body">O Claude Code só ativa “Ignorar permissões” ao iniciar. O {app} encerra o Claude Code neste painel em %1$s e o inicia de novo nesta conversa:\n\n%2$s\n\nA conversa continua.</string>
     <string name="agent_bypass_restart_title">Reiniciar com “Ignorar permissões”?</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">Parar</string>
     <string name="agent_subagent_description_footer">Indica quando o %s deve passar trabalho a este subagente.</string>
     <string name="agent_subagents">Subagentes</string>
+    <string name="agent_switch_after_answer">Depois de responder ao Claude Code</string>
+    <string name="agent_switch_blocked">O Claude Code está perguntando algo. Responda primeiro e tente de novo.</string>
     <string name="agent_switch_box_not_empty">O campo de entrada do Claude Code tem texto, então nada foi alterado. Limpe-o no terminal e tente de novo.</string>
-    <string name="agent_switch_idle_only">Quando o Claude Code estiver esperando</string>
     <string name="agent_switch_no_choice">O menu do Claude Code não tem “%s”, então nada foi alterado.</string>
     <string name="agent_switch_no_menu">O Claude Code não mostrou o menu, então nada foi alterado. Tente de novo ou altere no terminal dele.</string>
     <string name="agent_switch_saves_continue">Continuar</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">Envia para o servidor e insere o caminho</string>
     <string name="agent_terminal_attach_paste">Colar da área de transferência</string>
     <string name="agent_terminal_attach_photos">Fototeca</string>
+    <string name="agent_terminal_blank">O terminal está vazio.</string>
     <string name="agent_terminal_paste_busy">Já há um arquivo sendo colado.</string>
     <string name="agent_terminal_paste_failed">Não foi possível colar esse arquivo.</string>
     <string name="agent_terminal_paste_not_connected">Conecte primeiro e depois cole os arquivos.</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">Não foi possível carregar as mensagens anteriores. Toque para tentar de novo.</string>
     <string name="agent_transcript_loading_earlier">Carregando mensagens anteriores…</string>
     <string name="agent_transcript_you">Você</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">Planeja um fluxo de trabalho dinâmico para cada tarefa importante. Usa mais tokens.</string>
     <string name="agent_unset_detail">O %s usa o próprio padrão.</string>
     <string name="agent_untitled">Sessão sem título</string>
     <string name="agent_use_recycle_bin">Usar a lixeira</string>

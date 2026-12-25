@@ -66,10 +66,12 @@ extension AgentPermissions {
 
 extension AgentStartOptions {
     init(_ options: MuxviewFFI.AgentStartOptions) {
-        self.init(mode: options.mode, effort: options.effort, model: options.model)
+        self.init(mode: options.mode, effort: options.effort, model: options.model, ultracode: options.ultracode)
     }
 
-    var ffi: MuxviewFFI.AgentStartOptions { MuxviewFFI.AgentStartOptions(mode: mode, effort: effort, model: model) }
+    var ffi: MuxviewFFI.AgentStartOptions {
+        MuxviewFFI.AgentStartOptions(mode: mode, effort: effort, model: model, ultracode: ultracode)
+    }
 }
 
 extension CodexModel {

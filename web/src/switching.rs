@@ -1,21 +1,20 @@
-//! Switching a running session's permissions, model and effort from the page,
-//! with the agent's own keys and pickers as the apps do (the core's
-//! `ClaudeLiveSwitch`, `CodexLiveSwitch` and `AgentLiveSwitch`). These calls
-//! write nothing themselves: Claude Code's and Codex's picks hold for the
-//! session only, and where Grok Build or the Antigravity CLI saves a switch
-//! as its default, the page asks first.
+//! Switching a running session's permissions, model, effort and Ultracode
+//! from the page, with the agent's own keys and pickers as the apps do (the
+//! core's `ClaudeLiveSwitch`, `CodexLiveSwitch` and `AgentLiveSwitch`). These
+//! calls write nothing themselves: Claude Code's and Codex's picks hold for
+//! the session only, and where Grok Build or the Antigravity CLI saves a
+//! switch as its default, the page asks first.
 
 use std::collections::HashMap;
-use std::future::Future;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use http::StatusCode;
 use muxview_core::json::Json;
 use muxview_core::{
-    AgentError, AgentKind, AgentLiveChoice, AgentLiveOutcome, AgentLiveStep, AgentStartOptions,
-    ClaudeLiveSwitch, ClaudeScreens, ClaudeScreensQuestion, ClaudeSwitchOutcome, CodexPickStep,
-    CodexScreensPicker, HerdrAgent, HerdrCLI, HerdrError, Result,
+    AgentError, AgentKind, AgentLiveChoice, AgentLiveOutcome, AgentLiveStep, AgentShell,
+    AgentStartOptions, ClaudeLiveSwitch, ClaudeScreens, ClaudeScreensQuestion, ClaudeSwitchOutcome,
+    CodexPickStep, CodexScreensPicker, HerdrAgent, HerdrCLI, HerdrError, Result,
 };
 
 use crate::api::{
@@ -43,11 +42,9 @@ pub struct Shown {
     pub titles: Vec<String>,
 }
 
-/// One switch at a time on each agent, and the picker step each agent
-/// shows the page.
+/// The picker step each agent shows the page.
 #[derive(Default)]
 pub struct Switches {
-    locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     steps: Mutex<HashMap<String, Shown>>,
     tokens: AtomicI32,
 }
@@ -59,21 +56,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Switches {
     fn key(host: &Host, agent: &HerdrAgent) -> String {
         format!("{}|{}", host.config.id, agent.id())
-    }
-
-    /// One switch at a time on an agent: the keys of two must not mix.
-    pub async fn one<T>(
-        &self,
-        host: &Host,
-        agent: &HerdrAgent,
-        block: impl Future<Output = T>,
-    ) -> T {
-        let held = lock(&self.locks)
-            .entry(Self::key(host, agent))
-            .or_default()
-            .clone();
-        let _turn = held.lock().await;
-        block.await
     }
 
     /// Keeps `step` as what the page shows now, and returns it as the page
@@ -110,6 +92,7 @@ impl Switches {
                 "modes" => AgentStartOptions::MODES,
                 "models" => ClaudeLiveSwitch::MODELS,
                 "efforts" => AgentStartOptions::EFFORTS,
+                "ultracode" => true,
             },
             AgentKind::Codex => obj! { "modes" => AgentStartOptions::CODEX_MODES },
             AgentKind::Grok | AgentKind::Agy => obj! { "modes" => kind.live_modes() },
@@ -182,22 +165,20 @@ impl Switches {
 
     /// Claude Code takes Bypass permissions only at start: the options and
     /// the command it would be started again with on `session_id`, with the
-    /// effort and model the page shows as the session's.
+    /// effort, model and Ultracode the page shows as the session's.
     /// What the page asks before: the command Claude Code is started again
-    /// with, and the options to send back for it.
+    /// with, as it is typed at the desk, and the options to send back for it.
     pub fn bypass_restart(session_id: &str, options: &AgentStartOptions) -> Json {
         let mut words = vec![AgentKind::Claude.binary_name().to_string()];
-        words.extend(HerdrCLI::agent_arguments(
-            AgentKind::Claude,
-            Some(session_id),
-            options,
-            None,
-        ));
+        let arguments =
+            HerdrCLI::agent_arguments(AgentKind::Claude, Some(session_id), options, None);
+        words.extend(arguments.iter().map(|word| typed(word)));
         obj! {
             "command" => words.join(" "),
             "options" => obj! {
                 "effort" => options.effort.as_deref(),
                 "model" => options.model.as_deref(),
+                "ultracode" => options.ultracode,
             },
         }
     }
@@ -208,6 +189,7 @@ impl Switches {
             mode: Some(AgentStartOptions::BYPASS_MODE.to_string()),
             effort: field("effort").filter(|it| AgentStartOptions::EFFORTS.contains(&it.as_str())),
             model: field("model").filter(|it| ClaudeLiveSwitch::MODELS.contains(&it.as_str())),
+            ultracode: ultracode_in(body) == Some(true),
         }
     }
 
@@ -267,6 +249,18 @@ impl Switches {
                         return Err(no_choice(kind, value));
                     }
                     Ok(Self::claude_outcome(&remote.switch_effort(agent, value)?))
+                }
+                // The switch beside the effort's levels. Its new state goes
+                // along, for the page to send back with the answer when
+                // Claude Code asks first.
+                "ultracode" => {
+                    let on = match value {
+                        "on" => true,
+                        "off" => false,
+                        _ => return Err(no_choice(kind, value)),
+                    };
+                    let outcome = Self::claude_outcome(&remote.switch_ultracode(agent, on)?);
+                    Ok(views::plus(outcome, obj! { "ultracode" => on }))
                 }
                 _ => Err(no_choice(kind, what)),
             },
@@ -435,6 +429,22 @@ fn choice_name(choice: AgentLiveChoice) -> &'static str {
     }
 }
 
+/// `word` of a command as a person types it: quoted when the shell would
+/// take it apart (`'{"ultracode":true}'`).
+fn typed(word: &str) -> String {
+    let plain = |letter: char| letter.is_ascii_alphanumeric() || "-_.,:/=@%+".contains(letter);
+    if !word.is_empty() && word.chars().all(plain) {
+        word.to_string()
+    } else {
+        AgentShell::quote(word)
+    }
+}
+
+/// Whether Ultracode is on, where `body` says.
+fn ultracode_in(body: Option<&Json>) -> Option<bool> {
+    body?.get("ultracode")?.as_bool()
+}
+
 fn no_choice(kind: AgentKind, value: &str) -> AgentError {
     AgentError::Herdr(HerdrError {
         code: ClaudeLiveSwitch::CHOICE_MISSING.to_string(),
@@ -479,6 +489,14 @@ impl HandsOff {
             page.conversation.picked(effort);
         }
     }
+
+    /// Claude Code's Ultracode was turned on or off.
+    fn picked_ultracode(&self, on: Option<bool>) {
+        let Some(on) = on else { return };
+        for page in &self.0 {
+            page.conversation.picked_ultracode(on);
+        }
+    }
 }
 
 impl Drop for HandsOff {
@@ -491,7 +509,7 @@ impl Drop for HandsOff {
 }
 
 /// Runs `work`, a step of a switch, on the agent that runs session `id`: one
-/// at a time on an agent.
+/// at a time on an agent, also when the page that asked is gone meanwhile.
 async fn drive<T: Send + 'static>(
     state: &WebState,
     host: &Arc<Host>,
@@ -501,16 +519,15 @@ async fn drive<T: Send + 'static>(
 ) -> WebResult<T> {
     let agent = {
         let (host, id) = (host.clone(), id.to_string());
-        io(move || Ok(host.agent(kind, &id)))
-            .await?
-            .ok_or(WebError::NotRunning)?
+        io(move || host.agent(kind, &id)?.ok_or(WebError::NotRunning)).await?
     };
     let pages = state.streams.showing(&host.config.id, kind, id);
-    let step = {
-        let (host, agent) = (host.clone(), agent.clone());
-        io(move || work(&host, &agent, &HandsOff::new(pages)))
-    };
-    state.switches.one(host, &agent, step).await
+    let host = host.clone();
+    io(move || {
+        let _keys = host.remote.keys_of(&agent);
+        work(&host, &agent, &HandsOff::new(pages))
+    })
+    .await
 }
 
 fn json_reply(call: &Call, answer: WebResult<Json>) -> Reply {
@@ -550,7 +567,7 @@ pub async fn settings(state: &WebState, call: &Call) -> Reply {
     let kind = home.kind;
     let pages = state.streams.showing(&host.config.id, kind, &id);
     let read = io(move || {
-        let agent = host.agent(kind, &id).ok_or(WebError::NotRunning)?;
+        let agent = host.agent(kind, &id)?.ok_or(WebError::NotRunning)?;
         for page in pages {
             // A read that fails leaves what the pages show.
             if page.conversation.read_screen(&agent).is_ok() {
@@ -585,6 +602,7 @@ pub async fn switch(state: &WebState, mut call: Call) -> Reply {
         let result = switches.switch(host, &session, agent, &what, &value, &bypass)?;
         if result.get("done").is_some() {
             pages.picked(result.get("effort").and_then(Json::as_str));
+            pages.picked_ultracode(ultracode_in(Some(&result)));
         }
         Ok(result)
     });
@@ -592,7 +610,7 @@ pub async fn switch(state: &WebState, mut call: Call) -> Reply {
 }
 
 /// The page's answer to Claude Code's question before a switch, by the
-/// choice's key; `effort` comes with the one that goes ahead.
+/// choice's key; `effort` and `ultracode` come with the one that goes ahead.
 pub async fn answer(state: &WebState, mut call: Call) -> Reply {
     let (host, home) = target_or_answer!(state, call, true);
     let id = call.param("id");
@@ -600,6 +618,7 @@ pub async fn answer(state: &WebState, mut call: Call) -> Reply {
     let field = |key: &str| body.as_ref().and_then(|body| body.get(key)).map(Json::text);
     let key = field("key").unwrap_or_default();
     let effort = field("effort").filter(|it| AgentStartOptions::EFFORTS.contains(&it.as_str()));
+    let ultracode = ultracode_in(body.as_ref());
     let answer = drive(state, &host, home.kind, &id, move |host, agent, pages| {
         // Only a choice of the question Claude Code shows now.
         let screen = host.remote.screen(agent)?;
@@ -609,6 +628,7 @@ pub async fn answer(state: &WebState, mut call: Call) -> Reply {
         }
         host.remote.answer(agent, &key)?;
         pages.picked(effort.as_deref());
+        pages.picked_ultracode(ultracode);
         Ok(obj! { "ok" => true })
     });
     json_reply(&call, answer.await)

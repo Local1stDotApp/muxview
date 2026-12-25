@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -145,6 +146,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -194,6 +196,7 @@ import app.local1st.muxview.agent.restart
 import app.local1st.muxview.agent.switchEffort
 import app.local1st.muxview.agent.switchModel
 import app.local1st.muxview.agent.switchPermissionMode
+import app.local1st.muxview.agent.switchUltracode
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -202,6 +205,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -221,6 +225,9 @@ private data class FindAfterEarlier(val stepping: Boolean, val before: Int, val 
  * sits; [replacedBy] is the outbox message sent after it.
  */
 private data class TakenBack(val index: Int, val text: String, val replacedBy: Int? = null)
+
+/** Claude Code's own question before a switch, and what shows here at once when the answer goes ahead with it. */
+private class SwitchQuestion(val asked: ClaudeScreens.Question, val pick: () -> Unit)
 
 /** A step of one of Codex's pickers shown here, and the titles of the steps shown so far in the same flow, this one's included. */
 private class CodexStep(val picker: CodexScreens.Picker, val shown: List<String>)
@@ -262,7 +269,7 @@ internal fun AgentSessionScreen(
 ) {
     val initialSession = args.session
     val initialAgent = args.agent
-    val startedWith = args.startedWith
+    val startedWith = remember { known.firstMessage }
     val clearedFrom = args.clearedFrom
     val newConversationAtMs = args.newConversationAtMs
     val startedAtMs = args.startedAtMs
@@ -336,7 +343,7 @@ internal fun AgentSessionScreen(
     var turnsFinished by remember { mutableIntStateOf(0) }
     // The message the agent was started for, until it is sent: the agent takes
     // it once it is at its prompt, after a first question if one comes.
-    var firstMessage by remember { mutableStateOf(startedWith) }
+    var firstMessage by known::firstMessage
     val openedAt = remember { System.currentTimeMillis() }
     // Whether the log has been read once: until then a spinner, not "nothing yet".
     var readOnce by remember { mutableStateOf(false) }
@@ -409,6 +416,7 @@ internal fun AgentSessionScreen(
     // unanswered for the moment in between.
     var answerLanded by remember { mutableStateOf(false) }
     var answerLandedAt by remember { mutableLongStateOf(0L) }
+    // Why the last thing asked of the agent did not go through, until the next is asked.
     var error by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     // The menu shows one start option's choices in place of its own items.
@@ -417,12 +425,12 @@ internal fun AgentSessionScreen(
     var startOptions by remember { mutableStateOf(context.startOptions) }
     // The menu shows one of the running session's settings in place of its own items.
     var menuLive by remember { mutableStateOf<AgentStartChoice?>(null) }
-    // A switch of the running session's mode, model or effort is under way.
+    // A switch of the running session's mode, model, effort or Ultracode is under way.
     var switching by remember { mutableStateOf(false) }
     // What the session runs, as the last look found it.
     var runs by remember { mutableStateOf(AgentConversation.Runs()) }
     // Claude Code's own question before a switch, asked here.
-    var switchQuestion by remember { mutableStateOf<ClaudeSwitchOutcome.Question?>(null) }
+    var switchQuestion by remember { mutableStateOf<SwitchQuestion?>(null) }
     // The step of Codex's picker shown here, in Codex's words.
     var codexStep by remember { mutableStateOf<CodexStep?>(null) }
     // The step of Grok Build's or the Antigravity CLI's picker shown here, in its words.
@@ -506,12 +514,8 @@ internal fun AgentSessionScreen(
     // The bar and the message box float over the conversation. When the room
     // left between them changes (the keyboard, a question, a longer message),
     // a reader at the end stays at the end, above the box.
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.layoutInfo.let { it.viewportSize.height - it.beforeContentPadding - it.afterContentPadding } }
-            .collect {
-                val count = listState.layoutInfo.totalItemsCount
-                if (followsEnd && !finding && count > 0) listState.scrollToItem(count - 1)
-            }
+    StayAtEnd(listState, { followsEnd && !finding }) {
+        listState.layoutInfo.let { it.viewportSize.height - it.beforeContentPadding - it.afterContentPadding }
     }
 
     // Keys tapped under a question, sent in order. Moves may pile up; an
@@ -652,10 +656,13 @@ internal fun AgentSessionScreen(
 
     // Out of sight the conversation is not looked at (OpenPagesFollower keeps its mark), except
     // until the message its agent was started for has gone: that waits for the agent's prompt.
+    // A look runs in the screen's scope: this effect restarts to look at once, and a look cut
+    // short then has read the log on already, so what it found would show only when the log next
+    // changes (a sent message and its answer were nowhere meanwhile, on a slow link).
     val looks = place.shown || firstMessage != null
     LaunchedEffect(pollNow, looks) {
         while (looks) {
-            runCatching { poll() }
+            scope.launch { runCatching { poll() } }.join()
             delay(2_000)
         }
     }
@@ -689,31 +696,23 @@ internal fun AgentSessionScreen(
     // message shows, and as the working line comes and goes: title, rows,
     // sent messages, working line, end. Not while Find shows a match.
     // Under it, what the agent still runs in the background, as its screen last showed it.
-    val backgroundLines: List<String>? = when (val work = background) {
-        null -> null
-        is AgentConversation.Background.Codex -> {
-            // Codex's line over its box: "1 background terminal running". Its
-            // `/ps` names them; sent from here, its list is read off the screen.
-            val count = resources.getString(R.string.agent_background_shells, work.shells)
-            work.commands?.let { listOf(count + " · " + it.joinToString(", ")) }
-                ?: listOf(count, resources.getString(R.string.agent_codex_background_hint))
-        }
-        is AgentConversation.Background.Claude -> {
-            val lines = work.agents.map { listOfNotNull(it.name, it.activity.takeIf(String::isNotEmpty), it.elapsed).joinToString(" · ") }
-            val count = resources.getString(R.string.agent_background_shells, work.shells)
-            when {
-                work.shells == 0 -> lines
-                work.titles.isEmpty() -> lines + count
-                else -> lines + (count + " · " + work.titles.joinToString(", "))
-            }
-        }
+    val backgroundWork: List<BackgroundRow>? = background?.let { work ->
+        backgroundRows(work) { id, count -> if (count == null) resources.getString(id) else resources.getString(id, count) }
     }
     // The working line and the background block come after the sent messages.
-    LaunchedEffect(entries.size, outgoing.size, workingNow, backgroundLines?.size) {
+    LaunchedEffect(entries.size, outgoing.size, workingNow, backgroundWork?.size) {
         if (!finding && followsEnd && (entries.isNotEmpty() || outgoing.isNotEmpty())) {
             val last = (if (transcript?.title != null) 1 else 0) + (if (earlierState != EarlierState.NONE) 1 else 0) +
-                foldedRows.size + outgoing.size + (if (workingNow) 1 else 0) + (if (backgroundLines != null) 1 else 0)
+                foldedRows.size + outgoing.size + (if (workingNow) 1 else 0) + (if (backgroundWork != null) 1 else 0)
             listState.scrollToItem(last)
+        }
+    }
+    // The words of both change every look: one that then needs another line, such as the working
+    // line for a switch's notice, must not push the end out of sight either. Each only while it
+    // shows; a fold opened above may move it away.
+    for (item in listOf("activity", "background")) {
+        StayAtEnd(listState, { followsEnd && !finding }) {
+            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == item }?.size
         }
     }
 
@@ -726,6 +725,7 @@ internal fun AgentSessionScreen(
     fun sendKeys(keys: List<String>) {
         val live = agent ?: return
         if (busy || answerQueued) return
+        error = null
         pendingKeys += keys
         if (keys.any { it !in setOf("up", "down", "shift+left", "shift+right") }) {
             answerQueued = true
@@ -773,6 +773,7 @@ internal fun AgentSessionScreen(
     fun stopTurn() {
         val live = agent ?: return
         if (busy || answerQueued) return
+        error = null
         answerQueued = true
         stopping = true
         scope.launch {
@@ -860,6 +861,7 @@ internal fun AgentSessionScreen(
         val cwd = known.cwd ?: return onDone(false)
         if (busy) return onDone(false)
         busy = true
+        error = null
         val options = startOptions
         scope.launch {
             val label = (known.displayTitle ?: context.kind.displayName).take(24)
@@ -923,6 +925,7 @@ internal fun AgentSessionScreen(
         }
         if (busy) return
         busy = true
+        error = null
         followsEnd = true
         seekingMine = false
         completion.dropSuggestion()
@@ -1018,7 +1021,7 @@ internal fun AgentSessionScreen(
         }
     }
 
-    // ---- This session's mode, model and effort ----
+    // ---- This session's mode, model, effort and Ultracode ----
 
     // The words for a switch that did not go through.
     fun switchFailure(failure: Throwable, choice: String?): String? = if (context.kind.switchesLive) {
@@ -1042,7 +1045,8 @@ internal fun AgentSessionScreen(
         ClaudeLiveSwitch.MENU_MISSING -> resources.getString(R.string.agent_switch_no_menu)
         ClaudeLiveSwitch.CHOICE_MISSING -> resources.getString(R.string.agent_switch_no_choice, choice.orEmpty())
         ClaudeLiveSwitch.RESTART_FAILED -> resources.getString(R.string.agent_restart_failed)
-        HerdrError.AGENT_BLOCKED -> resources.getString(R.string.agent_switch_when_idle)
+        ClaudeLiveSwitch.AGENT_BUSY -> resources.getString(R.string.agent_switch_when_idle)
+        HerdrError.AGENT_BLOCKED -> resources.getString(R.string.agent_switch_blocked)
         HerdrError.INPUT_NOT_EMPTY -> resources.getString(R.string.agent_switch_box_not_empty)
         else -> failure.message
     }
@@ -1054,19 +1058,25 @@ internal fun AgentSessionScreen(
     // at the desk; `choice` names the pick in the words for a failure. The
     // spinner in More goes once a look has read what the session runs now.
     // While one of its pickers waits for a pick here, looks leave its screen
-    // alone. Nothing starts while the screen is busy; a step that `goesOn`
-    // from one, such as closing that picker, goes ahead.
+    // alone. A pick made while a message is on its way waits for that; a step
+    // that `goesOn` from a pick, such as closing that picker, goes ahead.
     fun <T> drive(choice: String?, step: (HerdrAgent) -> T, goesOn: Boolean = false, next: (T) -> Unit = {}) {
-        val live = agent ?: return
-        if (busy && !goesOn) return
+        var live = agent ?: return
+        val waits = busy && !goesOn
         val turn = ++switchTurn[0]
         switching = true
-        busy = true
+        if (!waits) busy = true
         error = null
         menu = false
         menuLive = null
-        conversation.setSwitching(true)
+        if (!waits) conversation.setSwitching(true)
         scope.launch {
+            if (waits) {
+                while (busy) snapshotFlow { busy }.first { !it }
+                live = agent ?: live
+                busy = true
+                conversation.setSwitching(true)
+            }
             val result = withContext(Dispatchers.IO) { runCatching { step(live) } }
             busy = false
             result.onSuccess(next).onFailure { error = switchFailure(it, choice) }
@@ -1094,20 +1104,26 @@ internal fun AgentSessionScreen(
     }
 
     // After a pick in Claude Code's `/model` or `/effort`; it may ask first.
-    fun followClaude(outcome: ClaudeSwitchOutcome) = when (outcome) {
-        is ClaudeSwitchOutcome.Done -> conversation.picked(outcome.effort)
-        is ClaudeSwitchOutcome.Question -> switchQuestion = outcome
+    // `picked` shows the pick here at once, with the effort Claude Code runs at then.
+    fun followClaude(outcome: ClaudeSwitchOutcome, picked: (effort: String?) -> Unit) = when (outcome) {
+        is ClaudeSwitchOutcome.Done -> picked(outcome.effort)
+        is ClaudeSwitchOutcome.Question -> switchQuestion = SwitchQuestion(outcome.question) { picked(outcome.effort) }
     }
 
-    fun switchModel(alias: String) = drive(alias, { context.remote.switchModel(it, alias) }, next = ::followClaude)
+    fun switchModel(alias: String) = drive(alias, { context.remote.switchModel(it, alias) }) { followClaude(it, conversation::picked) }
 
-    fun switchEffort(level: String) = drive(level, { context.remote.switchEffort(it, level) }, next = ::followClaude)
+    fun switchEffort(level: String) = drive(level, { context.remote.switchEffort(it, level) }) { followClaude(it, conversation::picked) }
+
+    // The switch beside the levels in Claude Code's `/effort`; the level stays as it is.
+    fun switchUltracode(on: Boolean) = drive(resources.getString(R.string.agent_ultracode), { context.remote.switchUltracode(it, on) }) { outcome ->
+        followClaude(outcome) { conversation.pickedUltracode(on) }
+    }
 
     // Answers Claude Code's question by the choice's own key; the first goes ahead with the switch.
-    fun answerSwitch(asked: ClaudeSwitchOutcome.Question, index: Int) {
+    fun answerSwitch(question: SwitchQuestion, index: Int) {
         switchQuestion = null
-        val choice = asked.question.choices.getOrNull(index) ?: return
-        drive(null, { context.remote.answer(it, choice.key) }, goesOn = true) { if (index == 0) conversation.picked(asked.effort) }
+        val choice = question.asked.choices.getOrNull(index) ?: return
+        drive(null, { context.remote.answer(it, choice.key) }, goesOn = true) { if (index == 0) question.pick() }
     }
 
     fun restartInBypass(sessionId: String, options: AgentStartOptions) {
@@ -1179,7 +1195,7 @@ internal fun AgentSessionScreen(
 
     // Shift+Tab until the screen shows `mode`, as at the desk; `title` names it.
     fun switchLiveMode(mode: String, title: String) {
-        if (agent == null || busy) return
+        if (agent == null) return
         confirmSaves(context.kind.liveModeSaves(runs.mode, mode), "Shift+Tab") {
             drive(title, { context.remote.setLiveMode(it, mode) })
         }
@@ -1193,7 +1209,7 @@ internal fun AgentSessionScreen(
     // The agent's `/model` or `/effort`: its steps show one after another in
     // its words, picked as at the desk.
     fun openLivePickerHere(choice: AgentLiveChoice) {
-        if (agent == null || busy) return
+        if (agent == null) return
         val keys = if (choice == AgentLiveChoice.EFFORT) "/effort" else "/model"
         confirmSaves(context.kind.liveSwitchSaves(AgentLiveSwitch.MODEL), keys) {
             drive(null, { context.remote.openLivePicker(it, choice) }) { liveStep = it }
@@ -1647,11 +1663,13 @@ internal fun AgentSessionScreen(
     }
 
     val title = session?.displayTitle ?: agent?.sessionTitle ?: context.kind.displayName
-    // What the session runs: its model as the agent names it, the effort, Codex's
-    // Plan mode before its permissions (the line is cut at its end), the mode.
+    // What the session runs: its model as the agent names it, the effort, Claude
+    // Code's Ultracode beside it, Codex's Plan mode before its permissions (the
+    // line is cut at its end), the mode.
     val subtitle = listOfNotNull(
         runs.model,
         runs.effort?.let { stringResource(R.string.agent_effort_value, effortTitle(it)) },
+        if (runs.ultracode) stringResource(R.string.agent_ultracode) else null,
         if (runs.plan) stringResource(R.string.agent_mode_plan) else null,
         runs.mode?.let { modeTitle(it) },
     ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
@@ -1795,7 +1813,7 @@ internal fun AgentSessionScreen(
     }
 
     if (place.shown) switchQuestion?.let { pending ->
-        AgentSwitchQuestionDialog(pending.question) { index -> answerSwitch(pending, index) }
+        AgentSwitchQuestionDialog(pending.asked) { index -> answerSwitch(pending, index) }
     }
     if (place.shown) codexStep?.let { step ->
         AgentCodexStepDialog(step.picker, onPick = { row -> pickCodex(step, row) }, onCancel = ::closeCodexPickerHere)
@@ -1818,8 +1836,7 @@ internal fun AgentSessionScreen(
         )
     }
     if (place.shown) bypassOffer?.let { (sessionId, options) ->
-        val command = (listOf(AgentKind.CLAUDE.binaryName) + HerdrCLI.agentArguments(AgentKind.CLAUDE, sessionId, options))
-            .joinToString(" ")
+        val command = commandLine(listOf(AgentKind.CLAUDE.binaryName) + HerdrCLI.agentArguments(AgentKind.CLAUDE, sessionId, options))
         AgentBypassRestartDialog(
             hostName = context.hostName,
             command = command,
@@ -1955,6 +1972,7 @@ internal fun AgentSessionScreen(
                             switchCodexPermissions(preset)
                         }
                     } else if (live != null && liveAgent != null) {
+                        val asks = liveAgent.status == HerdrAgentStatus.BLOCKED
                         AgentLiveChoiceItems(
                             choice = live,
                             current = when (live) {
@@ -1962,8 +1980,7 @@ internal fun AgentSessionScreen(
                                 AgentStartChoice.MODEL -> runs.alias
                                 AgentStartChoice.EFFORT -> runs.effort
                             },
-                            idle = liveAgent.status.acceptsPrompt,
-                            blocked = liveAgent.status == HerdrAgentStatus.BLOCKED,
+                            asks = asks,
                         ) { value ->
                             menu = false
                             menuLive = null
@@ -1971,6 +1988,20 @@ internal fun AgentSessionScreen(
                                 AgentStartChoice.PERMISSIONS -> switchMode(value)
                                 AgentStartChoice.MODEL -> switchModel(value)
                                 AgentStartChoice.EFFORT -> switchEffort(value)
+                            }
+                        }
+                        if (live == AgentStartChoice.EFFORT) {
+                            // A switch of its own beside the levels, which it leaves as they are.
+                            HorizontalDivider()
+                            UltracodeMenuItem(
+                                on = runs.ultracode,
+                                detail = stringResource(if (asks) R.string.agent_switch_after_answer else R.string.agent_ultracode_detail),
+                                enabled = !asks,
+                                tag = "xfiles_agent_live_ultracode",
+                            ) { on ->
+                                menu = false
+                                menuLive = null
+                                switchUltracode(on)
                             }
                         }
                     } else if (choice != null) {
@@ -2027,6 +2058,18 @@ internal fun AgentSessionScreen(
                                     option.valueTitle(startOptions, context.kind, context.codexModels),
                                     "xfiles_agent_session_${option.tagName}",
                                 ) { menuChoice = option }
+                            }
+                            if (context.kind == AgentKind.CLAUDE) {
+                                UltracodeMenuItem(
+                                    on = startOptions.ultracode,
+                                    detail = stringResource(R.string.agent_ultracode_detail),
+                                    enabled = true,
+                                    tag = "xfiles_agent_session_ultracode",
+                                ) { on ->
+                                    startOptions = startOptions.copy(ultracode = on)
+                                    context.startOptions = startOptions
+                                    menu = false
+                                }
                             }
                         } else if (codexControls) {
                             val liveAgent = agent
@@ -2113,7 +2156,10 @@ internal fun AgentSessionScreen(
                             ) { menuLive = AgentStartChoice.MODEL }
                             StartOptionMenuItem(
                                 stringResource(R.string.agent_effort),
-                                runs.effort?.let { effortTitle(it) },
+                                listOfNotNull(
+                                    runs.effort?.let { effortTitle(it) },
+                                    if (runs.ultracode) stringResource(R.string.agent_ultracode) else null,
+                                ).joinToString(" · ").ifEmpty { null },
                                 "xfiles_agent_live_effort",
                             ) { menuLive = AgentStartChoice.EFFORT }
                         }
@@ -2471,7 +2517,7 @@ internal fun AgentSessionScreen(
                         item(key = sent.key) { Box(Modifier.animateItem(fadeOutSpec = null)) { OutgoingEntry(sent, index, rowFind(TranscriptSearch.Place.Outgoing(index))) } }
                     }
                     activity?.let { line -> item(key = "activity") { Box(Modifier.animateItem(fadeOutSpec = null)) { ActivityLine(line) } } }
-                    backgroundLines?.let { lines -> item(key = "background") { Box(Modifier.animateItem(fadeOutSpec = null)) { BackgroundWork(lines) } } }
+                    backgroundWork?.let { rows -> item(key = "background") { Box(Modifier.animateItem(fadeOutSpec = null)) { BackgroundWork(rows) } } }
                     item(key = "end") { Box(Modifier.size(1.dp)) }
                 }
                 // With no log yet the screen is mirrored; a question card
@@ -2570,6 +2616,25 @@ private val PreviousMessageIcon: ImageVector by lazy {
             )
         }
     }.build()
+}
+
+/**
+ * Keeps the end of [list] in view when [size] changes, while [atEnd] says the reader is there; no
+ * size, nothing to go by. A change under a finger or a fling waits until the list rests: Compose
+ * refuses a scroll asked for during a drag by cancelling who asked, which would end this for good,
+ * and one asked for during a fling stops it before the top bar has settled.
+ */
+@Composable
+private fun StayAtEnd(list: LazyListState, atEnd: () -> Boolean, size: () -> Int?) {
+    LaunchedEffect(list) {
+        snapshotFlow { if (list.isScrollInProgress) null else size() }
+            .filterNotNull()
+            .distinctUntilChanged()
+            .collect {
+                val count = list.layoutInfo.totalItemsCount
+                if (atEnd() && count > 0) list.scrollToItem(count - 1)
+            }
+    }
 }
 
 /** A jump, its [label] shown on long-press; [busy] puts a spinner in its icon's place. */
@@ -2840,24 +2905,35 @@ private fun CompactionSummary(text: String, find: RowFind?) {
     }
 }
 
+/** What the title's menu has to show of the agent's terminal. */
+private sealed interface TerminalStatus {
+    /** The first read is under way. */
+    data object Reading : TerminalStatus
+
+    /** What it showed when last read; no lines when it was blank. */
+    data class Shown(val lines: List<String>) : TerminalStatus
+
+    /** No read has come through yet, and why. */
+    data class Failed(val reason: String) : TerminalStatus
+}
+
 /**
  * The title of a running session, with a chevron: a tap shows what its
- * terminal shows around the input box, read when it opens and every 2 s
- * while it is open. A dialog up hides the box; what was read last stays.
+ * terminal shows around the input box, or the terminal's last lines while a
+ * dialog or a menu hides the box, read when it opens and every 2 s while it is
+ * open. What was read last stays when a later read fails.
  */
 @Composable
 private fun TerminalStatusTitle(title: String, agent: HerdrAgent, kind: AgentKind, remote: AgentRemote) {
     var open by remember { mutableStateOf(false) }
-    var lines by remember { mutableStateOf<List<String>?>(null) }
-    var read by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<TerminalStatus>(TerminalStatus.Reading) }
     val meta = MaterialTheme.colorScheme.onSurfaceVariant
     val hint = stringResource(R.string.agent_terminal_status)
     Box {
         Row(
             Modifier
                 .clickable(onClickLabel = hint) {
-                    lines = null
-                    read = false
+                    status = TerminalStatus.Reading
                     open = true
                 }
                 .testTag("xfiles_agent_title_status"),
@@ -2879,31 +2955,45 @@ private fun TerminalStatusTitle(title: String, agent: HerdrAgent, kind: AgentKin
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             LaunchedEffect(agent.id) {
                 while (true) {
-                    val screen = withContext(Dispatchers.IO) { runCatching { remote.screen(agent) }.getOrDefault("") }
-                    val found = AgentScreens.statusLines(kind, screen)
-                    if (found != null) lines = found
-                    read = true
+                    val found = withContext(Dispatchers.IO) { runCatching { AgentScreens.statusLines(kind, remote.screen(agent)) } }
+                    found.onSuccess { status = TerminalStatus.Shown(it) }
+                        .onFailure { if (status !is TerminalStatus.Shown) status = TerminalStatus.Failed(it.message ?: it.toString()) }
                     delay(2_000)
                 }
             }
-            Box(Modifier.widthIn(min = 200.dp, max = 560.dp).padding(horizontal = 16.dp, vertical = 10.dp)) {
-                if (!read) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Text(
-                        // No font on Android carries "⏵" (U+23F5, Claude Code's mode
-                        // marks, "⏵⏵ bypass permissions on"): the nearest it has.
-                        lines?.takeIf { it.isNotEmpty() }?.joinToString("\n")?.replace('⏵', '▸') ?: "—",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        color = meta,
-                        modifier = Modifier.testTag("xfiles_agent_terminal_status"),
-                    )
+            // Wide enough for a whole row of a terminal, where the screen is (a tablet's).
+            Box(Modifier.widthIn(min = 200.dp, max = 1000.dp).padding(horizontal = 16.dp, vertical = 10.dp)) {
+                val tagged = Modifier.testTag("xfiles_agent_terminal_status")
+                when (val now = status) {
+                    TerminalStatus.Reading -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    is TerminalStatus.Failed ->
+                        Text(now.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = tagged)
+                    is TerminalStatus.Shown -> if (now.lines.isEmpty()) {
+                        Text(stringResource(R.string.agent_terminal_blank), style = MaterialTheme.typography.bodySmall, color = meta, modifier = tagged)
+                    } else {
+                        Text(
+                            terminalGlyphs(now.lines.joinToString("\n")),
+                            color = meta,
+                            // Not the title's style, whose lines stand far apart, and from the
+                            // left as in the terminal, in a right-to-left language too.
+                            style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 16.sp, textDirection = TextDirection.ContentOrLtr),
+                            modifier = tagged,
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+/**
+ * The terminal's words with the marks Android doesn't draw as text replaced by
+ * the nearest it does: "⏵" (U+23F5), Claude Code's mode marks ("⏵⏵ bypass
+ * permissions on"), is in none of its fonts, and "⏸" (plan mode) and "⏺" (a
+ * row's dot, where Claude Code runs on macOS) come out as colour emoji.
+ */
+private fun terminalGlyphs(text: String): String =
+    text.replace('⏵', '▸').replace("⏸", "❙❙").replace('⏺', '●')
 
 /**
  * What the line a transcript ends in says while its agent works: "Working ·
@@ -3112,28 +3202,6 @@ private fun UnderLines(lines: List<String>) {
                 modifier = Modifier.weight(1f).alignByBaseline(),
             )
         }
-    }
-}
-
-/**
- * What the agent still runs in the background, under the conversation, as
- * Claude Code lists it under its footer: a heading, then a line each.
- */
-@Composable
-private fun BackgroundWork(lines: List<String>) {
-    val meta = MaterialTheme.colorScheme.onSurfaceVariant
-    val heading = stringResource(R.string.agent_background)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp)
-            .testTag("xfiles_agent_background")
-            // Read as one: the heading, then each line.
-            .clearAndSetSemantics { contentDescription = (listOf(heading) + lines).joinToString(", ") },
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(heading, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = meta)
-        lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = meta) }
     }
 }
 

@@ -5,7 +5,9 @@
 "agent_approvals" = "Phê duyệt";
 "agent_back" = "Quay lại";
 "agent_background" = "Đang chạy nền";
+"agent_background_more_agents" = "Tác nhân khác: %d";
 "agent_background_shells" = "Lệnh shell: %d";
+"agent_background_trouble" = "Đã dừng, hoặc có phần bị lỗi";
 "agent_bypass_needs_start" = "Claude Code chỉ bật Bỏ qua quyền khi khởi động, và {app} không biết ô này đang chạy cuộc trò chuyện nào. Hãy khởi động lại từ terminal của nó.";
 "agent_bypass_restart_body" = "Claude Code chỉ bật Bỏ qua quyền khi khởi động. {app} sẽ thoát Claude Code trong ô này trên %1$@ rồi khởi động lại nó trên cuộc trò chuyện này:\n\n%2$@\n\nCuộc trò chuyện vẫn tiếp tục.";
 "agent_bypass_restart_title" = "Khởi động lại với Bỏ qua quyền?";
@@ -201,8 +203,9 @@
 "agent_stop" = "Dừng";
 "agent_subagent_description_footer" = "Cho %@ biết khi nào giao việc cho tác nhân con này.";
 "agent_subagents" = "Tác nhân con";
+"agent_switch_after_answer" = "Sau khi bạn trả lời Claude Code";
+"agent_switch_blocked" = "Claude Code đang hỏi bạn. Hãy trả lời trước rồi thử lại.";
 "agent_switch_box_not_empty" = "Ô nhập của Claude Code đang có chữ nên chưa có gì thay đổi. Hãy xóa nó trong terminal rồi thử lại.";
-"agent_switch_idle_only" = "Khi Claude Code đang chờ";
 "agent_switch_no_choice" = "Menu của Claude Code không có “%@” nên chưa có gì thay đổi.";
 "agent_switch_no_menu" = "Claude Code không hiện menu nên chưa có gì thay đổi. Hãy thử lại, hoặc đổi trong terminal của nó.";
 "agent_switch_saves_continue" = "Tiếp tục";
@@ -218,6 +221,7 @@
 "agent_terminal_attach_hint" = "Tải lên máy chủ và chèn đường dẫn";
 "agent_terminal_attach_paste" = "Dán từ bảng nhớ tạm";
 "agent_terminal_attach_photos" = "Thư viện ảnh";
+"agent_terminal_blank" = "Terminal đang trống.";
 "agent_terminal_paste_busy" = "Đang dán một tệp khác.";
 "agent_terminal_paste_failed" = "Không dán được tệp đó.";
 "agent_terminal_paste_not_connected" = "Hãy kết nối trước, rồi mới dán tệp.";
@@ -230,6 +234,8 @@
 "agent_transcript_earlier_failed" = "Không tải được tin nhắn trước. Chạm để thử lại.";
 "agent_transcript_loading_earlier" = "Đang tải tin nhắn trước…";
 "agent_transcript_you" = "Bạn";
+"agent_ultracode" = "Ultracode";
+"agent_ultracode_detail" = "Lập quy trình động cho mỗi tác vụ lớn. Dùng nhiều token hơn.";
 "agent_unset_detail" = "%@ dùng mặc định của chính nó.";
 "agent_untitled" = "Phiên chưa đặt tên";
 "agent_use_recycle_bin" = "Dùng Thùng rác";

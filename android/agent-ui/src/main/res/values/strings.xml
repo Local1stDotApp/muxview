@@ -6,7 +6,9 @@
     <string name="agent_approvals">Approvals</string>
     <string name="agent_back">Back</string>
     <string name="agent_background">In the background</string>
+    <string name="agent_background_more_agents">More agents: %d</string>
     <string name="agent_background_shells">Shell commands: %d</string>
+    <string name="agent_background_trouble">Stopped, or something in it failed</string>
     <string name="agent_bypass_needs_start">Claude Code turns on Bypass permissions only when it starts, and {app} can’t tell which conversation this pane runs. Restart it from its terminal.</string>
     <string name="agent_bypass_restart_body">Claude Code turns on Bypass permissions only when it starts. {app} ends Claude Code in this pane on %1$s and starts it again on this conversation:\n\n%2$s\n\nThe conversation carries on.</string>
     <string name="agent_bypass_restart_title">Restart with Bypass Permissions?</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">Stop</string>
     <string name="agent_subagent_description_footer">Tells %s when to hand work to this subagent.</string>
     <string name="agent_subagents">Subagents</string>
+    <string name="agent_switch_after_answer">After you answer Claude Code</string>
+    <string name="agent_switch_blocked">Claude Code is asking you something. Answer it first, then try again.</string>
     <string name="agent_switch_box_not_empty">Claude Code’s own input box holds text, so nothing was changed. Clear it in the terminal, then try again.</string>
-    <string name="agent_switch_idle_only">When Claude Code is waiting</string>
     <string name="agent_switch_no_choice">Claude Code’s menu has no “%s”, so nothing was changed.</string>
     <string name="agent_switch_no_menu">Claude Code didn’t show its menu, so nothing was changed. Try again, or change it in its terminal.</string>
     <string name="agent_switch_saves_continue">Continue</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">Uploads to the server and inserts the path</string>
     <string name="agent_terminal_attach_paste">Paste from Clipboard</string>
     <string name="agent_terminal_attach_photos">Photo Library</string>
+    <string name="agent_terminal_blank">The terminal is blank.</string>
     <string name="agent_terminal_paste_busy">Already pasting a file.</string>
     <string name="agent_terminal_paste_failed">Couldn\'t paste that file.</string>
     <string name="agent_terminal_paste_not_connected">Connect first, then paste files.</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">Couldn’t load earlier messages. Tap to try again.</string>
     <string name="agent_transcript_loading_earlier">Loading earlier messages…</string>
     <string name="agent_transcript_you">You</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">Plans a dynamic workflow for each substantive task. Uses more tokens.</string>
     <string name="agent_unset_detail">%s uses its own default.</string>
     <string name="agent_untitled">Untitled session</string>
     <string name="agent_use_recycle_bin">Use Recycle Bin</string>

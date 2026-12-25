@@ -2,6 +2,7 @@
 //! real one reports them) and a pretend Feishu (it keeps what was sent).
 
 use std::collections::{BTreeSet, HashMap};
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -32,6 +33,12 @@ struct Herd {
     panes: usize,
     calls: Vec<Vec<String>>,
     screens: HashMap<String, String>,
+    /// What the desk looks at in a pane it scrolled back.
+    scrolled: HashMap<String, String>,
+    /// What each press of keys brings to an agent's screen, the next one
+    /// first, and whether Herdr calls the agent idle from then on.
+    after_keys: HashMap<String, Vec<String>>,
+    rests_after_keys: bool,
     start_status: Option<&'static str>,
     /// `agent start` fails, as when the pane's shell never came up.
     failing_start: bool,
@@ -129,6 +136,32 @@ impl FakeHerdr {
             .unwrap()
             .screens
             .insert(name.into(), screen.into());
+    }
+
+    /// What the agent's screen shows after each time keys are pressed.
+    fn set_after_keys(&self, name: &str, screens: &[String]) {
+        let mut herd = self.0.lock().unwrap();
+        herd.after_keys.insert(name.into(), screens.to_vec());
+    }
+
+    /// The keys pressed and the messages typed, in order.
+    fn typed(&self) -> Vec<String> {
+        let herd = self.0.lock().unwrap();
+        let calls = herd.calls.iter().map(|call| strip_session(call).1);
+        calls
+            .filter(|call| call.len() > 3 && call[0] == "agent")
+            .filter(|call| call[1] == "send-keys" || call[1] == "prompt")
+            .map(|call| call[3..].join(" "))
+            .collect()
+    }
+
+    /// The desk scrolled the agent's pane back to `history`.
+    fn scroll_back(&self, name: &str, history: &str) {
+        self.0
+            .lock()
+            .unwrap()
+            .scrolled
+            .insert(name.into(), history.into());
     }
 }
 
@@ -308,19 +341,42 @@ impl Herd {
                             self.holding = None;
                         }
                     }
+                    let behind = self.after_keys.get_mut(*target).filter(|b| !b.is_empty());
+                    if self.rests_after_keys {
+                        self.agents.iter_mut().for_each(|a| a.status = "idle");
+                    }
+                    if let Some(behind) = behind {
+                        self.screens.insert(target.to_string(), behind.remove(0));
+                    }
                     ok(json!({ "type": "ok" }))
                 }
                 None => error("agent_not_found"),
             },
-            // Colours come only when asked for, as from the real one.
-            ["agent", "read", target, format @ ..] => {
-                let screen = self.screens.get(*target).cloned().unwrap_or_default();
+            // `visible` is what the desk looks at, and colours come only when
+            // asked for, as from the real one.
+            ["agent", "read", target, "--source", source, format @ ..] => {
+                let scrolled = self.scrolled.get(*target).filter(|_| *source == "visible");
+                let shown = scrolled.or_else(|| self.screens.get(*target));
+                let screen = shown.cloned().unwrap_or_default();
                 if format.contains(&"ansi") {
                     screen
                 } else {
                     ClaudeInputBox::plain_text(&screen)
                 }
             }
+            ["pane", "get", pane] => match self.agents.iter().find(|a| a.pane == *pane) {
+                Some(agent) => {
+                    let back = [&agent.name, &agent.pane]
+                        .iter()
+                        .any(|target| self.scrolled.contains_key(*target));
+                    ok(json!({ "pane": { "pane_id": pane, "scroll": {
+                        "max_offset_from_bottom": 80,
+                        "offset_from_bottom": if back { 30 } else { 0 },
+                        "viewport_rows": 40,
+                    } } }))
+                }
+                None => error("pane_not_found"),
+            },
             ["pane", "read", ..] => String::new(),
             ["pane", "process-info", "--pane", pane] => match self.foreground.get(*pane) {
                 Some(pid) => ok(json!({ "process_info": {
@@ -388,16 +444,34 @@ fn shell_words(line: &str) -> Vec<(String, bool)> {
     }
 }
 
-/// The `herdr` words in a command the core built: its login shell's
-/// script, from the quoted `herdr` up to the unquoted `2>&1`.
+/// The first `herdr` words in a command the core built: its login shell's
+/// script, from the quoted `herdr` up to an unquoted redirection.
 fn herdr_words(script: &str) -> Vec<String> {
     let start = script.find("'herdr'").expect("a herdr command");
     shell_words(&script[start..])
         .into_iter()
         .skip(1)
-        .take_while(|(word, quoted)| *quoted || word != "2>&1")
+        .take_while(|(word, quoted)| *quoted || !(word == "2>&1" || word.starts_with('<')))
         .map(|(word, _)| word)
         .collect()
+}
+
+/// The words of the `herdr` read a screen comes to. The core's script asks
+/// about the pane first and picks its read by the answer (`pane`), so a
+/// shell runs it, with a `herdr` that gives the answer and prints the words
+/// it is called with next.
+fn picked_read(script: &str, pane: &str) -> Vec<String> {
+    let herdr = r#"herdr() { case "$*" in
+        *"pane get"*) printf '%s\n' "$PANE" ;;
+        *) printf '%s\n' "$@" ;;
+    esac; }"#;
+    let output = std::process::Command::new("/bin/sh")
+        .args(["-c", &format!("{herdr}\n{script}")])
+        .env("PANE", pane)
+        .output()
+        .expect("a shell");
+    let words = String::from_utf8(output.stdout).expect("words");
+    words.lines().map(str::to_string).collect()
 }
 
 /// The script a command runs in the login shell (`AgentShell::login`).
@@ -446,7 +520,11 @@ impl AgentHost for FakeHerdr {
         if script.contains("xf-session") {
             return Ok(self.0.lock().unwrap().live_across_sessions().into_bytes());
         }
-        let args = herdr_words(&script);
+        let mut args = herdr_words(&script);
+        if strip_session(&args).1.get(..2) == Some(&["pane".into(), "get".into()]) {
+            let pane = self.0.lock().unwrap().handle(args);
+            args = picked_read(&script, &pane);
+        }
         let gate = {
             let herd = self.0.lock().unwrap();
             let starting =
@@ -713,7 +791,7 @@ impl Feishu for FakeFeishu {
 struct World {
     dir: PathBuf,
     default_dir: Option<String>,
-    /// The config's model and effort, from the next restart on.
+    /// The config's model, effort and Ultracode, from the next restart on.
     start: AgentStartOptions,
     herdr: FakeHerdr,
     feishu: Arc<FakeFeishu>,
@@ -1570,16 +1648,18 @@ async fn two_messages_to_a_closed_session_open_one_tab() {
     assert_eq!(prompts[0][3], "second");
 }
 
-/// The config's model and effort go to Claude Code each time the bridge
-/// starts a session and each time it resumes one, so a new model's own
-/// default never takes over.
+/// The config's model, effort and Ultracode go to Claude Code each time the
+/// bridge starts a session and each time it resumes one, so a new model's
+/// own default never takes over, and Ultracode, which Claude Code keeps only
+/// for the running process, is not lost with the session's tab.
 #[tokio::test]
-async fn sessions_start_and_resume_on_the_configs_model_and_effort() {
+async fn sessions_start_and_resume_on_the_configs_model_effort_and_ultracode() {
     let mut w = world_with_default();
     w.start = AgentStartOptions {
         mode: None,
         effort: Some("xhigh".into()),
         model: Some("opus".into()),
+        ultracode: true,
     };
     w.restart();
     w.mention("om_new", "list the files").await;
@@ -1591,8 +1671,16 @@ async fn sessions_start_and_resume_on_the_configs_model_and_effort() {
     for (start, how) in starts.iter().zip(["--session-id", "--resume"]) {
         let at = start.iter().position(|a| a == "--model").unwrap();
         assert_eq!(
-            start[at..at + 5],
-            ["--model", "opus", "--effort", "xhigh", how]
+            start[at..at + 7],
+            [
+                "--model",
+                "opus",
+                "--effort",
+                "xhigh",
+                "--settings",
+                r#"{"ultracode":true}"#,
+                how
+            ]
         );
     }
 }
@@ -2239,27 +2327,185 @@ async fn a_message_typed_while_the_side_panel_is_up_closes_it_first() {
         "xf-s1",
         &side_screen("First lit in 1655.", "f to fork · Esc to close"),
     );
+    w.herdr.set_after_keys("xf-s1", &[idle_screen()]);
     w.say_in("om_root", "om_next", "and the tallest?").await;
-    let calls: Vec<Vec<String>> = w
-        .herdr
-        .0
-        .lock()
-        .unwrap()
-        .calls
-        .iter()
-        .map(|c| strip_session(c).1.to_vec())
-        .collect();
-    let esc = calls
-        .iter()
-        .position(|c| c.len() > 3 && c[0] == "agent" && c[1] == "send-keys" && c[3] == "esc")
-        .expect("Esc was pressed");
-    let prompt = calls
-        .iter()
-        .position(|c| c.len() > 3 && c[0] == "agent" && c[1] == "prompt")
-        .expect("the message was typed");
-    assert!(esc < prompt, "{calls:?}");
-    assert_eq!(calls[prompt][3], "and the tallest?");
+    assert_eq!(w.herdr.typed(), ["esc", "and the tallest?"]);
     assert_eq!(w.feishu.marks_on("om_next"), [mark::ON_ITS_WAY]);
+}
+
+/// A panel in place of Claude Code's input box, or over it where Claude Code
+/// draws without the terminal's alternate screen.
+fn panel_screen(edge: &str, lines: &str, under: &str) -> String {
+    let edge = edge.repeat(60);
+    format!("❯ name a lighthouse\n\n⏺ Lindesnes fyr.\n\n{edge}\n{lines}\n\n{under}")
+}
+
+/// So does what the desk left open, which Herdr reads as idle; `/config`
+/// goes back a step at a time. No more Escs than it takes: the next would
+/// stop the turn.
+#[tokio::test]
+async fn a_message_closes_what_the_desk_left_open() {
+    let settings = |search: &str, esc: &str| {
+        let lines = format!("  Settings  Status   Config\n\n  ⌕ {search}\n\n  Esc to {esc}");
+        panel_screen("▔", &lines, "")
+    };
+    let transcript = "  Showing detailed transcript · ctrl+o to toggle";
+    let menu = "  Select model\n\n  ❯ 1. Opus ✔\n    2. Sonnet\n\n  s to use this session only · enter to save · esc to cancel";
+    let rule = "─".repeat(60);
+    let under = format!("{rule}\n❯\u{A0}\n{rule}\n  ⏵⏵ auto mode on\n");
+    for (status, shown, before) in [
+        ("idle", panel_screen("─", transcript, ""), vec![]),
+        ("working", panel_screen("▔", menu, ""), vec![]),
+        ("working", panel_screen("─", menu, &under), vec![]),
+        (
+            "idle",
+            settings("model", "clear"),
+            vec![settings("", "go back"), settings("", "close")],
+        ),
+    ] {
+        let w = world();
+        w.with_topic("om_root", "s-1");
+        w.herdr.add_agent("flow", "xf-s1", status, "s-1");
+        w.log("s-1", &[user_line("name a lighthouse")]);
+        w.herdr.set_screen("xf-s1", &shown);
+        let escs = before.len() + 1;
+        let after: Vec<String> = before.into_iter().chain([idle_screen()]).collect();
+        w.herdr.set_after_keys("xf-s1", &after);
+        w.say_in("om_root", "om_next", "and the tallest?").await;
+        let typed = [vec!["esc"; escs], vec!["and the tallest?"]].concat();
+        assert_eq!(w.herdr.typed(), typed, "{shown}");
+        assert_eq!(w.feishu.marks_on("om_next"), [mark::ON_ITS_WAY]);
+    }
+}
+
+/// An Esc that Claude Code is slow to act on is not sent again: it would read
+/// both, and the second stops the turn.
+#[tokio::test]
+async fn an_esc_goes_once_to_a_slow_claude_code() {
+    let w = world();
+    w.with_topic("om_root", "s-1");
+    w.herdr.add_agent("flow", "xf-s1", "working", "s-1");
+    w.log("s-1", &[user_line("name a lighthouse")]);
+    let workflows = "  Dynamic workflows\n\n  ❯ ⏺ release-notes  16s\n\n  esc to close";
+    w.herdr
+        .set_screen("xf-s1", &panel_screen("▔", workflows, ""));
+    w.say_in("om_root", "om_next", "and the tallest?").await;
+    assert_eq!(w.herdr.typed(), ["esc"]);
+    assert!(
+        w.feishu
+            .marks_on("om_next")
+            .contains(&mark::FAILED.to_string())
+    );
+}
+
+/// The desk looks at one of the session's agents: a message typed there goes to
+/// that agent, and Esc stops it. The rows under the footer lead back.
+#[tokio::test]
+async fn a_message_and_a_stop_leave_the_agent_the_desk_looks_at() {
+    let rule = "─".repeat(60);
+    let view = |hint: &str, rows: &str| {
+        let footer = "  ⏵⏵ auto mode on · esc to stop · ↓ to manage";
+        format!("⏺ On it.\n\n{rule}\n❯\u{A0}{hint}\n{rule}\n{footer}\n\n{rows}")
+    };
+    let agent = "seed-check  Check the seeds  12s · ↑ 1.0k tokens";
+    let hint = "Message @seed-check…";
+    let before = view(hint, &format!("  ◯ main\n  ● {agent}"));
+    let steps = [
+        view(hint, &format!("❯ ◯ main\n  ● {agent}")),
+        view("", &format!("❯ ● main\n  ◯ {agent}")),
+        view("", &format!("  ● main\n  ◯ {agent}")),
+    ];
+    let seen = || {
+        let w = world();
+        w.with_topic("om_root", "s-1");
+        w.herdr.add_agent("flow", "xf-s1", "working", "s-1");
+        w.log("s-1", &[user_line("check the seeds")]);
+        w.herdr.set_screen("xf-s1", &before);
+        w
+    };
+    let w = seen();
+    w.herdr.set_after_keys("xf-s1", &steps);
+    w.say_in("om_root", "om_next", "and the beds?").await;
+    assert_eq!(w.herdr.typed(), ["down", "enter", "and the beds?"]);
+    assert_eq!(w.feishu.marks_on("om_next"), [mark::ON_ITS_WAY]);
+    // The cursor stays on the session's row, which takes the first Esc.
+    let w = seen();
+    w.herdr.set_after_keys("xf-s1", &steps);
+    w.say_in("om_root", "om_stop", "//stop").await;
+    assert_eq!(w.herdr.typed(), ["down", "enter", "esc", "esc"]);
+    // Where that doesn't work, nothing goes to the agent.
+    for words in ["and the beds?", "//stop"] {
+        let w = seen();
+        w.say_in("om_root", "om_next", words).await;
+        let typed = w.herdr.typed();
+        assert!(typed.iter().all(|keys| keys == "down"), "{typed:?}");
+        assert!(
+            w.feishu
+                .marks_on("om_next")
+                .contains(&mark::FAILED.to_string())
+        );
+    }
+}
+
+/// Work in the background that reported back behind a panel has Claude Code
+/// call itself waiting, until the panel is closed.
+#[tokio::test]
+async fn a_message_closes_a_panel_herdr_calls_a_dialog() {
+    let w = world();
+    w.with_topic("om_root", "s-1");
+    w.herdr.add_agent("flow", "xf-s1", "blocked", "s-1");
+    w.log("s-1", &[user_line("check the seeds")]);
+    let panel = panel_screen("▔", "  Dynamic workflows\n\n  esc to close", "");
+    w.herdr.set_screen("xf-s1", &panel);
+    w.herdr.set_after_keys("xf-s1", &[idle_screen()]);
+    w.herdr.0.lock().unwrap().rests_after_keys = true;
+    w.say_in("om_root", "om_next", "and the beds?").await;
+    assert_eq!(w.herdr.typed(), ["esc", "and the beds?"]);
+    assert_eq!(w.feishu.marks_on("om_next"), [mark::ON_ITS_WAY]);
+}
+
+/// What asks something is the owner's to answer, also during a turn, where
+/// Herdr says the agent works: Esc would turn it down.
+#[tokio::test]
+async fn a_question_asked_in_a_turn_shows_in_its_card_and_holds_messages_back() {
+    let w = world();
+    w.with_topic("om_root", "s-1");
+    w.herdr.add_agent("flow", "xf-s1", "working", "s-1");
+    w.log(
+        "s-1",
+        &[user_line("clean up"), answer_line("Removing the build.")],
+    );
+    let rule = "─".repeat(60);
+    let under = format!("{rule}\n❯\u{A0}\n{rule}\n  ⏵⏵ auto mode on · esc to interrupt\n");
+    let asked = "  Switch model?\n  Your next response will be slower\n\n  ❯ 1. Yes, switch to Sonnet 5.6\n    2. No, go back\n\n  enter to confirm · esc to cancel";
+    w.herdr
+        .set_screen("xf-s1", &panel_screen("─", asked, &under));
+    w.bridge.sweep().await.unwrap();
+    let card = w.feishu.sent.lock().unwrap().last().cloned().unwrap().2;
+    assert_eq!(buttons(&card), ["1", "2", "Esc"]);
+    let words = card.to_string();
+    assert!(words.contains("Switch model?") && words.contains("Removing the build."));
+
+    w.say_in("om_root", "om_next", "and the tests").await;
+    assert!(w.herdr.typed().is_empty(), "{:?}", w.herdr.typed());
+    assert_eq!(
+        w.feishu.marks_on("om_next"),
+        [mark::ON_ITS_WAY, mark::FAILED]
+    );
+
+    let fingerprint = card["body"]["elements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|e| e["behaviors"][0]["value"]["dialog"].as_str())
+        .unwrap()
+        .to_owned();
+    let answer = Job::Answer {
+        keys: "1".into(),
+        fingerprint,
+    };
+    w.bridge.work("om_root", answer).await.unwrap();
+    assert_eq!(w.herdr.typed(), ["1"]);
 }
 
 #[tokio::test]
@@ -4359,7 +4605,8 @@ async fn an_idle_tab_in_flow_closes_though_herdr_dropped_its_name() {
         .collect();
     let rule = "─".repeat(40);
     for pane in &panes {
-        w.herdr.set_screen(pane, &format!("{rule}\n❯ \n{rule}\n"));
+        let screen = format!("{rule}\n❯ \n{rule}\n  ⏵⏵ auto mode on\n");
+        w.herdr.set_screen(pane, &screen);
     }
     w.bridge.sweep().await.unwrap();
     w.bridge.sweep().await.unwrap();
@@ -4368,15 +4615,33 @@ async fn an_idle_tab_in_flow_closes_though_herdr_dropped_its_name() {
         "used a moment ago"
     );
 
-    let old = SystemTime::now() - Duration::from_secs(2 * 3600);
-    for path in [&log, &desk_log] {
-        std::fs::File::options()
-            .write(true)
-            .open(path)
-            .unwrap()
-            .set_modified(old)
-            .unwrap();
-    }
+    let age = || {
+        let old = SystemTime::now() - Duration::from_secs(2 * 3600);
+        for path in [&log, &desk_log] {
+            let file = std::fs::File::options().write(true).open(path).unwrap();
+            file.set_modified(old).unwrap();
+        }
+    };
+    // A task it is to run later lives in its process alone.
+    let tasks = |armed: Value| {
+        let carry = json!({"type": "session_cron_carry", "tasks": [], "otherArmed": armed});
+        json!({"type": "attachment", "attachment": carry, "sessionId": "s-1"}).to_string()
+    };
+    let add = |line: String| {
+        let mut file = std::fs::File::options().append(true).open(&log).unwrap();
+        writeln!(file, "{line}").unwrap();
+    };
+    add(tasks(
+        json!([{"id": "a1", "prompt": "Water the beans", "recurring": false}]),
+    ));
+    age();
+    // The first look reads what is new.
+    w.bridge.sweep().await.unwrap();
+    w.bridge.sweep().await.unwrap();
+    assert!(w.herdr.0.lock().unwrap().closed.is_empty(), "runs it yet");
+    add(tasks(json!([])));
+    age();
+    w.bridge.sweep().await.unwrap();
     w.bridge.sweep().await.unwrap();
     assert_eq!(
         w.herdr.0.lock().unwrap().closed,
@@ -4450,6 +4715,434 @@ async fn a_turn_streams_in_a_card_entity() {
     };
     w.bridge.work("om_root", page).await.unwrap();
     assert_eq!(w.feishu.entity_updates.lock().unwrap().len(), 3);
+}
+
+// ---- Workflows, and words in the box's edge -------------------------------
+
+/// Claude Code's screen: `over` above its box, whose top edge carries
+/// `label` ("ultracode", or the session's name) and which holds `text`, and
+/// `under` below its footer.
+fn labelled_screen(over: &str, label: &str, text: &str, under: &str) -> String {
+    let edge = "─".repeat(58 - label.chars().count());
+    let rule = "─".repeat(61);
+    format!(
+        "{over}\n\n{edge} {label} ─\n❯ {text}\n{rule}\n  \
+         ⏵⏵ bypass permissions on (shift+tab to cycle)\n\n{under}\n"
+    )
+}
+
+/// The row of a workflow with 8 agents under the box, `done` of them done.
+/// The colour of its mark says how it stands.
+fn workflow_row(color: &str, done: usize, time: &str) -> String {
+    let cells = done * 20 / 8;
+    format!(
+        "  \u{1b}[{color}m◯ \u{1b}[{RUNNING}mrelease-notes\u{1b}[39m  {}\u{1b}[{RUNNING}m{}\u{1b}[39m  \
+         \u{1b}[{RUNNING}m{done}/8 · {time} · ↓ {done}.0k tokens\u{1b}[39m",
+        "▰".repeat(cells),
+        "▱".repeat(20 - cells),
+    )
+}
+
+/// Claude Code's screen after a turn that left a workflow running.
+fn waiting_screen(row: &str) -> String {
+    labelled_screen(
+        "● It checks every recipe.\n\n✻ Waiting for 1 dynamic workflow to finish",
+        "ultracode",
+        "",
+        row,
+    )
+}
+
+/// A turn that starts a workflow and ends while it runs, as Claude Code
+/// 2.1.358 logs it.
+fn turn_with_a_workflow() -> Vec<Value> {
+    let script = "export const meta = {\n  name: 'release-notes',\n  \
+                  description: 'Draft the release notes',\n}\n\
+                  await agent('Read the changes')\n";
+    vec![
+        user_line("draft the notes"),
+        json!({ "type": "assistant", "message": { "role": "assistant", "content": [
+            { "type": "tool_use", "id": "toolu_w", "name": "Workflow", "input": { "script": script } }
+        ] } }),
+        json!({ "type": "user", "message": { "role": "user", "content": [
+            { "type": "tool_result", "tool_use_id": "toolu_w",
+              "content": "Workflow launched in background. Task ID: w1" }
+        ] }, "toolUseResult": { "status": "async_launched", "taskId": "w1",
+            "taskType": "local_workflow", "workflowName": "release-notes" } }),
+        answer_line("It checks every recipe."),
+        json!({ "type": "system", "subtype": "turn_duration", "durationMs": 4000,
+            "pendingWorkflowCount": 1, "uuid": "t1" }),
+    ]
+}
+
+/// The workflow ended: Claude Code reads the notice and starts a turn by
+/// itself.
+fn workflow_report() -> Value {
+    json!({ "type": "user", "origin": { "kind": "task-notification" }, "promptSource": "system",
+        "message": { "role": "user", "content": "<task-notification>\n<task-id>w1</task-id>\n\
+            <tool-use-id>toolu_w</tool-use-id>\n<status>completed</status>\n\
+            <summary>Dynamic workflow \"Draft the release notes\" completed</summary>\n\
+            <result>\"ok\"</result>\n<usage><agent_count>8</agent_count>\
+            <subagent_tokens>8000</subagent_tokens><duration_ms>14000</duration_ms></usage>\n\
+            </task-notification>" } })
+}
+
+const REPORTED: &str =
+    "● Dynamic workflow \"Draft the release notes\" completed · 14s · 8 agents · 8k tokens";
+
+/// A turn that leaves a workflow running is not over: Herdr calls Claude
+/// Code working until the turn the workflow's end starts is done too. All
+/// that time it is one card, which says what it waits for, with the
+/// workflow's row at its foot as the terminal draws it.
+#[tokio::test]
+async fn a_turns_card_goes_on_until_its_workflow_has_reported() {
+    let w = world();
+    w.feishu
+        .entities
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    w.with_topic("om_root", "s-1");
+    w.herdr.add_agent("flow", "xf-s1", "working", "s-1");
+    w.log("s-1", &turn_with_a_workflow());
+    w.herdr
+        .set_screen("xf-s1", &waiting_screen(&workflow_row(RUNNING, 4, "6s")));
+    w.bridge.sweep().await.unwrap();
+    let posted = w.feishu.sent.lock().unwrap().len();
+    let last = |w: &World| w.feishu.entity_updates.lock().unwrap().last().cloned();
+
+    w.bridge.sweep().await.unwrap();
+    let (id, card, _) = last(&w).unwrap();
+    let words = card.to_string();
+    assert_eq!(id, "card_1");
+    assert_eq!(card["config"]["streaming_mode"], true, "it goes on");
+    assert!(
+        words.contains("**Workflow**(Draft the release notes)")
+            && words.contains("⎿ Running in background")
+            && words.contains("✻ Waiting for 1 dynamic workflow to finish")
+            && words.contains("release-notes")
+            && words.contains("4/8 · 6s · ↓ 4.0k tokens"),
+        "{words}"
+    );
+    assert!(!words.contains("done"), "it is not: {words}");
+    assert!(!words.contains("await agent"), "the script is behind a tap");
+
+    // It gets further, with nothing new in the log for as long as it runs.
+    w.still_for("s-1", Duration::from_secs(3 * 3600));
+    w.herdr
+        .set_screen("xf-s1", &waiting_screen(&workflow_row(RUNNING, 6, "3h 2m")));
+    w.bridge.sweep().await.unwrap();
+    let words = last(&w).unwrap().1.to_string();
+    assert!(words.contains("6/8 · 3h 2m") && !words.contains("4/8"));
+
+    // It reports back, and Claude Code goes on by itself.
+    w.append("s-1", &[workflow_report()]);
+    w.herdr.set_screen(
+        "xf-s1",
+        &labelled_screen(
+            &format!("{REPORTED}\n\n✽ Writing… (3s)"),
+            "ultracode",
+            "",
+            &workflow_row(ENDED, 8, "14s"),
+        ),
+    );
+    w.bridge.sweep().await.unwrap();
+    let words = last(&w).unwrap().1.to_string();
+    assert!(
+        words.contains("Dynamic workflow \\\"Draft the release notes\\\" completed · 14s")
+            && words.contains("Writing… (3s)")
+            && words.contains("8/8 · 14s"),
+        "{words}"
+    );
+
+    w.append("s-1", &[answer_line("The notes are ready."), turn_line()]);
+    w.herdr.set_status("xf-s1", "idle");
+    w.bridge.sweep().await.unwrap();
+    let (id, card, _) = last(&w).unwrap();
+    let words = card.to_string();
+    assert_eq!(id, "card_1");
+    assert_eq!(card["config"]["streaming_mode"], false);
+    assert!(
+        words.contains("It checks every recipe.") && words.contains("The notes are ready."),
+        "{words}"
+    );
+    assert!(!words.contains("8/8"), "its row goes with the turn");
+    assert_eq!(
+        w.feishu.sent.lock().unwrap().len(),
+        posted,
+        "one card for all of it"
+    );
+    assert!(w.bridge.topic("om_root").unwrap().live.is_none());
+}
+
+/// A card sent as a message takes only so many changes: while a turn waits
+/// for a workflow it holds still, and the turn's end changes it as ever.
+#[tokio::test]
+async fn a_card_sent_as_a_message_holds_still_while_a_workflow_runs() {
+    let w = world();
+    w.with_topic("om_root", "s-1");
+    w.herdr.add_agent("flow", "xf-s1", "working", "s-1");
+    w.log("s-1", &turn_with_a_workflow());
+    let mut changes = Vec::new();
+    for time in ["6s", "8s", "10s", "12s"] {
+        w.herdr
+            .set_screen("xf-s1", &waiting_screen(&workflow_row(RUNNING, 4, time)));
+        w.bridge.sweep().await.unwrap();
+        changes.push(w.feishu.patched.lock().unwrap().len());
+    }
+    assert_eq!(changes[1..], [changes[1]; 3], "settled, it holds still");
+    let posted = w.feishu.sent.lock().unwrap().clone();
+    let words = posted.last().unwrap().2.to_string();
+    assert!(words.contains("✻ Waiting for 1 dynamic workflow to finish"));
+
+    w.append(
+        "s-1",
+        &[
+            workflow_report(),
+            answer_line("The notes are ready."),
+            turn_line(),
+        ],
+    );
+    w.herdr.set_status("xf-s1", "idle");
+    w.bridge.sweep().await.unwrap();
+    let (_, card) = w.feishu.patched.lock().unwrap().last().cloned().unwrap();
+    assert!(card.to_string().contains("The notes are ready."));
+    assert_eq!(w.feishu.sent.lock().unwrap().len(), posted.len());
+}
+
+/// Where Herdr calls the waiting Claude Code idle, the turn's card ends
+/// saying what it waits for, and the turn the workflow's end starts comes
+/// as the next card, though nobody wrote a message.
+#[tokio::test]
+async fn a_turn_that_starts_by_itself_shows_though_the_last_one_had_ended() {
+    let w = world();
+    w.with_topic("om_root", "s-1");
+    w.herdr.add_agent("flow", "xf-s1", "idle", "s-1");
+    w.log("s-1", &turn_with_a_workflow());
+    w.herdr
+        .set_screen("xf-s1", &waiting_screen(&workflow_row(RUNNING, 4, "6s")));
+    w.bridge.sweep().await.unwrap();
+    let ended = w.feishu.sent.lock().unwrap().last().unwrap().2.to_string();
+    assert!(
+        ended.contains("✻ Waiting for 1 dynamic workflow to finish") && !ended.contains("done"),
+        "{ended}"
+    );
+    let before = w.feishu.sent.lock().unwrap().len();
+    w.bridge.sweep().await.unwrap();
+    assert_eq!(w.feishu.sent.lock().unwrap().len(), before);
+
+    w.append("s-1", &[workflow_report()]);
+    w.herdr.set_status("xf-s1", "working");
+    w.herdr.set_screen(
+        "xf-s1",
+        &labelled_screen(
+            &format!("{REPORTED}\n\n✽ Writing… (3s)"),
+            "ultracode",
+            "",
+            "",
+        ),
+    );
+    w.bridge.sweep().await.unwrap();
+    let sent = w.feishu.sent.lock().unwrap().clone();
+    assert_eq!(sent.len(), before + 1);
+    let live = sent.last().unwrap().2.to_string();
+    assert!(live.contains("completed · 14s") && live.contains("Writing… (3s)"));
+
+    w.append("s-1", &[answer_line("The notes are ready."), turn_line()]);
+    w.herdr.set_status("xf-s1", "idle");
+    w.bridge.sweep().await.unwrap();
+    let (_, card) = w.feishu.patched.lock().unwrap().last().cloned().unwrap();
+    assert!(card.to_string().contains("The notes are ready."));
+    assert_eq!(w.feishu.sent.lock().unwrap().len(), before + 1);
+}
+
+/// An agent of the workflow stops at a permission while the session waits
+/// for it. The dialog shows at the foot of the turn's card; the box's edge
+/// Claude Code leaves under it is no part of it.
+#[tokio::test]
+async fn a_workflows_agent_asks_at_the_foot_of_the_card() {
+    let w = world();
+    w.with_topic("om_root", "s-1");
+    w.herdr.add_agent("flow", "xf-s1", "blocked", "s-1");
+    w.log("s-1", &turn_with_a_workflow());
+    let rule = "─".repeat(61);
+    let edge = "─".repeat(50);
+    w.herdr.set_screen(
+        "xf-s1",
+        &format!(
+            "✻ Waiting for 1 dynamic workflow to finish\n\n{rule}\n \
+             Bash command · from the \"release-notes\" workflow\n Read the changes\n\n \
+             git log --oneline -5\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n \
+             tab to amend · esc to cancel\n{edge} red-kite ─\n"
+        ),
+    );
+    w.bridge.sweep().await.unwrap();
+    let card = w.feishu.sent.lock().unwrap().last().unwrap().2.clone();
+    let words = card.to_string();
+    assert!(
+        words.contains("Waiting for 1 dynamic workflow")
+            && words.contains("from the \\\"release-notes\\\" workflow")
+            && words.contains("esc to cancel\\n```"),
+        "{words}"
+    );
+    assert!(!words.contains("red-kite"), "{words}");
+    assert_eq!(buttons(&card), ["1", "2", "Esc"]);
+
+    let keys = card["body"]["elements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["tag"] == "button")
+        .unwrap()["behaviors"][0]["value"]
+        .clone();
+    let answer = Job::Answer {
+        keys: "1".into(),
+        fingerprint: keys["dialog"].as_str().unwrap().into(),
+    };
+    w.bridge.work("om_root", answer).await.unwrap();
+    assert_eq!(w.herdr.calls("agent", "send-keys").len(), 1);
+    w.herdr.set_status("xf-s1", "working");
+    w.herdr
+        .set_screen("xf-s1", &waiting_screen(&workflow_row(RUNNING, 4, "9s")));
+    w.bridge.sweep().await.unwrap();
+    let (_, card) = w.feishu.patched.lock().unwrap().last().cloned().unwrap();
+    let words = card.to_string();
+    assert!(words.contains("Waiting for 1 dynamic workflow") && !words.contains("proceed"));
+}
+
+/// With Ultracode on, or a session that has a name, Claude Code writes the
+/// word into its box's top edge. It is the same box: a message is typed into
+/// it, what it held at the desk is cleared first, and it is no dialog.
+#[tokio::test]
+async fn a_message_is_typed_into_a_box_with_a_word_in_its_edge() {
+    for label in ["ultracode", "red-kite"] {
+        let w = world();
+        w.with_topic("om_root", "s-1");
+        w.herdr.add_agent("flow", "xf-s1", "idle", "s-1");
+        w.log("s-1", &[user_line("go"), answer_line("Done."), turn_line()]);
+        let over = "❯ go\n\n● Done.";
+        w.herdr
+            .set_screen("xf-s1", &labelled_screen(over, label, "", ""));
+        w.bridge.sweep().await.unwrap();
+        let shown = w.feishu.sent.lock().unwrap().len();
+
+        w.say_in("om_root", "om_m", "now the tests").await;
+        w.bridge.sweep().await.unwrap();
+        let prompts = w.herdr.calls("agent", "prompt");
+        assert_eq!(prompts.len(), 1, "{label}");
+        assert_eq!(prompts[0][3], "now the tests");
+        assert_eq!(w.feishu.marks_on("om_m"), [mark::ON_ITS_WAY], "{label}");
+        assert_eq!(
+            w.feishu.sent.lock().unwrap().len(),
+            shown,
+            "no dialog to show: {label}"
+        );
+        assert!(w.herdr.calls("agent", "send-keys").is_empty());
+
+        // Typed at the desk and left there: cleared before the message goes.
+        w.herdr
+            .set_screen("xf-s1", &labelled_screen(over, label, "half a thought", ""));
+        w.say_in("om_root", "om_n", "and the docs").await;
+        assert!(!w.herdr.calls("agent", "send-keys").is_empty(), "{label}");
+    }
+}
+
+/// The step and the working line show over a box with a word in its edge.
+#[tokio::test]
+async fn a_turn_under_way_shows_over_a_box_with_a_word_in_its_edge() {
+    let w = world();
+    w.with_topic("om_root", "s-1");
+    w.herdr.add_agent("flow", "xf-s1", "working", "s-1");
+    w.log("s-1", &[user_line("tidy up"), answer_line("Looking.")]);
+    let step = block(RUNNING, "Listing what is there · 2s", "$ ls garden (2s)");
+    w.herdr.set_screen(
+        "xf-s1",
+        &labelled_screen(
+            &format!("● Looking.\n\n{}\n\n✽ Tidying… (5s)", step.join("\n")),
+            "ultracode",
+            "",
+            "",
+        ),
+    );
+    w.bridge.sweep().await.unwrap();
+    let card = w.feishu.sent.lock().unwrap().last().unwrap().2.to_string();
+    assert!(
+        card.contains("Listing what is there · 2s")
+            && card.contains("⎿ $ ls garden (2s)")
+            && card.contains("Tidying… (5s)"),
+        "{card}"
+    );
+}
+
+/// Someone at the desk scrolled the tab back to read. The bridge still reads
+/// the pane's bottom, where the working line, a dialog and the box are.
+#[tokio::test]
+async fn a_tab_scrolled_back_at_the_desk_is_read_at_its_bottom() {
+    let w = world();
+    w.with_topic("om_root", "s-1");
+    w.herdr.add_agent("flow", "xf-s1", "working", "s-1");
+    w.log("s-1", &[user_line("tidy up"), answer_line("Looking.")]);
+    w.herdr
+        .set_screen("xf-s1", &working_screen("✽ Tidying… (5s)"));
+    w.herdr
+        .scroll_back("xf-s1", "❯ which kites fly\n\n● The red one does.\n");
+    w.bridge.sweep().await.unwrap();
+    let card = w.feishu.sent.lock().unwrap().last().unwrap().2.to_string();
+    assert!(card.contains("Tidying… (5s)"), "{card}");
+
+    w.herdr.set_status("xf-s1", "blocked");
+    w.herdr.set_screen(
+        "xf-s1",
+        &format!(
+            "● Looking.\n\n{}\n Bash command\n\n   ls garden\n\n \
+             Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel\n",
+            "─".repeat(40)
+        ),
+    );
+    w.bridge.sweep().await.unwrap();
+    let (_, card) = w.feishu.patched.lock().unwrap().last().cloned().unwrap();
+    assert!(card.to_string().contains("ls garden"), "{card}");
+    assert_eq!(buttons(&card), ["1", "2", "Esc"]);
+
+    // What the box holds is cleared before the next message, as ever.
+    w.append("s-1", &[turn_line()]);
+    w.herdr.set_status("xf-s1", "idle");
+    w.herdr.set_screen("xf-s1", &box_screen("half a thought"));
+    w.bridge.sweep().await.unwrap();
+    assert!(w.herdr.calls("agent", "send-keys").is_empty());
+    w.say_in("om_root", "om_m", "now the tests").await;
+    assert_eq!(w.herdr.calls("agent", "send-keys")[0][3], "ctrl+e");
+}
+
+/// A tab still for the hour stays open while something runs in it, which
+/// closing it would end: Herdr calls a session idle whose shell command goes
+/// on. A word in the box's edge keeps no tab open.
+#[tokio::test]
+async fn an_idle_tab_stays_while_something_runs_in_the_background() {
+    let empty = labelled_screen("● Done.", "ultracode", "", "");
+    let shell = empty.replace("(shift+tab to cycle)", "· 1 shell · ↓ to manage");
+    assert_ne!(shell, empty);
+    let stays = [
+        waiting_screen(&workflow_row(RUNNING, 4, "2h 9m")),
+        // A low window has no room for the workflow's row.
+        waiting_screen(""),
+        shell,
+        labelled_screen("● Done.", "ultracode", "half a thought", ""),
+    ];
+    for (screen, closes) in stays
+        .iter()
+        .map(|screen| (screen, false))
+        .chain([(&empty, true)])
+    {
+        let w = world();
+        w.with_topic("om_root", "s-1");
+        w.herdr.add_agent("flow", "xf-s1", "idle", "s-1");
+        w.log("s-1", &[user_line("go"), answer_line("Done.")]);
+        w.herdr.set_screen("xf-s1", screen);
+        w.bridge.sweep().await.unwrap();
+        w.still_for("s-1", Duration::from_secs(2 * 3600));
+        w.bridge.sweep().await.unwrap();
+        let closed = w.herdr.0.lock().unwrap().closed.len();
+        assert_eq!(closed, usize::from(closes), "{screen}");
+    }
 }
 
 // ---- Quotes ---------------------------------------------------------------

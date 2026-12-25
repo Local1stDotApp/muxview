@@ -564,6 +564,392 @@ fn dialogs_without_numbered_choices_keep_the_terminal_card() {
     );
 }
 
+/// The question before a workflow, from 2.1.358. It numbers the workflow's
+/// phases over its own choices.
+fn workflow_question() -> String {
+    screen(&[
+        "● Workflow(Draft the release notes)",
+        "",
+        &rule(),
+        " Run a dynamic workflow?",
+        "",
+        "  Draft the release notes",
+        "",
+        "  Phases:",
+        "    1. Read",
+        "       · \"Read the changes since the last tag and note what a reader would see\"  · \"Read the open reports and say which",
+        "  of them the changes close\"  +2 more",
+        "    2. Check",
+        "    3. Write",
+        "    4. Review",
+        "",
+        "  Dynamic workflows can use a lot of tokens quickly by running many subagents in parallel — which counts against your",
+        "  usage limit. Stop a running workflow at any time with /workflows, or disable dynamic workflows in /config.",
+        "",
+        "  ❯ 1. Yes, run it",
+        "    2. View raw script",
+        "    3. No",
+        "",
+        "  tab to amend · esc to cancel",
+        "  ctrl+g to edit script in $EDITOR",
+    ])
+}
+
+#[test]
+fn a_workflows_numbered_phases_are_no_choices() {
+    let text_ = workflow_question();
+    let layout = layout(&text_);
+    let about = "Dynamic workflows can use a lot of tokens quickly by running many subagents in parallel — \
+        which counts against your usage limit. Stop a running workflow at any time with /workflows, \
+        or disable dynamic workflows in /config.";
+    assert_eq!(
+        vec![
+            title("Run a dynamic workflow?", None),
+            text("Draft the release notes"),
+            text(
+                "Phases:\n\
+                 1. Read · \"Read the changes since the last tag and note what a reader would see\"  · \
+                 \"Read the open reports and say which of them the changes close\"  +2 more\n\
+                 2. Check\n3. Write\n4. Review"
+            ),
+            text(about),
+        ],
+        layout.parts
+    );
+    assert_eq!(
+        strings(&["Yes, run it", "View raw script", "No"]),
+        labels(&layout)
+    );
+    let keys: Vec<Vec<String>> = layout.choices.iter().map(|it| layout.keys(it)).collect();
+    assert_eq!(
+        vec![strings(&["1"]), strings(&["2"]), strings(&["3"])],
+        keys
+    );
+    assert_eq!(
+        Some("tab to amend · esc to cancel\nctrl+g to edit script in $EDITOR"),
+        layout.footer.as_deref()
+    );
+    assert_every_word_lands(&text_);
+
+    // The terminal card's buttons and where it opens go by the choices too.
+    let dialog = AgentScreenText::dialog(&text_, 60);
+    assert_eq!(
+        strings(&["1", "2", "3"]),
+        AgentScreenText::choice_keys(&dialog)
+    );
+    assert_eq!(Some(1), AgentScreenText::marked_choice(&dialog));
+    let opens = AgentScreenText::question_line(&dialog).expect("a question") as usize;
+    let first = dialog.lines().nth(opens).expect("its line");
+    assert!(
+        first.trim_start().starts_with("Dynamic workflows can"),
+        "{first}"
+    );
+    // The marker on another choice changes none of it.
+    let moved = dialog
+        .replace("❯ 1. Yes", "  1. Yes")
+        .replace("  3. No", "❯ 3. No");
+    assert_eq!(
+        strings(&["1", "2", "3"]),
+        AgentScreenText::choice_keys(&moved)
+    );
+    assert_eq!(Some(3), AgentScreenText::marked_choice(&moved));
+}
+
+#[test]
+fn a_workflows_script_is_the_code_it_asks_about() {
+    let (rule, dashes) = (rule(), dashes());
+    let text_ = screen(&[
+        &rule,
+        " Run a dynamic workflow?",
+        "",
+        "  Draft the release notes",
+        "",
+        &format!("  {}", &dashes[..dashes.len() - 3 * 4]),
+        "     1 phase(\"Read\")",
+        "     2 const notes = await agent(\"Read the changes\")",
+        "     3 return notes",
+        &format!("  {}", &dashes[..dashes.len() - 3 * 4]),
+        "",
+        "  Dynamic workflows can use a lot of tokens quickly.",
+        "",
+        "  ❯ 1. Yes, run it",
+        "    2. View workflow summary",
+        "    3. No",
+        "",
+        "  tab to amend · esc to cancel",
+    ]);
+    let layout = layout(&text_);
+    assert_eq!(
+        vec![
+            title("Run a dynamic workflow?", None),
+            text("Draft the release notes"),
+            code(vec![
+                plain("1 phase(\"Read\")"),
+                plain("2 const notes = await agent(\"Read the changes\")"),
+                plain("3 return notes"),
+            ]),
+            text("Dynamic workflows can use a lot of tokens quickly."),
+        ],
+        layout.parts
+    );
+    assert_eq!(
+        strings(&["Yes, run it", "View workflow summary", "No"]),
+        labels(&layout)
+    );
+}
+
+#[test]
+fn a_plans_numbered_steps_are_no_choices() {
+    let (rule, dashes) = (rule(), dashes());
+    let text_ = screen(&[
+        &rule,
+        " Ready to code?",
+        "",
+        " Here is Claude's plan:",
+        &dashes,
+        " Keep map tiles longer",
+        "",
+        " 1. Raise the capacity",
+        " 2. Drop the oldest tiles first",
+        " 3. Count what is used",
+        " 4. Test it with a full cache",
+        &dashes,
+        "",
+        " Claude has written up a plan and is ready to execute. Would you like to proceed?",
+        "",
+        " ❯ 1. Yes, and use auto mode",
+        "   2. Yes, manually approve edits",
+        "   3. No, keep planning",
+    ]);
+    let layout = layout(&text_);
+    assert_eq!(
+        strings(&[
+            "Yes, and use auto mode",
+            "Yes, manually approve edits",
+            "No, keep planning"
+        ]),
+        labels(&layout)
+    );
+    assert_eq!(
+        Some(&title("Ready to code?", None)),
+        layout.parts.first(),
+        "{layout:?}"
+    );
+    assert_eq!(
+        Some(&question(
+            "Claude has written up a plan and is ready to execute. Would you like to proceed?"
+        )),
+        layout.parts.last()
+    );
+    assert_every_word_lands(&text_);
+    assert_eq!(
+        strings(&["1", "2", "3"]),
+        AgentScreenText::choice_keys(&AgentScreenText::dialog(&text_, 60))
+    );
+}
+
+/// Claude Code draws a rule of its own between the plan and the question about
+/// it, set in under a panel's edge, and at the left where it draws without the
+/// terminal's alternate screen.
+#[test]
+fn a_plan_comes_with_the_question_about_it() {
+    let (rule, dashes) = (rule(), dashes());
+    let head = [" Ready to code?", " Here is Claude's plan:", "", &dashes];
+    let plan = [
+        "Paint the shed",
+        "",
+        "1. Sand it",
+        "",
+        "---",
+        "",
+        "low medium high",
+    ];
+    let asked = [
+        " Would you like to proceed?",
+        "",
+        " ❯ 1. Yes, and use auto mode",
+        "   2. Yes, manually approve edits",
+        "   3. Tell Claude what to change",
+        "",
+        " esc to cancel",
+    ];
+    let lines: Vec<String> = plan.iter().map(|line| format!(" {line}")).collect();
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let above = ["● On it.", "", &rule, "❯ An older box", &rule, ""];
+    let (edge, inner) = ("▔".repeat(80), format!("  {}", "─".repeat(76)));
+    let end = [dashes.as_str(), ""];
+    for (top, inner) in [(&edge, &inner), (&rule, &rule)] {
+        let whole = [
+            &above,
+            &[top.as_str()][..],
+            &head,
+            &lines,
+            &end,
+            &[inner],
+            &asked,
+        ]
+        .concat();
+        // In a window too low for all of it.
+        let cut = [&lines[2..], &end, &[inner], &asked].concat();
+        for (shown, plan, title) in [(whole, &plan[..], true), (cut, &plan[2..], false)] {
+            let shown = screen(&shown);
+            let layout = layout(&shown);
+            let words = strings(&[
+                "Yes, and use auto mode",
+                "Yes, manually approve edits",
+                "Tell Claude what to change",
+            ]);
+            assert_eq!(words, labels(&layout), "{shown}");
+            let parts = layout.parts;
+            assert_eq!(Some(&question("Would you like to proceed?")), parts.last());
+            let first = title.then(|| self::title("Ready to code?", None));
+            assert_eq!(first.as_ref(), parts.first().filter(|_| title));
+            let dialog = AgentScreenText::dialog(&shown, 60);
+            for line in plan {
+                assert!(dialog.contains(line), "{line}\n{dialog}");
+            }
+            assert!(!dialog.contains("older box"), "{dialog}");
+            assert_eq!(
+                strings(&["1", "2", "3"]),
+                AgentScreenText::choice_keys(&dialog)
+            );
+        }
+    }
+}
+
+/// A comment in a file to write may have a line of nothing but dashes, as wide
+/// as the terminal: what is above it is asked about too.
+#[test]
+fn a_rule_in_what_is_asked_about_is_not_its_top() {
+    let (rule, dashes) = (rule(), dashes());
+    let wrapped = format!("    {}", "─".repeat(110));
+    let shown = screen(&[
+        "● On it.",
+        &rule,
+        " Create file",
+        " beds.rs",
+        "",
+        &dashes,
+        "  1 fn clear() {}",
+        "  2 // ─────────────",
+        &wrapped,
+        "  3 fn sow() {}",
+        &dashes,
+        "",
+        " Do you want to create beds.rs?",
+        " ❯ 1. Yes",
+        "   2. No",
+        "",
+        " esc to cancel",
+    ]);
+    let layout = layout(&shown);
+    assert_eq!(Some(&title("Create file", None)), layout.parts.first());
+    let dialog = AgentScreenText::dialog(&shown, 60);
+    assert!(
+        dialog.contains("fn clear()") && dialog.contains("fn sow()"),
+        "{dialog}"
+    );
+    assert!(!dialog.contains("On it"), "{dialog}");
+}
+
+/// Chinese and other wide text wraps between any two characters, and Claude Code
+/// leaves two columns free.
+#[test]
+fn a_wrapped_wide_label_stays_one() {
+    let shown = screen(&[
+        &"─".repeat(50),
+        " Ask · 颜色",
+        "",
+        "  │ 棚子和新铺的小路今年春天要刷成什么颜色，需要",
+        "  │ 先把旧的漆皮全部刮干净再刷两遍吗？",
+        "  ❯ 1. 红色油漆去年春天剩下的可以刷两遍但是需要",
+        "       先把旧的漆皮全部刮干净",
+        "       便宜",
+        "    2. 白色",
+        "       要先刷一层底漆，晾干之后再刷两遍白漆，天",
+        "       气潮湿的时候要多等两天才能继续",
+        "    3. Red paint left from the last spring needs",
+        "       two coats",
+        "       Cheap",
+        "",
+        " enter to select · esc to cancel",
+    ]);
+    let layout = layout(&shown);
+    let asked = "棚子和新铺的小路今年春天要刷成什么颜色，需要先把旧的漆皮全部刮干净再刷两遍吗？";
+    assert_eq!(Some(&question(asked)), layout.parts.last());
+    let sorted: Vec<(&str, Option<&str>)> = layout
+        .choices
+        .iter()
+        .map(|it| (it.label.as_str(), it.detail.as_deref()))
+        .collect();
+    let red = "红色油漆去年春天剩下的可以刷两遍但是需要先把旧的漆皮全部刮干净";
+    let white = "要先刷一层底漆，晾干之后再刷两遍白漆，天气潮湿的时候要多等两天才能继续";
+    let english = "Red paint left from the last spring needs two coats";
+    assert_eq!(
+        vec![
+            (red, Some("便宜")),
+            ("白色", Some(white)),
+            (english, Some("Cheap"))
+        ],
+        sorted
+    );
+}
+
+/// Arrows lead to a choice without a digit, and in a low window some of those on
+/// the way are out of sight: it gets no button.
+#[test]
+fn a_choice_the_arrows_can_not_be_counted_to_is_words() {
+    let shown = screen(&[
+        &"─".repeat(50),
+        " Which jobs should the shed get?",
+        " ❯ 1. [ ] Red paint",
+        "          Two coats",
+        "   2. [ ] White paint",
+        " ↓ 3. [ ] Wood stain",
+        "      Submit",
+        " +2 more options",
+        " space to toggle · esc to cancel",
+    ]);
+    let layout = layout(&shown);
+    assert_eq!(
+        strings(&["Red paint", "White paint", "Wood stain"]),
+        labels(&layout)
+    );
+    let words = "Submit\n+2 more options\nspace to toggle · esc to cancel";
+    assert_eq!(Some(words), layout.footer.as_deref());
+}
+
+/// In a low window the first and last choice in sight have a mark where the list
+/// goes on, and so has a dashed line. They are picked as the others are.
+#[test]
+fn a_choice_with_a_scroll_mark_is_one() {
+    let rule = "─".repeat(50);
+    let asked = |rows: &[&str]| {
+        let head = [rule.as_str(), " Which finish for the boards?", ""];
+        let keys = ["", " enter to select · esc to cancel"];
+        screen(&[&head, rows, &keys].concat())
+    };
+    let shown = asked(&[
+        " ❯ 1. Oil",
+        "      Soaks in",
+        "   2. Wax",
+        " ↓ 3. Wood stain",
+        "      Keeps the grain",
+    ]);
+    let layout = layout(&shown);
+    assert_eq!(strings(&["Oil", "Wax", "Wood stain"]), labels(&layout));
+    let marked: Vec<bool> = layout.choices.iter().map(|it| it.marked).collect();
+    assert_eq!(vec![true, false, false], marked);
+    let shown = asked(&[" ↑ 2. Wax", " ❯ 3. Wood stain", " ↓ 4. Paint"]);
+    let dialog = AgentScreenText::dialog(&shown, 60);
+    assert_eq!(
+        strings(&["2", "3", "4"]),
+        AgentScreenText::choice_keys(&dialog)
+    );
+    let dashed = format!("{} ↓", "╌".repeat(41));
+    assert!(AgentScreenText::is_separator_line(&dashed));
+}
+
 #[test]
 fn every_line_of_the_dialog_lands_in_the_layout() {
     let (rule, dashes) = (rule(), dashes());

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.local1st.muxview.agent.AgentAttachments
 import app.local1st.muxview.agent.AgentDisplay
+import app.local1st.muxview.agent.AgentKind
 import app.local1st.muxview.agent.AgentPath
 import app.local1st.muxview.agent.AgentProject
 import app.local1st.muxview.agent.AgentStartOptions
@@ -51,7 +52,7 @@ import kotlinx.coroutines.withContext
 /**
  * Starts an agent in a new Herdr pane: what to do, in which folder (one it has
  * worked in, or any other on the server), and with which permissions, model and
- * effort. A page of its own with Start in its
+ * effort, and whether Claude Code has Ultracode on. A page of its own with Start in its
  * bar, as iOS shows it in a sheet; Close leaves it, also while the agent
  * starts (it is then not opened).
  */
@@ -222,6 +223,7 @@ internal fun AgentNewSessionScreen(
                     AgentStartChoice.offered(context.kind, codex).forEach { choice ->
                         AgentStartOptionRow(choice, options, context.kind, enabled = !starting, codex = codex, onPick = pick)
                     }
+                    if (context.kind == AgentKind.CLAUDE) AgentStartUltracodeRow(options, enabled = !starting, onPick = pick)
                 }
                 error?.let {
                     Text(

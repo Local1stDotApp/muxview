@@ -6,9 +6,9 @@ applies in full.
 
 - The bridge reaches Claude Code only through Herdr's CLI: `herdr agent
   start --kind claude` (with only `--session-id` or `--resume`, the
-  config's `--model` and `--effort`, and the first message), `herdr agent
-  prompt`, and `herdr agent send-keys` when the owner presses a dialog's
-  button.
+  config's `--model`, `--effort` and Ultracode (`--settings`), and the first
+  message), `herdr agent prompt`, and `herdr agent send-keys` when the owner
+  presses a dialog's button.
 - The bot needs no group-owner rights and is bound to no group. Each group
   has a Herdr workspace of its own in the bridge's session. A tab opened at
   the desk in that session can be taken over by a group.

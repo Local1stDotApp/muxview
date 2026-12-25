@@ -31,6 +31,12 @@ internal class SessionPage(val context: AgentContext, args: AgentPage.Session) {
     /** Words to show in it, from a search of the list. */
     var find by mutableStateOf<String?>(null)
 
+    /**
+     * The message the agent was started for, until it is sent. A new activity (another font size,
+     * another language) makes the screen anew, which would send it again if it kept this itself.
+     */
+    var firstMessage by mutableStateOf(args.startedWith)
+
     /** It is the conversation [asked] is about, of [kind] on the server with [serverId]. */
     fun shows(asked: AgentPage.Session, kind: AgentKind, serverId: String): Boolean {
         if (context.kind != kind || context.remote.host.id != serverId) return false

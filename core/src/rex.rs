@@ -302,7 +302,9 @@ impl Rex {
     }
 
     /// A `read`'s screen: with its escape sequences, or else as plain text.
-    /// Rex ends its lines with CR LF; only the LF is kept.
+    /// Rex ends its lines with CR LF; only the LF is kept. Where a program
+    /// left cells as they were, Rex moves the cursor over them (`ESC[2C`),
+    /// and Claude Code skips the spaces between words so: they are put back.
     pub fn screen(output: &str, ansi: bool) -> Result<String> {
         let trimmed = output.trim();
         if trimmed == Self::MISSING {
@@ -315,8 +317,12 @@ impl Rex {
             return Err(Self::failure(trimmed).into());
         }
         let text = output.replace("\r\n", "\n").replace('\r', "");
+        let text = SKIPPED_CELLS.replace_all(&text, |moved: &Captures| {
+            // Never further than a screen is wide.
+            " ".repeat(moved[1].parse().unwrap_or(1).min(1000))
+        });
         Ok(if ansi {
-            text
+            text.into_owned()
         } else {
             ClaudeInputBox::plain_text(&text)
         })
@@ -346,6 +352,14 @@ impl Rex {
         let block = object_of(reply.get("block"))
             .ok_or_else(|| AgentError::herdr(HerdrError::NO_REPLY, "no terminal in reply"))?;
         Ok(Self::agent_from(block))
+    }
+
+    /// See `TerminalRuntime::names_question`.
+    pub fn names_question(output: &str) -> bool {
+        Self::json_object(output).is_ok_and(|reply| {
+            let status = object_of(reply.get("block")).and_then(|block| block.get("status"));
+            Self::root_record(status).is_some_and(HerdrCore::has_question)
+        })
     }
 
     /// What a `get` says of a terminal beside its agent: whether it is gone
@@ -500,6 +514,10 @@ impl Rex {
         HerdrCore::status(string(record.get("state")))
     }
 }
+
+/// The cursor moved to the right, over cells the program left as they were.
+static SKIPPED_CELLS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new("\u{1B}\\[([0-9]*)C").expect("SKIPPED_CELLS is a valid pattern"));
 
 /// Foundation's `deletingPathExtension`: a leading dot names no extension.
 fn without_extension(file: &str) -> &str {

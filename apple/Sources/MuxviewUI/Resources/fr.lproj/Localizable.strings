@@ -5,7 +5,9 @@
 "agent_approvals" = "Approbations";
 "agent_back" = "Retour";
 "agent_background" = "En arrière-plan";
+"agent_background_more_agents" = "Autres agents : %d";
 "agent_background_shells" = "Commandes shell : %d";
+"agent_background_trouble" = "Arrêté, ou une partie a échoué";
 "agent_bypass_needs_start" = "Claude Code n’active « Ignorer les autorisations » qu’au démarrage, et {app} ne sait pas quelle conversation tourne dans ce volet. Relancez-le depuis son terminal.";
 "agent_bypass_restart_body" = "Claude Code n’active « Ignorer les autorisations » qu’au démarrage. {app} quitte Claude Code dans ce volet sur %1$@ et le relance sur cette conversation :\n\n%2$@\n\nLa conversation continue.";
 "agent_bypass_restart_title" = "Redémarrer avec « Ignorer les autorisations » ?";
@@ -201,8 +203,9 @@
 "agent_stop" = "Arrêter";
 "agent_subagent_description_footer" = "Indique à %@ quand confier du travail à ce sous-agent.";
 "agent_subagents" = "Sous-agents";
+"agent_switch_after_answer" = "Après avoir répondu à Claude Code";
+"agent_switch_blocked" = "Claude Code vous pose une question. Répondez-y d’abord, puis réessayez.";
 "agent_switch_box_not_empty" = "La zone de saisie de Claude Code contient du texte : rien n’a été modifié. Videz-la dans le terminal, puis réessayez.";
-"agent_switch_idle_only" = "Quand Claude Code attend";
 "agent_switch_no_choice" = "Le menu de Claude Code ne propose pas « %@ » : rien n’a été modifié.";
 "agent_switch_no_menu" = "Claude Code n’a pas affiché son menu : rien n’a été modifié. Réessayez, ou changez-le dans son terminal.";
 "agent_switch_saves_continue" = "Continuer";
@@ -218,6 +221,7 @@
 "agent_terminal_attach_hint" = "Envoie sur le serveur et insère le chemin";
 "agent_terminal_attach_paste" = "Coller depuis le presse-papiers";
 "agent_terminal_attach_photos" = "Photothèque";
+"agent_terminal_blank" = "Le terminal est vide.";
 "agent_terminal_paste_busy" = "Un fichier est déjà en cours de collage.";
 "agent_terminal_paste_failed" = "Impossible de coller ce fichier.";
 "agent_terminal_paste_not_connected" = "Connectez-vous d’abord, puis collez des fichiers.";
@@ -230,6 +234,8 @@
 "agent_transcript_earlier_failed" = "Impossible de charger les messages précédents. Touchez pour réessayer.";
 "agent_transcript_loading_earlier" = "Chargement des messages précédents…";
 "agent_transcript_you" = "Vous";
+"agent_ultracode" = "Ultracode";
+"agent_ultracode_detail" = "Planifie un workflow dynamique pour chaque tâche d’envergure. Consomme plus de tokens.";
 "agent_unset_detail" = "%@ utilise son propre réglage par défaut.";
 "agent_untitled" = "Session sans titre";
 "agent_use_recycle_bin" = "Utiliser la corbeille";

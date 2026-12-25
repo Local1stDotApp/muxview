@@ -1,7 +1,8 @@
 // A new session: what to do, in which folder (one the agent has worked in, or
-// any other on the host), and with which permissions, model and effort, with Start in the bar, as the apps start one. The agent
-// starts in a new Herdr tab; the conversation then takes the form's place
-// and sends the message once the agent is at its prompt.
+// any other on the host), and with which permissions, model, effort and
+// Ultracode, with Start in the bar, as the apps start one. The agent starts in
+// a new Herdr tab; the conversation then takes the form's place and sends the
+// message once the agent is at its prompt.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -47,7 +48,7 @@ export function NewSessionScreen({ route }: { route: Extract<Route, { page: "new
   const [round, setRound] = useState(0);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [options, setOptions] = useState<StartOptions>({ mode: null, model: null, effort: null });
+  const [options, setOptions] = useState<StartOptions>({ mode: null, model: null, effort: null, ultracode: false });
   const [folder, setFolder] = useState("");
   const [browsing, setBrowsing] = useState(false);
   const prompt = useRef<HTMLTextAreaElement>(null);
@@ -75,6 +76,7 @@ export function NewSessionScreen({ route }: { route: Extract<Route, { page: "new
           mode: kept.mode && choices.modes.includes(kept.mode) ? kept.mode : null,
           model: kept.model && choices.models.some((model) => model.id === kept.model) ? kept.model : null,
           effort: null,
+          ultracode: Boolean(choices.ultracode && kept.ultracode),
         };
         const efforts = choices.efforts[next.model ?? ""] ?? choices.efforts[""] ?? [];
         next.effort = kept.effort && efforts.includes(kept.effort) ? kept.effort : null;
@@ -108,6 +110,7 @@ export function NewSessionScreen({ route }: { route: Extract<Route, { page: "new
       mode: options.mode,
       model: options.model,
       effort: options.effort,
+      ultracode: options.ultracode,
     })
       .then((started) => {
         // Closed while the agent started: it runs, but is not opened.
@@ -199,6 +202,26 @@ export function NewSessionScreen({ route }: { route: Extract<Route, { page: "new
               options={[{ value: "", title: effortTitle(null) }, ...efforts.map((effort) => ({ value: effort, title: effortTitle(effort) }))]}
               onChange={(value) => setOptions({ ...options, effort: value || null })}
             />
+            {choices.ultracode ? (
+              <label className={starting ? "row row-static switch-row disabled" : "row row-static switch-row"}>
+                <span className="row-text">
+                  <span className="row-title">{t("agent_ultracode")}</span>
+                  <span className="row-detail" id="ultracode-detail">
+                    {t("agent_ultracode_detail")}
+                  </span>
+                </span>
+                <input
+                  className="switch"
+                  type="checkbox"
+                  role="switch"
+                  aria-label={t("agent_ultracode")}
+                  aria-describedby="ultracode-detail"
+                  checked={Boolean(options.ultracode)}
+                  disabled={starting}
+                  onChange={(event) => setOptions({ ...options, ultracode: event.target.checked })}
+                />
+              </label>
+            ) : null}
           </div>
         </div>
         {error ? <Footnote bad>{error}</Footnote> : null}

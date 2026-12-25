@@ -4,8 +4,10 @@ import MuxviewFFI
 /// The screens of every kind of agent, for the parts XFiles reads the same
 /// way whichever agent draws them.
 public enum AgentScreens {
-    /// What the agent shows around its box besides what was typed.
-    public static func statusLines(kind: AgentKind, screen: String) -> [String]? {
+    /// What the agent shows around its box besides what was typed, or the
+    /// terminal's last lines while it shows no box. Empty only when the
+    /// terminal is.
+    public static func statusLines(kind: AgentKind, screen: String) -> [String] {
         screensStatusLines(kind: kind.ffi, screen: screen)
     }
 

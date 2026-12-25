@@ -302,6 +302,7 @@ pub struct AgentStartOptions {
     pub mode: Option<String>,
     pub effort: Option<String>,
     pub model: Option<String>,
+    pub ultracode: bool,
 }
 
 #[uniffi::remote(Record)]

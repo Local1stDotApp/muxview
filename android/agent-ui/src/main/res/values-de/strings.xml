@@ -6,7 +6,9 @@
     <string name="agent_approvals">Freigaben</string>
     <string name="agent_back">Zurück</string>
     <string name="agent_background">Im Hintergrund</string>
+    <string name="agent_background_more_agents">Weitere Agenten: %d</string>
     <string name="agent_background_shells">Shell-Befehle: %d</string>
+    <string name="agent_background_trouble">Gestoppt, oder ein Teil davon ist fehlgeschlagen</string>
     <string name="agent_bypass_needs_start">Claude Code schaltet „Berechtigungen umgehen“ nur beim Start ein, und {app} weiß nicht, welche Unterhaltung in diesem Bereich läuft. Starte es im Terminal neu.</string>
     <string name="agent_bypass_restart_body">Claude Code schaltet „Berechtigungen umgehen“ nur beim Start ein. {app} beendet Claude Code in diesem Bereich auf %1$s und startet es mit dieser Unterhaltung neu:\n\n%2$s\n\nDie Unterhaltung geht weiter.</string>
     <string name="agent_bypass_restart_title">Mit „Berechtigungen umgehen“ neu starten?</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">Stoppen</string>
     <string name="agent_subagent_description_footer">Sagt %s, wann Arbeit an diesen Subagenten geht.</string>
     <string name="agent_subagents">Subagenten</string>
+    <string name="agent_switch_after_answer">Nachdem du Claude Code geantwortet hast</string>
+    <string name="agent_switch_blocked">Claude Code fragt dich etwas. Antworte zuerst und versuche es dann erneut.</string>
     <string name="agent_switch_box_not_empty">Das Eingabefeld von Claude Code enthält Text, daher wurde nichts geändert. Leere es im Terminal und versuche es erneut.</string>
-    <string name="agent_switch_idle_only">Wenn Claude Code wartet</string>
     <string name="agent_switch_no_choice">Das Menü von Claude Code hat kein „%s“, daher wurde nichts geändert.</string>
     <string name="agent_switch_no_menu">Claude Code hat sein Menü nicht angezeigt, daher wurde nichts geändert. Versuche es erneut oder ändere es im Terminal.</string>
     <string name="agent_switch_saves_continue">Fortfahren</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">Lädt auf den Server hoch und fügt den Pfad ein</string>
     <string name="agent_terminal_attach_paste">Aus Zwischenablage einfügen</string>
     <string name="agent_terminal_attach_photos">Fotomediathek</string>
+    <string name="agent_terminal_blank">Das Terminal ist leer.</string>
     <string name="agent_terminal_paste_busy">Es wird bereits eine Datei eingefügt.</string>
     <string name="agent_terminal_paste_failed">Diese Datei konnte nicht eingefügt werden.</string>
     <string name="agent_terminal_paste_not_connected">Erst verbinden, dann Dateien einfügen.</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">Frühere Nachrichten konnten nicht geladen werden. Zum Wiederholen tippen.</string>
     <string name="agent_transcript_loading_earlier">Frühere Nachrichten werden geladen …</string>
     <string name="agent_transcript_you">Du</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">Plant für jede größere Aufgabe einen dynamischen Workflow. Verbraucht mehr Tokens.</string>
     <string name="agent_unset_detail">%s verwendet seinen eigenen Standard.</string>
     <string name="agent_untitled">Unbenannte Sitzung</string>
     <string name="agent_use_recycle_bin">Papierkorb verwenden</string>

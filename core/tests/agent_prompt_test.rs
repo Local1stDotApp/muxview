@@ -64,6 +64,43 @@ impl AgentHost for Desk {
     }
 }
 
+/// A window too low for Claude Code's box ends under the first line of what
+/// it holds: that may go on out of sight.
+#[test]
+fn a_message_cut_off_by_a_low_window_is_not_taken_for_all_of_it() {
+    let edge = "─".repeat(40);
+    let named = format!("{edge} garden ─");
+    let long = format!("─── ↑ 7 more {edge}");
+    let held = |top: &str, under: &str, colours: bool| {
+        let screen = format!("● Sown.\n\n{top}\n{under}");
+        let desk = Arc::new(Desk {
+            agent: "claude",
+            screen: Mutex::new(screen.leak()),
+            done: Mutex::default(),
+        });
+        let mut agent = HerdrAgent::new("w1:p1");
+        agent.agent = Some("claude".to_string());
+        let shown = AgentRemote::new(desk).screen(&agent).unwrap();
+        AgentScreens::input_box(AgentKind::Claude, &shown, !colours)
+    };
+    let cut = held(&named, "❯\u{A0}Water the beans and then the", true).unwrap();
+    assert!(cut.has_stand_ins() && !cut.is_empty());
+    assert!(cut.shows("Water the beans and then the peas"));
+    assert!(cut.shows("Water the beans and then the"));
+    assert!(!cut.shows("Water the beans"));
+    let empty = |under: &str, colours: bool| held(&edge, under, colours).unwrap();
+    assert!(empty("❯", true).is_empty());
+    assert!(empty("❯\u{A0}\n", true).is_empty());
+    assert!(empty("❯\u{A0}Try \"tidy up <filepath>\"", false).is_empty());
+    let two = empty("❯\u{A0}Water the beans\n  and the peas", true);
+    assert!(two.shows("Water the beans and the peas and the corn"));
+    let end = held(&long, "  and the corn", true).unwrap();
+    assert!(end.shows("Water the beans and the corn"));
+    // Neither a row of a list nor a choice is a box.
+    assert_eq!(None, held(&edge, "❯ ● main", true));
+    assert_eq!(None, held(&edge, "❯ 1. Yes", true));
+}
+
 fn send(kind: &'static str, screen: &'static str) -> (Result<()>, Vec<String>) {
     let desk = Arc::new(Desk {
         agent: kind,

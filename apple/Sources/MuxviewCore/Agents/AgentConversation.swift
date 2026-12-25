@@ -101,6 +101,9 @@ public final class AgentConversation: @unchecked Sendable {
         public let effort: String?
         /// Codex is in Plan mode.
         public let plan: Bool
+        /// Claude Code's Ultracode is on: a workflow on every task, whatever
+        /// the effort.
+        public let ultracode: Bool
 
         init(_ runs: AgentRuns) {
             mode = runs.mode
@@ -108,6 +111,7 @@ public final class AgentConversation: @unchecked Sendable {
             alias = runs.alias
             effort = runs.effort
             plan = runs.plan
+            ultracode = runs.ultracode
         }
     }
 
@@ -121,9 +125,13 @@ public final class AgentConversation: @unchecked Sendable {
 
     /// What the agent still runs in the background, as its screen shows it.
     public enum Background: Equatable, Sendable {
-        /// Claude Code's agents, and its shell commands: how many, and the
-        /// words its log has for them.
-        case claude(agents: [BackgroundAgent], shells: Int, titles: [String])
+        /// Claude Code's agents and workflows, as it lists them under its
+        /// footer, those that ended a moment ago with them, and its shell
+        /// commands: how many, and the words its log has for them.
+        /// `moreAgents` its list keeps out of sight ("↓ 7 more").
+        case claude(
+            agents: [BackgroundAgent], moreAgents: Int, workflows: [BackgroundWorkflow], shells: Int, titles: [String]
+        )
         /// Codex's background terminals: how many, and their commands once a
         /// `/ps` sent from here named them.
         case codex(shells: Int, commands: [String]?)
@@ -134,8 +142,39 @@ public final class AgentConversation: @unchecked Sendable {
         public let name: String
         /// What it is doing, in its own words; may be empty.
         public let activity: String
-        /// How long it has run (`6s`, `33m 25s`).
-        public let elapsed: String?
+        /// How long it has run and at what cost (`33m 25s · ↓ 31.2k tokens`,
+        /// `stopped · 4s`); may be empty.
+        public let stats: String
+    }
+
+    /// Many agents run by one script, which Claude Code lists as one row with
+    /// how far it has got.
+    public struct BackgroundWorkflow: Equatable, Sendable {
+        public enum State: Sendable {
+            case running, completed
+            /// It failed or was stopped, or an agent of it failed and it goes
+            /// on: Claude Code marks all three alike.
+            case failed
+        }
+
+        public let name: String
+        public let state: State
+        /// How far its bar goes, 0 to 100.
+        public let percent: Int
+        /// What its row says after the bar (`8/9 · 49m06s · ↓ 2.2m tokens`);
+        /// may be empty.
+        public let stats: String
+
+        init(_ workflow: ClaudeScreensBackgroundWorkflow) {
+            name = workflow.name
+            state = switch workflow.state {
+            case .running: .running
+            case .completed: .completed
+            case .failed: .failed
+            }
+            percent = Int(workflow.percent)
+            stats = workflow.stats
+        }
     }
 
     /// Earlier text read on a look: whether found, why not, and how many
@@ -304,6 +343,9 @@ public final class AgentConversation: @unchecked Sendable {
     /// picker said the model runs at.
     public func picked(effort: String?) { native.picked(effort: effort) }
 
+    /// Claude Code's Ultracode was turned on or off from here.
+    public func picked(ultracode on: Bool) { native.pickedUltracode(on: on) }
+
     /// What the session runs, read off the agent's screen, where the desk may
     /// have switched it since the last look. Blocks.
     public func readScreen(of agent: HerdrAgent) throws -> Runs {
@@ -394,9 +436,10 @@ public final class AgentConversation: @unchecked Sendable {
             }
             let background: Background? = switch found.background {
             case nil: nil
-            case .claude(let agents, let shells, let titles):
+            case .claude(let agents, let moreAgents, let workflows, let shells, let titles):
                 .claude(
-                    agents: agents.map { BackgroundAgent(name: $0.name, activity: $0.activity, elapsed: $0.elapsed) },
+                    agents: agents.map { BackgroundAgent(name: $0.name, activity: $0.activity, stats: $0.stats) },
+                    moreAgents: Int(moreAgents), workflows: workflows.map(BackgroundWorkflow.init),
                     shells: Int(shells), titles: titles
                 )
             case .codex(let shells, let commands): .codex(shells: Int(shells), commands: commands)

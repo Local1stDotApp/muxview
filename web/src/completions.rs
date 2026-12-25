@@ -76,6 +76,8 @@ impl Completions {
         }
         let running = host
             .agent(home.kind, session_id)
+            .ok()
+            .flatten()
             .and_then(|agent| agent.cwd)
             .filter(|cwd| !cwd.is_empty());
         let cwd = match running {

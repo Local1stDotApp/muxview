@@ -299,6 +299,15 @@ impl AgentShell {
         script.starts_with(Self::PATH_EXPORT).then_some(script)
     }
 
+    /// The function `name` of a [`AgentShell::login`] script, which does what
+    /// `command`, itself from [`AgentShell::login`], does alone; `None` for
+    /// any other command.
+    pub(crate) fn function(name: &str, command: &str) -> Option<String> {
+        let script = Self::login_script(command)?;
+        let body = script.strip_prefix(Self::PATH_EXPORT)?;
+        Some(format!("{name}() ({})", body.trim_start_matches("; ")))
+    }
+
     /// The text of one word [`AgentShell::quote`] made, or `None`.
     fn unquote(word: &str) -> Option<String> {
         let inner = word.strip_prefix('\'')?.strip_suffix('\'')?;

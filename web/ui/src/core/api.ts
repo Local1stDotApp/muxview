@@ -109,6 +109,8 @@ export interface Runs {
   effort: string | null;
   /** Codex is in Plan mode. */
   plan: boolean;
+  /** Claude Code's Ultracode is on, whatever the effort; a server of the version before doesn't say. */
+  ultracode?: boolean;
   /** Grok Build and the Antigravity CLI: the file each switch makes the agent save in. */
   saves?: { modes: Record<string, string | null>; picker: string | null };
 }
@@ -181,16 +183,31 @@ export interface Live {
 }
 
 /**
- * What the agent still runs in the background. Claude Code: the agents and
- * the count of shell commands its screen lists, with the log's words for the
- * commands. Codex: its count of background terminals, and the commands a
- * `/ps` sent from the page named (null when they no longer hold).
+ * What the agent still runs in the background. Claude Code: the agents, the
+ * workflows and the count of shell commands its screen lists, with the log's
+ * words for the commands. Codex: its count of background terminals, and the
+ * commands a `/ps` sent from the page named (null when they no longer hold).
  */
 export interface Background {
   shells: number;
-  agents?: { name: string; activity: string | null; elapsed: string | null }[];
+  /** [stats] is how long it has run and at what cost ("33m 25s · ↓ 31.2k tokens"); a server of the version before sends only the time, as [elapsed]. */
+  agents?: { name: string; activity: string | null; stats?: string | null; elapsed?: string | null }[];
+  /** Agents Claude Code's list keeps out of sight ("↓ 5 more"). */
+  moreAgents?: number;
+  workflows?: Workflow[];
   titles?: string[];
   commands?: string[] | null;
+}
+
+/** Many agents run by one script, which Claude Code lists as one row. */
+export interface Workflow {
+  name: string;
+  /** "failed" may still be under way: Claude Code marks one that failed or was stopped, and one with a failed agent, alike. */
+  state: "running" | "completed" | "failed";
+  /** How far its bar goes, 0 to 100. */
+  percent: number;
+  /** "8/9 · 49m06s · ↓ 2.2m tokens" */
+  stats: string | null;
 }
 
 /** The line the agent draws over its box while it works, in parts so its time can count on. */

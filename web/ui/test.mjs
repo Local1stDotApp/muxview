@@ -181,6 +181,153 @@ holds([page.lang, l10n.t("agent_web_try_again"), l10n.tn("agent_web_show_all_lin
 holds([l10n.relativeTime(minutesAgo(5)), l10n.relativeTime(minutesAgo(0))], ["5 minutes ago", "Now"], "English times ago");
 console.log(`l10n: ${l10nChecks} checks pass`);
 
+// The block under the conversation: what its rows say, in the terminal's
+// order, and that each keeps its key while others come and go, so a
+// workflow's bar moves on from where it was. The switcher and the start
+// options come in the same bundle, as they use the same strings.
+const switchBundle = await build({
+  stdin: {
+    contents: ["background", "l10n", "options", "switcher", "toast"].map((name) => `export * from "./src/core/${name}";`).join("\n"),
+    resolveDir: ".",
+    loader: "ts",
+  },
+  bundle: true, format: "esm", write: false, target: "es2022",
+});
+const core = await import("data:text/javascript," + encodeURIComponent(switchBundle.outputFiles[0].text));
+await core.loadStrings(["en"]);
+let blockChecks = 0;
+const block = (actual, expected, what) => { deepStrictEqual(actual, expected, what); blockChecks++; };
+const words = (rows) => rows.map((shown) => shown.parts.join(" · ").replaceAll("\u00a0", " "));
+const flow = (name, state = "running", percent = 40, stats = null) => ({ name, state, percent, stats });
+const garden = {
+  agents: [{ name: "general-purpose", activity: "Count the beans", stats: "6s · ↓ 31.2k tokens" }, { name: "Explore", activity: null, stats: null }],
+  moreAgents: 5,
+  workflows: [flow("plant-the-garden", "running", 85, "8/9 · 49m06s · ↓ 2.2m tokens"), flow("water-it", "completed", 100, "4/4"), flow("weed-it", "failed", 40)],
+  shells: 1,
+  titles: ["Sleep a while"],
+};
+const shownRows = core.backgroundRows(garden, "claude");
+block(words(shownRows), ["general-purpose · Count the beans · 6s · ↓ 31.2k tokens", "Explore", "More agents: 5", "plant-the-garden · 8/9 · 49m06s · ↓ 2.2m tokens", "water-it · 4/4", "weed-it", "Shell commands: 1 · Sleep a while"], "every kind of row, in order");
+block(shownRows[0].parts, ["general-purpose", "Count the beans", "6s", "↓\u00a031.2k\u00a0tokens"], "each figure stays whole where the row wraps");
+block(shownRows.map((shown) => shown.workflow?.percent ?? null), [null, null, null, 85, 100, 40, null], "a bar for each workflow");
+block(core.backgroundSpoken(shownRows), "In the background. general-purpose, Count the beans, 6s, ↓ 31.2k tokens. Explore. More agents: 5. plant-the-garden, 8/9, 49m06s, ↓ 2.2m tokens. water-it, Finished, 4/4. weed-it, Stopped, or something in it failed. Shell commands: 1, Sleep a while", "one text for a screen reader");
+block(core.backgroundRows(null, "claude"), [], "nothing runs");
+block(words(core.backgroundRows({ shells: 0, agents: [], moreAgents: 0, workflows: [flow("plant-the-garden")], titles: [] }, "claude")), ["plant-the-garden"], "a row only where there is something to say");
+block(words(core.backgroundRows({ shells: 2, agents: [{ name: "Explore", activity: null, elapsed: "6s" }], titles: [] }, "claude")), ["Explore · 6s", "Shell commands: 2"], "from a server of the version before");
+block(words(core.backgroundRows({ shells: 1, commands: null }, "codex")), ["Shell commands: 1", core.t("agent_codex_background_hint")], "Codex counts, and says how to ask");
+block(words(core.backgroundRows({ shells: 2, commands: ["sleep 60", "top"] }, "codex")), ["Shell commands: 2 · sleep 60, top"], "until /ps named them");
+const flows = (before, ...workflows) => core.backgroundRows({ shells: 0, workflows }, "claude", before);
+const three = flows([], flow("plant"), flow("water"), flow("weed"));
+const [plant, water, weed] = three.map((shown) => shown.key);
+block(new Set([plant, water, weed]).size, 3, "a key each");
+block(flows(three, flow("water", "running", 60), flow("weed", "failed")).map((shown) => shown.key), [water, weed], "one gone: the others keep theirs");
+const twins = flows([], flow("plant", "completed", 100), flow("plant", "running", 20));
+block(flows(twins, flow("plant", "running", 25))[0].key, twins[1].key, "of two of one name, the ended one is the one that went");
+block(flows(twins, flow("plant", "completed", 100), flow("plant", "completed", 100)).map((shown) => shown.key), twins.map((shown) => shown.key), "ended, it keeps its key");
+block(flows(twins, flow("plant", "completed", 100), flow("plant"), flow("plant")).slice(0, 2).map((shown) => shown.key), twins.map((shown) => shown.key), "another of that name comes after them");
+console.log(`background: ${blockChecks} checks pass`);
+
+// Ultracode, Claude Code's switch beside the effort's levels: in the line
+// under the title and the menu of a running session, switched with the call
+// the server takes, and before Continue.
+let ultracodeChecks = 0;
+const ultra = (actual, expected, what) => { deepStrictEqual(actual, expected, what); ultracodeChecks++; };
+globalThis.window = { setTimeout: () => 0 };
+const calls = [];
+const settled = () => new Promise((done) => setTimeout(done, 0));
+let offers = { modes: ["default"], models: ["opus"], efforts: ["low", "max"], ultracode: true };
+let outcome = { done: true };
+let refusal = null;
+globalThis.fetch = async (url, { method, headers, body }) => {
+  const answer = (data, status = 200) => ({ ok: status < 400, status, text: async () => JSON.stringify(data) });
+  if (method === "GET") return answer({ choices: String(url).endsWith("/choices") ? { ...offers, models: [], efforts: { "": ["low", "max"] } } : offers });
+  calls.push([String(url), headers["X-Muxview"], JSON.parse(body)]);
+  return refusal ? answer(refusal, 409) : answer(outcome);
+};
+const seen = { live: { herdr: "running", agent: "default/w1:p1", status: "idle" }, runs: { mode: "default", model: "Opus 5.6", alias: "opus", effort: "max", plan: false, ultracode: true } };
+const switcherOf = (kind) => core.createSwitcher({
+  base: "/api/s", stream: () => "stream-1", hostId: "lab", kind, hostName: () => "lab", live: () => seen.live, runs: () => seen.runs,
+  holding: () => {}, changed: () => {}, find: { can: () => false, start: () => {} },
+});
+const claude = switcherOf("claude");
+const rowOf = (title) => claude.state().menu.find((shown) => shown.title === title);
+const openPage = async (title) => { claude.toggleMenu(true); await settled(); if (title) rowOf(title).act(); };
+ultra(claude.subtitle(), "Opus 5.6 · Effort: Max · Ultracode · Manual", "under the title, right after the effort");
+await openPage();
+ultra(rowOf("Effort").value, "Max · Ultracode", "the Effort row sums both up");
+seen.runs = { ...seen.runs, effort: null };
+claude.pageChanged();
+ultra([rowOf("Effort").value, claude.subtitle()], ["Ultracode", "Opus 5.6 · Ultracode · Manual"], "alone while no level is known");
+seen.runs = { ...seen.runs, effort: "max" };
+rowOf("Effort").act();
+const levels = claude.state().menu.map((shown) => (shown === "divider" ? shown : [shown.title, shown.checked ?? null]));
+ultra(levels, [["Back", null], ["Low", false], ["Max", true], "divider", ["Ultracode", true]], "set apart from the levels, neither changing the other");
+const switchable = () => [rowOf("Ultracode"), rowOf("Max")].map((shown) => [shown.detail, shown.disabled]);
+const offered = [["Plans a dynamic workflow for each substantive task. Uses more tokens.", false], [null, false]];
+ultra(switchable(), offered, "while it waits: what it does");
+seen.live = { ...seen.live, status: "blocked" };
+claude.pageChanged();
+ultra(switchable(), [["After you answer Claude Code", true], ["After you answer Claude Code", true]], "at a question: when it can, as the levels do");
+seen.live = { ...seen.live, status: "working" };
+claude.pageChanged();
+ultra(switchable(), offered, "while it works: as while it waits");
+rowOf("Ultracode").act();
+await settled();
+ultra([calls.at(-1), claude.state().menuOpen], [["/api/s/switch", "1", { what: "ultracode", value: "off", stream: "stream-1" }], false], "a tap switches it off");
+seen.runs = { ...seen.runs, ultracode: false };
+outcome = { question: { title: "Switch?", message: "", choices: [{ key: "1", label: "Yes" }, { key: "2", label: "No, go back" }] }, effort: "max", ultracode: true };
+await openPage("Effort");
+ultra(rowOf("Ultracode").checked, false, "off");
+rowOf("Ultracode").act();
+await settled();
+ultra([calls.at(-1)[2].value, claude.state().dialog?.kind], ["on", "question"], "Claude Code may ask before it switches it on");
+claude.state().dialog.answer(0);
+await settled();
+ultra(calls.at(-1), ["/api/s/answer", "1", { key: "1", effort: "max", ultracode: true }], "the answer that goes ahead says what is on then");
+await openPage("Effort");
+rowOf("Ultracode").act();
+await settled();
+claude.state().dialog.answer(1);
+await settled();
+ultra(calls.at(-1), ["/api/s/answer", "1", { key: "2", effort: null }], "the other one changes nothing");
+refusal = { error: "no such row", code: "choice_missing" };
+await openPage("Effort");
+rowOf("Ultracode").act();
+await settled();
+const said = () => core.currentToasts().at(-1).message;
+ultra(said(), "Claude Code’s menu has no “Ultracode”, so nothing was changed.", "a model without it: said by name");
+refusal = { error: "Claude Code is waiting at a question", code: "agent_blocked" };
+await openPage("Effort");
+rowOf("Ultracode").act();
+await settled();
+ultra(said(), "Claude Code is asking you something. Answer it first, then try again.", "a question that came up meanwhile");
+refusal = null;
+outcome = { bypass: { command: "claude --dangerously-skip-permissions", options: { effort: "max", model: null, ultracode: true } } };
+await openPage("Permissions");
+rowOf("Manual").act();
+await settled();
+refusal = { error: "Claude Code is busy", code: "agent_busy" };
+claude.state().dialog.restart();
+await settled();
+ultra([calls.at(-1), said()], [["/api/s/restart", "1", { effort: "max", model: null, ultracode: true }], "Claude Code is busy. Try again when it’s waiting for you."], "a restart keeps what runs, and only it needs Claude Code at rest");
+refusal = null;
+offers = { ...offers, ultracode: undefined };
+await openPage("Effort");
+ultra([claude.state().menu.at(-1).title, claude.state().menu.includes("divider")], ["Max", false], "a server of the version before can't switch it: not offered");
+claude.toggleMenu(false);
+offers = { ...offers, ultracode: true };
+seen.live = { herdr: "running" };
+claude.pageChanged();
+await openPage();
+ultra([claude.state().menu.map((shown) => shown.title), rowOf("Ultracode").checked], [["Permissions", "Effort", "Ultracode"], false], "before Continue: right after Effort, off by default");
+rowOf("Ultracode").act();
+ultra([rowOf("Ultracode").checked, claude.state().menuOpen, core.savedOptions("lab", "claude")], [true, true, { ultracode: true }], "a tap shows at once, and is kept");
+ultra(core.startSummary({ mode: "plan", effort: "max", ultracode: true }, "claude"), "Plan mode · Effort: Max · Ultracode", "summed up after the effort");
+ultra(core.startSummary(core.savedOptions("lab", "claude"), "claude"), "Ultracode", "or alone");
+rowOf("Ultracode").act();
+ultra([rowOf("Ultracode").checked, core.startSummary(core.savedOptions("lab", "claude"), "claude")], [false, null], "and off again");
+console.log(`ultracode: ${ultracodeChecks} checks pass`);
+
 // A text field reads in the direction typed into it, whatever the page's:
 // every <textarea> and every <input> that takes words names its direction.
 // A switch, a file chooser or a hidden field keeps the page's.

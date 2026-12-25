@@ -218,8 +218,8 @@ impl HerdrCore {
 
     /// A `read` prints text; only an error is JSON.
     pub fn screen(output: &str) -> Result<String> {
-        if output.starts_with('{') && output.contains("\"error\"") {
-            Self::check(output)?;
+        if let Some(error) = HerdrReply::failed_read(output) {
+            Self::check(error)?;
         }
         if output.trim() == Self::MISSING {
             return Err(AgentError::herdr(
@@ -272,6 +272,17 @@ impl HerdrCore {
     /// shell the agent quit to) or has finished.
     pub fn agent(output: &str) -> Result<Option<HerdrAgent>> {
         Ok(Self::agent_from(&Self::json_object(output)?))
+    }
+
+    /// See `TerminalRuntime::names_question`.
+    pub fn names_question(output: &str) -> bool {
+        Self::json_object(output)
+            .is_ok_and(|terminal| object_of(terminal.get("status")).is_some_and(Self::has_question))
+    }
+
+    /// Whether an agent's own word on its state names a question.
+    pub(crate) fn has_question(status: &JsonObject) -> bool {
+        string(status.get("state")) == Some("blocked") && string(status.get("kind")).is_some()
     }
 
     pub fn terminal_state(output: &str) -> Option<HerdrCoreTerminalState> {

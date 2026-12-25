@@ -5,7 +5,9 @@
 "agent_approvals" = "审批";
 "agent_back" = "返回";
 "agent_background" = "后台运行中";
+"agent_background_more_agents" = "其他智能体：%d";
 "agent_background_shells" = "Shell 命令：%d";
+"agent_background_trouble" = "已停止，或其中有部分失败";
 "agent_bypass_needs_start" = "Claude Code 只在启动时才能打开“跳过权限确认”，而 {app} 不知道这个窗格运行的是哪个对话。请在它的终端里重新启动。";
 "agent_bypass_restart_body" = "Claude Code 只在启动时才能打开“跳过权限确认”。{app} 会结束 %1$@ 上这个窗格里的 Claude Code，再接着这个对话重新启动它：\n\n%2$@\n\n对话会继续。";
 "agent_bypass_restart_title" = "以“跳过权限确认”重新启动？";
@@ -201,8 +203,9 @@
 "agent_stop" = "停止";
 "agent_subagent_description_footer" = "告诉 %@ 何时把工作交给这个子智能体。";
 "agent_subagents" = "子智能体";
+"agent_switch_after_answer" = "回答 Claude Code 后可用";
+"agent_switch_blocked" = "Claude Code 正在向你提问，请先回答，再试一次。";
 "agent_switch_box_not_empty" = "Claude Code 自己的输入框里有文字，所以什么都没改。请在终端里清空后再试。";
-"agent_switch_idle_only" = "Claude Code 等待输入时可用";
 "agent_switch_no_choice" = "Claude Code 的菜单里没有“%@”，所以什么都没改。";
 "agent_switch_no_menu" = "Claude Code 没有显示它的菜单，所以什么都没改。请再试一次，或者在它的终端里修改。";
 "agent_switch_saves_continue" = "继续";
@@ -218,6 +221,7 @@
 "agent_terminal_attach_hint" = "上传到服务器并填入路径";
 "agent_terminal_attach_paste" = "从剪贴板粘贴";
 "agent_terminal_attach_photos" = "照片图库";
+"agent_terminal_blank" = "终端是空白的。";
 "agent_terminal_paste_busy" = "已有文件正在粘贴。";
 "agent_terminal_paste_failed" = "无法粘贴该文件。";
 "agent_terminal_paste_not_connected" = "请先连接，再粘贴文件。";
@@ -230,6 +234,8 @@
 "agent_transcript_earlier_failed" = "无法加载更早的消息。轻点重试。";
 "agent_transcript_loading_earlier" = "正在加载更早的消息…";
 "agent_transcript_you" = "你";
+"agent_ultracode" = "Ultracode";
+"agent_ultracode_detail" = "为每个较大的任务规划动态工作流。会用更多 token。";
 "agent_unset_detail" = "使用 %@ 自己的默认设置。";
 "agent_untitled" = "未命名会话";
 "agent_use_recycle_bin" = "使用回收站";

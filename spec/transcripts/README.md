@@ -49,7 +49,8 @@ spec/transcripts/drift-check.py --codex /tmp/codex-copy/sessions --refs
      the model, `unwrappedTags` if it wraps what the person sent;
    - a line without an origin: the matching `withoutOrigin` list;
    - a pick in `/model` or `/effort` in new words: its opening words in
-     `modelOutputs` or `effortOutputs`;
+     `modelOutputs` or `effortOutputs`, or in `ultracodeOutputs` where it
+     tells that Ultracode went on or off;
    - Codex context: check whether `CodexUserText` already hides it (a block
      made only of snake_case tags is hidden); fix it there if not, then add
      the shape to `contextTags`, `contextHeadings` or `itemPrefixes`;

@@ -924,25 +924,33 @@ fn close_idle_tabs(host: &Arc<Host>, home: &AgentHome) {
     }
 }
 
-/// The permissions, model and effort the page picked for a new process, as
-/// the agent takes them; one it does not know is left out. Codex's and Grok
-/// Build's are checked against the list each keeps. Blocking.
+/// The permissions, model, effort and Ultracode the page picked for a new
+/// process, as it sent them.
+fn picked_options(body: Option<&Json>) -> AgentStartOptions {
+    let field = |key: &str| body.and_then(|body| body.get(key));
+    let pick = |key: &str| {
+        field(key)
+            .map(|value| value.text())
+            .filter(|value| !value.is_empty())
+    };
+    AgentStartOptions {
+        mode: pick("mode"),
+        effort: pick("effort"),
+        model: pick("model"),
+        ultracode: field("ultracode").and_then(Json::as_bool) == Some(true),
+    }
+}
+
+/// What the page picked for a new process, as the agent takes it; what it
+/// does not know is left out. Codex's and Grok Build's picks are checked
+/// against the list each keeps. Blocking.
 pub(crate) fn start_options(
     host: &Host,
     home: &AgentHome,
     body: Option<&Json>,
 ) -> AgentStartOptions {
-    let pick = |key: &str| {
-        body.and_then(|body| body.get(key))
-            .map(|value| value.text())
-            .filter(|value| !value.is_empty())
-    };
-    let options = AgentStartOptions {
-        mode: pick("mode"),
-        effort: pick("effort"),
-        model: pick("model"),
-    };
-    if options.mode.is_none() && options.effort.is_none() && options.model.is_none() {
+    let options = picked_options(body);
+    if options == AgentStartOptions::default() {
         return options;
     }
     let codex = if home.kind == AgentKind::Codex || home.kind == AgentKind::Grok {
@@ -1438,7 +1446,8 @@ async fn send(state: &Arc<WebState>, mut call: Call) -> Reply {
     let prompted = {
         let (host, text, id) = (host.clone(), text.clone(), id.clone());
         io(move || {
-            let agent = host.agent(kind, &id).ok_or(WebError::NotRunning)?;
+            let agent = host.agent(kind, &id)?.ok_or(WebError::NotRunning)?;
+            let _keys = host.remote.keys_of(&agent);
             let before = if command {
                 host.remote.codex_conversation(&agent).ok().flatten()
             } else {
@@ -1517,18 +1526,18 @@ async fn keys(state: &Arc<WebState>, mut call: Call) -> Reply {
     let pressed = {
         let (host, id) = (host.clone(), id.clone());
         io(move || {
-            let agent = host.agent(kind, &id).ok_or(WebError::NotRunning)?;
+            // Not while a switch has its picker up.
+            let agent = host.agent(kind, &id)?.ok_or(WebError::NotRunning)?;
+            let _keys = host.remote.keys_of(&agent);
             if let Some(position) = choice {
                 // The keys that choice takes on the dialog as it stands now:
                 // its digit, or the arrows from the marked row and Enter.
-                if agent.status != HerdrAgentStatus::Blocked {
-                    return Err(WebError::NoDialog);
+                let layout = if agent.status == HerdrAgentStatus::Blocked {
+                    host.remote.dialog_read(&agent)?.layout
+                } else {
+                    views::unseen_dialog(kind, &host.remote.screen(&agent)?)
                 }
-                let layout = host
-                    .remote
-                    .dialog_read(&agent)?
-                    .layout
-                    .ok_or(WebError::NoDialog)?;
+                .ok_or(WebError::NoDialog)?;
                 let picked = layout
                     .choices
                     .iter()
@@ -1638,7 +1647,7 @@ async fn stop(state: &WebState, mut call: Call) -> Reply {
     let stopped = {
         let (host, id) = (host.clone(), id.clone());
         io(move || {
-            let agent = host.agent(kind, &id).ok_or(WebError::NotRunning)?;
+            let agent = host.agent(kind, &id)?.ok_or(WebError::NotRunning)?;
             Ok(host.remote.stop(&agent)?)
         })
         .await
@@ -1681,7 +1690,8 @@ async fn took_back(state: &WebState, mut call: Call) -> Reply {
 }
 
 // What the terminal shows around the agent's box (Claude Code's status line
-// and mode, Codex's footer), for the title's menu.
+// and mode, Codex's footer), or its last lines while a dialog or a menu is in
+// the box's place, for the title's menu. No lines: the terminal is blank.
 async fn status_lines(state: &WebState, call: &Call) -> Reply {
     if let Some(answer) = denied(state, call, false) {
         return answer;
@@ -1692,7 +1702,7 @@ async fn status_lines(state: &WebState, call: &Call) -> Reply {
     };
     let id = call.param("id");
     let lines = io(move || {
-        let agent = host.agent(home.kind, &id).ok_or(WebError::NotRunning)?;
+        let agent = host.agent(home.kind, &id)?.ok_or(WebError::NotRunning)?;
         Ok(AgentScreens::status_lines(
             home.kind,
             &host.remote.screen(&agent)?,
@@ -1979,7 +1989,7 @@ async fn suggestion(state: &WebState, call: &Call) -> Reply {
         Err(answer) => return answer,
     };
     let id = call.param("id");
-    let suggestion = io(move || match host.agent(home.kind, &id) {
+    let suggestion = io(move || match host.agent(home.kind, &id)? {
         Some(agent) => Ok(host.remote.prompt_suggestion(&agent)?),
         None => Ok(None),
     })
@@ -2037,6 +2047,33 @@ mod tests {
             resolve(&Method::GET, &segs("/app.js"), false),
             Resolved::NotFound
         ));
+    }
+
+    #[test]
+    fn a_start_takes_what_the_page_picked() {
+        let picked = |body: &str| picked_options(Some(&Json::parse(body).unwrap()));
+        assert_eq!(
+            AgentStartOptions {
+                mode: Some("plan".into()),
+                effort: Some("max".into()),
+                model: Some("opus".into()),
+                ultracode: true,
+            },
+            picked(r#"{"mode":"plan","model":"opus","effort":"max","ultracode":true}"#)
+        );
+        // Ultracode alone is a pick too.
+        let ultracode = AgentStartOptions {
+            ultracode: true,
+            ..AgentStartOptions::default()
+        };
+        assert_eq!(ultracode, picked(r#"{"ultracode":true}"#));
+        // What was not picked is empty or missing, as a page of the version
+        // before sends it.
+        let none = AgentStartOptions::default();
+        assert_eq!(none, picked(r#"{"mode":"","effort":"","ultracode":false}"#));
+        assert_eq!(none, picked(r#"{"ultracode":"true"}"#));
+        assert_eq!(none, picked("{}"));
+        assert_eq!(none, picked_options(None));
     }
 
     #[test]

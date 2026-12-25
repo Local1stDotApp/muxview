@@ -455,20 +455,22 @@ impl Host {
     }
 
     /// The agent running `id`: a session id, or `agent:<id>` for a terminal
-    /// started here whose log is not known yet. Blocking.
-    pub fn agent(&self, kind: AgentKind, id: &str) -> Option<HerdrAgent> {
-        let Some(terminal) = terminal_id(id) else {
-            return self.live_agents(kind).shift_remove(&id.to_lowercase());
-        };
+    /// started here whose log is not known yet. A host that can't say which
+    /// agents run is an error, not a session that none of them runs: the
+    /// page would advise to continue it. Blocking.
+    pub fn agent(&self, kind: AgentKind, id: &str) -> Result<Option<HerdrAgent>> {
         if !self.config.herdr {
-            return None;
+            return Ok(None);
         }
-        match self.remote.live_state() {
-            Ok(AgentLiveState::Running { agents }) => {
-                agents.into_iter().find(|agent| agent.id() == terminal)
-            }
-            _ => None,
-        }
+        let AgentLiveState::Running { agents } = self.remote.live_state()? else {
+            return Ok(None);
+        };
+        Ok(match terminal_id(id) {
+            Some(terminal) => agents.into_iter().find(|agent| agent.id() == terminal),
+            None => self
+                .by_session(kind, &agents)
+                .shift_remove(&id.to_lowercase()),
+        })
     }
 
     /// Whether a session of `home`'s agent can start here: through Herdr,

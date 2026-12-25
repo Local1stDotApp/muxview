@@ -34,16 +34,15 @@ import app.local1st.muxview.agent.CodexScreens
 
 /**
  * The choices of one of the running session's settings, the one Claude Code
- * shows checked. The mode changes unless Claude Code waits at a question;
- * the model and effort only while it waits for a message, since their
- * pickers open over its input box.
+ * shows checked. They change unless it [asks] something: its pickers open
+ * during a turn too, and the turn goes on; only at a question is there no
+ * input box to open them from.
  */
 @Composable
 internal fun AgentLiveChoiceItems(
     choice: AgentStartChoice,
     current: String?,
-    idle: Boolean,
-    blocked: Boolean,
+    asks: Boolean,
     onPick: (String) -> Unit,
 ) {
     val values = when (choice) {
@@ -51,8 +50,7 @@ internal fun AgentLiveChoiceItems(
         AgentStartChoice.MODEL -> ClaudeLiveSwitch.MODELS
         AgentStartChoice.EFFORT -> AgentStartOptions.EFFORTS
     }
-    val enabled = if (choice == AgentStartChoice.PERMISSIONS) !blocked else idle
-    val waiting = stringResource(R.string.agent_switch_idle_only)
+    val later = stringResource(R.string.agent_switch_after_answer)
     values.forEach { value ->
         val title = when (choice) {
             AgentStartChoice.PERMISSIONS -> modeTitle(value)
@@ -60,7 +58,7 @@ internal fun AgentLiveChoiceItems(
             AgentStartChoice.EFFORT -> effortTitle(value)
         }
         val detail = when {
-            !enabled -> waiting
+            asks -> later
             choice == AgentStartChoice.PERMISSIONS -> modeDetail(value)
             else -> null
         }
@@ -74,7 +72,7 @@ internal fun AgentLiveChoiceItems(
                 }
             },
             trailingIcon = { if (value == current) Icon(Icons.Outlined.Check, contentDescription = null) },
-            enabled = enabled,
+            enabled = !asks,
             onClick = { onPick(value) },
             modifier = Modifier.testTag("xfiles_agent_live_${choice.tagName}_$value"),
         )
@@ -117,6 +115,12 @@ internal fun AgentSwitchQuestionDialog(question: ClaudeScreens.Question, onAnswe
             }
         },
     )
+}
+
+/** [words] as they are typed in a shell: one it would take apart, such as Ultracode's `{"ultracode":true}`, in quotes. */
+internal fun commandLine(words: List<String>): String = words.joinToString(" ") { word ->
+    if (word.isNotEmpty() && word.all { it.isLetterOrDigit() || it in "-_./:=@%+," }) word
+    else "'" + word.replace("'", "'\\''") + "'"
 }
 
 /**

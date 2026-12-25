@@ -24,7 +24,8 @@
     },
     "outputTags": ["local-command-stdout", "local-command-stderr", "bash-stdout", "bash-stderr"],
     "modelOutputs": ["Set model to ", "Kept model as "],
-    "effortOutputs": ["Set effort level to ", "Effort level set to "],
+    "effortOutputs": ["Set effort level to ", "Effort level set to ", "Effort level: ", "Current effort level: "],
+    "ultracodeOutputs": ["Ultracode "],
     "withoutOrigin": {
       "noteTags": {
         "task-notification": "summary"

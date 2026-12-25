@@ -13,7 +13,8 @@ use muxview_core::{
     AgentConversationLive, AgentConversationTarget, AgentDialogLayout, AgentHostMemory,
     AgentLiveState, AgentOutboxMessage, AgentOutboxState, AgentRemote, AgentRuns,
     AgentStartOptions, ClaudeScreensActivity, ClaudeScreensBackgroundAgent,
-    ClaudeScreensSideQuestion, HerdrAgent, HerdrAgentStatus, SessionTranscript,
+    ClaudeScreensBackgroundWorkflow, ClaudeScreensSideQuestion, HerdrAgent, HerdrAgentStatus,
+    SessionTranscript,
 };
 
 use crate::FfiAgentKind;
@@ -147,6 +148,8 @@ pub enum FfiConversationDialog {
 pub enum FfiConversationBackground {
     Claude {
         agents: Vec<ClaudeScreensBackgroundAgent>,
+        more_agents: i32,
+        workflows: Vec<ClaudeScreensBackgroundWorkflow>,
         shells: i32,
         titles: Vec<String>,
     },
@@ -222,6 +225,7 @@ pub struct AgentRuns {
     pub alias: Option<String>,
     pub effort: Option<String>,
     pub plan: bool,
+    pub ultracode: bool,
 }
 
 /// One look, and the conversation as it stands after it.
@@ -289,10 +293,14 @@ fn live(live: AgentConversationLive) -> FfiConversationLive {
                 background: agent.background.map(|background| match background {
                     AgentConversationBackground::Claude {
                         agents,
+                        more_agents,
+                        workflows,
                         shells,
                         titles,
                     } => FfiConversationBackground::Claude {
                         agents,
+                        more_agents,
+                        workflows,
                         shells,
                         titles,
                     },
@@ -545,6 +553,11 @@ impl FfiAgentConversation {
     /// picker said that model runs at.
     pub fn picked(&self, effort: Option<String>) {
         self.conversation.picked(effort.as_deref());
+    }
+
+    /// The app turned Claude Code's Ultracode on or off.
+    pub fn picked_ultracode(&self, on: bool) {
+        self.conversation.picked_ultracode(on);
     }
 
     /// Reads what the session runs off the agent's screen, where the desk may

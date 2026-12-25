@@ -214,6 +214,27 @@ fn terminal_states() {
     assert_eq!(HerdrError::AGENT_BLOCKED, error.code);
 }
 
+/// Claude Code names a permission or a question it waits at, also one behind a
+/// panel, and of the panel itself says only that a dialog is open.
+#[test]
+fn a_blocked_agent_may_name_its_question() {
+    let names = |status: &str| {
+        let reply = format!(
+            r#"{{"address":"t1","state":"live","status":{{"app":"claude-code",{status}}}}}"#
+        );
+        TerminalRuntime::Core.names_question(&reply)
+    };
+    let asked = r#""kind":"permission","msg":"approve Bash: rm -rf build""#;
+    assert!(names(&format!(r#""state":"blocked",{asked}"#)));
+    assert!(names(
+        r#""state":"blocked","kind":"question","msg":"answer: Which?""#
+    ));
+    assert!(!names(r#""state":"blocked","msg":"dialog open""#));
+    assert!(!names(&format!(r#""state":"working",{asked}"#)));
+    assert!(!TerminalRuntime::Core.names_question(FINISHED));
+    assert!(!TerminalRuntime::Core.names_question("garbage"));
+}
+
 /// One look at the server: Herdr's sessions and core's terminals together;
 /// not installed only where neither is.
 #[test]

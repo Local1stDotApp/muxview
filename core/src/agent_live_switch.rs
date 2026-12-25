@@ -215,6 +215,7 @@ impl AgentRemote {
     /// Presses Shift+Tab until the screen shows `mode`; fails when a whole
     /// round passes without it.
     pub fn set_live_mode(&self, agent: &HerdrAgent, mode: &str) -> Result<()> {
+        let _keys = self.keys_of(agent);
         let Some(kind) = agent.kind() else {
             return Err(live_menu_up(agent));
         };
@@ -253,6 +254,7 @@ impl AgentRemote {
         agent: &HerdrAgent,
         choice: AgentLiveChoice,
     ) -> Result<AgentLiveStep> {
+        let _keys = self.keys_of(agent);
         let Some(kind) = agent.kind().filter(|kind| kind.switches_live()) else {
             return Err(live_menu_up(agent));
         };
@@ -291,6 +293,7 @@ impl AgentRemote {
         shown: &AgentLiveStep,
         row: i32,
     ) -> Result<AgentLiveOutcome> {
+        let _keys = self.keys_of(agent);
         if row < 0 || row as usize >= shown.rows.len() {
             return Err(live_menu_up(agent));
         }
@@ -307,6 +310,7 @@ impl AgentRemote {
     /// went on (`/model Grok 4.7`): anything else there was typed by the
     /// person.
     pub fn close_live_picker(&self, agent: &HerdrAgent) -> Result<()> {
+        let _keys = self.keys_of(agent);
         let Some(kind) = agent.kind() else {
             return Ok(());
         };

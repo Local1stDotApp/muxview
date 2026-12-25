@@ -6,7 +6,9 @@
     <string name="agent_approvals">核准</string>
     <string name="agent_back">返回</string>
     <string name="agent_background">背景執行中</string>
+    <string name="agent_background_more_agents">其他代理：%d</string>
     <string name="agent_background_shells">Shell 指令：%d</string>
+    <string name="agent_background_trouble">已停止，或其中有部分失敗</string>
     <string name="agent_bypass_needs_start">Claude Code 只在啟動時才能開啟「略過權限確認」，而 {app} 不知道這個窗格執行的是哪個對話。請在它的終端機裡重新啟動。</string>
     <string name="agent_bypass_restart_body">Claude Code 只在啟動時才能開啟「略過權限確認」。{app} 會結束 %1$s 上這個窗格裡的 Claude Code，再接著這個對話重新啟動它：\n\n%2$s\n\n對話會繼續。</string>
     <string name="agent_bypass_restart_title">以「略過權限確認」重新啟動？</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">停止</string>
     <string name="agent_subagent_description_footer">告訴 %s 何時把工作交給這個子代理。</string>
     <string name="agent_subagents">子代理</string>
+    <string name="agent_switch_after_answer">回答 Claude Code 後可用</string>
+    <string name="agent_switch_blocked">Claude Code 正在向你提問，請先回答，再試一次。</string>
     <string name="agent_switch_box_not_empty">Claude Code 自己的輸入框裡有文字，所以什麼都沒改。請在終端機裡清空後再試。</string>
-    <string name="agent_switch_idle_only">Claude Code 等待輸入時可用</string>
     <string name="agent_switch_no_choice">Claude Code 的選單裡沒有「%s」，所以什麼都沒改。</string>
     <string name="agent_switch_no_menu">Claude Code 沒有顯示它的選單，所以什麼都沒改。請再試一次，或在它的終端機裡修改。</string>
     <string name="agent_switch_saves_continue">繼續</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">上傳到伺服器並填入路徑</string>
     <string name="agent_terminal_attach_paste">從剪貼簿貼上</string>
     <string name="agent_terminal_attach_photos">照片圖庫</string>
+    <string name="agent_terminal_blank">終端機是空白的。</string>
     <string name="agent_terminal_paste_busy">已有檔案正在貼上。</string>
     <string name="agent_terminal_paste_failed">無法貼上該檔案。</string>
     <string name="agent_terminal_paste_not_connected">請先連線，再貼上檔案。</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">無法載入較早的訊息。點一下重試。</string>
     <string name="agent_transcript_loading_earlier">正在載入較早的訊息…</string>
     <string name="agent_transcript_you">你</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">為每個較大的任務規劃動態工作流程。會用更多 token。</string>
     <string name="agent_unset_detail">由 %s 自行決定。</string>
     <string name="agent_untitled">未命名的工作階段</string>
     <string name="agent_use_recycle_bin">使用資源回收筒</string>

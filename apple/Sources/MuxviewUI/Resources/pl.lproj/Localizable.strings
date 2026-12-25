@@ -5,7 +5,9 @@
 "agent_approvals" = "Zatwierdzanie";
 "agent_back" = "Wstecz";
 "agent_background" = "W tle";
+"agent_background_more_agents" = "Pozostali agenci: %d";
 "agent_background_shells" = "Polecenia powłoki: %d";
+"agent_background_trouble" = "Zatrzymano lub coś się w nim nie powiodło";
 "agent_bypass_needs_start" = "Claude Code włącza pomijanie uprawnień tylko przy starcie, a {app} nie wie, która rozmowa działa w tym panelu. Uruchom go ponownie z terminala.";
 "agent_bypass_restart_body" = "Claude Code włącza pomijanie uprawnień tylko przy starcie. {app} zamknie Claude Code w tym panelu na %1$@ i uruchomi go ponownie w tej rozmowie:\n\n%2$@\n\nRozmowa będzie kontynuowana.";
 "agent_bypass_restart_title" = "Uruchomić ponownie z pominięciem uprawnień?";
@@ -201,8 +203,9 @@
 "agent_stop" = "Zatrzymaj";
 "agent_subagent_description_footer" = "Podpowiada, kiedy %@ ma przekazać pracę temu subagentowi.";
 "agent_subagents" = "Subagenci";
+"agent_switch_after_answer" = "Gdy odpowiesz Claude Code";
+"agent_switch_blocked" = "Claude Code o coś pyta. Najpierw odpowiedz, a potem spróbuj ponownie.";
 "agent_switch_box_not_empty" = "Pole wprowadzania Claude Code zawiera tekst, więc nic nie zmieniono. Wyczyść je w terminalu i spróbuj ponownie.";
-"agent_switch_idle_only" = "Gdy Claude Code czeka";
 "agent_switch_no_choice" = "Menu Claude Code nie ma pozycji „%@”, więc nic nie zmieniono.";
 "agent_switch_no_menu" = "Claude Code nie pokazał swojego menu, więc nic nie zmieniono. Spróbuj ponownie lub zmień to w jego terminalu.";
 "agent_switch_saves_continue" = "Kontynuuj";
@@ -218,6 +221,7 @@
 "agent_terminal_attach_hint" = "Wysyła na serwer i wstawia ścieżkę";
 "agent_terminal_attach_paste" = "Wklej ze schowka";
 "agent_terminal_attach_photos" = "Biblioteka zdjęć";
+"agent_terminal_blank" = "Terminal jest pusty.";
 "agent_terminal_paste_busy" = "Plik jest już wklejany.";
 "agent_terminal_paste_failed" = "Nie można wkleić tego pliku.";
 "agent_terminal_paste_not_connected" = "Najpierw połącz się, potem wklej pliki.";
@@ -230,6 +234,8 @@
 "agent_transcript_earlier_failed" = "Nie udało się wczytać wcześniejszych wiadomości. Stuknij, aby spróbować ponownie.";
 "agent_transcript_loading_earlier" = "Wczytywanie wcześniejszych wiadomości…";
 "agent_transcript_you" = "Ty";
+"agent_ultracode" = "Ultracode";
+"agent_ultracode_detail" = "Planuje dynamiczny przepływ pracy dla każdego większego zadania. Zużywa więcej tokenów.";
 "agent_unset_detail" = "%@ używa własnego ustawienia domyślnego.";
 "agent_untitled" = "Sesja bez tytułu";
 "agent_use_recycle_bin" = "Użyj kosza";

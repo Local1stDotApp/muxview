@@ -6,7 +6,9 @@
     <string name="agent_approvals">Goedkeuringen</string>
     <string name="agent_back">Terug</string>
     <string name="agent_background">Op de achtergrond</string>
+    <string name="agent_background_more_agents">Meer agents: %d</string>
     <string name="agent_background_shells">Shell-opdrachten: %d</string>
+    <string name="agent_background_trouble">Gestopt, of een onderdeel is mislukt</string>
     <string name="agent_bypass_needs_start">Claude Code zet Machtigingen overslaan alleen bij het starten aan, en {app} weet niet welk gesprek in dit paneel loopt. Start het opnieuw vanuit de terminal.</string>
     <string name="agent_bypass_restart_body">Claude Code zet Machtigingen overslaan alleen bij het starten aan. {app} sluit Claude Code in dit paneel op %1$s af en start het opnieuw met dit gesprek:\n\n%2$s\n\nHet gesprek gaat gewoon door.</string>
     <string name="agent_bypass_restart_title">Opnieuw starten met Machtigingen overslaan?</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">Stop</string>
     <string name="agent_subagent_description_footer">Geeft aan wanneer %s werk aan deze subagent moet overdragen.</string>
     <string name="agent_subagents">Subagents</string>
+    <string name="agent_switch_after_answer">Nadat je Claude Code hebt geantwoord</string>
+    <string name="agent_switch_blocked">Claude Code vraagt je iets. Beantwoord dat eerst en probeer het dan opnieuw.</string>
     <string name="agent_switch_box_not_empty">Het invoervak van Claude Code bevat tekst, dus er is niets gewijzigd. Maak het leeg in de terminal en probeer het opnieuw.</string>
-    <string name="agent_switch_idle_only">Als Claude Code wacht</string>
     <string name="agent_switch_no_choice">Het menu van Claude Code heeft geen ‘%s’, dus er is niets gewijzigd.</string>
     <string name="agent_switch_no_menu">Claude Code toonde zijn menu niet, dus er is niets gewijzigd. Probeer het opnieuw of wijzig het in de terminal.</string>
     <string name="agent_switch_saves_continue">Ga door</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">Uploadt naar de server en voegt het pad in</string>
     <string name="agent_terminal_attach_paste">Plak van klembord</string>
     <string name="agent_terminal_attach_photos">Fotobibliotheek</string>
+    <string name="agent_terminal_blank">De terminal is leeg.</string>
     <string name="agent_terminal_paste_busy">Er wordt al een bestand geplakt.</string>
     <string name="agent_terminal_paste_failed">Dat bestand kon niet worden geplakt.</string>
     <string name="agent_terminal_paste_not_connected">Maak eerst verbinding en plak daarna bestanden.</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">Eerdere berichten konden niet worden geladen. Tik om het opnieuw te proberen.</string>
     <string name="agent_transcript_loading_earlier">Eerdere berichten laden…</string>
     <string name="agent_transcript_you">Jij</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">Plant voor elke grotere taak een dynamische workflow. Gebruikt meer tokens.</string>
     <string name="agent_unset_detail">%s gebruikt zijn eigen standaard.</string>
     <string name="agent_untitled">Naamloze sessie</string>
     <string name="agent_use_recycle_bin">Prullenbak gebruiken</string>

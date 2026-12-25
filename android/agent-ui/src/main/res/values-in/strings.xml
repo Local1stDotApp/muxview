@@ -6,7 +6,9 @@
     <string name="agent_approvals">Persetujuan</string>
     <string name="agent_back">Kembali</string>
     <string name="agent_background">Di latar belakang</string>
+    <string name="agent_background_more_agents">Agen lainnya: %d</string>
     <string name="agent_background_shells">Perintah shell: %d</string>
+    <string name="agent_background_trouble">Dihentikan, atau ada bagian yang gagal</string>
     <string name="agent_bypass_needs_start">Claude Code hanya menyalakan Lewati izin saat dimulai, dan {app} tidak tahu percakapan mana yang berjalan di panel ini. Mulai ulang dari terminalnya.</string>
     <string name="agent_bypass_restart_body">Claude Code hanya menyalakan Lewati izin saat dimulai. {app} menutup Claude Code di panel ini di %1$s lalu memulainya lagi pada percakapan ini:\n\n%2$s\n\nPercakapan berlanjut.</string>
     <string name="agent_bypass_restart_title">Mulai ulang dengan Lewati izin?</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">Hentikan</string>
     <string name="agent_subagent_description_footer">Memberi tahu %s kapan menyerahkan pekerjaan ke subagen ini.</string>
     <string name="agent_subagents">Subagen</string>
+    <string name="agent_switch_after_answer">Setelah Anda menjawab Claude Code</string>
+    <string name="agent_switch_blocked">Claude Code sedang menanyakan sesuatu. Jawab dulu, lalu coba lagi.</string>
     <string name="agent_switch_box_not_empty">Kotak input Claude Code berisi teks, jadi tidak ada yang diubah. Kosongkan di terminal, lalu coba lagi.</string>
-    <string name="agent_switch_idle_only">Saat Claude Code menunggu</string>
     <string name="agent_switch_no_choice">Menu Claude Code tidak punya “%s”, jadi tidak ada yang diubah.</string>
     <string name="agent_switch_no_menu">Claude Code tidak menampilkan menunya, jadi tidak ada yang diubah. Coba lagi, atau ubah di terminalnya.</string>
     <string name="agent_switch_saves_continue">Lanjutkan</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">Diunggah ke server, lalu jalurnya disisipkan</string>
     <string name="agent_terminal_attach_paste">Tempel dari Papan Klip</string>
     <string name="agent_terminal_attach_photos">Perpustakaan Foto</string>
+    <string name="agent_terminal_blank">Terminal kosong.</string>
     <string name="agent_terminal_paste_busy">Sedang menempel file.</string>
     <string name="agent_terminal_paste_failed">Tidak bisa menempel file itu.</string>
     <string name="agent_terminal_paste_not_connected">Hubungkan dulu, lalu tempel file.</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">Pesan sebelumnya tidak dapat dimuat. Ketuk untuk mencoba lagi.</string>
     <string name="agent_transcript_loading_earlier">Memuat pesan sebelumnya…</string>
     <string name="agent_transcript_you">Anda</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">Merencanakan alur kerja dinamis untuk setiap tugas besar. Memakai lebih banyak token.</string>
     <string name="agent_unset_detail">%s memakai bawaannya sendiri.</string>
     <string name="agent_untitled">Sesi tanpa judul</string>
     <string name="agent_use_recycle_bin">Gunakan Tong Sampah</string>

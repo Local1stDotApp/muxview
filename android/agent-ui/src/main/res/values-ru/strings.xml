@@ -6,7 +6,9 @@
     <string name="agent_approvals">Подтверждения</string>
     <string name="agent_back">Назад</string>
     <string name="agent_background">В фоне</string>
+    <string name="agent_background_more_agents">Ещё агентов: %d</string>
     <string name="agent_background_shells">Команды оболочки: %d</string>
+    <string name="agent_background_trouble">Остановлен, или в нём произошёл сбой</string>
     <string name="agent_bypass_needs_start">Claude Code включает режим без проверки разрешений только при запуске, а {app} не знает, какой разговор идёт в этой панели. Перезапустите его из терминала.</string>
     <string name="agent_bypass_restart_body">Claude Code включает режим без проверки разрешений только при запуске. {app} завершит Claude Code в этой панели на %1$s и снова запустит его в этом разговоре:\n\n%2$s\n\nРазговор продолжится.</string>
     <string name="agent_bypass_restart_title">Перезапустить без проверки разрешений?</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">Остановить</string>
     <string name="agent_subagent_description_footer">Подсказывает %s, когда передавать работу этому субагенту.</string>
     <string name="agent_subagents">Субагенты</string>
+    <string name="agent_switch_after_answer">Когда вы ответите Claude Code</string>
+    <string name="agent_switch_blocked">Claude Code задаёт вам вопрос. Сначала ответьте, затем попробуйте снова.</string>
     <string name="agent_switch_box_not_empty">В поле ввода Claude Code есть текст, поэтому ничего не изменилось. Очистите его в терминале и попробуйте снова.</string>
-    <string name="agent_switch_idle_only">Когда Claude Code ждёт</string>
     <string name="agent_switch_no_choice">В меню Claude Code нет «%s», поэтому ничего не изменилось.</string>
     <string name="agent_switch_no_menu">Claude Code не показал своё меню, поэтому ничего не изменилось. Попробуйте снова или измените это в его терминале.</string>
     <string name="agent_switch_saves_continue">Продолжить</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">Загружает на сервер и вставляет путь</string>
     <string name="agent_terminal_attach_paste">Вставить из буфера обмена</string>
     <string name="agent_terminal_attach_photos">Медиатека</string>
+    <string name="agent_terminal_blank">Терминал пуст.</string>
     <string name="agent_terminal_paste_busy">Файл уже вставляется.</string>
     <string name="agent_terminal_paste_failed">Не удалось вставить этот файл.</string>
     <string name="agent_terminal_paste_not_connected">Сначала подключитесь, затем вставьте файлы.</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">Не удалось загрузить предыдущие сообщения. Коснитесь, чтобы повторить.</string>
     <string name="agent_transcript_loading_earlier">Загрузка предыдущих сообщений…</string>
     <string name="agent_transcript_you">Вы</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">Планирует динамический рабочий процесс для каждой крупной задачи. Расходует больше токенов.</string>
     <string name="agent_unset_detail">%s использует собственное значение по умолчанию.</string>
     <string name="agent_untitled">Сессия без названия</string>
     <string name="agent_use_recycle_bin">Использовать корзину</string>

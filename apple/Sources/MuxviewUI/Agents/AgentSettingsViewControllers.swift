@@ -383,7 +383,7 @@ enum AgentSettingsCopy {
         return effort.prefix(1).uppercased() + effort.dropFirst()
     }
 
-    /// "Bypass permissions · Effort: Max", or nil when XFiles adds nothing.
+    /// "Bypass permissions · Effort: Max · Ultracode", or nil when XFiles adds nothing.
     static func startSummary(_ options: AgentStartOptions, context: AgentContext) -> String? {
         let kind = context.kind
         guard AgentStartOptions.applies(to: kind) else { return nil }
@@ -392,6 +392,7 @@ enum AgentSettingsCopy {
             known.mode.map(modeTitle),
             known.model.map { context.modelTitle($0) },
             known.effort.map { MuxviewL10n.format("agent_effort_value", effortTitle($0)) },
+            known.ultracode ? MuxviewL10n.string("agent_ultracode") : nil,
         ].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }

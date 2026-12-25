@@ -255,6 +255,16 @@ struct TakenBack {
     replaced_by: Option<i32>,
 }
 
+/// The conversation's agent as a look found it.
+struct ShownAgent {
+    agent: HerdrAgent,
+    /// Herdr's word, or what Claude Code's screen tells where Herdr can't (see
+    /// `AgentConversation::shown_agent`).
+    status: HerdrAgentStatus,
+    /// Its screen with colours, where it was read to tell.
+    screen: Option<String>,
+}
+
 /// What looks keep between them; one look at a time.
 #[derive(Default)]
 struct LookState {
@@ -350,6 +360,15 @@ struct Flags {
     screen_due: bool,
     /// What its screen said it runs, where its log doesn't.
     screen_runs: AgentScreenRuns,
+    /// The log was searched for its last word on Ultracode before what was
+    /// read of it, and what it said.
+    ultracode_sought: bool,
+    ultracode_before: Option<bool>,
+    /// The terminal the agent was last seen in.
+    pane: Option<String>,
+    /// When the model was last set by hand in the process before this one: a
+    /// continued session is back at the model of its last answer.
+    model_let_go: Option<SessionTranscriptSaid>,
     /// What Claude Code's screen last showed running in the background,
     /// under its footer; None until a read found its box.
     claude_background: Option<ClaudeScreensBackground>,
@@ -468,7 +487,9 @@ pub enum AgentConversationLive {
 pub struct AgentConversationAgent {
     pub agent: HerdrAgent,
     /// Herdr's word, or blocked where the screen shows a question Herdr
-    /// reads as idle, or idle where only Claude Code's side panel is up.
+    /// reads as idle, or idle where only a panel of Claude Code's is up, or
+    /// where it only waits for its work in the background. The detailed
+    /// transcript says itself what goes on under it.
     pub status: HerdrAgentStatus,
     /// The screen of a terminal with no log, nor a session to look for.
     pub screen: Option<String>,
@@ -498,10 +519,13 @@ pub enum AgentConversationDialog {
 /// What the agent still runs in the background.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AgentConversationBackground {
-    /// Claude Code's screen counts the shell commands and lists the agents;
-    /// the log gives the commands' words.
+    /// Claude Code's screen counts the shell commands and lists the agents
+    /// and the workflows; the log gives the commands' words.
     Claude {
         agents: Vec<ClaudeScreensBackgroundAgent>,
+        /// Agents Claude Code's list keeps out of sight ("↓ 7 more").
+        more_agents: i32,
+        workflows: Vec<ClaudeScreensBackgroundWorkflow>,
         shells: i32,
         titles: Vec<String>,
     },
@@ -699,6 +723,7 @@ impl AgentConversation {
     /// Message `id` waits again: the agent asked something before it went.
     pub fn hold(&self, id: i32) {
         self.set_state(id, AgentOutboxState::Sending, AgentOutboxState::Waiting);
+        self.flags().screen_due = true;
     }
 
     fn set_state(&self, id: i32, from: AgentOutboxState, to: AgentOutboxState) {
@@ -752,12 +777,18 @@ impl AgentConversation {
         }
     }
 
+    /// A client turned Claude Code's Ultracode on or off.
+    pub fn picked_ultracode(&self, on: bool) {
+        let run = self.run();
+        self.flags().screen_runs.picked_ultracode(on, &run);
+    }
+
     /// Reads what the session runs off the agent's screen, where the desk may
     /// have switched it since the last look: for a client's menu that shows
     /// it. Codex's log says it already. Blocking.
     pub fn read_screen(&self, agent: &HerdrAgent) -> Result<AgentRuns> {
         if self.kind != AgentKind::Codex {
-            let shown = self.remote.screen(agent)?;
+            let shown = self.remote.ansi_screen(agent)?;
             let (switching, working) = {
                 let flags = self.flags();
                 (flags.switching, flags.agent_working)
@@ -777,31 +808,44 @@ impl AgentConversation {
 
     /// What a Claude Code that has to start again for Bypass permissions
     /// starts with on this conversation. It comes back at the model of its
-    /// last answer by itself, so only one picked since is named, but not at
-    /// its effort.
+    /// last answer by itself, so only one picked since is named, but neither
+    /// at its effort nor with its Ultracode.
     pub fn bypass_options(&self) -> AgentStartOptions {
-        let picked = self.run().picked_model.is_some();
+        let run = self.run();
+        let picked = self.flags().screen_runs.picked_model(&run).is_some();
         let runs = self.runs();
         let known = |effort: &String| AgentStartOptions::EFFORTS.contains(&effort.as_str());
         AgentStartOptions {
             mode: Some(AgentStartOptions::BYPASS_MODE.to_string()),
             effort: runs.effort.filter(known),
             model: runs.alias.filter(|_| picked),
+            ultracode: runs.ultracode,
         }
     }
 
-    /// The log's word on what the session runs, as last read.
+    /// The log's word on what the session runs, as last read, and as
+    /// `seek_ultracode` found.
     fn run(&self) -> SessionTranscriptRun {
-        let out = lock(&self.outgoing);
-        out.transcript
-            .as_deref()
-            .map_or_else(SessionTranscriptRun::default, |log| log.run.clone())
+        let log = lock(&self.outgoing).transcript.clone();
+        let mut run = log.map_or_else(SessionTranscriptRun::default, |log| log.run.clone());
+        let flags = self.flags();
+        if run.ultracode.is_none() {
+            run.ultracode = flags.ultracode_before;
+        }
+        if flags.model_let_go == Some(run.model_said) {
+            run.picked_model = None;
+        }
+        run
     }
 
     /// The client put what the agent took back after a Stop in its box: a
     /// message still waiting in the agent's queue came back with it and is
-    /// no longer on its way, and the log's line for it is left out.
+    /// no longer on its way, and the log's line for it is left out. The
+    /// agent's own box holds it still, and a switch may clear it there.
     pub fn took_back(&self, text: &str) {
+        if let Some(pane) = self.flags().pane.clone() {
+            self.remote.took_back(&pane, text);
+        }
         let mut guard = lock(&self.outgoing);
         let out = &mut *guard;
         let back: Vec<i32> = out
@@ -853,8 +897,10 @@ impl AgentConversation {
     }
 
     /// Message `id` did not reach the agent; the client puts it back in its
-    /// box.
+    /// box. The next look reads the screen: what the agent asks there may be
+    /// why, and Herdr doesn't see every question.
     pub fn unsent(&self, id: i32) {
+        self.flags().screen_due = true;
         let mut guard = lock(&self.outgoing);
         let out = &mut *guard;
         out.remove(id);
@@ -1345,7 +1391,7 @@ impl AgentConversation {
             let mut read_to_end = false;
             match self.reader().read_more(&current.parts(), &run)? {
                 AgentLogReaderOutcome::Read { transcript, .. } => {
-                    self.read(transcript);
+                    self.read(transcript, false);
                     read_to_end = true;
                 }
                 AgentLogReaderOutcome::Missing => self.flags().session = None,
@@ -1383,7 +1429,7 @@ impl AgentConversation {
                         }
                         before
                     };
-                    self.read(earlier.transcript);
+                    self.read(earlier.transcript, true);
                     // What was sent from here still waits after the same
                     // messages.
                     let mut guard = lock(&self.outgoing);
@@ -1402,8 +1448,30 @@ impl AgentConversation {
             }
             let more = self.reader().has_earlier();
             self.flags().has_earlier = more;
+            // The first look opens the conversation, and has no screen yet.
+            if more && look.looks > 1 && self.kind == AgentKind::Claude {
+                self.seek_ultracode(&run);
+            }
         }
         Ok(landed)
+    }
+
+    /// Where the box's edge holds the session's name, nothing on the screen
+    /// tells of Ultracode, and the log's last word on it can lie before what
+    /// was read: it is looked for there, once.
+    fn seek_ultracode(&self, run: &dyn AgentLogReaderRunner) {
+        let said = self.run().ultracode.is_some();
+        {
+            let mut flags = self.flags();
+            let known = said || flags.screen_runs.knows_ultracode();
+            if flags.ultracode_sought || flags.screen_due || known {
+                return;
+            }
+            flags.ultracode_sought = true;
+        }
+        if let Ok(before) = self.reader().ultracode_before(run) {
+            self.flags().ultracode_before = before;
+        }
     }
 
     /// Matches the messages on their way against the log just read.
@@ -1522,14 +1590,22 @@ impl AgentConversation {
         Ok(Some(found))
     }
 
-    fn read(&self, next: Option<SessionTranscript>) {
+    /// Takes the log as it reads now: with what came at its end, or with
+    /// `earlier` text before what was read.
+    fn read(&self, next: Option<SessionTranscript>, earlier: bool) {
+        let before = self.run();
         {
             let mut out = lock(&self.outgoing);
             out.transcript = next.map(Arc::new);
             out.rows += 1;
         }
         let run = self.run();
-        self.flags().screen_runs.settle(&run);
+        let screen_runs = &mut self.flags().screen_runs;
+        if earlier {
+            screen_runs.read_earlier(&before, &run);
+        } else {
+            screen_runs.settle(&run);
+        }
     }
 
     /// The agent in `agents` that runs this conversation: the one that runs
@@ -1601,12 +1677,17 @@ impl AgentConversation {
         }
         look.had_agent = agent.is_some();
         look.missed = false;
+        if agent.is_none() {
+            // What starts there next is another process.
+            look.pane = None;
+        }
         if let (AgentLiveState::Running { agents }, Some(agent)) = (&state, &agent)
             && self.kind == AgentKind::Codex
         {
             self.find_holder(agents, agent);
         }
-        let status = agent.as_ref().map(|agent| agent.status);
+        let agent = agent.map(|agent| self.shown_agent(agent));
+        let status = agent.as_ref().map(|shown| shown.status);
         let (was, working) = {
             let mut flags = self.flags();
             flags.last_status = status;
@@ -1625,8 +1706,8 @@ impl AgentConversation {
             (AgentLiveState::NotRunning, _) => AgentConversationLive::NotRunning {
                 resumes: self.resumes(),
             },
-            (AgentLiveState::Running { .. }, Some(agent)) => {
-                AgentConversationLive::Agent(self.agent_live(look, agent))
+            (AgentLiveState::Running { .. }, Some(shown)) => {
+                AgentConversationLive::Agent(self.agent_live(look, shown))
             }
             (AgentLiveState::Running { .. }, None) => AgentConversationLive::Running {
                 resumes: self.resumes(),
@@ -1740,26 +1821,125 @@ impl AgentConversation {
         }
     }
 
+    /// Whether the log's last turn left agents or workflows running.
+    fn left_work(&self) -> bool {
+        let log = lock(&self.outgoing).transcript.clone();
+        log.is_some_and(|log| log.waits_for_background())
+    }
+
+    /// `agent` with the screen of a Claude Code that Herdr says works or is
+    /// blocked, and what it is by that. While agents or workflows it started go
+    /// on after its turn, its terminal's title, which Herdr goes by, still says
+    /// it works; but it waits at its prompt, and takes a message or a switch as
+    /// ever. So it does with a panel left open, which herdr-core and Rex may
+    /// call blocked (`ClaudeScreens::esc_closes`). Over the detailed transcript
+    /// Herdr keeps to its last word.
+    fn shown_agent(&self, agent: HerdrAgent) -> ShownAgent {
+        let mut status = agent.status;
+        let blocked = status == HerdrAgentStatus::Blocked;
+        if self.kind != AgentKind::Claude || !blocked && status != HerdrAgentStatus::Working {
+            return ShownAgent {
+                agent,
+                status,
+                screen: None,
+            };
+        }
+        let screen = self.remote.ansi_screen(&agent).ok();
+        if let Some(coloured) = &screen {
+            let shown = ClaudeInputBox::plain_text(coloured);
+            if let Some(under) = ClaudeScreens::under_transcript(&shown) {
+                status = under;
+            } else if blocked && self.flags().switching && ClaudeScreens::switch_menu(&shown) {
+                // The client that switches shows that question itself.
+                status = HerdrAgentStatus::Working;
+            } else if blocked {
+                if AgentRemote::has_panel_open(&shown) && !self.remote.asks_behind(&agent) {
+                    status = HerdrAgentStatus::Idle;
+                }
+            } else if self.waits(&shown) {
+                status = HerdrAgentStatus::Idle;
+            }
+        }
+        // A switch from a client covers what tells that it waits for a moment.
+        if status == HerdrAgentStatus::Working {
+            let flags = self.flags();
+            if flags.switching && flags.agent_idle {
+                status = HerdrAgentStatus::Idle;
+            }
+        }
+        ShownAgent {
+            agent,
+            status,
+            screen,
+        }
+    }
+
+    /// Whether a Claude Code that Herdr says works waits at its prompt, by its
+    /// screen, `shown` without its colours. Where that may leave out the signs
+    /// of a turn the log tells; and so it does in a low window, where neither
+    /// the rows of the work show nor the words for it.
+    fn waits(&self, shown: &str) -> bool {
+        if ClaudeScreens::hides_turn(shown) {
+            return self.left_work();
+        }
+        ClaudeScreens::waits_for_background(shown)
+            || ClaudeScreens::at_prompt(shown) && self.left_work()
+    }
+
+    /// How many agents and workflows go on in the background, by the log.
+    fn others_logged(&self) -> i32 {
+        let log = lock(&self.outgoing).transcript.clone();
+        let tasks = log.iter().flat_map(|log| &log.background);
+        let others = tasks.filter(|task| task.kind != SessionTranscriptBackgroundTaskKind::Shell);
+        others.count() as i32
+    }
+
+    /// Takes what Claude Code's screen shows of its work in the background.
+    /// While something stands over its box nothing does; what was last read
+    /// holds then, but for agents and workflows that the log has seen end.
+    fn note_background(&self, coloured: &str) {
+        let shown = ClaudeScreens::background(coloured);
+        if shown.is_some() {
+            self.flags().claude_background = shown;
+            return;
+        }
+        let runs = self.left_work() || self.others_logged() > 0;
+        if !runs && let Some(work) = &mut self.flags().claude_background {
+            work.agents.clear();
+            work.more_agents = 0;
+            work.workflows.clear();
+        }
+    }
+
     /// The agent as its terminal shows it: the dialog it waits at, with the
     /// keys that answer it, or the working line its log never holds.
-    fn agent_live(&self, look: &mut LookState, agent: HerdrAgent) -> AgentConversationAgent {
+    fn agent_live(&self, look: &mut LookState, shown: ShownAgent) -> AgentConversationAgent {
         let kind = self.kind;
         let remote = &self.remote;
+        let ShownAgent {
+            agent,
+            mut status,
+            screen: coloured_now,
+        } = shown;
         // Another terminal than before (the session was continued in a new
         // one): what the last one showed, and ran in the background, ended
         // with it.
         let pane = agent.id();
         if look.pane.as_ref() != Some(&pane) {
-            look.pane = Some(pane);
+            let continued = look.pane.replace(pane.clone()).is_some();
             look.box_seen = false;
+            let before = self.run().model_said;
             let mut flags = self.flags();
+            flags.pane = Some(pane);
+            if continued {
+                flags.model_let_go = Some(before);
+            }
             flags.screen_due = true;
             flags.screen_runs = AgentScreenRuns::default();
             flags.claude_background = None;
             flags.codex_background = 0;
             flags.codex_background_commands = Vec::new();
         }
-        let mut status = agent.status;
         let mut dialog: Option<String> = None;
         let mut layout: Option<AgentDialogLayout> = None;
         let mut working: Option<ClaudeScreensActivity> = None;
@@ -1769,7 +1949,14 @@ impl AgentConversation {
             (flags.switching, flags.screen_due && !flags.switching)
         };
         if status == HerdrAgentStatus::Blocked {
-            if let Ok(read) = remote.dialog_read(&agent) {
+            let read = match &coloured_now {
+                Some(coloured) => {
+                    let shown = ClaudeInputBox::plain_text(coloured);
+                    Ok(AgentRemote::dialog_on(Some(kind), &shown))
+                }
+                None => remote.dialog_read(&agent),
+            };
+            if let Ok(read) = read {
                 layout = read.layout;
                 dialog = Some(read.text);
             }
@@ -1806,48 +1993,71 @@ impl AgentConversation {
         } else if status.accepts_prompt()
             && (due
                 || kind == AgentKind::Claude
-                    && (!look.box_seen || self.watches_side() || self.watches_background(look)))
+                    && (coloured_now.is_some()
+                        || !look.box_seen
+                        || self.watches_side()
+                        || self.watches_background(look)))
         {
-            // Nothing while a menu is up: the next look reads it again.
-            if let Ok(shown) = remote.screen(&agent) {
+            // Nothing while a menu is up: the next look reads it again. Read
+            // with its colours, which tell a workflow that ended.
+            if let Some(coloured) = coloured_now.or_else(|| remote.ansi_screen(&agent).ok()) {
+                let shown = ClaudeInputBox::plain_text(&coloured);
+                // Herdr may miss what the detailed transcript's footer says.
+                if kind == AgentKind::Claude
+                    && let Some(under) = ClaudeScreens::under_transcript(&shown)
+                    && !under.accepts_prompt()
+                {
+                    let shown = ShownAgent {
+                        agent,
+                        status: under,
+                        screen: Some(coloured),
+                    };
+                    return self.agent_live(look, shown);
+                }
                 if kind == AgentKind::Claude {
-                    if let Some(background) = ClaudeScreens::background(&shown) {
-                        self.flags().claude_background = Some(background);
-                    }
+                    self.note_background(&coloured);
                     side = self.note_side(ClaudeScreens::side_question(&shown));
                     if !switching {
                         dialog = AgentScreens::idle_dialog(kind, &shown);
                     }
                     if dialog.is_some() {
+                        layout = AgentDialogLayout::claude(&shown);
                         status = HerdrAgentStatus::Blocked;
+                        // Read again until its box is back.
+                        self.flags().screen_due = true;
                     }
                     look.box_seen |= AgentScreens::input_box(kind, &shown, true).is_some();
                 }
-                if !switching && self.read_runs(&shown, false) {
+                if !switching && self.read_runs(&coloured, false) {
                     self.flags().screen_due = false;
                 }
             }
         } else if status == HerdrAgentStatus::Working {
             // Claude Code's screen with its colours: they tell the steps
-            // under way over the working line from calls that have ended.
-            let coloured = if kind == AgentKind::Claude {
-                remote.ansi_screen(&agent).ok()
-            } else {
-                None
-            };
+            // under way over the working line from calls that have ended, and
+            // a workflow under way from one that has.
+            let coloured = coloured_now;
             let shown = match &coloured {
                 Some(coloured) => Some(ClaudeInputBox::plain_text(coloured)),
                 None => remote.screen(&agent).ok(),
             };
             if kind == AgentKind::Claude {
-                if let Some(background) = shown.as_deref().and_then(ClaudeScreens::background) {
-                    self.flags().claude_background = Some(background);
+                if let Some(coloured) = &coloured {
+                    self.note_background(coloured);
                 }
                 if let Some(shown) = &shown {
                     side = self.note_side(ClaudeScreens::side_question(shown));
+                    // What Claude Code asks before a switch made during a
+                    // turn, which Herdr sees once the turn is over.
+                    if !switching {
+                        dialog = AgentScreens::idle_dialog(kind, shown);
+                    }
+                    if dialog.is_some() {
+                        layout = AgentDialogLayout::claude(shown);
+                    }
                 }
             }
-            if let Some(shown) = shown.as_deref().filter(|_| !switching) {
+            if let Some(shown) = coloured.as_ref().or(shown.as_ref()).filter(|_| !switching) {
                 self.read_runs(shown, true);
             }
             let read = coloured
@@ -1877,6 +2087,10 @@ impl AgentConversation {
             // waits there as at its prompt.
             if side.is_some() && working.is_none() {
                 status = HerdrAgentStatus::Idle;
+            }
+            if dialog.is_some() {
+                status = HerdrAgentStatus::Blocked;
+                working = None;
             }
         }
         // After a Stop from a client, what the agent put back in its own box
@@ -2006,16 +2220,16 @@ impl AgentConversation {
             .flags()
             .claude_background
             .as_ref()
-            .map_or(0, ClaudeScreensBackground::count);
-        look.looks % 2 == 0 && (logged || shown > 0)
+            .is_some_and(|work| !work.is_empty());
+        look.looks % 2 == 0 && (logged || shown)
     }
 
     /// What the agent still runs in the background, for the block under the
     /// conversation; None when nothing. Claude Code's screen counts the
-    /// shell commands and lists the agents, and the log gives the commands'
-    /// words (the log alone can't tell work that ended with an earlier
-    /// process). Codex's screen counts its background terminals, and a
-    /// `/ps` sent from a client names them.
+    /// shell commands and lists the agents and the workflows, and the log
+    /// gives the commands' words (the log alone can't tell work that ended
+    /// with an earlier process). Codex's screen counts its background
+    /// terminals, and a `/ps` sent from a client names them.
     fn background(&self) -> Option<AgentConversationBackground> {
         match self.kind {
             AgentKind::Claude => {
@@ -2023,29 +2237,30 @@ impl AgentConversation {
                     .flags()
                     .claude_background
                     .clone()
-                    .filter(|work| work.count() > 0)?;
-                let titles: Vec<String> = if work.shells == 0 {
+                    .filter(|work| !work.is_empty())?;
+                let mut titles: Vec<String> = if work.shells == 0 {
                     Vec::new()
                 } else {
                     lock(&self.outgoing)
                         .transcript
-                        .as_ref()
-                        .map(|transcript| {
-                            transcript
-                                .background
-                                .iter()
-                                .filter(|task| {
-                                    task.kind == SessionTranscriptBackgroundTaskKind::Shell
-                                        && !task.title.is_empty()
-                                })
-                                .map(|task| task.title.clone())
-                                .collect()
-                        })
-                        .unwrap_or_default()
+                        .iter()
+                        .flat_map(|transcript| &transcript.background)
+                        .filter(|task| task.kind == SessionTranscriptBackgroundTaskKind::Shell)
+                        .map(|task| task.title.clone())
+                        .collect()
                 };
+                let logged = i32::try_from(titles.len()).unwrap_or(i32::MAX);
+                titles.retain(|title| !title.is_empty());
+                // The footer counts what a low window has no rows for among the
+                // rest. The log knows of it.
+                let unseen = (self.others_logged() - work.count() + work.shells)
+                    .clamp(0, (work.shells - logged.max(1)).max(0));
+                let shells = work.shells - unseen;
                 Some(AgentConversationBackground::Claude {
-                    agents: work.agents.clone(),
-                    shells: work.shells,
+                    agents: work.agents,
+                    more_agents: work.more_agents + unseen,
+                    workflows: work.workflows,
+                    shells: logged.clamp(shells, shells + work.more_shells),
                     titles,
                 })
             }

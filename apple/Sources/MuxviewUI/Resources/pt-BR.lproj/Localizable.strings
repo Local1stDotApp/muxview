@@ -5,7 +5,9 @@
 "agent_approvals" = "Aprovações";
 "agent_back" = "Voltar";
 "agent_background" = "Em segundo plano";
+"agent_background_more_agents" = "Outros agentes: %d";
 "agent_background_shells" = "Comandos de shell: %d";
+"agent_background_trouble" = "Parado, ou algo nele falhou";
 "agent_bypass_needs_start" = "O Claude Code só ativa “Ignorar permissões” ao iniciar, e o {app} não sabe qual conversa roda neste painel. Reinicie-o pelo terminal.";
 "agent_bypass_restart_body" = "O Claude Code só ativa “Ignorar permissões” ao iniciar. O {app} encerra o Claude Code neste painel em %1$@ e o inicia de novo nesta conversa:\n\n%2$@\n\nA conversa continua.";
 "agent_bypass_restart_title" = "Reiniciar com “Ignorar permissões”?";
@@ -201,8 +203,9 @@
 "agent_stop" = "Parar";
 "agent_subagent_description_footer" = "Indica quando o %@ deve passar trabalho a este subagente.";
 "agent_subagents" = "Subagentes";
+"agent_switch_after_answer" = "Depois de responder ao Claude Code";
+"agent_switch_blocked" = "O Claude Code está perguntando algo. Responda primeiro e tente de novo.";
 "agent_switch_box_not_empty" = "O campo de entrada do Claude Code tem texto, então nada foi alterado. Limpe-o no terminal e tente de novo.";
-"agent_switch_idle_only" = "Quando o Claude Code estiver esperando";
 "agent_switch_no_choice" = "O menu do Claude Code não tem “%@”, então nada foi alterado.";
 "agent_switch_no_menu" = "O Claude Code não mostrou o menu, então nada foi alterado. Tente de novo ou altere no terminal dele.";
 "agent_switch_saves_continue" = "Continuar";
@@ -218,6 +221,7 @@
 "agent_terminal_attach_hint" = "Envia para o servidor e insere o caminho";
 "agent_terminal_attach_paste" = "Colar da área de transferência";
 "agent_terminal_attach_photos" = "Fototeca";
+"agent_terminal_blank" = "O terminal está vazio.";
 "agent_terminal_paste_busy" = "Já há um arquivo sendo colado.";
 "agent_terminal_paste_failed" = "Não foi possível colar esse arquivo.";
 "agent_terminal_paste_not_connected" = "Conecte primeiro e depois cole os arquivos.";
@@ -230,6 +234,8 @@
 "agent_transcript_earlier_failed" = "Não foi possível carregar as mensagens anteriores. Toque para tentar de novo.";
 "agent_transcript_loading_earlier" = "Carregando mensagens anteriores…";
 "agent_transcript_you" = "Você";
+"agent_ultracode" = "Ultracode";
+"agent_ultracode_detail" = "Planeja um fluxo de trabalho dinâmico para cada tarefa importante. Usa mais tokens.";
 "agent_unset_detail" = "O %@ usa o próprio padrão.";
 "agent_untitled" = "Sessão sem título";
 "agent_use_recycle_bin" = "Usar a lixeira";

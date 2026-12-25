@@ -145,6 +145,12 @@ export const CheckIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const ExclamationIcon = (p: IconProps) => (
+  <Icon size={16} {...p} strokeWidth={2.8}>
+    <path d="M12 5v8.5M12 18.9v.1" />
+  </Icon>
+);
+
 export const LockIcon = (p: IconProps) => (
   <Icon size={14} {...p} stroke="none" fill="currentColor">
     <path d="M7.5 10.5V8a4.5 4.5 0 0 1 9 0v2.5h.5a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2zm2 0h5V8a2.5 2.5 0 0 0-5 0z" />

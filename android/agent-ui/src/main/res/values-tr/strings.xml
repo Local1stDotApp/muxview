@@ -6,7 +6,9 @@
     <string name="agent_approvals">Onaylar</string>
     <string name="agent_back">Geri</string>
     <string name="agent_background">Arka planda</string>
+    <string name="agent_background_more_agents">Diğer ajanlar: %d</string>
     <string name="agent_background_shells">Kabuk komutları: %d</string>
+    <string name="agent_background_trouble">Durduruldu ya da bir bölümü başarısız oldu</string>
     <string name="agent_bypass_needs_start">Claude Code, İzinleri atla modunu yalnızca başlarken açar ve {app} bu bölmede hangi sohbetin çalıştığını bilemiyor. Terminalinden yeniden başlatın.</string>
     <string name="agent_bypass_restart_body">Claude Code, İzinleri atla modunu yalnızca başlarken açar. {app}, %1$s üzerindeki bu bölmede Claude Code’u kapatıp bu sohbette yeniden başlatır:\n\n%2$s\n\nSohbet devam eder.</string>
     <string name="agent_bypass_restart_title">İzinleri atla ile yeniden başlatılsın mı?</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">Durdur</string>
     <string name="agent_subagent_description_footer">%s işi bu alt ajana ne zaman devredeceğini bu açıklamadan anlar.</string>
     <string name="agent_subagents">Alt ajanlar</string>
+    <string name="agent_switch_after_answer">Claude Code’u yanıtladıktan sonra</string>
+    <string name="agent_switch_blocked">Claude Code size bir şey soruyor. Önce yanıtlayın, sonra yeniden deneyin.</string>
     <string name="agent_switch_box_not_empty">Claude Code’un giriş kutusunda metin var, bu yüzden hiçbir şey değişmedi. Terminalde temizleyip yeniden deneyin.</string>
-    <string name="agent_switch_idle_only">Claude Code beklerken</string>
     <string name="agent_switch_no_choice">Claude Code menüsünde “%s” yok, bu yüzden hiçbir şey değişmedi.</string>
     <string name="agent_switch_no_menu">Claude Code menüsünü göstermedi, bu yüzden hiçbir şey değişmedi. Yeniden deneyin ya da terminalinden değiştirin.</string>
     <string name="agent_switch_saves_continue">Devam</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">Sunucuya yükler ve yolu ekler</string>
     <string name="agent_terminal_attach_paste">Panodan Yapıştır</string>
     <string name="agent_terminal_attach_photos">Fotoğraf Arşivi</string>
+    <string name="agent_terminal_blank">Terminal boş.</string>
     <string name="agent_terminal_paste_busy">Zaten bir dosya yapıştırılıyor.</string>
     <string name="agent_terminal_paste_failed">Bu dosya yapıştırılamadı.</string>
     <string name="agent_terminal_paste_not_connected">Önce bağlanın, sonra dosya yapıştırın.</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">Önceki mesajlar yüklenemedi. Yeniden denemek için dokunun.</string>
     <string name="agent_transcript_loading_earlier">Önceki mesajlar yükleniyor…</string>
     <string name="agent_transcript_you">Siz</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">Her kapsamlı görev için dinamik bir iş akışı planlar. Daha fazla token kullanır.</string>
     <string name="agent_unset_detail">%s kendi varsayılanını kullanır.</string>
     <string name="agent_untitled">Adsız oturum</string>
     <string name="agent_use_recycle_bin">Geri Dönüşüm Kutusu’nu kullan</string>

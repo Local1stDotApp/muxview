@@ -97,6 +97,14 @@
       "entries": [["user", "/context"], ["note", "Context usage: 12%", "⎿"]]
     },
     {
+      "name": "A slash command that prints nothing stands alone",
+      "log": [
+        {"type": "user", "message": {"role": "user", "content": "<command-name>/exit</command-name>\n<command-message>exit</command-message>\n<command-args></command-args>"}},
+        {"type": "user", "message": {"role": "user", "content": "<local-command-stdout>(no content)</local-command-stdout>"}}
+      ],
+      "entries": [["user", "/exit"]]
+    },
+    {
       "name": "A model picked in Claude Code shows as its screen words it, names plain",
       "log": [
         {"type": "user", "message": {"role": "user", "content": "<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args></command-args>"}},
@@ -192,6 +200,94 @@
         {"type": "system", "subtype": "away_summary", "content": "The release branch is ready; next is your review.", "isMeta": false, "isSidechain": false}
       ],
       "entries": [["user", "Keep going."], ["note", "Goal still active · the API was unavailable · retrying in 1 min (1/3)", "●"], ["assistant", "Done."], ["turn", "Brewed for 45m 15s"], ["note", "recap: The release branch is ready; next is your review.", "※"]]
+    },
+    {
+      "name": "A workflow shows what it does, that it runs in the background, and how it ended; the turns that left it running say how long they took then",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Check the notes."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "w1", "name": "Workflow", "input": {"script": "export const meta = {\n  name: 'check-notes',\n  description: 'Check that the notes\\' links work',\n}\nreturn agent('Read the notes')\n"}}]}},
+        {"type": "user", "toolUseResult": {"status": "async_launched", "taskId": "wnotes1", "taskType": "local_workflow", "workflowName": "check-notes", "runId": "wf_0a1b2c3d-4e5", "summary": "Check that the notes' links work", "transcriptDir": "/w/subagents/workflows/wf_0a1b2c3d-4e5", "scriptPath": "/w/scripts/check-notes-wf_0a1b2c3d-4e5.js"}, "message": {"role": "user", "content": [{"tool_use_id": "w1", "type": "tool_result", "content": "Workflow launched in background. Task ID: wnotes1\nSummary: Check that the notes' links work\nTranscript dir: /w/subagents/workflows/wf_0a1b2c3d-4e5\nScript file: /w/scripts/check-notes-wf_0a1b2c3d-4e5.js\nRun ID: wf_0a1b2c3d-4e5\nYou will be notified when it completes."}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "g1", "name": "Agent", "input": {"description": "Read the change log", "prompt": "Read it.", "subagent_type": "general-purpose", "run_in_background": true}}]}},
+        {"type": "user", "toolUseResult": {"isAsync": true, "status": "async_launched", "agentId": "ag1", "description": "Read the change log"}, "message": {"role": "user", "content": [{"tool_use_id": "g1", "type": "tool_result", "content": "Async agent launched successfully."}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Both are on their way."}]}},
+        {"type": "system", "subtype": "turn_duration", "durationMs": 8150, "messageCount": 9, "pendingBackgroundAgentCount": 1, "pendingWorkflowCount": 1, "isMeta": false, "isSidechain": false},
+        {"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "task-notification", "origin": {"kind": "task-notification"}, "prompt": "<task-notification>\n<task-id>ag1</task-id>\n<tool-use-id>g1</tool-use-id>\n<status>completed</status>\n<summary>Agent \"Read the change log\" finished</summary>\n<result>Read.</result>\n<usage><subagent_tokens>2200</subagent_tokens><tool_uses>1</tool_uses><duration_ms>25052</duration_ms></usage>\n</task-notification>"}},
+        {"type": "system", "subtype": "turn_duration", "durationMs": 900, "messageCount": 9, "pendingWorkflowCount": 1, "isMeta": false, "isSidechain": false},
+        {"type": "user", "origin": {"kind": "task-notification"}, "promptSource": "system", "turnOrigin": "task_notification", "message": {"role": "user", "content": "<task-notification>\n<task-id>wnotes1</task-id>\n<tool-use-id>w1</tool-use-id>\n<status>completed</status>\n<summary>Dynamic workflow \"Check that the notes' links work\" completed</summary>\n<result>\"ok\"</result>\n<usage><agent_count>4</agent_count><subagent_tokens>12400</subagent_tokens><tool_uses>9</tool_uses><duration_ms>63000</duration_ms></usage>\n</task-notification>"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "All links work."}]}}
+      ],
+      "entries": [["user", "Check the notes."], ["tool:Workflow", "Check that the notes' links work\n\nScript:\nexport const meta = {\n  name: 'check-notes',\n  description: 'Check that the notes\\' links work',\n}\nreturn agent('Read the notes')"], ["result", "Running in background"], ["tool:Agent", "Read the change log\n\nPrompt:\nRead it."], ["result", "Async agent launched successfully."], ["assistant", "Both are on their way."], ["turn", "Baked for 8s"], ["note", "Agent \"Read the change log\" finished · 25s", "●"], ["turn", "Baked for 0s"], ["note", "Dynamic workflow \"Check that the notes' links work\" completed · 1m 3s · 4 agents · 12.4k tokens", "●"], ["assistant", "All links work."]]
+    },
+    {
+      "name": "A turn that leaves work running says what it waits for",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Check the notes."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "w1", "name": "Workflow", "input": {"script": "export const meta = {\n  name: 'check-notes',\n  description: 'Check that the notes\\' links work',\n}\nreturn agent('Read the notes')\n"}}]}},
+        {"type": "user", "toolUseResult": {"status": "async_launched", "taskId": "wnotes1", "taskType": "local_workflow", "workflowName": "check-notes", "runId": "wf_0a1b2c3d-4e5", "summary": "Check that the notes' links work", "transcriptDir": "/w/subagents/workflows/wf_0a1b2c3d-4e5", "scriptPath": "/w/scripts/check-notes-wf_0a1b2c3d-4e5.js"}, "message": {"role": "user", "content": [{"tool_use_id": "w1", "type": "tool_result", "content": "Workflow launched in background. Task ID: wnotes1\nSummary: Check that the notes' links work\nTranscript dir: /w/subagents/workflows/wf_0a1b2c3d-4e5\nScript file: /w/scripts/check-notes-wf_0a1b2c3d-4e5.js\nRun ID: wf_0a1b2c3d-4e5\nYou will be notified when it completes."}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "g1", "name": "Agent", "input": {"description": "Read the change log", "prompt": "Read it.", "subagent_type": "general-purpose", "run_in_background": true}}]}},
+        {"type": "user", "toolUseResult": {"isAsync": true, "status": "async_launched", "agentId": "ag1", "description": "Read the change log"}, "message": {"role": "user", "content": [{"tool_use_id": "g1", "type": "tool_result", "content": "Async agent launched successfully."}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Both are on their way."}]}},
+        {"type": "system", "subtype": "turn_duration", "durationMs": 8150, "messageCount": 9, "pendingBackgroundAgentCount": 1, "pendingWorkflowCount": 1, "isMeta": false, "isSidechain": false},
+        {"type": "attachment", "attachment": {"type": "queued_command", "commandMode": "task-notification", "origin": {"kind": "task-notification"}, "prompt": "<task-notification>\n<task-id>ag1</task-id>\n<tool-use-id>g1</tool-use-id>\n<status>completed</status>\n<summary>Agent \"Read the change log\" finished</summary>\n<result>Read.</result>\n<usage><subagent_tokens>2200</subagent_tokens><tool_uses>1</tool_uses><duration_ms>25052</duration_ms></usage>\n</task-notification>"}},
+        {"type": "system", "subtype": "turn_duration", "durationMs": 900, "messageCount": 9, "pendingWorkflowCount": 1, "isMeta": false, "isSidechain": false}
+      ],
+      "entries": [["user", "Check the notes."], ["tool:Workflow", "Check that the notes' links work\n\nScript:\nexport const meta = {\n  name: 'check-notes',\n  description: 'Check that the notes\\' links work',\n}\nreturn agent('Read the notes')"], ["result", "Running in background"], ["tool:Agent", "Read the change log\n\nPrompt:\nRead it."], ["result", "Async agent launched successfully."], ["assistant", "Both are on their way."], ["turn", "Waiting for 1 background agent and 1 dynamic workflow to finish"], ["note", "Agent \"Read the change log\" finished · 25s", "●"], ["turn", "Waiting for 1 dynamic workflow to finish"]]
+    },
+    {
+      "name": "A workflow goes by its description, whatever else holds the word; a script without one shows once",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Water the beds."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "w4", "name": "Workflow", "input": {"script": "export const meta = {\n  // The description shows in the list.\n  name: 'plant-description-check',\n  description: 'Water the \\u{1F331} \\uD83C\\uDF3B beds',\n}\n"}}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "w5", "name": "Workflow", "input": {"script": "return agent('Read the notes')"}}]}}
+      ],
+      "entries": [["user", "Water the beds."], ["tool:Workflow", "Water the 🌱 🌻 beds\n\nScript:\nexport const meta = {\n  // The description shows in the list.\n  name: 'plant-description-check',\n  description: 'Water the \\u{1F331} \\uD83C\\uDF3B beds',\n}"], ["tool:Workflow", "return agent('Read the notes')"]]
+    },
+    {
+      "name": "A workflow started from a file, or from a saved one with arguments, shows by that name; one that failed says why",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Run them again."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "w2", "name": "Workflow", "input": {"scriptPath": "/w/scripts/check-notes.js", "resumeFromRunId": "wf_0a1b2c3d-4e5"}}]}},
+        {"type": "user", "toolUseResult": {"status": "async_launched", "taskId": "wnotes2", "taskType": "local_workflow", "workflowName": "check-notes", "runId": "wf_0a1b2c3d-4e5", "summary": "Check the notes", "transcriptDir": "/w/subagents/workflows/wf_0a1b2c3d-4e5", "scriptPath": "/w/scripts/check-notes-wf_0a1b2c3d-4e5.js"}, "message": {"role": "user", "content": [{"tool_use_id": "w2", "type": "tool_result", "content": "Workflow launched in background. Task ID: wnotes2\nSummary: Check the notes\nTranscript dir: /w/subagents/workflows/wf_0a1b2c3d-4e5\nScript file: /w/scripts/check-notes-wf_0a1b2c3d-4e5.js\nRun ID: wf_0a1b2c3d-4e5\nYou will be notified when it completes."}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "w3", "name": "Workflow", "input": {"name": "tidy-up", "args": {"folder": "docs"}}}]}},
+        {"type": "user", "toolUseResult": {"status": "async_launched", "taskId": "wtidy1", "taskType": "local_workflow", "workflowName": "tidy-up", "runId": "wf_1b2c3d4e-5f6", "summary": "Tidy up a folder", "transcriptDir": "/w/subagents/workflows/wf_1b2c3d4e-5f6", "scriptPath": "/w/scripts/tidy-up-wf_1b2c3d4e-5f6.js"}, "message": {"role": "user", "content": [{"tool_use_id": "w3", "type": "tool_result", "content": "Workflow launched in background. Task ID: wtidy1\nSummary: Tidy up a folder\nTranscript dir: /w/subagents/workflows/wf_1b2c3d4e-5f6\nScript file: /w/scripts/tidy-up-wf_1b2c3d4e-5f6.js\nRun ID: wf_1b2c3d4e-5f6\nYou will be notified when it completes."}]}},
+        {"type": "user", "origin": {"kind": "task-notification"}, "promptSource": "system", "turnOrigin": "task_notification", "message": {"role": "user", "content": "<task-notification>\n<task-id>wtidy1</task-id>\n<status>failed</status>\n<summary>Dynamic workflow \"Tidy up a folder\" failed: Error: no such folder\n    at &lt;anonymous&gt; (workflow.js:3:7)</summary>\n<usage><agent_count>0</agent_count><subagent_tokens>0</subagent_tokens><tool_uses>0</tool_uses><duration_ms>40</duration_ms></usage>\n</task-notification>"}}
+      ],
+      "entries": [["user", "Run them again."], ["tool:Workflow", "check-notes.js\n\nScript file:\n/w/scripts/check-notes.js"], ["result", "Running in background"], ["tool:Workflow", "dynamic workflow: tidy-up\n\nArgs:\n{\"folder\":\"docs\"}"], ["result", "Running in background"], ["note", "Dynamic workflow \"Tidy up a folder\" failed: Error: no such folder at <anonymous> (workflow.js:3:7) · 0s", "●"]]
+    },
+    {
+      "name": "What a monitor saw shows as it comes, and so do its end and a command that waits for input",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Watch the build log."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "m1", "name": "Monitor", "input": {"command": "tail -f build.log", "description": "Watch the build log", "timeout_ms": 60000, "persistent": false}}]}},
+        {"type": "user", "toolUseResult": {"taskId": "bwatch1", "timeoutMs": 60000, "persistent": false}, "message": {"role": "user", "content": [{"tool_use_id": "m1", "type": "tool_result", "content": "Monitor started (task bwatch1, expires in 1m unless the source ends first)."}]}},
+        {"type": "user", "origin": {"kind": "task-notification"}, "promptSource": "system", "turnOrigin": "task_notification", "message": {"role": "user", "content": "<task-notification>\n<task-id>bwatch1</task-id>\n<summary>Monitor event: \"Watch the build log\"</summary>\n<event>2 warnings</event>\n</task-notification>"}},
+        {"type": "user", "origin": {"kind": "task-notification"}, "promptSource": "system", "turnOrigin": "task_notification", "message": {"role": "user", "content": "<task-notification>\n<task-id>bwatch1</task-id>\n<summary>Monitor event: \"Watch the build log\"</summary>\n<event>ld: a &lt;b&gt; &amp; c\ndone</event>\n</task-notification>"}},
+        {"type": "user", "origin": {"kind": "task-notification"}, "promptSource": "system", "turnOrigin": "task_notification", "message": {"role": "user", "content": "<task-notification>\n<task-id>bwatch1</task-id>\n<status>completed</status>\n<summary>Monitor \"Watch the build log\" stream ended</summary>\n<event>BUILD OK</event>\n</task-notification>"}},
+        {"type": "user", "origin": {"kind": "task-notification"}, "promptSource": "system", "turnOrigin": "task_notification", "message": {"role": "user", "content": "<task-notification>\n<task-id>bask1</task-id>\n<tool-use-id>m2</tool-use-id>\n<summary>Background command \"Ask before writing\" appears to be waiting for interactive input</summary>\n</task-notification>\nLast output:\nOverwrite beans.txt? (y/n)\n\nThe command is likely blocked on an interactive prompt."}}
+      ],
+      "entries": [["user", "Watch the build log."], ["tool:Monitor", "Watch the build log\ntail -f build.log"], ["result", "Monitor started (task bwatch1, expires in 1m unless the source ends first)."], ["note", "Monitor event: 2 warnings · Watch the build log", "●"], ["note", "Monitor event: \"Watch the build log\"\nld: a <b> & c\ndone", "●"], ["note", "Monitor \"Watch the build log\" stream ended\nBUILD OK", "●"], ["note", "Background command \"Ask before writing\" appears to be waiting for interactive input", "●"]]
+    },
+    {
+      "name": "A task the agent stopped shows by what it was",
+      "log": [
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Stop the check."}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "s1", "name": "TaskStop", "input": {"task_id": "wnotes1"}}]}},
+        {"type": "user", "toolUseResult": {"message": "Successfully stopped task: wnotes1 (Check the notes)", "task_id": "wnotes1", "task_type": "local_workflow", "command": "Check the notes"}, "message": {"role": "user", "content": [{"tool_use_id": "s1", "type": "tool_result", "content": "{\"message\":\"Successfully stopped task: wnotes1 (Check the notes)\",\"task_id\":\"wnotes1\",\"task_type\":\"local_workflow\",\"command\":\"Check the notes\"}"}]}}
+      ],
+      "entries": [["user", "Stop the check."], ["tool:TaskStop", ""], ["result", "Check the notes · stopped"]]
+    },
+    {
+      "name": "Ultracode turned on and off shows as /effort printed it; what Claude Code notes of it for the model does not",
+      "log": [
+        {"type": "system", "subtype": "local_command", "content": "<local-command-stdout>Ultracode on (this session only): dynamic workflows on every task. Effort stays high.</local-command-stdout>", "level": "info", "isMeta": false, "isSidechain": false},
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Go over the notes."}},
+        {"type": "attachment", "attachment": {"type": "ultra_effort_enter", "reminderType": "full"}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Done."}]}},
+        {"type": "system", "subtype": "local_command", "content": "<local-command-stdout>Set effort level to max (this session only): Maximum effort with deepest reasoning · Ultracode off</local-command-stdout>", "level": "info", "isMeta": false, "isSidechain": false},
+        {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": "Thanks."}},
+        {"type": "attachment", "attachment": {"type": "ultra_effort_exit"}}
+      ],
+      "entries": [["note", "Ultracode on (this session only): dynamic workflows on every task. Effort stays high.", "⎿"], ["user", "Go over the notes."], ["assistant", "Done."], ["note", "Set effort level to max (this session only): Maximum effort with deepest reasoning · Ultracode off", "⎿"], ["user", "Thanks."]]
     },
     {
       "name": "Codex's reasoning summary shows where it came; encrypted reasoning alone does not",

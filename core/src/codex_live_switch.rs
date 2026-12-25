@@ -47,6 +47,7 @@ impl AgentRemote {
         agent: &HerdrAgent,
         command: &str,
     ) -> Result<CodexScreensPicker> {
+        let _keys = self.keys_of(agent);
         let now = self.current(agent)?;
         if !now.status.accepts_prompt() {
             return Err(AgentError::herdr(
@@ -83,6 +84,7 @@ impl AgentRemote {
         shown: &CodexScreensPicker,
         row: i32,
     ) -> Result<CodexPickStep> {
+        let _keys = self.keys_of(agent);
         let first = self.codex_wait(agent, 10, CodexScreens::picker)?;
         let in_range = usize::try_from(row).is_ok_and(|index| index < shown.rows.len());
         let Some(first) =
@@ -147,6 +149,7 @@ impl AgentRemote {
     /// Esc until Codex is back at its box, as at the desk; each Esc goes back
     /// one step.
     pub fn close_codex_picker(&self, agent: &HerdrAgent) -> Result<()> {
+        let _keys = self.keys_of(agent);
         for _ in 0..4 {
             // A question drawn over the conversation leaves the box under it.
             if CodexScreens::picker(&self.screen(agent)?).is_none() {
@@ -161,6 +164,7 @@ impl AgentRemote {
     /// Shift+Tab until the footer shows Plan mode `on` (or off). Codex cycles
     /// Default and Plan.
     pub fn set_codex_plan(&self, agent: &HerdrAgent, on: bool) -> Result<()> {
+        let _keys = self.keys_of(agent);
         let now = self.current(agent)?;
         if now.status == HerdrAgentStatus::Blocked {
             return Err(AgentError::herdr(

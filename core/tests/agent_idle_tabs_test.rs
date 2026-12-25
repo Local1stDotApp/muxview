@@ -1,6 +1,9 @@
 // Closing the Herdr tabs XFiles opened once their agents sit idle past the
 // prompt cache, and following Claude Code's own `/new` in the same tab.
 
+#[path = "temp_dir/mod.rs"]
+mod temp_dir;
+
 use muxview_core::prelude::*;
 
 const ESC: &str = "\u{1B}";
@@ -798,6 +801,32 @@ fn an_idle_tab_with_an_empty_box_closes() {
         ),
         "background shells keep it"
     );
+    let workflow = |mark: &str| {
+        let row = format!("  {mark}◯ {ESC}[0mrelease-notes  ▰▰▰▱▱  3/5 · 1m02s");
+        screen_with("❯ \r", &[footer(), "\r".to_string(), row])
+    };
+    for mark in ["38;2;168;168;168", "38;2;255;107;128", "38;2;78;186;101"] {
+        assert!(
+            !closes(hour_ago(), Some(workflow(&format!("{ESC}[{mark}m")))),
+            "a workflow keeps it, one that ended a moment ago too"
+        );
+    }
+    // A low window has no room for the rows; the last words tell.
+    let waits = screen().replace("⏺ Done.", "✻ Waiting for 1 dynamic workflow to finish");
+    assert!(!closes(hour_ago(), Some(waits.clone())));
+    // In a higher one the rows do, and the words stay when it was stopped.
+    let high = format!("{}{waits}", "⏺ Noted.\r\n".repeat(12));
+    assert!(closes(hour_ago(), Some(high)));
+    // Nor for the footer.
+    let lower = screen_with("❯ \r", &["\r".to_string()]);
+    assert!(!closes(hour_ago(), Some(lower)));
+    // Ultracode, or the session's name, in the box's edge.
+    let labelled = screen().replacen(
+        &"─".repeat(80),
+        &format!("{} ultracode ─", "─".repeat(68)),
+        1,
+    );
+    assert!(closes(hour_ago(), Some(labelled)));
     assert!(
         !closes(
             hour_ago(),
@@ -816,6 +845,108 @@ fn an_idle_tab_with_an_empty_box_closes() {
         "may hold an idle-compaction summary"
     );
     assert!(closes(Some(log(7 * 3_600, 150_000)), Some(screen())));
+}
+
+/// Claude Code's lines on its scheduled tasks, as 2.1.358 wrote them.
+#[test]
+fn a_task_to_come_keeps_the_tab() {
+    const NOW: i64 = 1_800_000_000_000;
+    let (hour, month) = (3_600_000, 2_592_000_000_i64);
+    let result = |told: String| {
+        format!(
+            r#"{{"type":"user","message":{{"role":"user"}},"toolUseResult":{told},"cwd":"/g"}}"#
+        )
+    };
+    let once = |id: &str, at: i64| {
+        let when = r#""humanSchedule":"7 3 1 1 *","recurring":false,"durable":false"#;
+        result(format!(r#"{{"id":"{id}",{when},"nextFireAt":{at}}}"#))
+    };
+    let hourly = |at: i64| {
+        let when = r#""humanSchedule":"Every hour","recurring":true,"durable":false"#;
+        result(format!(
+            r#"{{"id":"b2",{when},"nextFireAt":{at}.92,"maxAgeMs":{month}}}"#
+        ))
+    };
+    let deleted = |id: &str| result(format!(r#"{{"id":"{id}"}}"#));
+    let ran = |id: &str| {
+        format!(
+            r#"{{"type":"system","subtype":"scheduled_task_fire","taskId":"{id}","prompt":"Dig"}}"#
+        )
+    };
+    let all = |armed: &str| {
+        format!(
+            r#"{{"attachment":{{"type":"session_cron_carry","tasks":[],"otherArmed":[{armed}]}},"type":"attachment"}}"#
+        )
+    };
+    let listed = |rows: &str| result(format!(r#"{{"jobs":[{rows}]}}"#));
+    let armed = r#"{"id":"a1","cron":"7 3 1 1 *","prompt":"Dig","createdAt":1,"recurring":false}"#;
+    let row = format!(
+        r#"{{"id":"a1","prompt":"Dig","nextFireAt":{}}}"#,
+        NOW + hour
+    );
+    let later = |lines: &[String]| AgentIdleTabs::runs_later(lines, NOW);
+
+    assert!(!later(&[]));
+    assert!(later(&[once("a1", NOW + hour)]));
+    assert!(!later(&[once("a1", NOW - hour)]), "its time went by");
+    assert!(!later(&[once("a1", NOW + hour), ran("a1")]));
+    assert!(!later(&[once("a1", NOW + hour), deleted("a1")]));
+    assert!(later(&[
+        once("a1", NOW + hour),
+        once("a2", NOW + hour),
+        deleted("a1")
+    ]));
+    // A repeated one goes on, for a month.
+    assert!(later(&[hourly(NOW - hour), ran("b2")]));
+    assert!(!later(&[hourly(NOW - month - hour)]));
+    // The whole list: after a `/clear`, or once one was stopped at the desk.
+    assert!(later(&[all(armed)]));
+    assert!(!later(&[hourly(NOW), all("")]));
+    assert!(later(&[listed(&row)]));
+    assert!(!later(&[hourly(NOW), listed("")]));
+    // The words of an answer, or of another tool.
+    let quoted = r#"{"type":"assistant","message":{"content":"\"toolUseResult\":{\"id\":\"a1\",\"recurring\":true}"}}"#;
+    assert!(!later(&[
+        quoted.to_string(),
+        result(r#"{"id":"a1","name":"beds"}"#.into())
+    ]));
+
+    // Read on the server, by a shell.
+    let dir = temp_dir::TempDir::new("muxview-scheduled");
+    let projects = dir.path().join("projects/-g");
+    std::fs::create_dir_all(&projects).unwrap();
+    let (id, other) = (
+        "abcdef12-3456-7890-abcd-ef1234567890",
+        "0b8f7f1e-0000-4000-8000-000000000000",
+    );
+    let write = |id: &str, lines: &[String]| {
+        std::fs::write(
+            projects.join(format!("{id}.jsonl")),
+            lines.join("\n") + "\n",
+        )
+        .unwrap();
+    };
+    write(
+        id,
+        &[quoted.to_string(), once("a1", NOW + hour), deleted("a3")],
+    );
+    write(
+        other,
+        &[once("a1", NOW + hour), quoted.to_string(), all("")],
+    );
+    let home = AgentHome {
+        path: dir.path().to_str().unwrap().to_string(),
+        ..home()
+    };
+    let command = AgentIdleTabs::scheduled_command(&home, &[id.to_uppercase(), other.into()]);
+    let mut shell = std::process::Command::new("/bin/sh");
+    let ran = shell.args(["-c", &command]).output().unwrap();
+    let told = String::from_utf8(ran.stdout).unwrap();
+    assert!(!told.contains("assistant"), "{told}");
+    assert_eq!(7, told.lines().count(), "{told}");
+    assert_eq!(Some(set(&[id])), AgentIdleTabs::parse_scheduled(&told, NOW));
+    let cut = told.replace(AgentIdleTabs::DONE_MARKER, "");
+    assert_eq!(None, AgentIdleTabs::parse_scheduled(&cut, NOW));
 }
 
 /// Every client sends the same bytes: the commands are shared.

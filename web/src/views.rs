@@ -6,7 +6,7 @@ use muxview_core::json::{Json, JsonObject};
 use muxview_core::{
     AgentDialogLayout, AgentDialogLayoutCodeLine, AgentDialogLayoutPart, AgentHome, AgentKind,
     AgentLiveSwitch, AgentModelName, AgentPath, AgentProject, AgentRestingScreen, AgentRuns,
-    AgentSession, AgentSessionScan, AgentStartOptions, CodexModelCatalog, HerdrAgent,
+    AgentScreens, AgentSession, AgentSessionScan, AgentStartOptions, CodexModelCatalog, HerdrAgent,
     HerdrAgentStatus, MarkdownBlock, MarkdownBlockMarker, MarkdownDocument, MarkdownInline,
     SessionTranscriptAgent, SessionTranscriptEntry, SessionTranscriptEntryKind, TranscriptFold,
 };
@@ -57,7 +57,7 @@ pub fn agent(agent: &HerdrAgent) -> Json {
 }
 
 /// Adds `more`'s fields after `base`'s, as a map union does.
-fn plus(base: Json, more: Json) -> Json {
+pub(crate) fn plus(base: Json, more: Json) -> Json {
     match (base, more) {
         (Json::Object(mut base), Json::Object(more)) => {
             base.extend(more);
@@ -123,6 +123,18 @@ pub fn live_row(agent: Option<&HerdrAgent>, resting: Option<&AgentRestingScreen>
     }
 }
 
+/// The dialog on Claude Code's screen that Herdr reads as idle or working:
+/// what it asks as it starts, or before a switch made during a turn. The page
+/// draws it as one Herdr sees, so its choices are picked the same way. None
+/// when none is up.
+pub fn unseen_dialog(kind: AgentKind, screen: &str) -> Option<AgentDialogLayout> {
+    if kind != AgentKind::Claude {
+        return None;
+    }
+    AgentScreens::idle_dialog(kind, screen)?;
+    AgentDialogLayout::claude(screen)
+}
+
 /// Claude Code's dialog sorted for a native card, as the apps draw it: its
 /// parts in order, its choices and its key hints. A choice is picked by its
 /// `position`, which the keys call turns into the keys the terminal takes.
@@ -177,8 +189,9 @@ pub fn dialog_layout(layout: &AgentDialogLayout) -> Json {
 
 /// What a new session can start with: the permission modes, models and
 /// efforts `kind` takes, the efforts by model where they differ (Codex's
-/// and Grok Build's come from the list each keeps, `codex`). The page words
-/// them; a Codex or Grok model carries the name and summary its list gives.
+/// and Grok Build's come from the list each keeps, `codex`), and whether it
+/// has Ultracode. The page words them; a Codex or Grok model carries the name
+/// and summary its list gives.
 pub fn start_choices(kind: AgentKind, codex: Option<&CodexModelCatalog>) -> Json {
     let models = AgentStartOptions::models(kind, codex);
     let listed = kind == AgentKind::Codex || kind == AgentKind::Grok;
@@ -208,6 +221,7 @@ pub fn start_choices(kind: AgentKind, codex: Option<&CodexModelCatalog>) -> Json
         "modes" => AgentStartOptions::modes(kind),
         "models" => rows,
         "efforts" => efforts,
+        "ultracode" => kind == AgentKind::Claude,
     }
 }
 
@@ -362,6 +376,7 @@ pub fn session_runs(kind: AgentKind, runs: &AgentRuns) -> Json {
         "alias" => runs.alias.as_deref(),
         "effort" => runs.effort.as_deref(),
         "plan" => runs.plan,
+        "ultracode" => runs.ultracode,
     };
     if !kind.switches_live() {
         return shown;

@@ -20,6 +20,10 @@ extension AgentRemote {
     public static let choiceMissing = "choice_missing"
     /// Claude Code did not exit, so it was not started again.
     public static let restartFailed = "restart_failed"
+    /// Claude Code works, or waits for work in the background, so it was not
+    /// started again. (At a question a switch fails with
+    /// `HerdrError.agentBlocked`.)
+    public static let agentBusy = "agent_busy"
 
     /// Presses Shift+Tab until the footer shows `mode`. False when a whole
     /// round passes without it: Claude Code offers Bypass only when it was
@@ -38,6 +42,13 @@ extension AgentRemote {
     /// this session only.
     public func switchEffort(_ agent: HerdrAgent, to level: String) throws -> ClaudeSwitchOutcome {
         ClaudeSwitchOutcome(try core { try $0.switchEffort(agent: agent.ffi, level: level) })
+    }
+
+    /// Turns Ultracode on or off with the switch in Claude Code's `/effort`,
+    /// for this session only; the effort stays as it was. Fails with
+    /// `choiceMissing` where Claude Code has no such switch.
+    public func switchUltracode(_ agent: HerdrAgent, on: Bool) throws -> ClaudeSwitchOutcome {
+        ClaudeSwitchOutcome(try core { try $0.switchUltracode(agent: agent.ffi, on: on) })
     }
 
     /// Answers the question a switch brought up, by the choice's digit.

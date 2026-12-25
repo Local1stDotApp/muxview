@@ -6,7 +6,8 @@
 # Claude Code's format. The permission mode and effort it was started with
 # show in its footer and in every reply; in bypass or accept-edits mode it
 # writes files without asking, as Claude Code does. Its answers carry the
-# model and effort, and every line its time, as Claude Code's log lines do.
+# model and effort their turn began with, and every line its time, as Claude
+# Code's log lines do.
 # A message containing "slowly" takes 18 s, so a walk can watch it work.
 # With " tip" in it, Claude Code's "⎿  Tip: …" shows under the working line
 # from 6 s to 14 s into the turn.
@@ -39,12 +40,46 @@
 # message 20 s or more later comes.
 # Esc while it works stops the turn before its answer, and the message goes
 # back in its box, as Claude Code puts a message stopped before its answer
-# back; the log keeps the message's line. Keys then edit the box (Ctrl+U
-# and Backspace clear it) until Enter sends what it holds. Typed messages
-# carry a uuid and the parentUuid of the one before, and the message sent
-# after a Stop takes the stopped one's parent, as Claude Code branches it:
-# readers of the log then drop the stopped message.
-SID=""; FIRST=""; MODE=""; EFFORT=""; MODEL="opus"
+# back; the log keeps the message's line. Typed messages carry a uuid and the
+# parentUuid of the one before, and the message sent after a Stop takes the
+# stopped one's parent, as Claude Code branches it: readers of the log then
+# drop the stopped message.
+# What is typed shows in the box until Enter sends it, also while it works;
+# Ctrl+U and Backspace clear it.
+# --settings '{"ultracode":true}' turns Ultracode on, as in Claude Code
+# 2.1.358, and so does --effort ultracode, which is xhigh as well. The box's
+# top edge then carries "ultracode" near its right end; /rename <name> puts the
+# session's name there instead. For 10 s after a change, and after a start with
+# an effort or Ultracode, the line over the box shows the effort at its right
+# ("◐ medium · ultracode · /effort"). Claude Code shows it after every start;
+# after a plain one it stays away here, so that a walk finds nothing but the tip
+# under the working line.
+# /effort opens Claude Code's slider in place of the box, and /model its list,
+# also while it works: ←/→ and ↑/↓ move, Tab turns Ultracode on and off, `s`
+# takes the choice for this session, Enter as the default too (it only says
+# so, and writes no settings), Esc leaves things as they were. Another model
+# first asks "Switch model?" when the last answer is less than 5 minutes old,
+# as its prompt cache is then lost. With the choice typed behind the command
+# (/effort high, /effort ultracode off, /model sonnet) neither opens. What came
+# of it is logged and shown under the command. While it works nothing of it is
+# logged: it stands over the box for 8 s, or in the top edge of the next picker
+# ("▔▔▔ Kept model as Opus 5.5 ▔"), and another level then "may wait for your
+# next message". The models before Opus 4.7 and Sonnet 5, and Haiku 4.5, have
+# no Ultracode: --model claude-haiku-4-5 shows how that looks.
+# "run a workflow" starts a dynamic workflow of 8 agents, "run a failing
+# workflow" one that fails after 14 s, and "run workflows" three with long
+# names, the longest 80 s long; "in the background" goes together with them.
+# Each has a row under the footer that goes on by itself, an agent done every
+# 4 s and the row written again every 2 s: "◯ release-notes  ▰▰▰▱… 3/8 · 12s ·
+# ↓ 3.0k tokens", its mark grey while it runs, green once it is done, red once
+# it failed, and gone 30 s after that. The turn ends with "✻ Waiting for 1
+# dynamic workflow to finish", and Herdr goes on calling it working, by the ◐ in
+# the terminal's title, though it takes messages at its prompt. A workflow's
+# end is logged as Claude Code's notice and answered in a turn of its own.
+# While one runs, /exit asks before it quits.
+# What it cuts and pads is counted in characters, whatever the login's language.
+export LC_ALL=C.UTF-8
+SID=""; FIRST=""; MODE=""; EFFORT=""; MODEL="default"; SETTINGS=""; ULTRACODE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --resume|--session-id) SID="$2"; shift 2 ;;
@@ -52,30 +87,53 @@ while [ $# -gt 0 ]; do
     --permission-mode) MODE="$2"; shift 2 ;;
     --effort) EFFORT="$2"; shift 2 ;;
     --model) MODEL="$2"; shift 2 ;;
+    --settings) SETTINGS="$2"; shift 2 ;;
     --*) shift ;;
     *) FIRST="$1"; shift ;;
   esac
 done
-case "$MODEL" in
-  opus) MODEL_ID="claude-opus-5-5" ;;
-  sonnet) MODEL_ID="claude-sonnet-5-5" ;;
-  haiku) MODEL_ID="claude-haiku-5-5" ;;
-  fable) MODEL_ID="claude-fable-5-2" ;;
-  *) MODEL_ID="$MODEL" ;;
-esac
-OPTS=""
-[ -n "$MODE" ] && OPTS="mode $MODE"
-[ -n "$EFFORT" ] && OPTS="${OPTS:+$OPTS, }effort $EFFORT"
-FOOT="  ⏵⏵ stand-in agent${OPTS:+ ($OPTS)}"
+case "${SETTINGS//[[:space:]]/}" in *'"ultracode":true'*) ULTRACODE=1 ;; esac
+[ "$EFFORT" = ultracode ] && { EFFORT=xhigh; ULTRACODE=1; }
+model_id() {
+  case "$1" in
+    default|opus) echo claude-opus-5-5 ;;
+    sonnet) echo claude-sonnet-5-5 ;;
+    haiku) echo claude-haiku-5-5 ;;
+    fable) echo claude-fable-5-2 ;;
+    *) echo "$1" ;;
+  esac
+}
+MODEL_ID="$(model_id "$MODEL")"
+# A model without Ultracode leaves the switch as it was for the next one that
+# has it; ULTRA says whether it is in effect.
+has_ultracode() { case "$MODEL_ID" in claude-haiku-4-5*|claude-sonnet-4-*|claude-opus-4-[1-6]*) return 1 ;; esac; }
+# Two of those models use no effort at all.
+has_effort() { case "$MODEL_ID" in claude-haiku-4-5*|claude-sonnet-4-5*) return 1 ;; esac; }
+# What it runs with by now, as its footer and every reply say it; hint() tells
+# of a change over the box.
+options() {
+  ULTRA=""; [ -n "$ULTRACODE" ] && has_ultracode && ULTRA=1
+  OPTS=""
+  [ -n "$MODE" ] && OPTS="mode $MODE"
+  [ -n "$EFFORT" ] && OPTS="${OPTS:+$OPTS, }effort $EFFORT"
+  [ -n "$ULTRA" ] && OPTS="${OPTS:+$OPTS, }ultracode"
+  FOOT="  ⏵⏵ stand-in agent${OPTS:+ ($OPTS)}"
+  hint
+}
 [ -z "$SID" ] && SID="$(cat /proc/sys/kernel/random/uuid)"
 # The line a typed message follows; a fresh one, so a resumed session's first
 # message follows none of the messages logged before.
 PARENT="$(cat /proc/sys/kernel/random/uuid)"
 CWD="$(pwd)"
 LOG="$HOME/.claude/projects/$(printf '%s' "$CWD" | sed 's/[^A-Za-z0-9]/-/g')/$SID.jsonl"
-DIM=$'\e[2m'; UNDIM=$'\e[0m'
-RULE="────────────────────────────────────────────────────────────────────────"
-EDGE="▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔"
+DIM=$'\e[2m'; UNDIM=$'\e[0m'; BOLD=$'\e[1m'
+# Claude Code's colours in a dark terminal: its box's edge, what is less
+# important, Ultracode, the marks and choices; PLAIN goes back to the text's.
+EDGED=$'\e[38;2;136;136;136m'; GREY=$'\e[38;2;168;168;168m'; PURPLE=$'\e[38;2;175;135;255m'
+GREEN=$'\e[38;2;78;186;101m'; RED=$'\e[38;2;255;107;128m'; BLUE=$'\e[38;2;177;185;249m'
+YELLOW=$'\e[38;2;255;193;7m'; ORANGE=$'\e[38;2;215;119;87m'; PLAIN=$'\e[39m'
+RULE72="────────────────────────────────────────────────────────────────────────"
+EDGE72="▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔"
 HISTORY=" Claude Code (acceptance stand-in)"
 # In ~/notes it acts as Claude Code does without Herdr's hook: the session is
 # reported only once `herdr integration install claude` has put the hook in.
@@ -98,32 +156,175 @@ record() {
 if [ "$NOTES" = 0 ]; then
   mkdir -p "$HOME/.claude/sessions"
   record
-  trap 'rm -f "$RECORD"' EXIT
 fi
+# Keys come one at a time and unechoed for as long as it runs, as in Claude
+# Code: whatever is typed while it draws or thinks waits for the next read, and
+# none of it lands on the screen by itself.
+TTY=""
+[ -t 0 ] && TTY="$(stty -g)" && stty -icanon -echo min 1 time 0
+trap 'rm -f "$RECORD"; [ -z "$TITLED$NAME" ] || printf "\033]0;\007"; [ -z "$TTY" ] || stty "$TTY"' EXIT
 [ "$REPORT" = 1 ] && herdr pane report-agent-session "$HERDR_PANE_ID" --source herdr:claude --agent claude --agent-session-id "$SID" >/dev/null 2>&1
 line() { printf '%s\n' "$1" >> "$LOG"; }
 # The last line Claude Code 2.1.337 writes in a session it leaves: for a
 # /clear, a /resume, or quitting.
 leave() { line "{\"type\":\"cost-state\",\"sessionId\":\"$SID\",\"totalCostUSD\":0}"; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-# An answer, as Claude Code writes it: with its model, effort and time.
-reply() { line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"effort\":\"${EFFORT:-high}\",\"message\":{\"model\":\"$MODEL_ID\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"$(esc "$1")\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"; }
+# An answer, as Claude Code writes it: with its time, and the model and effort
+# its turn began with, whatever was picked since. It leaves a prompt cache, for
+# 5 minutes.
+ANSWERED=""; TURN_MODEL=""; TURN_EFFORT=""
+reply() { ANSWERED=$SECONDS; line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"effort\":\"$TURN_EFFORT\",\"message\":{\"model\":\"$TURN_MODEL\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"$(esc "$1")\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"; }
 esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 # A shell command ($1 its id, $2 the command, $3 its description), its
 # result ($2 what it printed), and a thought, as Claude Code logs them.
-call() { line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_$1\",\"model\":\"$MODEL_ID\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"$1\",\"name\":\"Bash\",\"input\":{\"command\":\"$(esc "$2")\",\"description\":\"$(esc "$3")\"}}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"; }
+call() { line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_$1\",\"model\":\"$TURN_MODEL\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"$1\",\"name\":\"Bash\",\"input\":{\"command\":\"$(esc "$2")\",\"description\":\"$(esc "$3")\"}}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"; }
 result() { line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"toolUseResult\":{\"stdout\":\"$(esc "$2")\",\"stderr\":\"\",\"interrupted\":false},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$1\",\"content\":\"$(esc "$2")\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"; }
-think() { line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_th$RANDOM\",\"model\":\"$MODEL_ID\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"$(esc "$1")\",\"signature\":\"s\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"; }
+think() { line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_th$RANDOM\",\"model\":\"$TURN_MODEL\",\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"$(esc "$1")\",\"signature\":\"s\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"; }
 say() { HISTORY="$HISTORY
 $1"; }
+# What the log last said of $1, such as aiTitle.
+logged() { grep -o "\"$1\":\"[^\"]*\"" "$LOG" | tail -n 1 | cut -d'"' -f4; }
+# How many columns $1 takes (CELLS): a Chinese, Japanese or Korean character
+# takes two.
+cells() {
+  local wide="${1//[!⺀-꓏가-힣豈-﫿！-｠]/}"
+  CELLS=$((${#1} + ${#wide}))
+}
+# $1 in at most $2 columns, cut with "…" (CUT, and CELLS for it).
+cut_to() {
+  CUT="$1"; cells "$CUT"
+  [ "$CELLS" -le "$2" ] && return
+  while [ -n "$CUT" ] && [ "$CELLS" -ge "$2" ]; do CUT="${CUT%?}"; cells "$CUT"; done
+  CUT="$CUT…"; CELLS=$((CELLS + 1))
+}
+# $1 at words in lines of at most $2 columns, each $3 columns in.
+wrapped() {
+  local word words row=""
+  read -r -a words <<< "$1"
+  for word in "${words[@]}"; do
+    if [ -n "$row" ] && [ $((${#row} + 1 + ${#word})) -gt "$2" ]; then
+      printf '%*s%s\n' "$3" '' "$row"; row="$word"
+    else
+      row="${row:+$row }$word"
+    fi
+  done
+  printf '%*s%s\n' "$3" '' "$row"
+}
+# $1 seconds as a row under the footer counts them (1m03s), or a sentence with
+# $2 set (1m 3s).
+clock() {
+  if [ "$1" -lt 60 ]; then echo "${1}s"
+  elif [ -n "${2:-}" ]; then echo "$(($1 / 60))m $(($1 % 60))s"
+  else printf '%dm%02ds\n' $(($1 / 60)) $(($1 % 60)); fi
+}
+# The box is 72 columns wide, or as wide as a pane that is narrower.
+measure() {
+  (:) # bash looks at the pane's size once a child has ended
+  PANE="${COLUMNS:-80}"; MEASURED="$COLUMNS $LINES"
+  WIDE=$((PANE < 72 ? PANE : 72))
+  RULE="${RULE72:0:WIDE}"; EDGE="${EDGE72:0:WIDE}"
+}
+measure
+# The box's top edge: near its right end stands the session's name or, while
+# it is on, "ultracode".
+top_edge() {
+  local label="${NAME:-${ULTRA:+ultracode}}" colour="$PURPLE"
+  if [ -z "$label" ]; then printf '%s' "$EDGED$RULE$PLAIN"; return; fi
+  [ -n "$NAME" ] && colour="$EDGED"
+  cut_to "$label" $((WIDE - 3))
+  printf '%s' "$EDGED${RULE:0:WIDE - 3 - CELLS}$PLAIN $colour$CUT$PLAIN $EDGED─$PLAIN"
+}
+# The line over the box: blank, but at its right what a command said during a
+# turn (NOTICE), for 8 s, and then what the effort is, for 10 s once that
+# changed.
+NOTICE=""; NOTICE_UNTIL=0; HINT=""; HINT_UNTIL=0
+hint() {
+  local effort="${EFFORT:-high}" new=""
+  has_effort && new="$(level_mark "$effort") $effort${ULTRA:+ · ultracode}"
+  [ "$new" = "$HINT" ] && return
+  HINT="$new"; HINT_UNTIL=0
+  [ -z "$HINT" ] || HINT_UNTIL=$((SECONDS + 10))
+}
+# Whether the turn under way goes on at another level than the one picked.
+may_wait() { [ "$SHOWN" = working ] && [ "$TURN_EFFORT" != "${EFFORT:-high}" ]; }
+over_box() {
+  local text="$HINT · /effort"
+  if [ "$SECONDS" -lt "$NOTICE_UNTIL" ]; then text="$NOTICE"
+  elif [ "$SECONDS" -ge "$HINT_UNTIL" ]; then return
+  elif may_wait; then text="$HINT · may wait for your next message"; fi
+  cut_to "$text" $((WIDE - 4))
+  printf '%*s%s' $((WIDE - 2 - CELLS)) '' "$GREY$CUT$PLAIN"
+}
+# The top edge, in colour $1, of what opens in place of the box. The notice
+# stands in it for the rest of its time.
+panel_edge() {
+  if [ "$SECONDS" -ge "$NOTICE_UNTIL" ]; then printf '%s' "${1:-}$EDGE$PLAIN"; return; fi
+  cut_to "$NOTICE" $((${#EDGE} - 3))
+  printf '%s' "${1:-}${EDGE:0:${#EDGE} - 3 - CELLS}$PLAIN $GREY$CUT$PLAIN ${1:-}▔$PLAIN"
+}
 QUEUE=()
 QUEUED_AT=0
 # Work left running in the background (see the top), and when it is done.
 BG_SHELL=""; BG_AGENT=""; BG_UNTIL=0
+# The workflows (see the top), one line each: 1 once its end was told, when it
+# began, its agents, how many thousand tokens each takes, the second it fails
+# at (none for one that comes through), its task, its call, the folder of the
+# session that began it, its run, its name and what it is for.
+FLOWS=()
+FULL="▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰"; EMPTY="▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱"
+# Workflow $1 as it is by now: F_TOOK s long, F_DONE of its agents done, over
+# for F_OVER s (less than 0 while it runs).
+flow() {
+  local last
+  IFS='|' read -r F_TOLD F_BEGAN F_AGENTS F_EACH F_FAILS F_TASK F_CALL F_FOLDER F_RUN F_NAME F_ABOUT <<< "${FLOWS[$1]}"
+  last=${F_FAILS:-$((F_AGENTS * 4))}
+  F_TOOK=$((SECONDS - F_BEGAN)); F_OVER=$((F_TOOK - last)); F_STATE=running
+  if [ "$F_OVER" -ge 0 ]; then
+    F_TOOK=$last; F_STATE=completed
+    [ -n "$F_FAILS" ] && F_STATE=failed
+  fi
+  F_DONE=$((F_TOOK / 4))
+}
+# Its row (ROW), with the names in a column of $1. What a narrow pane has no
+# room for goes in Claude Code's order: the agents' count, the word "tokens",
+# the time, part of the bar, the tokens, and then the name's end.
+flow_row() {
+  local count="$F_DONE/$F_AGENTS" took spent="" word=" tokens" bar=20 names="$1" goes stats over full mark="$GREY"
+  local thousand=$((F_DONE * F_EACH))
+  took="$(clock "$F_TOOK")"
+  if [ "$thousand" -ge 1000 ]; then spent="↓ $((thousand / 1000)).$((thousand % 1000 / 100))m"; elif [ "$thousand" -gt 0 ]; then spent="↓ $thousand.0k"; fi
+  for goes in "" count word took 12 8 spent; do
+    case "$goes" in count) count="" ;; word) word="" ;; took) took="" ;; 12|8) bar=$goes ;; spent) spent="" ;; esac
+    stats="${count:+ · $count}${took:+ · $took}${spent:+ · $spent$word}"; stats="${stats# · }"
+    over=$((names + bar + 8 - PANE)); [ -n "$stats" ] && over=$((over + ${#stats} + 2))
+    [ "$over" -le 0 ] && break
+  done
+  [ "$over" -gt 0 ] && names=$((names > over ? names - over : 1))
+  cut_to "$F_NAME" $((names < 28 ? names : 28))
+  case "$F_STATE" in completed) mark="$GREEN" ;; failed) mark="$RED" ;; esac
+  full=$((bar * F_DONE / F_AGENTS))
+  printf -v ROW '  %s◯ %s%*s  %s  %s\e[K\n' "$mark" "$GREY$CUT$PLAIN" $((names - CELLS)) '' \
+    "${FULL:0:full}$GREY${EMPTY:0:bar - full}$PLAIN" "$GREY$stats$PLAIN"
+}
+# All their rows (ROWS), the names as wide as the widest in the list (NAMES),
+# and how many still run (RUNNING).
+flow_rows() {
+  local i
+  NAMES=0; ROWS=""; RUNNING=0
+  [ -n "$BG_AGENT" ] && NAMES=15
+  for i in "${!FLOWS[@]}"; do
+    flow "$i"
+    [ "$F_STATE" = running ] && RUNNING=$((RUNNING + 1))
+    cut_to "$F_NAME" 28; [ "$CELLS" -gt "$NAMES" ] && NAMES=$CELLS
+  done
+  for i in "${!FLOWS[@]}"; do flow "$i"; flow_row "$NAMES"; ROWS="$ROWS$ROW"; done
+}
 bgfoot() {
-  [ -n "$BG_SHELL" ] && printf ' · 1 shell'
-  [ -n "$BG_AGENT" ] && printf '\n\n  ⏺ main\n  ◯ general-purpose  Count the seeds%30s6s · ↓ 1.2k tokens' ''
-  return 0
+  # Beside a workflow Claude Code counts everything that runs.
+  if [ -n "$BG_SHELL" ] && [ "$RUNNING" -gt 0 ]; then printf ' · %s background tasks' $((RUNNING + 2))
+  elif [ -n "$BG_SHELL" ]; then printf ' · 1 shell'; fi
+  [ -n "$BG_AGENT" ] && printf '\n\n  ⏺ main\n  ◯ general-purpose%*s  Count the seeds%30s6s · ↓ 1.2k tokens' $((NAMES - 15)) '' ''
+  [ -z "$ROWS" ] || { [ -n "$BG_AGENT" ] || printf '\n'; printf '\n%s' "${ROWS%$'\n'}"; }
 }
 # Claude Code's word that the work ended: the command's notice as a message
 # of its own, the agent's as a queued one.
@@ -135,48 +336,179 @@ bg_report() {
   say ""; say "⏺ Background command \"Watch the beans grow\" completed (exit code 0)"
   draw idle
 }
-# Works for $1 seconds; a message typed meanwhile joins the queue. With
-# "absorb", the queue is read once its oldest message has waited 4 s. Read a
-# key at a time, so Esc alone stops the turn (STOPPED=1).
-STOPPED=0
-TYPED=""
-work() {
-  local end=$((SECONDS + $1)) c rest q
-  [ "$STOPPED" = 1 ] && return
-  while [ "$SECONDS" -lt "$end" ]; do
-    if [ "${2:-}" = absorb ] && [ "${#QUEUE[@]}" -gt 0 ] && [ $((SECONDS - QUEUED_AT)) -ge 4 ]; then absorb; fi
-    IFS= read -r -s -n 1 -t 1 c || continue
-    case "$c" in
-      $'\e')
-        rest=""; IFS= read -r -s -n 2 -t 0.05 rest
-        if [ -z "$rest" ]; then STOPPED=1; TYPED=""; return; fi
-        continue ;;
-      "") q="$TYPED"; TYPED="" ;;
-      *) TYPED="$TYPED$c"; continue ;;
-    esac
-    [ -n "$q" ] || continue
-    [ "${#QUEUE[@]}" -eq 0 ] && QUEUED_AT=$SECONDS
-    QUEUE+=("$q")
-    line "{\"type\":\"queue-operation\",\"operation\":\"enqueue\",\"timestamp\":\"$(now)\",\"sessionId\":\"$SID\",\"content\":\"$(esc "$q")\"}"
+# Starts a workflow (its name, agents, thousand tokens each, the second it
+# fails at, what it is for): the call and its result, as 2.1.358 logs them.
+launch_flow() {
+  local call="toolu_wf$RANDOM" task="w$RANDOM$RANDOM" folder="${LOG%.jsonl}" run script
+  run="$(cat /proc/sys/kernel/random/uuid)"; run="wf_${run:0:8}-${run:9:3}"
+  script="$folder/workflows/scripts/$1-$run.js"
+  line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_$call\",\"model\":\"$TURN_MODEL\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"$call\",\"name\":\"Workflow\",\"input\":{\"script\":\"export const meta = {\\n  \\\"name\\\": \\\"$1\\\",\\n  \\\"description\\\": \\\"$5\\\",\\n  \\\"phases\\\": [{ \\\"title\\\": \\\"Read\\\" }]\\n}\\nphase(\\\"Read\\\")\\nawait parallel(pages.map((page) => () => agent(\\\"Read \\\" + page)))\"}}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+  line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"toolUseResult\":{\"status\":\"async_launched\",\"taskId\":\"$task\",\"taskType\":\"local_workflow\",\"workflowName\":\"$1\",\"runId\":\"$run\",\"summary\":\"$5\",\"transcriptDir\":\"$folder/subagents/workflows/$run\",\"scriptPath\":\"$script\"},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$call\",\"content\":\"Workflow launched in background. Task ID: $task\\nSummary: $5\\nTranscript dir: $folder/subagents/workflows/$run\\nScript file: $script\\nRun ID: $run\\n\\nYou will be notified when it completes. Use /workflows to watch live progress.\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+  FLOWS+=("0|$SECONDS|$2|$3|$4|$task|$call|$folder|$run|$1|$5")
+  TITLED=1
+  say ""; say "⏺ Workflow($5)"; say "  ⎿  Running in background · /workflows to monitor and save"
+}
+# Claude Code's word that a workflow ended, which comes off the queue as a
+# message of its own and gets an answer of its own. The next typed message
+# follows it.
+flow_report() {
+  local i notice came shown more output answer uuid
+  for i in "${!FLOWS[@]}"; do
+    flow "$i"
+    if [ "$F_TOLD" != 0 ] || [ "$F_STATE" = running ]; then continue; fi
+    FLOWS[i]="1${FLOWS[i]#0}"
+    answer="$F_NAME is done, all $F_AGENTS agents."; came="completed"; shown="$came"
+    more="<result>\\\"All pages read.\\\"</result>\\n<diagnostics>Per-agent results: $F_FOLDER/subagents/workflows/$F_RUN/journal.jsonl — one {\\\"type\\\":\\\"result\\\",...} line per completed agent with its full return value.\\nIf the result above is empty or unexpected, Read this file BEFORE diagnosing — do not assume agents returned non-empty results.</diagnostics>"
+    if [ "$F_STATE" = failed ]; then
+      answer="$F_NAME failed after $F_DONE of its $F_AGENTS agents."
+      came="failed: Error: page 4 is missing\\n    at &lt;anonymous&gt; (workflow.js:7:9)\\n    at &lt;anonymous&gt; (evalmachine.&lt;anonymous&gt;:1:42)"
+      shown="failed: Error: page 4 is missing at <anonymous> (workflow.js:7:9) at <anonymous> (evalmachine.<anonymous>:1:42)"
+      more="<recovery>To resume after editing the script, call: Workflow({scriptPath: '$F_FOLDER/workflows/scripts/$F_NAME-$F_RUN.js', resumeFromRunId: '$F_RUN'})\\nAgent transcripts: $F_FOLDER/subagents/workflows/$F_RUN</recovery>"
+    fi
+    output="${F_FOLDER#*/projects/}"; output="/tmp/claude-$UID/$output/tasks/$F_TASK.output"
+    notice="<task-notification>\\n<task-id>$F_TASK</task-id>\\n<tool-use-id>$F_CALL</tool-use-id>\\n<output-file>$output</output-file>\\n<status>$F_STATE</status>\\n<summary>Dynamic workflow \\\"$F_ABOUT\\\" $came</summary>\\n$more\\n<usage><agent_count>$F_AGENTS</agent_count><agents_done>$F_DONE</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>$((F_DONE * F_EACH * 1000))</subagent_tokens><tool_uses>0</tool_uses><duration_ms>${F_TOOK}000</duration_ms></usage>\\n</task-notification>"
+    line "{\"type\":\"queue-operation\",\"operation\":\"enqueue\",\"timestamp\":\"$(now)\",\"sessionId\":\"$SID\",\"content\":\"$notice\"}"
+    line "{\"type\":\"queue-operation\",\"operation\":\"dequeue\",\"timestamp\":\"$(now)\",\"sessionId\":\"$SID\"}"
+    uuid="$(cat /proc/sys/kernel/random/uuid)"
+    line "{\"type\":\"user\",\"uuid\":\"$uuid\",\"parentUuid\":\"$PARENT\",\"timestamp\":\"$(now)\",\"origin\":{\"kind\":\"task-notification\"},\"promptSource\":\"system\",\"message\":{\"role\":\"user\",\"content\":\"$notice\"},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+    PARENT="$uuid"
+    SUGGEST=""
+    shown="$(wrapped "Dynamic workflow \"$F_ABOUT\" $shown · $(clock "$F_TOOK" in-words)" $((PANE - 2)) 2)"
+    say ""; say "⏺ ${shown#  }"
+    if [ "$F_STATE" = failed ]; then
+      line "{\"type\":\"system\",\"subtype\":\"informational\",\"level\":\"notice\",\"content\":\"Workflow \\\"$F_NAME\\\" saved its finished agents' results · Claude can resume it (some agents may run again)\",\"timestamp\":\"$(now)\",\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+      say ""; say "∷ Workflow \"$F_NAME\" saved its finished agents' results · Claude can resume it (some agents may run again)"
+    fi
+    ASKED="${ASKED:-$SECONDS}"
+    draw working
+    work 3
+    if [ "$STOPPED" = 1 ]; then
+      STOPPED=0
+    else
+      reply "$answer"
+      say ""; say "⏺ $answer"; turn_over told
+    fi
+    draw idle
+    drain
   done
 }
-# The box holds a message Claude Code put back after a Stop: keys edit it
-# until Enter sends what it holds (in TEXT); Ctrl+E and Ctrl+A only move.
+# The last words of a turn that leaves workflows running, or ($1 set) that one's
+# end began: Claude Code's line, and what its log keeps of it. The time counts
+# from the person's last message (ASKED), or where that one was stopped from the
+# workflow's end.
+ASKED=""
+turn_over() {
+  local waits pending uuid i code hash=0 took=$((SECONDS - ASKED))
+  local verbs=(Baked Brewed Churned Cogitated Cooked Crunched Sautéed Worked)
+  uuid="$(cat /proc/sys/kernel/random/uuid)"
+  flow_rows
+  if [ "$RUNNING" -gt 0 ]; then
+    waits="$RUNNING dynamic workflow"; [ "$RUNNING" -gt 1 ] && waits="${waits}s"
+    pending=",\"pendingWorkflowCount\":$RUNNING"
+    [ -n "$BG_AGENT" ] && { waits="1 background agent and $waits"; pending="$pending,\"pendingBackgroundAgentCount\":1"; }
+    say ""; say "✻ Waiting for $waits to finish"
+  elif [ -n "${1:-}" ]; then
+    # The line's id picks the word, here and in whoever reads the log.
+    for ((i = 0; i < ${#uuid}; i++)); do printf -v code '%d' "'${uuid:i:1}"; hash=$(((hash * 31 + code) % 4294967296)); done
+    pending=""; say ""; say "✻ ${verbs[hash % 8]} for $(clock "$took" in-words) · done $(date '+%-I:%M %p')"
+  else
+    return
+  fi
+  line "{\"type\":\"system\",\"subtype\":\"turn_duration\",\"durationMs\":${took}000$pending,\"timestamp\":\"$(now)\",\"uuid\":\"$uuid\",\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+}
+# What follows an Esc at once (REST): nothing for the key itself, else the rest
+# of what another key sends.
+after_esc() {
+  local c
+  REST=""
+  while IFS= read -r -s -n 1 -t 0.05 c; do
+    REST="$REST$c"
+    case "$REST" in "["|O) ;; "["*[@-~]|[!"["]*) break ;; esac
+  done
+}
+# What time alone changes on the screen: a workflow's numbers, written over
+# themselves every 2 s, and everything anew when an ended one's row or the word
+# over the box goes, or the pane has another size.
+tick() {
+  local i anew=""
+  (:) # bash looks at the pane's size once a child has ended
+  [ "$COLUMNS $LINES" = "$MEASURED" ] || anew=1
+  if [ "$NOTICE_UNTIL" -gt 0 ] && [ "$SECONDS" -ge "$NOTICE_UNTIL" ]; then NOTICE_UNTIL=0; anew=1; fi
+  if [ "$HINT_UNTIL" -gt 0 ] && [ "$SECONDS" -ge "$HINT_UNTIL" ]; then HINT_UNTIL=0; anew=1; fi
+  for i in "${!FLOWS[@]}"; do
+    flow "$i"
+    if [ "$F_TOLD" = 1 ] && [ "$F_OVER" -ge 30 ]; then unset "FLOWS[$i]"; anew=1; fi
+  done
+  if [ -n "$anew" ]; then
+    draw "$SHOWN"
+  elif [ "${#FLOWS[@]}" -gt 0 ] && [ $((SECONDS - DRAWN_AT)) -ge 2 ]; then
+    flow_rows
+    printf '\e[%sA\r%s' "${#FLOWS[@]}" "$ROWS"
+    DRAWN_AT=$SECONDS
+  fi
+}
+# The box: takes the next key into it, or lets time pass (tick) where none
+# comes for a second. KEY says what came of it: "sent" for an Enter, with what
+# the box held in TEXT; "esc"; "end" once nothing more can come. Keys that come
+# together, as a message Herdr types does, are all taken before the box is
+# drawn again.
 BOX=""
-edit_box() {
-  local c rest
-  while IFS= read -r -s -n 1 c; do
+take_key() {
+  local c status wait=()
+  KEY=""
+  [ -n "${1:-}" ] || [ $((HINT_UNTIL + NOTICE_UNTIL + ${#FLOWS[@]})) -gt 0 ] && wait=(-t 1)
+  while :; do
+    status=0
+    IFS= read -r -s -n 1 "${wait[@]}" c || status=$?
+    if [ "$status" -gt 128 ]; then tick; return; fi
+    if [ "$status" -ne 0 ]; then KEY=end; return; fi
     case "$c" in
-      "") TEXT="$BOX"; BOX=""; [ -n "$TEXT" ] && return 0; draw idle; continue ;;
+      "") KEY=sent; TEXT="$BOX"; BOX=""; return ;;
+      $'\e') after_esc; [ -z "$REST" ] && { KEY=esc; return; } ;;
       $'\x15') BOX="" ;;
       $'\x7f'|$'\b') BOX="${BOX%?}" ;;
-      $'\x05'|$'\x01') continue ;;
-      $'\e') rest=""; IFS= read -r -s -n 2 -t 0.05 rest; continue ;;
+      $'\t') BOX="$BOX " ;;
+      [[:cntrl:]]) ;; # Ctrl+E and Ctrl+A only move
       *) BOX="$BOX$c" ;;
     esac
-    draw idle
+    read -r -t 0 || break
   done
-  return 1
+  draw "$SHOWN"
+}
+# Waits for the next message (TEXT); fails once nothing more can come.
+message() {
+  while :; do
+    flow_report
+    take_key
+    case "$KEY" in
+      sent) [ -n "$TEXT" ] && return ;;
+      end) return 1 ;;
+    esac
+  done
+}
+# Works for $1 seconds; a message typed meanwhile joins the queue. With
+# "absorb", the queue is read once its oldest message has waited 4 s. Esc alone
+# stops the turn (STOPPED=1).
+STOPPED=0
+work() {
+  local end=$((SECONDS + $1))
+  [ "$STOPPED" = 1 ] && return
+  while [ "$SECONDS" -lt "$end" ]; do
+    if [ "${2:-}" = absorb ] && [ "${#QUEUE[@]}" -gt 0 ] && [ $((SECONDS - QUEUED_AT)) -ge 4 ]; then absorb; draw working; fi
+    take_key 1
+    case "$KEY" in
+      esc) STOPPED=1; ASKED=""; return ;;
+      end) sleep 1; continue ;;
+      sent) [ -n "$TEXT" ] || continue ;;
+      *) continue ;;
+    esac
+    # The pickers open at once, over the turn.
+    if is_switch "$TEXT"; then run_switch "$TEXT"; continue; fi
+    [ "${#QUEUE[@]}" -eq 0 ] && QUEUED_AT=$SECONDS
+    QUEUE+=("$TEXT")
+    line "{\"type\":\"queue-operation\",\"operation\":\"enqueue\",\"timestamp\":\"$(now)\",\"sessionId\":\"$SID\",\"content\":\"$(esc "$TEXT")\"}"
+    draw working
+  done
 }
 # Reads the queue at its next step, in the middle of the turn.
 ABSORBED=""
@@ -192,22 +524,46 @@ absorb() {
 }
 # Under herdr-core or Rex it reports its state as OSC 7501, as Claude Code
 # 2.1.33x does once the terminal answers its check; Herdr's TUI reads the
-# screen.
+# screen and, before that, the terminal's title. 2.1.358 goes on saying that it
+# works, both ways, for as long as a workflow does. The title is left alone
+# until there is something to say with it: a workflow (TITLED), or a name.
+TITLE="Claude Code"; TITLED=""
 report_state() {
-  [ -n "${HC_TERMINAL_ID:-}${REX_BLOCK:-}" ] || return 0
-  local state kind=""
+  local state kind="" mark="✳"
   case "$1" in
-    working) state=working ;;
     question) state=blocked; kind=question ;;
     dialog|edit|longedit|bashrm) state=blocked; kind=permission ;;
-    *) state=idle ;;
+    *) state=idle
+       if [ "$1" = working ] || [ "$SHOWN" = working ] || [ "$RUNNING" -gt 0 ]; then state=working; mark="◐"; fi ;;
   esac
-  printf '\033]7501;state=%s%s:app=claude-code\033\\' "$state" "${kind:+:kind=$kind}"
+  if [ -n "${HC_TERMINAL_ID:-}${REX_BLOCK:-}" ]; then
+    printf '\033]7501;state=%s%s:app=claude-code\033\\' "$state" "${kind:+:kind=$kind}"
+  elif [ -n "$TITLED$NAME" ]; then
+    printf '\033]0;%s %s\007' "$mark" "$TITLE"
+  fi
 }
-draw() { # idle | working | dialog | question
-  report_state "$1"
-  clear; printf '%s\n' "$HISTORY"
+SHOWN=idle; DRAWN_AT=0
+draw() { # idle | working | dialog | question | …
+  local frame
   case "$1" in
+    working) [ "$SHOWN" = working ] || { TURN_MODEL="$MODEL_ID"; TURN_EFFORT="${EFFORT:-high}"; }; SHOWN=working ;;
+    idle) # That a level "may wait" is said no longer than its turn lasts.
+      may_wait && [ "$SECONDS" -ge "$NOTICE_UNTIL" ] && HINT_UNTIL=0
+      SHOWN=idle ;;
+  esac
+  measure; flow_rows
+  report_state "$1"
+  # It draws of its own accord too, so whoever reads the screen must never find
+  # half of one: echo writes it in one piece, where printf goes line by line.
+  frame="$(clear; printf '%s\n' "$HISTORY"; screen "$@"; echo .)"
+  echo -n "${frame%.}"
+  DRAWN_AT=$SECONDS
+}
+screen() {
+  case "$1" in
+    slider|models|cached|leaving) # A picker, in place of the box; $1 draws it.
+      [ "$SHOWN" = working ] && printf '\n✻ Cooking… (3s · ↓ 120 tokens · esc to interrupt)'
+      printf '\n'; "$@" ;;
     question) # Claude Code's AskUserQuestion: a rule sits between choice 5 and 6.
       printf '%s\n ☐ Logo source\n\n│ Where should the rows get their logos? (Every option keeps\n│ today'"'"'s generic icons as the fallback.)\n\n' "$RULE"
       printf '❯ 1. Server first, then web (Recommended)\n     Read from the server; if missing, download and cache it.\n'
@@ -215,9 +571,11 @@ draw() { # idle | working | dialog | question
       printf '  3. Bundle both logos\n     Always correct and works offline.\n'
       printf '  4. Keep generic icons\n     Don'"'"'t change anything.\n  5. Type something.\n'
       printf '%s\n  6. Chat about this\n\nEnter to select · ↑/↓ to navigate · Esc to cancel\n' "$RULE" ;;
-    working) # The steps under way, if any, stand over the working line.
+    working) # The steps under way, if any, stand over the working line, and a
+      # tip between it and what is said over the box.
+      local over; over="$(over_box)"
       [ -n "${STEPS:-}" ] && printf '\n%s\n' "$STEPS"
-      printf '\n✻ Cooking… (3s · ↓ 120 tokens · esc to interrupt)\n%s\n%s\n❯ \n%s\n%s\n' "${TIP:-}" "$RULE" "$RULE" "$FOOT$(bgfoot)" ;;
+      printf '\n✻ Cooking… (3s · ↓ 120 tokens · esc to interrupt)\n%s\n%s\n❯ %s\n%s\n%s\n' "$TIP${TIP:+${over:+$'\n'}}$over" "$(top_edge)" "$BOX" "$EDGED$RULE$PLAIN" "$FOOT$(bgfoot)" ;;
     longedit) # An overwrite whose diff is taller than the phone's question card.
       printf '\n%s\n Overwrite file\n src/theme/tokens.ts\n' "$RULE"
       for i in $(seq 29 50); do printf '  %d +  export const surface%d = { light: "#f4f1ea", dark: "#1c1b19", contrast: "#0b0a09" };\n' "$i" "$i"; done
@@ -239,21 +597,27 @@ draw() { # idle | working | dialog | question
       printf '  9  /// Keeps map tiles on disk.\n 10  final class TileCache {\n 11      let folder: URL\n 12 -    let capacity = 200 * MB\n 12 +    let capacity = 500 * MB\n 13      var used = 0\n 14\n 15      func evictIfNeeded() {\n'
       printf '%s\n\n Do you want to make this edit to TileCache.swift?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits (auto-approve file edits and\n      common file commands) for this session (shift+tab)\n   3. No\n\n Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt\n' "$dashes" ;;
     dialog) printf '\n%s\n Create file\n hello.txt\n  1 hi\n Do you want to create hello.txt?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits for this session\n   3. No\n\n Enter to confirm · Esc to cancel\n' "$RULE" ;;
-    *) printf '\n%s\n❯ %s\n%s\n%s\n' "$RULE" "${BOX:-${SUGGEST:+$DIM$SUGGEST$UNDIM}}" "$RULE" "$FOOT$(bgfoot)" ;;
+    *) printf '%s\n%s\n❯ %s\n%s\n%s\n' "$(over_box)" "$(top_edge)" "${BOX:-${SUGGEST:+$DIM$SUGGEST$UNDIM}}" "$EDGED$RULE$PLAIN" "$FOOT$(bgfoot)" ;;
   esac
 }
 turn() {
-  local text="$1" answer key uuid parent="$PARENT"
+  local text="$1" answer key uuid parent="$PARENT" before="$HISTORY" told
   # Keywords count in the words only: an attached file's path
   # (@/tmp/xfiles-…) would otherwise read as asking to write a file.
   local words
   words=$(printf '%s' "$text" | sed 's#@/[^ ]*##g')
-  TIP=""; SUGGEST=""
+  TIP=""; SUGGEST=""; ASKED=$SECONDS
   say ""; say "❯ $text"; draw working
   uuid="$(cat /proc/sys/kernel/random/uuid)"
   PARENT="$uuid"
   line "{\"type\":\"user\",\"uuid\":\"$uuid\",\"parentUuid\":\"$parent\",\"timestamp\":\"$(now)\",\"message\":{\"role\":\"user\",\"content\":\"$(esc "$text")\"},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
   line "{\"type\":\"last-prompt\",\"lastPrompt\":\"$(esc "$text")\",\"sessionId\":\"$SID\"}"
+  # The model hears of Ultracode with the message, once for each change.
+  told="$(grep -o 'ultra_effort_[a-z]*' "$LOG" | tail -n 1)"; told="${told#ultra_effort_}"
+  case "${ULTRA:-0}${told:-exit}" in
+    1exit) line "{\"type\":\"attachment\",\"isSidechain\":false,\"timestamp\":\"$(now)\",\"attachment\":{\"type\":\"ultra_effort_enter\",\"reminderType\":\"full\"},\"sessionId\":\"$SID\"}" ;;
+    0enter) line "{\"type\":\"attachment\",\"isSidechain\":false,\"timestamp\":\"$(now)\",\"attachment\":{\"type\":\"ultra_effort_exit\"},\"sessionId\":\"$SID\"}" ;;
+  esac
   ABSORBED=""
   # Claude Code puts a tip under its working line a while into the turn, and takes it away.
   case "$words" in *" tip"*)
@@ -266,11 +630,21 @@ turn() {
     # Stopped before its answer: the message goes back in the box, and the
     # next one follows the line this one followed.
     STOPPED=0
+    HISTORY="$before"
     BOX="$text"
     PARENT="$parent"
     draw idle
     return
   fi
+  # Workflows go on after the turn, beside whatever else the message asks for.
+  case "$words" in
+    *[Rr]"un a workflow"*) launch_flow release-notes 8 1 "" "Check the release notes" ;;
+    *[Rr]"un a failing workflow"*) launch_flow lint-notes 8 1 14 "Lint the notes" ;;
+    *[Rr]"un workflows"*)
+      launch_flow audit-every-release-note-against-the-changelog 14 31 "" "Audit every release note against the changelog"
+      launch_flow translate-the-help-pages-into-every-language 20 212 "" "Translate the help pages into every language"
+      launch_flow compare-the-screenshots-on-each-phone-and-tablet 8 1 "" "Compare the screenshots on each phone and tablet" ;;
+  esac
   case "$words" in
     *question*)
       say ""; say "⏺ One question first."
@@ -290,7 +664,7 @@ turn() {
     *"side by side"*)
       local grey=$'\e[0m\e[38;2;153;153;153m' green=$'\e[0m\e[38;2;78;186;101m' reset=$'\e[0m' bold=$'\e[1m'
       local wf="toolu_wf$RANDOM" b="toolu_b$RANDOM" url="https://example.com/guide/headings" s dot fetch
-      local head="{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_sbs$RANDOM\",\"model\":\"$MODEL_ID\",\"role\":\"assistant\",\"content\":["
+      local head="{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_sbs$RANDOM\",\"model\":\"$TURN_MODEL\",\"role\":\"assistant\",\"content\":["
       local tail="]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
       for s in $(seq 1 20); do
         # The dot before a step under way blinks: grey, then grey spaces.
@@ -358,11 +732,13 @@ ${grey}  ⎿  \$ curl -sO https://example.com/shots/a.png ($((s < 14 ? s : 14))s
     *"in the background"*)
       local sh="toolu_bg$RANDOM" ag="toolu_ag$RANDOM"
       BG_SHELL="b$RANDOM$RANDOM"; BG_AGENT="a$RANDOM$RANDOM"; BG_UNTIL=$((SECONDS + 20))
-      line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_bg$RANDOM\",\"model\":\"$MODEL_ID\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"$sh\",\"name\":\"Bash\",\"input\":{\"command\":\"sleep 600\",\"description\":\"Watch the beans grow\",\"run_in_background\":true}},{\"type\":\"tool_use\",\"id\":\"$ag\",\"name\":\"Agent\",\"input\":{\"description\":\"Count the seeds\",\"subagent_type\":\"general-purpose\",\"prompt\":\"Count the seeds in the tray.\",\"run_in_background\":true}}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+      line "{\"type\":\"assistant\",\"timestamp\":\"$(now)\",\"message\":{\"id\":\"msg_bg$RANDOM\",\"model\":\"$TURN_MODEL\",\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"$sh\",\"name\":\"Bash\",\"input\":{\"command\":\"sleep 600\",\"description\":\"Watch the beans grow\",\"run_in_background\":true}},{\"type\":\"tool_use\",\"id\":\"$ag\",\"name\":\"Agent\",\"input\":{\"description\":\"Count the seeds\",\"subagent_type\":\"general-purpose\",\"prompt\":\"Count the seeds in the tray.\",\"run_in_background\":true}}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
       line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"toolUseResult\":{\"stdout\":\"\",\"backgroundTaskId\":\"$BG_SHELL\"},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$sh\",\"content\":\"Command running in background with ID: $BG_SHELL.\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
       line "{\"type\":\"user\",\"timestamp\":\"$(now)\",\"toolUseResult\":{\"isAsync\":true,\"status\":\"async_launched\",\"agentId\":\"$BG_AGENT\",\"description\":\"Count the seeds\"},\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$ag\",\"content\":\"Async agent launched successfully.\"}]},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
       say ""; say "⏺ Bash(sleep 600)"; say "  ⎿  Running in the background"
       answer="Both are running in the background." ;;
+    *[Rr]"un a workflow"*|*[Rr]"un a failing workflow"*) answer="The workflow is running in the background." ;;
+    *[Rr]"un workflows"*) answer="All three workflows are running in the background." ;;
     *"cap set"*)
       answer="It is \`capacity\` in Sources/Map/TileCache.swift, line 12: 200 MB. \`evictIfNeeded()\` drops the least recently used tiles after each write until the cache is back under it." ;;
     *"cache hit"*)
@@ -392,20 +768,19 @@ ${grey}  ⎿  \$ curl -sO https://example.com/shots/a.png ($((s < 14 ? s : 14))s
       say ""; say "⏺ Write(hello.txt)"
       if [ "$MODE" = bypassPermissions ] || [ "$MODE" = acceptEdits ]; then
         echo hi > hello.txt; sleep 2
-        reply "Created hello.txt without asking ($OPTS)."
-        say ""; say "⏺ Created hello.txt without asking ($OPTS)."; draw idle
-        return
-      fi
-      draw dialog
-      IFS= read -r -s -n 1 key
-      draw working
-      if [ "$key" = "1" ] || [ "$key" = "2" ]; then echo hi > hello.txt; answer="Created hello.txt."; else answer="Left the folder as it was."; fi
-      sleep 3 ;;
+        answer="Created hello.txt without asking ($OPTS)."
+      else
+        draw dialog
+        IFS= read -r -s -n 1 key
+        draw working
+        if [ "$key" = "1" ] || [ "$key" = "2" ]; then echo hi > hello.txt; answer="Created hello.txt."; else answer="Left the folder as it was."; fi
+        sleep 3
+      fi ;;
     *) answer="Done: $text${OPTS:+ ($OPTS)}" ;;
   esac
   [ -n "$ABSORBED" ] && answer="$answer Also read: $ABSORBED."
   reply "$answer"
-  say ""; say "⏺ $answer"; draw idle
+  say ""; say "⏺ $answer"; turn_over; draw idle
   case "$words" in *suggest*)
     sleep 1.5; SUGGEST="Add a test for the tile cache eviction"; draw idle ;;
   esac
@@ -422,6 +797,7 @@ clear_session() {
   local old="$SID"
   SID="$(cat /proc/sys/kernel/random/uuid)"
   LOG="$(dirname "$LOG")/$SID.jsonl"
+  [ -n "$NAME" ] && log_name
   line "{\"type\":\"mode\",\"sessionId\":\"$SID\"}"
   line "{\"type\":\"derived-from\",\"v\":1,\"sessionId\":\"$SID\",\"sessions\":[{\"type\":\"claude_code_session\",\"id\":\"$old\",\"via\":\"clear\"}]}"
   line "{\"type\":\"user\",\"isMeta\":true,\"timestamp\":\"$(now)\",\"message\":{\"role\":\"user\",\"content\":\"<local-command-caveat>Caveat: The messages below were generated by the user while running local commands.</local-command-caveat>\"},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
@@ -433,6 +809,7 @@ clear_session() {
   HISTORY=" Claude Code (acceptance stand-in)
 
 ❯ /clear"
+  TITLE="${NAME:-Claude Code}"; ANSWERED=""
   draw idle
 }
 # /resume <id> and /continue <id> take up an earlier session of the folder in
@@ -449,18 +826,332 @@ resume_session() {
   leave
   SID="$id"
   LOG="$(dirname "$LOG")/$SID.jsonl"
-  title="$(grep -o '"aiTitle":"[^"]*"' "$LOG" | tail -n 1 | cut -d'"' -f4)"
+  title="$(logged aiTitle)"
   [ -n "$title" ] && line "{\"type\":\"ai-title\",\"aiTitle\":\"$title\",\"sessionId\":\"$SID\"}"
+  NAME="$(logged customTitle)"; title="${NAME:-$title}"
   line "{\"type\":\"api-request-route\",\"provider\":\"standin\",\"sessionId\":\"$SID\"}"
   record
   [ "$REPORT" = 1 ] && herdr pane report-agent-session "$HERDR_PANE_ID" --source herdr:claude --agent claude --seq "$(date +%s)999999999" --session-start-source resume --agent-session-id "$SID" >/dev/null 2>&1
   [ -n "$title" ] && printf '\033]0;%s\007' "$title"
+  TITLE="${title:-Claude Code}"; ANSWERED=""
   HISTORY=" Claude Code (acceptance stand-in)
 
 ❯ /resume $SID"
   draw idle
 }
 is_resume() { case "$1" in "/resume "*|"/continue "*) return 0 ;; esac; return 1; }
+# What a command of Claude Code's own came to ($1 the command, $2 what was typed
+# behind it, $3 what it says). Between turns that stands under the command, and
+# both are logged: as words of the person's or, with $4, as lines of its own.
+# During a turn it stands over the box for a moment, and no log has it.
+outcome() {
+  local text="${3//\`/}" typed said meta
+  if [ "$SHOWN" = working ]; then
+    NOTICE="$text"; NOTICE_UNTIL=$((SECONDS + 8))
+    [ "$SECONDS" -ge "$HINT_UNTIL" ] || HINT_UNTIL=$((NOTICE_UNTIL + 10))
+    return
+  fi
+  text="$(wrapped "$text" $((PANE - 5)) 5)"
+  say ""; say "❯ $1${2:+ $2}"; [ -z "$3" ] || say "  ⎿  ${text#     }"
+  meta="\"timestamp\":\"$(now)\",\"cwd\":\"$CWD\",\"sessionId\":\"$SID\""
+  typed="<command-name>$1</command-name>\\n            <command-message>${1#/}</command-message>\\n            <command-args>$(esc "$2")</command-args>"
+  said="<local-command-stdout>$(esc "${3:-(no content)}")</local-command-stdout>"
+  if [ -n "${4:-}" ]; then
+    line "{\"type\":\"system\",\"subtype\":\"local_command\",\"content\":\"$typed\",$meta}"
+    line "{\"type\":\"system\",\"subtype\":\"local_command\",\"content\":\"$said\",$meta}"
+  else
+    line "{\"type\":\"user\",\"isMeta\":true,$meta,\"message\":{\"role\":\"user\",\"content\":\"<local-command-caveat>The command below was run directly in Claude Code, not sent to you as a request, and its output goes straight to the user. It's recorded here as context for later messages.</local-command-caveat>\"}}"
+    line "{\"type\":\"user\",$meta,\"message\":{\"role\":\"user\",\"content\":\"$typed\"}}"
+    line "{\"type\":\"user\",$meta,\"message\":{\"role\":\"user\",\"content\":\"$said\"}}"
+  fi
+}
+# The next key for a picker (KEY): left, right, up, down, tab, enter, esc or
+# the character itself; "other" also once the notice in its edge is to go.
+press() {
+  local status=0 wait=()
+  [ "$SECONDS" -lt "$NOTICE_UNTIL" ] && wait=(-t $((NOTICE_UNTIL - SECONDS)))
+  IFS= read -r -s -n 1 "${wait[@]}" KEY || status=$?
+  if [ "$status" -gt 128 ]; then KEY=other; return; fi
+  if [ "$status" -ne 0 ]; then KEY=esc; return; fi
+  case "$KEY" in
+    "") KEY=enter ;;
+    $'\t') KEY=tab ;;
+    $'\e')
+      after_esc
+      case "$REST" in "") KEY=esc ;; ?A) KEY=up ;; ?B) KEY=down ;; ?C) KEY=right ;; ?D) KEY=left ;; *) KEY=other ;; esac ;;
+  esac
+}
+LEVELS=(low medium high xhigh max)
+level_mark() { case "$1" in low) echo "○" ;; medium) echo "◐" ;; high) echo "●" ;; xhigh) echo "◉" ;; *) echo "◈" ;; esac; }
+# Claude Code's effort slider, the level with number $1 chosen, Ultracode on or
+# off ($2), and $3 set where Enter holds for this session only. The switch
+# stands beside the track, below it in a box narrower than 70 columns; one
+# narrower than 46 has room for the chosen level only.
+slider() {
+  local level="${LEVELS[$1]}" i left names="" marks=(1 10 20 30 40) gaps=("" "     " "     " "     " "      ") track note
+  local switch="${BOLD}Ultracode$UNDIM  ${GREY}off$PLAIN" keys="s to use this session only · enter to save"
+  [ -n "$2" ] && switch="$BOLD${PURPLE}Ultracode  on$UNDIM"
+  [ -n "$3" ] && keys="enter to use this session only"
+  printf '%s\n  %s\n\n' "$(panel_edge)" "${BOLD}Effort$UNDIM"
+  if [ "$WIDE" -ge 46 ]; then
+    left=$(((WIDE - 42) / 2)); i="${marks[$1]}"
+    track="$GREY${RULE:0:i}$UNDIM$BOLD▲$UNDIM$GREY${RULE:0:41 - i}$PLAIN"
+    for i in "${!LEVELS[@]}"; do
+      if [ "$i" = "$1" ]; then names="$names${gaps[i]}$BOLD$GREEN${LEVELS[i]}$UNDIM"; else names="$names${gaps[i]}$GREY${LEVELS[i]}$PLAIN"; fi
+    done
+    if [ "$WIDE" -ge 70 ] && has_ultracode; then
+      left=$(((WIDE - 61) / 2)); track="$track      $switch"; names="$names      ${GREY}tab to toggle$PLAIN"
+    fi
+    printf '%*sFaster%29sSmarter\n%*s%s\n%*s%s\n' "$left" '' '' "$left" '' "$track" "$left" '' "$names"
+  else
+    names="$GREY‹ $BOLD$GREEN$level$UNDIM$GREY ›$PLAIN"
+    case "$level" in low) names="${names/‹/ }" ;; max) names="${names/›/}" ;; esac
+    printf '%*s%s\n' $(((WIDE - ${#level} - 3) / 2)) '' "$names"
+    left=2
+  fi
+  cut_to "${2:+Ultracode: dynamic workflows on every task}" $((WIDE - 4))
+  printf '%*s%s\n' "$left" '' "$GREY$CUT"
+  if [ "$level" = max ]; then
+    note="May use excessive tokens resulting in long response times or overthinking. Use sparingly for the hardest tasks."
+    wrapped "$note" $((WIDE - 4)) $(((WIDE - $(wrapped "$note" $((WIDE - 4)) 0 | wc -L)) / 2))
+  fi
+  if [ "$WIDE" -lt 70 ] && has_ultracode; then
+    left=$(((WIDE - 14) / 2)); printf '\n%s%*s%s\n%*s%s\n' "$PLAIN" "$left" '' "$switch" "$left" '' "${GREY}tab to toggle"
+  fi
+  printf '\n'; wrapped "←/→ to adjust · $keys · esc to cancel" $((PANE - 4)) 2; printf '%s' "$PLAIN"
+}
+pick_effort() {
+  local at=0 was on="$ULTRA" once
+  while [ "$at" -lt 4 ] && [ "${LEVELS[at]}" != "${EFFORT:-high}" ]; do at=$((at + 1)); done
+  was=$at
+  while :; do
+    # The switch holds for the session, and so does max.
+    once=""
+    if [ "$at" = 4 ] || { [ "$at" = "$was" ] && [ "$on" != "$ULTRA" ]; }; then once=1; fi
+    read -r -t 0 || draw slider "$at" "$on" "$once"
+    press
+    case "$KEY" in
+      left) [ "$at" -gt 0 ] && at=$((at - 1)) ;;
+      right) [ "$at" -lt 4 ] && at=$((at + 1)) ;;
+      tab) if has_ultracode; then [ -n "$on" ] && on="" || on=1; fi ;;
+      s) take_effort "${LEVELS[at]}" "$on" "this session only" ""; return ;;
+      enter) take_effort "${LEVELS[at]}" "$on" "saved as your default for new sessions" ""; return ;;
+      esc) outcome /effort "" "Cancelled"; return ;;
+    esac
+  done
+}
+level_words() {
+  case "$1" in
+    low) echo "Quick, straightforward implementation with minimal overhead" ;;
+    medium) echo "Balanced approach with standard implementation and testing" ;;
+    high) echo "Comprehensive implementation with extensive testing and documentation" ;;
+    xhigh) echo "Deeper reasoning than high, just below maximum (on supported models)" ;;
+    *) echo "Maximum capability with deepest reasoning. May use excessive tokens resulting in long response times or overthinking. Use sparingly for the hardest tasks." ;;
+  esac
+}
+# Goes on with level $1 and Ultracode on or off ($2), for as long as $3 says;
+# $4 is what was typed behind /effort.
+take_effort() {
+  local how="$3" turned=""
+  if [ "$2" != "$ULTRA" ]; then
+    if [ "$1" = "${EFFORT:-high}" ]; then take_ultracode "$2" ""; return; fi
+    ULTRACODE="$2"; turned=" · Ultracode off"; [ -n "$2" ] && turned=" · Ultracode on"
+  fi
+  EFFORT="$1"; options
+  [ "$1" = max ] && how="this session only"
+  outcome /effort "$4" "Set effort level to $1 ($how): $(level_words "$1")$turned"
+}
+# Turns Ultracode on or off ($1) alone; $2 is what was typed behind /effort.
+take_ultracode() {
+  local said="Ultracode off"
+  [ -n "$1" ] && said="Ultracode on (this session only): dynamic workflows on every task"
+  ULTRACODE="$1"; options
+  outcome /effort "$2" "$said. Effort stays ${EFFORT:-high}."
+}
+type_effort() {
+  local to="${1,,}" said levels="low, medium, high, xhigh, max, auto"
+  case "$to" in
+    low|medium|high|xhigh|max) take_effort "$to" "$ULTRA" "saved as your default for new sessions" "$1" ;;
+    auto) EFFORT=""; options; outcome /effort "$1" "Effort level set to auto" ;;
+    status)
+      said="Effort level: auto (currently high)"
+      [ -n "$EFFORT" ] && said="Current effort level: $EFFORT ($(level_words "$EFFORT"))"
+      outcome /effort "$1" "$said${ULTRA:+ · Ultracode on}" ;;
+    ultracode*)
+      if ! has_ultracode; then outcome /effort "$1" "Ultracode isn't available on $MODEL_ID. Options: $levels"; return; fi
+      case "$to" in
+        ultracode|"ultracode on") take_ultracode 1 "$1" ;;
+        "ultracode off") take_ultracode "" "$1" ;;
+        *) outcome /effort "$1" "Unknown option: $1. Options: $levels, ultracode [on|off]" ;;
+      esac ;;
+    *) outcome /effort "$1" "Unknown option: $1. Options: $levels, ultracode [on|off]" ;;
+  esac
+}
+MODELS=(
+  "default|Default (recommended)|Use the default model (currently Opus 5.5)"
+  "opus|Opus|Opus 5.5 · For complex work and everyday tasks"
+  "fable|Fable|Fable 5.2 · For your toughest challenges"
+  "sonnet|Sonnet|Sonnet 5.5 · Most efficient for simpler tasks"
+  "haiku|Haiku|Haiku 5.5 · Fastest for quick answers"
+)
+# Claude Code's list of models (the rows behind $3), ❯ at row $1 and ✔ at $2.
+models() {
+  local at=$1 now=$2 i=0 wide=21 row label words mark colour picked effort="${EFFORT:-high}" default=""
+  local first="$ORANGE"
+  shift 2
+  [ "$now" = 0 ] && wide=23
+  printf '%s\n  %s\n%s' "$(panel_edge)" "${BOLD}Select model$UNDIM" "$GREY"
+  wrapped "Your pick is the default for new sessions. For other models, use --model." $((PANE - 4)) 2
+  printf '\n'
+  for row in "$@"; do
+    IFS='|' read -r _ label words <<< "$row"
+    mark=" "; colour="$PLAIN"; picked=""
+    [ "$i" = "$at" ] && { mark="$BLUE❯"; colour="$BLUE"; }
+    [ "$i" = "$now" ] && { colour="$GREEN"; picked=" ✔"; }
+    i=$((i + 1)); words="$(wrapped "$words" $((PANE - wide - 9)) $((wide + 9)))"
+    printf '  %s %s%s. %s%s%*s  %s\n' "$mark" "$GREY" "$i" "$colour" "$label$picked" $((wide - ${#label} - ${#picked})) '' "$GREY${words:wide + 9}$PLAIN"
+  done
+  words="${effort^}"; [ "$effort" = xhigh ] && words="xHigh"; [ -n "$EFFORT" ] || default=" (default)"
+  words="$(level_mark "$effort") $words effort$default ←/→ to adjust${ULTRA:+ · Ultracode on (/effort)}"
+  has_effort || { words="○ Effort not supported for $(model_name "$MODEL_ID")"; first=$'\e[38;2;80;80;80m'; }
+  words="$(wrapped "$words" $((PANE - 4)) 2)"
+  printf '\n%s%s\n\n' "$first${words:0:3}" "$GREY${words:3}"
+  wrapped "↑/↓ to navigate · s to use this session only · enter to save · esc to cancel" $((PANE - 4)) 2
+  printf '%s' "$PLAIN"
+}
+# claude-opus-5-5 as Claude Code names it: Opus 5.5.
+model_name() {
+  local name="${1#claude-}" version
+  [ "$name" = "$1" ] && { echo "$1"; return; }
+  version="${name#*-}"; name="${name%%-*}"
+  echo "${name^} ${version//-/.}"
+}
+pick_model() {
+  local rows=("${MODELS[@]}") at=0 now kind newest words="Custom model"
+  # The row of the model it runs: one of its own for a model the list hasn't.
+  if [ "$MODEL" != default ]; then
+    at=1
+    while [ "$at" -lt "${#rows[@]}" ] && [ "$(model_id "${rows[at]%%|*}")" != "$MODEL_ID" ]; do at=$((at + 1)); done
+    if [ "$at" = "${#rows[@]}" ]; then
+      kind="${MODEL_ID#claude-}"; kind="${kind%%-*}"; newest="$(model_id "$kind")"
+      [ "$newest" != "$kind" ] && words="Newer version available · select ${kind^} for $(model_name "$newest")"
+      rows+=("$MODEL_ID|$(model_name "$MODEL_ID")|$words")
+    fi
+  fi
+  now=$at
+  while :; do
+    read -r -t 0 || draw models "$at" "$now" "${rows[@]}"
+    press
+    case "$KEY" in
+      up) [ "$at" -gt 0 ] && at=$((at - 1)) ;;
+      down) [ "$at" -lt $((${#rows[@]} - 1)) ] && at=$((at + 1)) ;;
+      s) take_model "${rows[at]%%|*}" "for this session only" "" && return ;;
+      enter) take_model "${rows[at]%%|*}" "and saved as your default for new sessions" "" && return ;;
+      esc) keep_model ""; return ;;
+    esac
+  done
+}
+keep_model() { outcome /model "$1" "Kept model as \`$(model_name "$MODEL_ID")$([ "$MODEL" != default ] || echo ' (default)')\`" own; }
+# Goes on with model $1, for as long as $2 says; $3 is what was typed behind
+# /model. Fails where the person thinks better of it at the question.
+take_model() {
+  local id name had="$ULTRA" lost=""
+  id="$(model_id "$1")"; name="$(model_name "$id")"
+  if [ "$id" != "$MODEL_ID" ]; then
+    if [ -n "$ANSWERED" ] && [ $((SECONDS - ANSWERED)) -lt 300 ]; then agreed "$name" || return 1; fi
+    ANSWERED=""
+  fi
+  MODEL="$1"; MODEL_ID="$id"; options
+  [ -n "$had" ] && [ -z "$ULTRA" ] && lost=" · Ultracode off for this model"
+  outcome /model "$3" "Set model to \`$name\` $2$lost"
+}
+# Claude Code's question before it goes on with model $2, ❯ at choice $1.
+cached() {
+  local first="  " second="  "
+  if [ "$1" = 1 ]; then first="$BLUE❯$PLAIN "; else second="$BLUE❯$PLAIN "; fi
+  printf '%s\n  %s\n  %s\n\n' "$(panel_edge "$YELLOW")" "$BOLD${YELLOW}Switch model?$UNDIM" "Your next response will be slower and use more tokens"
+  wrapped "This conversation is cached for the current model. Switching to $2 means the full history gets re-read." $((PANE - 4)) 2
+  printf '\n  %s1. Yes, switch to %s\n  %s2. No, go back\n\n  %s\n' "$first" "$2" "$second" "${GREY}enter to confirm · esc to cancel$PLAIN"
+}
+agreed() {
+  local at=1
+  while :; do
+    read -r -t 0 || draw cached "$at" "$1"
+    press
+    case "$KEY" in
+      up) at=1 ;;
+      down) at=2 ;;
+      1) return 0 ;;
+      2|esc) return 1 ;;
+      enter) return $((at - 1)) ;;
+    esac
+  done
+}
+# Claude Code's question when it is to quit while workflows run, ❯ at choice $1.
+leaving() {
+  local i row
+  printf '%s\n  %s\n  %s\n\n' "$(panel_edge "$BLUE")" "$BOLD${BLUE}Background work is running$UNDIM" "${GREY}The following will stop when you exit:$PLAIN"
+  for i in "${!FLOWS[@]}"; do
+    flow "$i"; [ "$F_STATE" = running ] && printf '  %s · %s\n' "${BOLD}workflow$UNDIM$GREY" "$F_ABOUT$PLAIN"
+  done
+  [ -n "$BG_AGENT" ] && printf '  %s · Count the seeds\n  %s · Watch the beans grow\n' "${BOLD}subagent$UNDIM$GREY" "$PLAIN${BOLD}shell$UNDIM$GREY"
+  printf '%s\n' "$PLAIN"
+  i=0
+  for row in "Exit and stop tasks" "Move to background and exit" "Stay"; do
+    i=$((i + 1))
+    if [ "$i" = "$1" ]; then printf '  %s\n' "$BLUE❯ $GREY$i. $BLUE$row$PLAIN"; else printf '    %s\n' "$GREY$i. $PLAIN$row"; fi
+  done
+  printf '\n  %s\n' "${GREY}enter to confirm · esc to cancel$PLAIN"
+}
+# Whether /exit quits: at once but for that question, whose second choice ends
+# the stand-in like its first.
+quits() {
+  local at=1
+  flow_rows
+  [ "$RUNNING" -gt 0 ] || return 0
+  while :; do
+    read -r -t 0 || draw leaving "$at"
+    press
+    case "$KEY" in
+      up) [ "$at" -gt 1 ] && at=$((at - 1)) ;;
+      down) [ "$at" -lt 3 ] && at=$((at + 1)) ;;
+      1|2) return 0 ;;
+      3|esc) break ;;
+      enter) [ "$at" = 3 ] && break; return 0 ;;
+    esac
+  done
+  outcome /exit "" ""; draw idle
+  return 1
+}
+is_switch() { case "$1" in /effort|/model|"/effort "*|"/model "*) return 0 ;; esac; return 1; }
+run_switch() {
+  # The hint gives way for good to what opens between turns.
+  [ "$SHOWN" = working ] || HINT_UNTIL=0
+  case "$1" in
+    /effort) pick_effort ;;
+    /model) pick_model ;;
+    "/effort "*) type_effort "${1#/effort }" ;;
+    *) take_model "${1#/model }" "and saved as your default for new sessions" "${1#/model }" || keep_model "${1#/model }" ;;
+  esac
+  draw "$SHOWN"
+}
+# /rename <name>, or the title the session already has. The name stays with the
+# box through a /clear.
+log_name() {
+  line "{\"type\":\"custom-title\",\"customTitle\":\"$(esc "$NAME")\",\"sessionId\":\"$SID\"}"
+  line "{\"type\":\"agent-name\",\"agentName\":\"$(esc "$NAME")\",\"sessionId\":\"$SID\"}"
+}
+rename_session() {
+  local typed="${1#/rename}"
+  typed="${typed# }"
+  NAME="${typed:-$(logged aiTitle)}"; NAME="${NAME:-Stand-in session}"
+  TITLE="$NAME"
+  log_name
+  outcome /rename "$typed" "Session renamed to: $NAME" own
+  [ -n "$typed" ] && line "{\"type\":\"user\",\"isMeta\":true,\"timestamp\":\"$(now)\",\"message\":{\"role\":\"user\",\"content\":\"<system-reminder>\\nThe user named this session \\\"$(esc "$NAME")\\\". This may indicate the session's focus or intent.\\n</system-reminder>\"},\"cwd\":\"$CWD\",\"sessionId\":\"$SID\"}"
+  draw idle
+}
+is_rename() { case "$1" in /rename|"/rename "*) return 0 ;; esac; return 1; }
 BTW_ASKED=()
 side_answer() {
   case "$1" in
@@ -503,32 +1194,37 @@ is_side_question() { case "$1" in /btw|"/btw "*) return 0 ;; esac; return 1; }
 is_clear() { case "$1" in /new|/clear|/reset|"/new "*|"/clear "*|"/reset "*) return 0 ;; esac; return 1; }
 mkdir -p "$(dirname "$LOG")"; touch "$LOG"
 [ -n "$MODE" ] && line "{\"type\":\"permission-mode\",\"permissionMode\":\"$MODE\",\"sessionId\":\"$SID\"}"
+# Does what a sent message says: one of Claude Code's own commands, or a turn.
+# herdr-core and Rex hear of a command as of a turn, over at once; herdr-core
+# waits 5 s for one to begin.
+take() {
+  [ -z "${HC_TERMINAL_ID:-}${REX_BLOCK:-}" ] || report_state working
+  if [ "$1" = "/exit" ]; then quits && { leave; exit 0; }
+  elif is_clear "$1"; then clear_session "$1"
+  elif is_resume "$1"; then resume_session "$1"
+  elif is_side_question "$1"; then side_question "$1"
+  elif is_switch "$1"; then run_switch "$1"
+  elif is_rename "$1"; then rename_session "$1"
+  else turn "$1"; fi
+}
 # What was queued during a turn is the next one.
 drain() {
   local q
   while [ "${#QUEUE[@]}" -gt 0 ]; do
     q="${QUEUE[0]}"; QUEUE=("${QUEUE[@]:1}")
     line "{\"type\":\"queue-operation\",\"operation\":\"dequeue\",\"timestamp\":\"$(now)\",\"sessionId\":\"$SID\"}"
-    [ "$q" = "/exit" ] && { leave; exit 0; }
-    if is_clear "$q"; then clear_session "$q"; elif is_resume "$q"; then resume_session "$q"; else turn "$q"; fi
+    take "$q"
   done
 }
+NAME="$(logged customTitle)"
+[ -n "$NAME" ] && TITLE="$NAME"
+options
+[ -n "$EFFORT$ULTRACODE" ] || HINT_UNTIL=0
 draw idle
-[ -n "$FIRST" ] && { turn "$FIRST"; drain; }
-while :; do
-  if [ -n "$BOX" ]; then
-    edit_box || break
-    text="$TEXT"
-  else
-    IFS= read -r text || break
-  fi
-  [ -z "$text" ] && continue
-  [ "$text" = "/exit" ] && break
+[ -n "$FIRST" ] && { take "$FIRST"; drain; }
+while message; do
   bg_report
-  if is_clear "$text"; then clear_session "$text"; continue; fi
-  if is_resume "$text"; then resume_session "$text"; continue; fi
-  if is_side_question "$text"; then side_question "$text"; continue; fi
-  turn "$text"
+  take "$TEXT"
   drain
 done
 leave

@@ -8,8 +8,8 @@ them and lists:
   - wrapper tags in a person's message that no list covers (the shape
     <pasted_content> had before it was added);
   - lines without an origin that look written by the CLI and match no list;
-  - what /model and /effort printed, where it names a model or an effort in
-    words the lists don't know;
+  - what /model and /effort printed, where it names a model, an effort or
+    Ultracode in words the lists don't know;
 then the commits upstream parsers made to the files rules.json was checked
 against, and whether the generated lists are current.
 
@@ -40,7 +40,10 @@ COMMAND = re.compile(r"<command-name>(/[\w:-]+)</command-name>")
 PRINTED = re.compile(r"<local-command-stdout>(.*?)</local-command-stdout>", re.S)
 ANSI = re.compile("\x1b\\[[0-9;]*[A-Za-z]")
 EFFORT = r"(?:low|medium|high|xhigh|max|auto)\b"
-NAMES_A_PICK = re.compile(r"\b(?:opus|sonnet|haiku|fable|%s)" % EFFORT, re.I)
+NAMES_A_PICK = re.compile(r"\b(?:opus|sonnet|haiku|fable|ultracode|%s)" % EFFORT, re.I)
+# /effort names them too where it sets nothing: for a word it doesn't take,
+# Ultracode where there is none, or an effort the environment pins.
+SETS_NOTHING = re.compile(r"\b(?:Options|Usage): |\bCLAUDE_CODE_EFFORT_LEVEL=")
 FIRST_MARKED_VERSION = (2, 1, 296)
 LINE_LIMIT = 4 * 1024 * 1024
 
@@ -134,7 +137,9 @@ class ClaudeScan:
         self.inputs = dict(c["inputTags"])
         self.outputs = list(c["outputTags"])
         self.pick = re.compile("|".join(
-            [re.escape(p) + "`[^`]+`" for p in c["modelOutputs"]] + [re.escape(p) + EFFORT for p in c["effortOutputs"]]
+            [re.escape(p) + "`[^`]+`" for p in c["modelOutputs"]]
+            + [re.escape(p) + EFFORT for p in c["effortOutputs"]]
+            + [re.escape(p) + r"(?:on|off)\b" for p in c["ultracodeOutputs"]]
         ))
         self.command = None
         self.note_tags = dict(w["noteTags"])
@@ -271,8 +276,13 @@ class ClaudeScan:
         """What /model or /effort printed says what the session runs next."""
         printed = PRINTED.search(text)
         said = ANSI.sub("", printed.group(1)).strip() if printed else ""
-        if NAMES_A_PICK.search(said) and not self.pick.match(said):
-            self.unknown_picks["%s: %s …" % (self.command, " ".join(said.split()[:3]))].add(ref, version)
+        if SETS_NOTHING.search(said):
+            return
+        # Ultracode is also named behind what was set with it ("… · Ultracode on").
+        behind = [part for part in said.split(" · ")[1:] if "ultracode" in part.lower()]
+        for part in [said] + behind:
+            if NAMES_A_PICK.search(part) and not self.pick.match(part):
+                self.unknown_picks["%s: %s …" % (self.command, " ".join(part.split()[:3]))].add(ref, version)
 
 
 def normalized(text):

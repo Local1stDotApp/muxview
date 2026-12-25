@@ -53,6 +53,22 @@ impl SessionTranscript {
             open_calls: IndexSet::new(),
         }
     }
+
+    /// Whether Claude Code's last turn ended while agents or workflows it
+    /// started went on ("Waiting for 1 dynamic workflow to finish"), with only
+    /// notes and commands since.
+    pub fn waits_for_background(&self) -> bool {
+        let since = |entry: &&SessionTranscriptEntry| match entry.kind {
+            SessionTranscriptEntryKind::Note | SessionTranscriptEntryKind::Compacted { .. } => true,
+            SessionTranscriptEntryKind::User => entry.text.starts_with('/'),
+            _ => false,
+        };
+        let last = self.entries.iter().rev().find(|entry| !since(entry));
+        last.is_some_and(|entry| {
+            matches!(entry.kind, SessionTranscriptEntryKind::Turn { .. })
+                && entry.text.starts_with("Waiting for ")
+        })
+    }
 }
 
 /// The agent whose log it is.
@@ -88,8 +104,8 @@ impl SessionTranscriptAgent {
     }
 }
 
-/// Work Claude Code started in the background (a shell command, an agent)
-/// that has not reported back yet.
+/// Work Claude Code started in the background (a shell command, an agent, a
+/// workflow) that has not reported back yet.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SessionTranscriptBackgroundTask {
     pub id: String,
@@ -102,10 +118,11 @@ pub struct SessionTranscriptBackgroundTask {
 pub enum SessionTranscriptBackgroundTaskKind {
     Shell,
     Agent,
+    Workflow,
 }
 
 impl SessionTranscriptBackgroundTaskKind {
-    pub const ALL: [Self; 2] = [Self::Shell, Self::Agent];
+    pub const ALL: [Self; 3] = [Self::Shell, Self::Agent, Self::Workflow];
 }
 
 /// What the log says about the run itself.
@@ -117,20 +134,40 @@ pub struct SessionTranscriptRun {
     /// The model picked in Claude Code's `/model` since that answer, as
     /// Claude Code names it ("Opus 5.5").
     pub picked_model: Option<String>,
+    /// When Claude Code's log last named a model.
+    pub model_said: SessionTranscriptSaid,
     /// The effort the latest answer ran at, or the one set since (`low` …
     /// `max`); None where the agent keeps to its default.
     pub effort: Option<String>,
-    /// When Claude Code's log last said so, in ms since 1970: what its
-    /// screen showed before then no longer holds.
-    pub effort_at_millis: Option<i64>,
+    /// When Claude Code's log last named an effort.
+    pub effort_said: SessionTranscriptSaid,
     /// Claude Code's permission mode (`default`, `bypassPermissions`…), or
     /// the preset of Codex's `/permissions`.
     pub permission_mode: Option<String>,
     /// Codex is in Plan mode.
     pub plan: bool,
+    /// Whether Claude Code's Ultracode is on, as its log last said; None
+    /// where it never did. It ends with the process, which the log doesn't
+    /// say before the next message.
+    pub ultracode: Option<bool>,
+    /// When the log last said so, in ms since 1970.
+    pub ultracode_at_millis: Option<i64>,
     /// When the latest message was typed, in ms since 1970: the start of the
     /// turn in progress.
     pub prompt_at_millis: Option<i64>,
+}
+
+/// When Claude Code's log last named the model or the effort: what its screen
+/// said before then may no longer hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct SessionTranscriptSaid {
+    /// In ms since 1970; None while it never did.
+    pub at_millis: Option<i64>,
+    /// When the message was typed whose turn's answer said it. Such an answer
+    /// tells nothing of a pick made during its turn: the effort holds for a
+    /// whole turn, and an answer under way keeps its model. For a pick the log
+    /// has itself, when it was made.
+    pub turn_at_millis: Option<i64>,
 }
 
 /// One turn of the conversation. Equality is only its kind and text: when
@@ -226,6 +263,9 @@ pub enum SessionTranscriptEntryKind {
 #[derive(Debug, Clone)]
 pub struct SessionTranscriptScanner {
     main_entries: Vec<SessionTranscriptEntry>,
+    /// The turns that say they wait for background work, by their place in
+    /// `main_entries`, with what they say once nothing runs.
+    waiting: Vec<(usize, String, Option<i64>)>,
     /// Subagent turns. In a main session they are noise between the turns; a
     /// subagent's own log holds nothing else, so there they are the
     /// conversation.
@@ -363,6 +403,9 @@ impl SessionTranscriptScanner {
         "skill",
     ];
 
+    /// How Claude Code words a monitor's end in its last event.
+    const MONITOR_ENDS: &[&str] = &["expired", "stopped", "timed out"];
+
     /// The verbs of the line that ends a Claude Code turn.
     const TURN_VERBS: &[&str] = &[
         "Baked",
@@ -476,10 +519,15 @@ pub struct SessionTranscriptScannerHunk {
     pub lines: Vec<String>,
 }
 
-/// Background work that ended: its task id, and Claude Code's summary of it.
+/// Claude Code's word on work in the background.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SessionTranscriptScannerTaskNotice {
-    pub id: Option<String>,
+    /// The tasks it is about: more than one when a new process finds them gone.
+    pub ids: Vec<String>,
+    /// Whether they ended. A monitor reports what it saw the same way.
+    pub ended: bool,
+    /// What Claude Code shows of it, on one line; what a monitor saw below it
+    /// if that has more than one.
     pub summary: String,
 }
 
@@ -551,6 +599,7 @@ impl SessionTranscriptScanner {
     pub fn new() -> Self {
         SessionTranscriptScanner {
             main_entries: Vec::new(),
+            waiting: Vec::new(),
             side_entries: Vec::new(),
             saw_side_message: false,
             saw_side: false,
@@ -731,6 +780,11 @@ impl SessionTranscriptScanner {
                     }
                     return;
                 };
+                // A message says the mode it was typed in, and Claude Code no
+                // longer writes a record of its own for each change.
+                if !line.get("isSidechain").is_true() {
+                    self.claude_mode(&line);
+                }
                 self.claude_message(&line, message, kind);
             }
             "system" => {
@@ -753,6 +807,10 @@ impl SessionTranscriptScanner {
                     // A message sent while Claude Code worked, read in the
                     // middle of its turn.
                     self.claude_queued_command(&line, attachment);
+                } else if let Some(on) = Self::ultracode_attachment(attachment) {
+                    // Written with a message when Ultracode was turned on or
+                    // off since the last one.
+                    self.note_ultracode(on);
                 } else if !line.get("isSidechain").is_true() {
                     // What Claude Code prints for the files, skills and hooks
                     // it read in.
@@ -777,11 +835,7 @@ impl SessionTranscriptScanner {
                     self.title = Some(summary.to_string());
                 }
             }
-            "permission-mode" => {
-                if let Some(mode) = non_empty(line.get("permissionMode")) {
-                    self.run.permission_mode = Some(mode.to_string());
-                }
-            }
+            "permission-mode" => self.claude_mode(&line),
             "turn_context" => {
                 if let Some(payload) = line.get("payload").object() {
                     // Codex writes what each turn runs at ahead of it.
@@ -1225,6 +1279,18 @@ impl SessionTranscriptScanner {
                 self.claim(Agent::ClaudeCode);
                 let verb = Self::turn_verb(line.get("uuid").string().unwrap_or(""));
                 let text = format!("{verb} for {}", Self::duration(ms));
+                if let Some(work) = Self::pending_work(line) {
+                    // "✻ Waiting for 1 dynamic workflow to finish": the turn
+                    // goes on when the work reports back.
+                    self.add(
+                        Kind::Turn { at_millis: None },
+                        format!("Waiting for {work} to finish"),
+                    );
+                    self.waiting
+                        .push((self.main_entries.len() - 1, text, self.line_at));
+                    return;
+                }
+                self.nothing_waits();
                 self.add(
                     Kind::Turn {
                         at_millis: self.line_at,
@@ -1270,6 +1336,7 @@ impl SessionTranscriptScanner {
                     return;
                 };
                 self.claim(Agent::ClaudeCode);
+                self.went_on_without(line);
                 let note = Self::note_text(text);
                 if note.is_empty() {
                     return;
@@ -1282,6 +1349,21 @@ impl SessionTranscriptScanner {
             }
             _ => {}
         }
+    }
+
+    /// The work in the background a turn ended with: "2 background agents and
+    /// 1 dynamic workflow". None for a turn that left none.
+    fn pending_work(line: &JsonObject) -> Option<String> {
+        let pending = |key: &str, noun: &str| {
+            let count = line.get(key).number().map(|count| count as i32);
+            count
+                .filter(|&count| count > 0)
+                .map(|count| counted(count, noun))
+        };
+        let agents = pending("pendingBackgroundAgentCount", "background agent");
+        let workflows = pending("pendingWorkflowCount", "dynamic workflow");
+        let work: Vec<String> = agents.into_iter().chain(workflows).collect();
+        (!work.is_empty()).then(|| work.join(" and "))
     }
 
     /// Drops what a message Claude Code took back left, once a typed message
@@ -1297,25 +1379,60 @@ impl SessionTranscriptScanner {
         let key = parent.as_str().unwrap_or("").to_string();
         if let Some((first, start)) = self.prompt_starts.get(&key).cloned()
             && first != uuid
-            && (0..=self.main_entries.len() as i64).contains(&i64::from(start))
         {
-            let dropped: Vec<SessionTranscriptEntry> =
-                self.main_entries.drain(start as usize..).collect();
-            let users = dropped
-                .iter()
-                .filter(|entry| entry.kind == Kind::User)
-                .count() as i32;
-            self.taken_back_messages += users;
-            // A compaction break written in front of the message stays.
-            self.main_entries.extend(
-                dropped
-                    .into_iter()
-                    .filter(|entry| matches!(entry.kind, Kind::Compacted { .. })),
-            );
-            self.prompt_starts.retain(|_, (_, at)| *at < start);
+            self.drop_from(start);
         }
         self.prompt_starts
             .insert(key, (uuid.to_string(), self.main_entries.len() as i32));
+    }
+
+    /// Drops a message stopped before its answer once Claude Code itself goes
+    /// on from the line in front of it: with a command run since (`/effort`),
+    /// with work in the background reporting back, or with a note. The
+    /// person's next message follows that, and no longer tells. One that was
+    /// answered stays: only the person goes back past an answer.
+    fn went_on_without(&mut self, line: &JsonObject) {
+        let Some(uuid) = line.get("uuid").string() else {
+            return;
+        };
+        let Some(parent) = line.get("parentUuid") else {
+            return;
+        };
+        let Some((first, start)) = self.prompt_starts.get(parent.as_str().unwrap_or("")) else {
+            return;
+        };
+        let since = self.main_entries.get(*start as usize..);
+        let is_unanswered = since.is_some_and(|since| {
+            since
+                .iter()
+                .all(|entry| matches!(entry.kind, Kind::User | Kind::Note | Kind::Compacted { .. }))
+        });
+        if first != uuid && is_unanswered {
+            self.drop_from(*start);
+        }
+    }
+
+    /// Drops a message taken back, whose entries begin at `start`, and what
+    /// came after it.
+    fn drop_from(&mut self, start: i32) {
+        if !(0..=self.main_entries.len() as i64).contains(&i64::from(start)) {
+            return;
+        }
+        let dropped: Vec<SessionTranscriptEntry> =
+            self.main_entries.drain(start as usize..).collect();
+        let users = dropped
+            .iter()
+            .filter(|entry| entry.kind == Kind::User)
+            .count() as i32;
+        self.taken_back_messages += users;
+        // A compaction break written in front of the message stays.
+        self.main_entries.extend(
+            dropped
+                .into_iter()
+                .filter(|entry| matches!(entry.kind, Kind::Compacted { .. })),
+        );
+        self.prompt_starts.retain(|_, (_, at)| *at < start);
+        self.waiting.retain(|(at, ..)| *at < start as usize);
     }
 
     fn claude_message(&mut self, line: &JsonObject, message: &JsonObject, role: &str) {
@@ -1323,6 +1440,9 @@ impl SessionTranscriptScanner {
         // Another session's message is marked so too, and Claude Code shows
         // it all the same ("› Message from @…").
         if line.get("isMeta").is_true() && origin(line) != Some("peer") {
+            if !line.get("isSidechain").is_true() {
+                self.went_on_without(line);
+            }
             return;
         }
         if line.get("isCompactSummary").is_true() {
@@ -1355,8 +1475,9 @@ impl SessionTranscriptScanner {
                 // Background work reporting back starts a turn of its own;
                 // Claude Code shows it as a line of its own, not as the
                 // person's.
+                self.went_on_without(line);
                 self.run.prompt_at_millis = self.line_at.or(self.run.prompt_at_millis);
-                self.finish_background(notice);
+                self.note_background(notice);
                 return;
             }
         }
@@ -1373,7 +1494,12 @@ impl SessionTranscriptScanner {
                     self.run.model = Some(model.to_string());
                     self.run.picked_model = None;
                     self.run.effort = non_empty(line.get("effort")).map(str::to_string);
-                    self.run.effort_at_millis = self.line_at;
+                    let said = SessionTranscriptSaid {
+                        at_millis: self.line_at,
+                        turn_at_millis: self.run.prompt_at_millis,
+                    };
+                    self.run.model_said = said;
+                    self.run.effort_said = said;
                 }
                 // One heading per answer, over the first of its lines that
                 // shows.
@@ -1456,9 +1582,9 @@ impl SessionTranscriptScanner {
         let web_fetch = Self::is_web_fetch(name, input_value);
         if let Some(id) = id {
             let on_main = !self.on_sidechain;
-            if let Some(input) =
-                input.filter(|input| on_main && input.get("run_in_background").is_true())
-            {
+            if let Some(input) = input.filter(|input| {
+                on_main && (input.get("run_in_background").is_true() || name == "Monitor")
+            }) {
                 let said = input
                     .get("description")
                     .string()
@@ -1509,7 +1635,13 @@ impl SessionTranscriptScanner {
         }
         let call = id.and_then(|id| self.shown_calls.remove(id));
         let web_fetch = id.is_some_and(|id| self.web_fetches.remove(id));
-        if !failed {
+        if !failed && Self::is_workflow_launch(line.get("toolUseResult")) {
+            // In place of what the model is told: the run's files, and how to
+            // start it again.
+            text = "Running in background".to_string();
+        } else if let Some((_, task)) = Self::stopped_task(line) {
+            text = format!("{task} · stopped");
+        } else if !failed {
             // What Claude Code shows under the call: an edit's diff, the
             // lines written, the size of an image read.
             if let Some(shown) = Self::shown_result(call.as_ref(), line.get("toolUseResult"), &text)
@@ -1549,7 +1681,7 @@ impl SessionTranscriptScanner {
         if let Some(notice) = notice {
             // Background work reporting back in the middle of a turn.
             self.claim(Agent::ClaudeCode);
-            self.finish_background(notice);
+            self.note_background(notice);
             return;
         }
         let origin = origin(attachment);
@@ -1588,15 +1720,33 @@ impl SessionTranscriptScanner {
         self.on_sidechain = false;
     }
 
+    /// The permission mode a line says the session is in.
+    fn claude_mode(&mut self, line: &JsonObject) {
+        if let Some(mode) = non_empty(line.get("permissionMode")) {
+            self.run.permission_mode = Some(mode.to_string());
+        }
+    }
+
     /// A call that went to the background: a shell command
-    /// (`backgroundTaskId`) or an agent (`async_launched`).
+    /// (`backgroundTaskId`), a monitor's among them, or an agent
+    /// (`async_launched`). Also one that stopped such work, which logs no
+    /// notice of its end.
     fn note_background_start(&mut self, line: &JsonObject, content: Option<&Json>) {
         let Some(result) = line.get("toolUseResult").object() else {
             return;
         };
-        let shell = non_empty(result.get("backgroundTaskId"));
-        let agent_id = non_empty(result.get("agentId"))
-            .filter(|_| result.get("status").string() == Some("async_launched"));
+        if let Some((stopped, _)) = Self::stopped_task(line) {
+            self.background.retain(|task| task.id != stopped);
+            return;
+        }
+        let monitor =
+            || non_empty(result.get("taskId")).filter(|_| result.contains_key("persistent"));
+        let shell = non_empty(result.get("backgroundTaskId")).or_else(monitor);
+        let launched = result.get("status").string() == Some("async_launched");
+        let agent_id = non_empty(result.get("agentId")).filter(|_| launched);
+        let is_workflow = |kind: &str| kind.ends_with("_workflow");
+        let workflow = non_empty(result.get("taskId"))
+            .filter(|_| launched && result.get("taskType").string().is_some_and(is_workflow));
         let task = if let Some(shell) = shell {
             let call = content
                 .objects()
@@ -1620,6 +1770,12 @@ impl SessionTranscriptScanner {
                 kind: SessionTranscriptBackgroundTaskKind::Agent,
                 title: result.get("description").string().unwrap_or("").to_string(),
             }
+        } else if let Some(workflow) = workflow {
+            SessionTranscriptBackgroundTask {
+                id: workflow.to_string(),
+                kind: SessionTranscriptBackgroundTaskKind::Workflow,
+                title: result.get("summary").string().unwrap_or("").to_string(),
+            }
         } else {
             return;
         };
@@ -1627,11 +1783,15 @@ impl SessionTranscriptScanner {
         self.background.push(task);
     }
 
-    /// Claude Code's word that background work ended, shown as its summary
+    /// Claude Code's word on background work, shown as its summary
     /// ("Background command "Run tests" completed (exit code 0)").
-    fn finish_background(&mut self, notice: TaskNotice) {
-        if let Some(id) = &notice.id {
-            self.background.retain(|task| &task.id != id);
+    fn note_background(&mut self, notice: TaskNotice) {
+        if notice.ended {
+            self.ended(&notice.ids);
+            let shell = SessionTranscriptBackgroundTaskKind::Shell;
+            if self.background.iter().all(|task| task.kind == shell) {
+                self.nothing_waits();
+            }
         }
         if !notice.summary.is_empty() {
             self.add_marked(
@@ -1642,53 +1802,61 @@ impl SessionTranscriptScanner {
         }
     }
 
-    /// The model or effort set with `/model` or `/effort`, at the desk or
-    /// from a client, as Claude Code printed it: "Set model to `Opus 5.5` for
-    /// this session only with `high` effort", "Set effort level to max (this
-    /// session only): …". It logs the line at once, while the session rests.
-    /// False when nothing was set.
-    fn note_pick(&mut self, printed: &str) -> bool {
-        type Rules = ClaudeTranscriptRules;
-        fn after<'a>(prefixes: &[&str], line: &'a str) -> Option<&'a str> {
-            prefixes.iter().find_map(|prefix| line.strip_prefix(prefix))
-        }
-        fn level(word: &str) -> Option<String> {
-            AgentStartOptions::EFFORTS
-                .contains(&word)
-                .then(|| word.to_string())
-        }
-        let mut set = false;
-        for line in printed.lines() {
-            if let Some(said) = after(Rules::MODEL_OUTPUTS, line) {
-                let Some((name, rest)) =
-                    said.strip_prefix('`').and_then(|said| said.split_once('`'))
-                else {
-                    continue;
-                };
-                let name = name.strip_suffix(" (default)").unwrap_or(name);
-                self.run.picked_model = Some(name.to_string());
-                set = true;
-                // Named only when it was changed along with the model.
-                let effort = rest
-                    .split_once(" with `")
-                    .and_then(|(_, effort)| effort.split_once("` effort"))
-                    .and_then(|(effort, _)| level(effort));
-                if effort.is_some() {
-                    self.run.effort = effort;
-                    self.run.effort_at_millis = self.line_at;
-                }
-            } else if let Some(said) = after(Rules::EFFORT_OUTPUTS, line) {
-                let word = said.split([' ', ':']).next().unwrap_or("");
-                // "auto" is the model's own default, which shows with its
-                // next answer.
-                if word == "auto" || level(word).is_some() {
-                    self.run.effort = level(word);
-                    self.run.effort_at_millis = self.line_at;
-                    set = true;
-                }
+    fn ended(&mut self, tasks: &[String]) {
+        self.background.retain(|task| !tasks.contains(&task.id));
+    }
+
+    /// No agent and no workflow runs any more: a turn that said it waits for
+    /// them says how long it took, as Claude Code words it from then on.
+    fn nothing_waits(&mut self) {
+        for (at, text, at_millis) in std::mem::take(&mut self.waiting) {
+            if let Some(entry) = self.main_entries.get_mut(at) {
+                entry.text = text;
+                entry.kind = Kind::Turn { at_millis };
             }
         }
+    }
+
+    /// What `/model` and `/effort` say of the model, the effort and Ultracode,
+    /// set at the desk or from a client, as Claude Code printed it. It logs
+    /// the line at once, while the session rests. False when it says nothing
+    /// of them.
+    fn note_pick(&mut self, printed: &str) -> bool {
+        let said = SessionTranscriptSaid {
+            at_millis: self.line_at,
+            turn_at_millis: self.line_at,
+        };
+        let mut set = false;
+        for pick in printed.lines().filter_map(ClaudePick::logged) {
+            if let Some(model) = pick.model {
+                self.run.picked_model = Some(model);
+                self.run.model_said = said;
+            }
+            if let Some(effort) = pick.effort {
+                self.run.effort = effort;
+                self.run.effort_said = said;
+            }
+            if let Some(on) = pick.ultracode {
+                self.note_ultracode(on);
+            }
+            set = true;
+        }
         set
+    }
+
+    /// Whether an attachment says that Ultracode is on, or no longer is; None
+    /// for another kind.
+    fn ultracode_attachment(attachment: &JsonObject) -> Option<bool> {
+        match attachment.get("type").string()? {
+            "ultra_effort_enter" => Some(true),
+            "ultra_effort_exit" => Some(false),
+            _ => None,
+        }
+    }
+
+    fn note_ultracode(&mut self, on: bool) {
+        self.run.ultracode = Some(on);
+        self.run.ultracode_at_millis = self.line_at;
     }
 
     /// The queue as Claude Code logs it: a message joins it as it arrives and
@@ -1697,9 +1865,15 @@ impl SessionTranscriptScanner {
     fn claude_queue(&mut self, line: &JsonObject) {
         self.claim(Agent::ClaudeCode);
         match line.get("operation").string() {
-            Some("enqueue") => self
-                .queue
-                .push(line.get("content").string().unwrap_or("").to_string()),
+            Some("enqueue") => {
+                let content = line.get("content").string().unwrap_or("");
+                // The work has ended by now; the notice shows once Claude
+                // Code reads it, at the turn's next step or after it.
+                if let Some(notice) = Self::task_notification(content).filter(|it| it.ended) {
+                    self.ended(&notice.ids);
+                }
+                self.queue.push(content.to_string());
+            }
             Some("dequeue") => {
                 if !self.queue.is_empty() {
                     self.queue.remove(0);
@@ -1795,7 +1969,9 @@ impl SessionTranscriptScanner {
                     return;
                 }
                 let mut note = Self::note_text(&output);
-                if !note.is_empty() {
+                // What is logged for a command that printed nothing
+                // (`/exit`, then "Stay"); the screen shows nothing.
+                if !note.is_empty() && note != "(no content)" {
                     if text.contains("<local-command-stdout>") && self.note_pick(&note) {
                         // Claude Code's screen draws the names plain.
                         note = note.replace('`', "");
@@ -3146,6 +3322,27 @@ impl SessionTranscriptScanner {
         Some(format!("Received {}", Self::size(bytes as i32)))
     }
 
+    /// The task a call stopped, as its result says: its id, and what it was
+    /// ("sleep 200", a workflow's description).
+    fn stopped_task(line: &JsonObject) -> Option<(&str, &str)> {
+        let result = line.get("toolUseResult").object()?;
+        let said = result.get("message").string()?;
+        if !said.starts_with("Successfully stopped") {
+            return None;
+        }
+        let id = result.get("task_id").string()?;
+        Some((id, result.get("command").string().unwrap_or(id)))
+    }
+
+    /// Whether a call's result says a workflow now runs in the background; how
+    /// it went comes as a notice when it ends.
+    pub fn is_workflow_launch(result: Option<&Json>) -> bool {
+        result.object().is_some_and(|obj| {
+            obj.get("status").string() == Some("async_launched")
+                && obj.get("taskType").string() == Some("local_workflow")
+        })
+    }
+
     /// A tool call's input as its row keeps it: the argument that says what
     /// it did, with what Claude Code shows beside it in its detailed view (a
     /// Read's lines, a Fetch's prompt). A call to the web-fetch agent puts the
@@ -3901,8 +4098,62 @@ impl SessionTranscriptScanner {
         // Without a summary there is nothing to show; a bare status ("failed")
         // says nothing on its own.
         let summary = span("summary", trimmed).unwrap_or_default();
+        let mut summary = unescaped(&summary)
+            .split_ascii_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if !summary.is_empty()
+            && let Some(usage) = span("usage", trimmed)
+        {
+            let count = |tag: &str| span(tag, &usage)?.parse::<f64>().ok();
+            if let Some(ms) = count("duration_ms") {
+                summary.push_str(&format!(" · {}", Self::duration(ms)));
+            }
+            // A workflow's agents and tokens, which Claude Code puts under the
+            // call that started it once it has ended.
+            if let Some(agents) = count("agent_count").filter(|&agents| agents > 0.0) {
+                summary.push_str(&format!(" · {}", counted(agents as i32, "agent")));
+                if let Some(tokens) = count("subagent_tokens") {
+                    summary.push_str(&format!(" · {} tokens", compact(tokens as i32)));
+                }
+            }
+        }
+        // What a monitor saw: on one row with what it watches, as in Claude
+        // Code's main view, or line by line under that, as in its detailed one.
+        let event = span("event", trimmed).map(|event| unescaped(&event));
+        if let Some(event) = event.as_deref().filter(|event| !event.is_empty())
+            && !summary.is_empty()
+        {
+            let watched = summary.strip_prefix("Monitor event: \"");
+            summary = match watched.and_then(|rest| rest.strip_suffix('"')) {
+                Some(watched) if !event.contains('\n') => {
+                    format!("Monitor event: {event} · {watched}")
+                }
+                _ => format!("{summary}\n{event}"),
+            };
+        }
+        let mut ids = Vec::new();
+        let mut rest = trimmed;
+        while let Some(id) = span("task-id", rest) {
+            ids.push(id);
+            rest = rest.split_once("</task-id>").map_or("", |(_, rest)| rest);
+        }
         Some(SessionTranscriptScannerTaskNotice {
-            id: span("task-id", trimmed),
+            ids,
+            // Only an end has a status, a monitor's last words with it or not.
+            // Without one, work goes on (what a monitor saw, a command that
+            // seems to wait for input), except where a monitor's event is its
+            // end: "[Monitor expired after 5m with 2 events delivered…]".
+            // It stands before the summary; a command's own output can come
+            // after the notice.
+            ended: trimmed
+                .split("<summary>")
+                .next()
+                .is_some_and(|head| head.contains("<status>"))
+                || event.is_some_and(|event| {
+                    let end = event.strip_prefix("[Monitor ").unwrap_or("");
+                    Self::MONITOR_ENDS.iter().any(|word| end.starts_with(word))
+                }),
             summary,
         })
     }
@@ -4207,12 +4458,114 @@ fn web_fetch_url(fields: &JsonObject) -> Option<String> {
         .or_else(|| description.and_then(SessionTranscriptScanner::first_url))
 }
 
+/// A workflow as Claude Code's main view names it: by what its script says it
+/// does, else the script's file or the saved workflow's name. Then the script
+/// and its arguments, for its detailed view (ctrl+o) shows the script.
+fn workflow_input(fields: &JsonObject) -> Option<String> {
+    let given = |key: &str| {
+        let said = fields.get(key).string().map(whole);
+        said.filter(|said| !said.is_empty())
+    };
+    let script = given("script");
+    let path = given("scriptPath");
+    let title = script
+        .as_deref()
+        .and_then(workflow_description)
+        .or_else(|| {
+            let path = path.as_deref()?;
+            path.rsplit(['/', '\\']).next().map(str::to_string)
+        })
+        .or_else(|| Some(format!("dynamic workflow: {}", given("name")?)));
+    let args = fields.get("args").map(|args| match args {
+        Json::String(said) => whole(said),
+        other => whole(&other.to_string()),
+    });
+    // A script that names nothing is its own title, and not said twice.
+    let below = script.clone().filter(|_| title.is_some());
+    let parts = [
+        title.or(script)?,
+        path.map_or_else(String::new, |path| format!("Script file:\n{path}")),
+        args.map_or_else(String::new, |args| format!("Args:\n{args}")),
+        below.map_or_else(String::new, |script| format!("Script:\n{script}")),
+    ];
+    let parts: Vec<String> = parts.into_iter().filter(|part| !part.is_empty()).collect();
+    Some(parts.join("\n\n"))
+}
+
+/// The `description` in the literal a workflow's script starts with
+/// (`export const meta = { name: 'check', description: 'Check the notes' }`).
+fn workflow_description(script: &str) -> Option<String> {
+    let meta = &script[script.find("meta")?..];
+    // The word may stand in the name, or in a comment, before the key.
+    let said = meta.match_indices("description").find_map(|(at, word)| {
+        let said = &meta[at + word.len()..];
+        let said = said.trim_start_matches(['"', '\'']).trim_start();
+        js_string(said.strip_prefix(':')?.trim_start())
+    })?;
+    let said = said.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
+    (!said.is_empty()).then_some(said)
+}
+
+/// The JavaScript string `text` starts with, in any of its three quotes.
+fn js_string(text: &str) -> Option<String> {
+    let mut chars = text.chars();
+    let quote = chars.next().filter(|c| matches!(c, '"' | '\'' | '`'))?;
+    let mut said = String::new();
+    while let Some(c) = chars.next() {
+        if c == quote {
+            return Some(said);
+        }
+        if c != '\\' {
+            said.push(c);
+            continue;
+        }
+        match chars.next()? {
+            'n' | 'r' | 't' => said.push(' '),
+            'u' => {
+                // \u{1F331}, \u2026, or a pair of halves: \uD83C\uDF31.
+                let unit = |rest: &str| -> Option<(u32, usize)> {
+                    let (hex, len) = match rest.strip_prefix('{') {
+                        Some(inner) => {
+                            inner.split_once('}').map(|(hex, _)| (hex, hex.len() + 2))?
+                        }
+                        None => (rest.get(..4)?, 4),
+                    };
+                    Some((u32::from_str_radix(hex, 16).ok()?, len))
+                };
+                let rest = chars.as_str();
+                let (mut code, mut len) = unit(rest)?;
+                if (0xD800..0xDC00).contains(&code)
+                    && let Some(low) = rest[len..].strip_prefix("\\u").and_then(unit)
+                    && (0xDC00..0xE000).contains(&low.0)
+                {
+                    code = 0x10000 + ((code - 0xD800) << 10) + (low.0 - 0xDC00);
+                    len += 2 + low.1;
+                }
+                said.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
+                chars = rest[len..].chars();
+            }
+            other => said.push(other),
+        }
+    }
+    None
+}
+
 fn agent_input(name: &str, input: Option<&Json>) -> String {
     let mut text = SessionTranscriptScanner::input_summary(input);
     let Some(fields) = input.object() else {
         return text;
     };
     match name {
+        "Workflow" => return workflow_input(fields).unwrap_or(text),
+        // It goes by what it watches; the command is under that.
+        "Monitor" => {
+            let watched = fields.get("description").string().map(whole);
+            if let Some(watched) = watched.filter(|it| !it.is_empty() && *it != text) {
+                text = format!("{watched}\n{text}");
+            }
+        }
+        // Its result says what it stopped.
+        "TaskStop" => return String::new(),
         "Read" => {
             let offset = fields.get("offset").number().map(|n| n as i32);
             let limit = fields.get("limit").number().map(|n| n as i32);
@@ -4472,6 +4825,17 @@ fn is_output(text: &str) -> bool {
     ClaudeTranscriptRules::OUTPUT_TAGS
         .iter()
         .any(|tag| text.contains(&format!("<{tag}>")))
+}
+
+/// What an element's text says, its entities read back: Claude Code escapes
+/// the words it puts into a notice.
+fn unescaped(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
 }
 
 fn span(tag: &str, text: &str) -> Option<String> {

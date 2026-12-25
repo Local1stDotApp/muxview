@@ -7,13 +7,15 @@ use crate::prelude::*;
 /// opens a tab; nothing else closes them. Claude Code keeps its prompt cache
 /// for an hour on a subscription, and compacts a long conversation shortly
 /// before the hour is up (its `idleCompaction`). Once a session has sat for
-/// the hour, the process holds nothing its log does not: closing the tab and
-/// resuming later re-reads what continuing in the old process would.
+/// the hour, the process holds nothing its log does not, save what it is to
+/// run later: closing the tab and resuming later re-reads what continuing in
+/// the old process would.
 ///
 /// Only an agent XFiles started (its name starts `xf-`) is closed, and only
 /// when it waits at its prompt with an empty box, runs nothing in the
-/// background, is not the pane in front, and its log has not changed for the
-/// hour. A conversation big enough for idle compaction may keep that summary
+/// background, has no scheduled task to come (see `scheduled_command`), is not
+/// the pane in front, and its log has not changed for the hour. A conversation
+/// big enough for idle compaction may keep that summary
 /// in memory only, and a resume would re-read the whole conversation
 /// instead, so it keeps its tab longer.
 ///
@@ -42,6 +44,10 @@ impl AgentIdleTabs {
     pub const FOLLOW_INTERVAL_MS: i64 = 20 * 1000;
 
     pub const DONE_MARKER: &str = "xf-done";
+
+    /// A terminal of fewer rows may have no room for those of Claude Code's
+    /// agents and workflows.
+    const ROWS_FOR_WORK: usize = 14;
 
     /// `xl <file>` prints `xf-left` where Claude Code has left the session
     /// (see `AgentIdleTabsLogFile::left`): the last line is the `cost-state`
@@ -429,6 +435,71 @@ impl AgentIdleTabs {
         AgentShell::posix(&lines)
     }
 
+    /// What Claude Code's logs `ids` say of tasks it is to run at a time
+    /// (CronCreate): `xf-tasks <id>`, then each line of that log that tells of
+    /// one made, listed, run, deleted or stopped, or of all there are. They
+    /// live in the process, which shows nothing of them at its prompt, and go
+    /// on in the log a `/clear` begins, whose first lines name them again. A
+    /// wake-up Claude Code sets itself comes within the hour.
+    pub fn scheduled_command(home: &AgentHome, ids: &[String]) -> String {
+        let told = r#""type":"session_cron_carry"|"subtype":"scheduled_task_fire"|"toolUseResult":\{("id":"[0-9a-f]+"(\}|,"humanSchedule")|"jobs":\[)"#;
+        let mut lines = vec![Self::cd_line(home)];
+        for id in ids.iter().filter_map(|raw| log_id(raw)) {
+            let glob = home.kind.session_dir_glob();
+            lines.push(format!(
+                r#"for f in {glob}{id}.jsonl; do [ -f "$f" ] || continue; echo "xf-tasks {id}"; LC_ALL=C grep -E '{told}' "$f"; break; done"#
+            ));
+        }
+        lines.push(format!("echo {}", Self::DONE_MARKER));
+        AgentShell::posix(&lines)
+    }
+
+    /// The logs `scheduled_command` read whose Claude Code has a task to come;
+    /// `None` when it did not finish.
+    pub fn parse_scheduled(output: &str, now_ms: i64) -> Option<IndexSet<String>> {
+        let mut logs: Vec<(String, Vec<&str>)> = Vec::new();
+        let mut complete = false;
+        for raw in AgentText::lines(output, true) {
+            let line = raw.trim_matches([' ', '\r']);
+            if line == Self::DONE_MARKER {
+                complete = true;
+            } else if let Some(id) = line.strip_prefix("xf-tasks ") {
+                logs.push((id.to_lowercase(), Vec::new()));
+            } else if let Some((_, lines)) = logs.last_mut() {
+                lines.push(line);
+            }
+        }
+        complete.then(|| {
+            logs.into_iter()
+                .filter(|(_, lines)| Self::runs_later(lines, now_ms))
+                .map(|(id, _)| id)
+                .collect()
+        })
+    }
+
+    /// Whether Claude Code has a scheduled task to come, by the lines of its
+    /// log.
+    pub fn runs_later<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, now_ms: i64) -> bool {
+        const TOLD: [&str; 4] = [
+            r#""type":"session_cron_carry""#,
+            r#""subtype":"scheduled_task_fire""#,
+            r#""toolUseResult":{"id":""#,
+            r#""toolUseResult":{"jobs":["#,
+        ];
+        let mut tasks: IndexMap<String, ScheduledTask> = IndexMap::new();
+        for line in lines {
+            let line = line.as_ref();
+            if TOLD.iter().any(|told| line.contains(told))
+                && let Ok(told) = Json::parse(line)
+            {
+                ScheduledTask::note(&mut tasks, &told);
+            }
+        }
+        tasks
+            .values()
+            .any(|task| task.until_ms.is_none_or(|until| now_ms < until))
+    }
+
     /// What `log_command` printed, by session id; `None` when it did not
     /// finish.
     pub fn parse_logs(output: &str, kind: AgentKind) -> Option<IndexMap<String, AgentIdleTabsLog>> {
@@ -537,7 +608,9 @@ impl AgentIdleTabs {
     }
 
     /// The agent's box is on screen and empty, and nothing runs in the
-    /// background; for Codex also no picker is up (Herdr reads one as idle).
+    /// background; for Codex also no picker is up (Herdr reads one as idle). A
+    /// terminal too low for what stands under Claude Code's box says nothing of
+    /// that, so its tab stays.
     pub fn rests_empty(screen: &str, kind: AgentKind, plain_read: bool) -> bool {
         let plain = ClaudeInputBox::plain_text(screen);
         if !AgentScreens::input_box(kind, screen, plain_read).is_some_and(|it| it.is_empty()) {
@@ -545,7 +618,15 @@ impl AgentIdleTabs {
         }
         match kind {
             AgentKind::Claude => {
-                ClaudeScreens::background(&plain).is_some_and(|background| background.count() == 0)
+                let lines: Vec<&str> = plain.lines().collect();
+                let under = ClaudeBoxEdges::find(&lines).map(|edges| edges.bottom + 1);
+                // A little higher it shows its footer, but no rows: then what
+                // Claude Code said last tells. Elsewhere the rows do; those
+                // words stay when the work was stopped.
+                let low = lines.len() < Self::ROWS_FOR_WORK;
+                under.is_some_and(|at| lines[at..].iter().any(|line| !line.trim().is_empty()))
+                    && ClaudeScreens::background(screen).is_some_and(|work| work.is_empty())
+                    && !(low && ClaudeScreens::waits_for_background(&plain))
             }
             AgentKind::Codex => {
                 CodexScreens::background_terminals(&plain) == Some(0)
@@ -588,6 +669,60 @@ impl AgentIdleTabs {
         let mut rest = claimed.clone();
         rest.shift_remove(id);
         rest
+    }
+}
+
+/// A task Claude Code is to run at a time, until which it may still do so
+/// (Unix milliseconds) where its log says.
+struct ScheduledTask {
+    once: bool,
+    until_ms: Option<i64>,
+}
+
+impl ScheduledTask {
+    /// From CronCreate's result, a row of CronList's, or one of the list that
+    /// Claude Code writes of all: the last of these gives no next time, and a
+    /// repeated task ends at an age.
+    fn read(told: &Json) -> Option<(String, ScheduledTask)> {
+        let id = told.get("id")?.as_str()?.to_string();
+        let number = |key: &str| Some(told.get(key)?.as_f64()? as i64);
+        let once = told.get("recurring").and_then(Json::as_bool) != Some(true);
+        let next = number("nextFireAt");
+        let until_ms = if once {
+            next
+        } else {
+            let since = number("createdAt").or(next);
+            number("maxAgeMs").and_then(|age| Some(since?.saturating_add(age)))
+        };
+        Some((id, ScheduledTask { once, until_ms }))
+    }
+
+    /// Takes one line of the log into `tasks`.
+    fn note(tasks: &mut IndexMap<String, ScheduledTask>, line: &Json) {
+        let rows = |list: Option<&Json>| -> Vec<(String, ScheduledTask)> {
+            let rows = list.and_then(Json::as_array).into_iter().flatten();
+            rows.filter_map(Self::read).collect()
+        };
+        if let Some(all) = line.get("attachment") {
+            *tasks = rows(all.get("tasks")).into_iter().collect();
+            tasks.extend(rows(all.get("otherArmed")));
+        } else if let Some(result) = line.get("toolUseResult") {
+            if result.get("jobs").is_some() {
+                *tasks = rows(result.get("jobs")).into_iter().collect();
+            } else if let Some((id, task)) = Self::read(result) {
+                // CronDelete's gives the id alone.
+                if result.get("recurring").is_some() {
+                    tasks.insert(id, task);
+                } else {
+                    tasks.shift_remove(&id);
+                }
+            }
+        } else if let Some(id) = line.get("taskId").and_then(Json::as_str) {
+            // It ran.
+            if tasks.get(id).is_some_and(|task| task.once) {
+                tasks.shift_remove(id);
+            }
+        }
     }
 }
 

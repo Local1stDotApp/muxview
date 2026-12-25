@@ -28,6 +28,16 @@ impl TerminalRuntime {
         }
     }
 
+    /// Whether a `get` reply names what its agent is blocked at: Claude Code
+    /// tells either of a permission or a question (`"kind":"permission"`), and
+    /// of any other dialog or panel only that one is open.
+    pub fn names_question(self, output: &str) -> bool {
+        match self {
+            TerminalRuntime::Core => HerdrCore::names_question(output),
+            TerminalRuntime::Rex => Rex::names_question(output),
+        }
+    }
+
     pub fn terminal_state(self, output: &str) -> Option<HerdrCoreTerminalState> {
         match self {
             TerminalRuntime::Core => HerdrCore::terminal_state(output),
@@ -61,6 +71,15 @@ impl TerminalRuntime {
         match self {
             TerminalRuntime::Core => HerdrCore::read(address, lines),
             TerminalRuntime::Rex => Rex::read(address, lines),
+        }
+    }
+
+    /// The screen, printed as plain text.
+    pub fn read_plain(self, address: &str) -> String {
+        match self {
+            TerminalRuntime::Core => HerdrCore::read(address, None),
+            // Rex prints a screen with its styling, and history without it.
+            TerminalRuntime::Rex => Rex::read(address, Some(0)),
         }
     }
 

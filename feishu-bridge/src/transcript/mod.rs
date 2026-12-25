@@ -35,6 +35,7 @@ pub static READER: LazyLock<u64> = LazyLock::new(|| {
         include_str!("../../../spec/transcripts/rules.json"),
         include_str!("../../../spec/transcripts/cases.json"),
         include_str!("../../../core/src/transcript/session_transcript.rs"),
+        include_str!("../../../core/src/transcript/claude_pick.rs"),
         include_str!("../../../core/src/transcript/claude_transcript_rules.rs"),
         include_str!("mod.rs"),
         include_str!("scanner.rs"),

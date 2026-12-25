@@ -320,6 +320,7 @@ mod tests {
             default_dir: None,
             model: None,
             effort: None,
+            ultracode: false,
         };
         let handler = Arc::new(Recorder::default());
         let client = tokio::spawn(run(Arc::new(Api::new(&config).unwrap()), handler.clone()));

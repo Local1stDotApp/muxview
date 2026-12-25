@@ -152,11 +152,10 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
         activity.isHidden = true
         backgroundWork.isHidden = true
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _: UITraitCollection) in
-            self.rendered.removeAll()
-            self.heights.removeAll()
-            self.table.reloadData()
-            // The activity row's height follows the text size.
-            self.updateActivityRow()
+            // The next layout renders everything again, as for another width:
+            // the views in the table hear of the new size only after this one.
+            self.renderedWidth = 0
+            self.setNeedsLayout()
         }
     }
 
@@ -480,10 +479,10 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
     }
 
     /// Shows what the agent runs in the background, under the activity line.
-    func setBackground(_ lines: [String]?) {
-        guard backgroundWork.lines != lines else { return }
-        backgroundWork.lines = lines
-        backgroundWork.isHidden = lines == nil
+    func setBackground(_ rows: [TranscriptBackgroundView.Row]?) {
+        guard backgroundWork.rows != rows else { return }
+        backgroundWork.rows = rows
+        backgroundWork.isHidden = rows?.isEmpty ?? true
         updateActivityRow()
     }
 
@@ -542,6 +541,10 @@ final class TranscriptView: UIView, UITableViewDataSource, UITableViewDelegate {
             table.reloadData()
             table.layoutIfNeeded()
         }
+        // The end first: the activity row's labels take a new text size only
+        // once they are on screen again, and its height follows theirs.
+        keepAtEnd()
+        backgroundWork.textSizeChanged()
         updateActivityRow()
     }
 
@@ -1946,28 +1949,58 @@ final class TranscriptActivityView: UIView {
 }
 
 /// What the agent still runs in the background, under the conversation, as
-/// Claude Code lists it under its footer: a heading, then a line each.
+/// Claude Code lists it under its footer: a heading, then a row each.
 final class TranscriptBackgroundView: UIView {
-    var lines: [String]? {
+    enum Row: Equatable {
+        /// An agent, or the shell commands: words alone.
+        case text(String)
+        /// A workflow: its words, and under them a bar for how far it has got.
+        case workflow(AgentConversation.BackgroundWorkflow)
+
+        /// For a screen reader, which sees neither the bar's colour nor the
+        /// mark that say how a workflow ended.
+        fileprivate var spoken: String {
+            switch self {
+            case .text(let words): return words
+            case .workflow(let workflow):
+                let name = switch workflow.state {
+                case .running: workflow.name
+                case .completed: workflow.name + ", " + MuxviewL10n.string("agent_finished")
+                case .failed: workflow.name + ", " + MuxviewL10n.string("agent_background_trouble")
+                }
+                return workflow.stats.isEmpty ? name : name + " · " + workflow.stats
+            }
+        }
+    }
+
+    var rows: [Row]? {
         didSet {
-            guard lines != oldValue else { return }
+            guard rows != oldValue else { return }
             render()
         }
     }
 
-    private let label = UILabel()
+    private let heading = UILabel()
+    /// The heading, then the rows' views.
+    private let list = UIStackView()
+    private var rowViews: [TranscriptBackgroundRow] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        label.numberOfLines = 0
-        label.adjustsFontForContentSizeCategory = true
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
+        heading.text = MuxviewL10n.string("agent_background")
+        heading.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
+        heading.adjustsFontForContentSizeCategory = true
+        heading.textColor = .secondaryLabel
+        heading.numberOfLines = 0
+        list.axis = .vertical
+        list.addArrangedSubview(heading)
+        list.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(list)
         NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: topAnchor, constant: 6),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: TranscriptCell.sideMargin),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -TranscriptCell.sideMargin),
+            list.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+            list.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+            list.leadingAnchor.constraint(equalTo: leadingAnchor, constant: TranscriptCell.sideMargin),
+            list.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -TranscriptCell.sideMargin),
         ])
         // An element once it shows something (see render()).
         isAccessibilityElement = false
@@ -1978,26 +2011,149 @@ final class TranscriptBackgroundView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    /// The rows change every couple of seconds while time ticks, so a view
+    /// that shows the same thing goes on showing it: a bar moves on from
+    /// where it stood, and nothing is drawn from the start again.
     private func render() {
-        isAccessibilityElement = !(lines?.isEmpty ?? true)
-        guard let lines, !lines.isEmpty else {
-            label.attributedText = nil
-            accessibilityLabel = nil
-            return
+        let rows = rows ?? []
+        var old = rowViews
+        rowViews = rows.map { row in
+            guard let same = old.firstIndex(where: { $0.goesOn(as: row) }) else { return TranscriptBackgroundRow(row) }
+            let view = old.remove(at: same)
+            view.show(row)
+            return view
         }
-        let heading = MuxviewL10n.string("agent_background")
-        let out = NSMutableAttributedString(string: heading, attributes: [
-            .font: UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold)),
-            .foregroundColor: UIColor.secondaryLabel,
-        ])
-        for line in lines {
-            out.append(NSAttributedString(string: "\n" + line, attributes: [
-                .font: UIFont.preferredFont(forTextStyle: .footnote),
-                .foregroundColor: UIColor.secondaryLabel,
-            ]))
+        old.forEach { $0.removeFromSuperview() }
+        for (index, view) in rowViews.enumerated() {
+            let place = index + 1 // The heading comes first.
+            guard list.arrangedSubviews.count <= place || list.arrangedSubviews[place] !== view else { continue }
+            list.insertArrangedSubview(view, at: place)
+        }
+        isAccessibilityElement = !rows.isEmpty
+        accessibilityLabel = rows.isEmpty ? nil : ([heading.text ?? ""] + rows.map(\.spoken)).joined(separator: ", ")
+    }
+
+    /// The words follow the text size by themselves; the mark drawn among a
+    /// workflow's doesn't.
+    func textSizeChanged() {
+        rowViews.forEach { $0.showWords() }
+    }
+}
+
+/// One row of what runs in the background: words, and a workflow's bar.
+private final class TranscriptBackgroundRow: UIView {
+    /// The bar's length on a wide screen: enough to read off, without a line
+    /// right across a tablet.
+    private static let barWidth: CGFloat = 280
+
+    private var row: TranscriptBackgroundView.Row
+    private let label = UILabel()
+    private let bar: UIProgressView?
+
+    init(_ row: TranscriptBackgroundView.Row) {
+        self.row = row
+        if case .workflow = row { bar = UIProgressView(progressViewStyle: .default) } else { bar = nil }
+        super.init(frame: .zero)
+        label.numberOfLines = 0
+        label.adjustsFontForContentSizeCategory = true
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        var constraints = [
+            label.leadingAnchor.constraint(equalTo: leadingAnchor),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ]
+        if let bar {
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(bar)
+            let wide = bar.trailingAnchor.constraint(equalTo: trailingAnchor)
+            wide.priority = .defaultHigh
+            constraints += [
+                label.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+                bar.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 5),
+                bar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
+                bar.leadingAnchor.constraint(equalTo: leadingAnchor),
+                bar.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+                bar.widthAnchor.constraint(lessThanOrEqualToConstant: Self.barWidth),
+                wide,
+            ]
+        } else {
+            constraints += [
+                label.topAnchor.constraint(equalTo: topAnchor),
+                label.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ]
+        }
+        NSLayoutConstraint.activate(constraints)
+        showWords()
+        showProgress(animated: false)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// Whether `next` can be this row a moment later: words, or the workflow
+    /// of that name. One that ended doesn't run again: that is another run of
+    /// it, whose bar starts afresh.
+    func goesOn(as next: TranscriptBackgroundView.Row) -> Bool {
+        switch (row, next) {
+        case (.text, .text): return true
+        case (.workflow(let now), .workflow(let next)):
+            return now.name == next.name && (now.state == .running || now.state == next.state)
+        default: return false
+        }
+    }
+
+    func show(_ next: TranscriptBackgroundView.Row) {
+        guard next != row else { return }
+        row = next
+        showWords()
+        showProgress(animated: window != nil)
+    }
+
+    func showWords() {
+        let font = UIFont.preferredFont(forTextStyle: .footnote)
+        let words: String
+        var mark: UIImage?
+        switch row {
+        case .text(let text): words = text
+        case .workflow(let workflow):
+            words = [workflow.name, workflow.stats].filter { !$0.isEmpty }.joined(separator: " · ")
+            let symbol: String? = switch workflow.state {
+            case .running: nil
+            case .completed: "checkmark.circle.fill"
+            case .failed: "exclamationmark.circle.fill"
+            }
+            mark = symbol.flatMap(UIImage.init(systemName:))?.withTintColor(Self.tint(workflow.state), renderingMode: .alwaysOriginal)
+        }
+        let style: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.secondaryLabel]
+        let out = NSMutableAttributedString(string: words, attributes: style)
+        if let mark {
+            // The colour alone doesn't tell everyone how it ended. The mark
+            // keeps within the line, font and all, so a row that ends grows
+            // no taller, and the space doesn't break: it stays with the last
+            // word.
+            let attachment = NSTextAttachment(image: mark)
+            let side = font.pointSize.rounded()
+            attachment.bounds = CGRect(x: 0, y: (font.capHeight - side) / 2, width: side, height: side)
+            let end = NSMutableAttributedString(string: "\u{00A0}")
+            end.append(NSAttributedString(attachment: attachment))
+            end.addAttributes(style, range: NSRange(location: 0, length: end.length))
+            out.append(end)
         }
         label.attributedText = out
-        accessibilityLabel = ([heading] + lines).joined(separator: ", ")
+    }
+
+    private func showProgress(animated: Bool) {
+        guard let bar, case .workflow(let workflow) = row else { return }
+        bar.progressTintColor = Self.tint(workflow.state)
+        bar.setProgress(Float(workflow.percent) / 100, animated: animated)
+    }
+
+    private static func tint(_ state: AgentConversation.BackgroundWorkflow.State) -> UIColor {
+        switch state {
+        case .running: VisualTokens.accent
+        case .completed: .systemGreen
+        case .failed: .systemRed
+        }
     }
 }
 #endif

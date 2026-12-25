@@ -5,7 +5,9 @@
 "agent_approvals" = "Approvazioni";
 "agent_back" = "Indietro";
 "agent_background" = "In background";
+"agent_background_more_agents" = "Altri agenti: %d";
 "agent_background_shells" = "Comandi shell: %d";
+"agent_background_trouble" = "Interrotto, o una parte non è andata a buon fine";
 "agent_bypass_needs_start" = "Claude Code attiva Ignora i permessi solo all’avvio, e {app} non sa quale conversazione è in questo riquadro. Riavvialo dal suo terminale.";
 "agent_bypass_restart_body" = "Claude Code attiva Ignora i permessi solo all’avvio. {app} chiude Claude Code in questo riquadro su %1$@ e lo riavvia su questa conversazione:\n\n%2$@\n\nLa conversazione continua.";
 "agent_bypass_restart_title" = "Riavviare con Ignora i permessi?";
@@ -201,8 +203,9 @@
 "agent_stop" = "Interrompi";
 "agent_subagent_description_footer" = "Dice a %@ quando affidare il lavoro a questo subagente.";
 "agent_subagents" = "Subagenti";
+"agent_switch_after_answer" = "Dopo aver risposto a Claude Code";
+"agent_switch_blocked" = "Claude Code ti sta chiedendo qualcosa. Prima rispondi, poi riprova.";
 "agent_switch_box_not_empty" = "La casella di input di Claude Code contiene del testo, quindi non è cambiato nulla. Svuotala nel terminale e riprova.";
-"agent_switch_idle_only" = "Quando Claude Code è in attesa";
 "agent_switch_no_choice" = "Il menu di Claude Code non ha “%@”, quindi non è cambiato nulla.";
 "agent_switch_no_menu" = "Claude Code non ha mostrato il suo menu, quindi non è cambiato nulla. Riprova, oppure cambialo nel suo terminale.";
 "agent_switch_saves_continue" = "Continua";
@@ -218,6 +221,7 @@
 "agent_terminal_attach_hint" = "Carica sul server e inserisce il percorso";
 "agent_terminal_attach_paste" = "Incolla dagli appunti";
 "agent_terminal_attach_photos" = "Libreria foto";
+"agent_terminal_blank" = "Il terminale è vuoto.";
 "agent_terminal_paste_busy" = "Stai già incollando un file.";
 "agent_terminal_paste_failed" = "Impossibile incollare quel file.";
 "agent_terminal_paste_not_connected" = "Connettiti prima, poi incolla i file.";
@@ -230,6 +234,8 @@
 "agent_transcript_earlier_failed" = "Impossibile caricare i messaggi precedenti. Tocca per riprovare.";
 "agent_transcript_loading_earlier" = "Caricamento dei messaggi precedenti…";
 "agent_transcript_you" = "Tu";
+"agent_ultracode" = "Ultracode";
+"agent_ultracode_detail" = "Pianifica un workflow dinamico per ogni attività importante. Usa più token.";
 "agent_unset_detail" = "%@ usa la propria impostazione predefinita.";
 "agent_untitled" = "Sessione senza titolo";
 "agent_use_recycle_bin" = "Usa il cestino";

@@ -238,7 +238,10 @@ export function ContinueButton({ c }: { c: ConversationController }) {
 
 /** What the agent asks, Herdr's word when it can't be asked, and where Continue reopens the session. */
 export function LivePanel({ c, live }: { c: ConversationController; live: Live | null }) {
+  // The question before a switch made here shows in a dialog of its own.
+  const switching = useSyncExternalStore(c.switcher.subscribe, c.switcher.state).dialog?.kind === "question";
   if (!live) return null;
+  const dialog = switching ? null : live.dialog;
   const running = c.running();
   const notes: string[] = [];
   if (live.herdr === "unreachable" && live.error) notes.push(live.error);
@@ -251,10 +254,10 @@ export function LivePanel({ c, live }: { c: ConversationController; live: Live |
     const summary = startSummary(savedOptions(c.hostId, c.kind), c.kind);
     if (summary) continueNotes.push(summary);
   }
-  if (!live.dialog && notes.length === 0 && continueNotes.length === 0) return null;
+  if (!dialog && notes.length === 0 && continueNotes.length === 0) return null;
   return (
     <div className="live-panel">
-      {live.dialog ? <DialogCard c={c} dialog={live.dialog} /> : null}
+      {dialog ? <DialogCard c={c} dialog={dialog} /> : null}
       {notes.length > 0 || continueNotes.length > 0 ? (
         <div className="live-notes">
           {notes.map((note, index) => (

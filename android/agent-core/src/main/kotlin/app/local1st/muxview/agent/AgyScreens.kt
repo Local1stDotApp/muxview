@@ -10,7 +10,7 @@ import app.local1st.muxview.ffi.screensStatusLines
  */
 object AgentScreens {
     /** What the agent shows around its box besides what was typed. */
-    fun statusLines(kind: AgentKind, screen: String): List<String>? = screensStatusLines(kind.toFfi(), screen)
+    fun statusLines(kind: AgentKind, screen: String): List<String> = screensStatusLines(kind.toFfi(), screen)
 
     /**
      * The keys a dialog's buttons send, labels first: its numbered choices,

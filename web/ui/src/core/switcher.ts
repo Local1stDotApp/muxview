@@ -1,10 +1,10 @@
-// Switching a running session's permissions, model and effort from the page,
-// with the agent's own keys and pickers, as the apps do. The menu under More
-// offers what the agent can switch: Claude Code's modes, models and efforts;
-// Codex's presets, its own /model picker and Plan mode; Grok Build's and the
-// Antigravity CLI's modes and their own /model and /effort pickers, whose
-// steps show in the agent's words. Before Continue, the same menu sets what
-// the agent starts with.
+// Switching a running session's permissions, model, effort and Ultracode from
+// the page, with the agent's own keys and pickers, as the apps do. The menu
+// under More offers what the agent can switch: Claude Code's modes, models,
+// efforts and Ultracode; Codex's presets, its own /model picker and Plan mode;
+// Grok Build's and the Antigravity CLI's modes and their own /model and
+// /effort pickers, whose steps show in the agent's words. Before Continue, the
+// same menu sets what the agent starts with.
 //
 // This is the logic; the page draws the menu and the dialogs from its state.
 
@@ -24,6 +24,8 @@ interface Outcome {
   closed?: boolean;
   /** What Claude Code's picker said the model runs at. */
   effort?: string | null;
+  /** What Ultracode was switched to. */
+  ultracode?: boolean;
   question?: Question;
   step?: PickerStep;
   bypass?: Bypass;
@@ -113,7 +115,9 @@ export function createSwitcher(page: SwitchPage): Switcher {
 
   // Grok Build and the Antigravity CLI: the files the person agreed the agent saves in.
   const savesAgreed = new Set<string>();
-  let choices: { modes?: string[]; models?: string[]; efforts?: string[] } = {};
+  let choices: { modes?: string[]; models?: string[]; efforts?: string[]; ultracode?: boolean } = {};
+  /** Why the choices could not be read. */
+  let choicesProblem: string | null = null;
   let startChoices: StartChoices | null = null;
   let switching = false;
   let picking = false;
@@ -135,7 +139,7 @@ export function createSwitcher(page: SwitchPage): Switcher {
   function subtitle(): string | null {
     const runs = page.runs();
     if (!runs) return null;
-    const parts = [runs.model, runs.effort ? t("agent_effort_value", effortTitle(runs.effort)) : null];
+    const parts = [runs.model, runs.effort ? t("agent_effort_value", effortTitle(runs.effort)) : null, runs.ultracode ? t("agent_ultracode") : null];
     // Codex shows Plan mode before its permissions.
     if (runs.plan) parts.push(t("agent_mode_plan"));
     if (runs.mode) parts.push(modeTitle(runs.mode));
@@ -167,7 +171,9 @@ export function createSwitcher(page: SwitchPage): Switcher {
         case "menu_missing": return t("agent_switch_no_menu");
         case "choice_missing": return t("agent_switch_no_choice", choice ?? "");
         case "restart_failed": return t("agent_restart_failed");
-        case "agent_blocked": return t("agent_switch_when_idle");
+        case "agent_blocked": return t("agent_switch_blocked");
+        // Only a restart needs it at rest, with nothing in the background.
+        case "agent_busy": return t("agent_switch_when_idle");
         case "input_not_empty": return t("agent_switch_box_not_empty");
       }
     }
@@ -214,13 +220,13 @@ export function createSwitcher(page: SwitchPage): Switcher {
   }
 
   /** Switches `what` to `value`; `title` names it if the agent's menu doesn't have it. */
-  async function switchTo(what: "mode" | "model" | "effort" | "plan", value: string, title: string): Promise<void> {
+  async function switchTo(what: "mode" | "model" | "effort" | "ultracode" | "plan", value: string, title: string): Promise<void> {
     await run(() => api<Outcome>("POST", `${page.base}/switch`, { what, value, stream: page.stream() }), title, follow);
   }
 
   /** Goes on from a switch: Claude Code's question, or a picker's next step. What it set comes with the session's next look. */
   function follow(outcome: Outcome): void {
-    if (outcome.question) askQuestion(outcome.question, outcome.effort ?? null);
+    if (outcome.question) askQuestion(outcome.question, { effort: outcome.effort ?? null, ultracode: outcome.ultracode });
     else if (outcome.step) showStep(outcome.step);
     else if (outcome.bypass) offerRestart(outcome.bypass);
   }
@@ -258,10 +264,11 @@ export function createSwitcher(page: SwitchPage): Switcher {
 
   /**
    * Claude Code's own question before a switch ("Switch model?"), with its own
-   * answers in its order; the first goes ahead, at [effort]. Claude Code waits
-   * on it, so it must be answered, and the page's messages wait too.
+   * answers in its order; the first goes ahead, and the session then runs at
+   * [picked]. Claude Code waits on it, so it must be answered, and the page's
+   * messages wait too.
    */
-  function askQuestion(question: Question, effort: string | null): void {
+  function askQuestion(question: Question, picked: Pick<Outcome, "effort" | "ultracode">): void {
     setPicking(true);
     showDialog({
       kind: "question",
@@ -270,13 +277,13 @@ export function createSwitcher(page: SwitchPage): Switcher {
         const choice = question.choices[index];
         if (!choice) return;
         showDialog(null);
-        void answer(choice.key, index === 0 ? effort : null);
+        void answer(choice.key, index === 0 ? picked : { effort: null });
       },
     });
   }
 
-  async function answer(key: string, effort: string | null): Promise<void> {
-    const call = run(() => api("POST", `${page.base}/answer`, { key, effort }), null);
+  async function answer(key: string, picked: Pick<Outcome, "effort" | "ultracode">): Promise<void> {
+    const call = run(() => api("POST", `${page.base}/answer`, { key, ...picked }), null);
     setPicking(false);
     await call;
   }
@@ -347,12 +354,13 @@ export function createSwitcher(page: SwitchPage): Switcher {
 
   /** What can be switched; asking also has the server look at the agent's screen, where the desk may have switched it. */
   async function loadChoices(): Promise<void> {
+    choicesProblem = null;
     try {
       choices = (await api<{ choices: typeof choices }>("GET", `${page.base}/settings`)).choices;
-      publish();
-    } catch {
-      // The menu shows what the session runs, without its choices.
+    } catch (error) {
+      choicesProblem = failure(error, null);
     }
+    publish();
   }
 
   async function loadStartChoices(): Promise<void> {
@@ -397,10 +405,11 @@ export function createSwitcher(page: SwitchPage): Switcher {
       const effortNow = runs?.effort ? effortTitle(runs.effort) : null;
       const now = [runs?.model, effortNow].filter(Boolean).join(" · ");
       if (kind === "claude") {
+        const effortAndUltracode = [effortNow, runs?.ultracode ? t("agent_ultracode") : null].filter(Boolean).join(" · ");
         list.push(
           { title: t("agent_permissions"), value: modeNow, more: true, stays: true, act: () => go(() => liveChoices("mode")) },
           { title: t("agent_model"), value: runs?.model, more: true, stays: true, act: () => go(() => liveChoices("model")) },
-          { title: t("agent_effort"), value: effortNow, more: true, stays: true, act: () => go(() => liveChoices("effort")) },
+          { title: t("agent_effort"), value: effortAndUltracode || null, more: true, stays: true, act: () => go(() => liveChoices("effort")) },
         );
       } else if (kind === "codex") {
         const plan = Boolean(runs?.plan);
@@ -424,6 +433,21 @@ export function createSwitcher(page: SwitchPage): Switcher {
       list.push({ title: t("agent_permissions"), value: modeTitle(kept.mode), more: true, stays: true, act: () => go(() => startChoicesPage("mode")) });
       if (models.length > 0) list.push({ title: t("agent_model"), value: modelTitle(kept.model, kind, models), more: true, stays: true, act: () => go(() => startChoicesPage("model")) });
       list.push({ title: t("agent_effort"), value: effortTitle(kept.effort), more: true, stays: true, act: () => go(() => startChoicesPage("effort")) });
+      if (startChoices?.ultracode) {
+        const on = Boolean(kept.ultracode);
+        list.push({
+          title: t("agent_ultracode"),
+          detail: t("agent_ultracode_detail"),
+          checked: on,
+          // The menu stays, and shows the tap in the row's check.
+          stays: true,
+          act: () => {
+            saveOptions(page.hostId, kind, { ...kept, ultracode: !on });
+            publish();
+            page.changed();
+          },
+        });
+      }
     }
     if (settingsStart > 0 && list.length > settingsStart) list.splice(settingsStart, 0, "divider");
     return list;
@@ -435,12 +459,12 @@ export function createSwitcher(page: SwitchPage): Switcher {
     const idle = idleStatus(live);
     const blocked = blockedStatus(live);
     const runs = page.runs();
-    const list: MenuEntry[] = [back()];
+    const list: (MenuEntry | "divider")[] = [back()];
     if (kind === "claude") {
-      // The mode changes unless Claude Code waits at a question; the model and
-      // effort only while it waits for a message: their pickers open over its box.
-      const enabled = what === "mode" ? !blocked : idle;
-      const waiting = t("agent_switch_idle_only");
+      // Claude Code takes each of them while it works too, but not while it
+      // waits at a question, which is in its box's place.
+      const enabled = !blocked;
+      const waiting = t("agent_switch_after_answer");
       const values = what === "mode" ? choices.modes ?? [] : what === "model" ? choices.models ?? [] : choices.efforts ?? [];
       const current = what === "mode" ? runs?.mode : what === "model" ? runs?.alias : runs?.effort;
       for (const value of values) {
@@ -451,6 +475,18 @@ export function createSwitcher(page: SwitchPage): Switcher {
           checked: value === current,
           disabled: !enabled,
           act: () => void switchTo(what, value, title),
+        });
+      }
+      if (what === "effort" && choices.ultracode) {
+        // No level: it goes with any of them, so it is set apart.
+        const on = Boolean(runs?.ultracode);
+        const title = t("agent_ultracode");
+        list.push("divider", {
+          title,
+          detail: enabled ? t("agent_ultracode_detail") : waiting,
+          checked: on,
+          disabled: !enabled,
+          act: () => void switchTo("ultracode", on ? "off" : "on", title),
         });
       }
     } else if (kind === "codex") {
@@ -480,6 +516,8 @@ export function createSwitcher(page: SwitchPage): Switcher {
         });
       }
     }
+    // Before the first answer, and where none came.
+    if (list.length === 1) list.push({ title: choicesProblem ?? t("agent_loading"), disabled: true, act: () => {} });
     return list;
   }
 

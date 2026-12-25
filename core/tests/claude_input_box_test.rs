@@ -148,6 +148,13 @@ fn clearing_keys_cover_every_line() {
         ],
         ClaudeInputBox::new("a\nb\nc", 3).clearing_keys()
     );
+    // The desk left the cursor on the first line.
+    let again = ClaudeInputBox::new("a\nb\nc", 3).clearing_keys_again();
+    assert_eq!(
+        ClaudeInputBox::new("a\nb\nc", 3).clearing_keys(),
+        again[..8]
+    );
+    assert_eq!(vec!["ctrl+k"; 6], again[8..]);
 }
 
 #[test]
@@ -205,4 +212,170 @@ fn a_message_ending_on_a_mention_gets_a_space() {
     );
     assert_eq!("@/tmp/a.png ", ClaudeInputBox::submittable("@/tmp/a.png "));
     assert_eq!("", ClaudeInputBox::submittable(""));
+}
+
+/// Claude Code 2.1.358 writes into the box's edges: `edge` as it draws one,
+/// in the edge's grey.
+fn edge(words: &str) -> String {
+    format!("{ESC}[0m{ESC}[38;2;136;136;136m{words}{ESC}[0m\r")
+}
+
+fn labelled(label: &str) -> String {
+    format!("{} {label} ─", "─".repeat(77 - label.chars().count()))
+}
+
+#[test]
+fn a_box_with_words_in_its_edges_is_a_box() {
+    let tops = [
+        labelled("ultracode"),
+        labelled("red-kite"),
+        labelled("@code-review"),
+        // The history opened with Up, and a name as long as the screen.
+        format!("─── History 10/10 {}", "─".repeat(62)),
+        format!(" {}… ─", &"a-long-name-for-the-session".repeat(3)[..76]),
+    ];
+    for top in &tops {
+        let mut lines = vec!["● Done.\r".to_string(), "\r".to_string(), edge(top)];
+        lines.push("❯\u{A0}Water the beans\r".to_string());
+        lines.push("  and the peas\r".to_string());
+        lines.push(rule());
+        lines.extend(footer());
+        let parsed = ClaudeInputBox::parse(&lines.join("\n"));
+        assert_eq!(
+            Some("Water the beans\nand the peas"),
+            parsed.as_ref().map(|it| it.text.as_str()),
+            "{top}"
+        );
+    }
+}
+
+/// The box shows a few lines of a long message, and its edges count the rest.
+/// Read as no box, the next message was typed behind it, and both went.
+#[test]
+fn a_long_message_is_in_the_box_with_its_lines_out_of_sight() {
+    let scrolled = |top: &str, first: &str, bottom: &str| {
+        let shown = [
+            "● Done.\r".to_string(),
+            edge(top),
+            format!("{first}Water the beans\r"),
+            "  and the peas\r".to_string(),
+            edge(bottom),
+            footer().join("\n"),
+        ];
+        ClaudeInputBox::parse(&shown.join("\n")).unwrap()
+    };
+    let bare = "─".repeat(80);
+    let named = format!("─── ↑ 12 more {} red-kite ─", "─".repeat(55));
+    let more = format!("─── ↓ 10 more {}", "─".repeat(66));
+    let end = scrolled(&named, "  ", &bare);
+    assert_eq!("↑ 12 more\nWater the beans\nand the peas", end.text);
+    assert_eq!(14, end.lines);
+    assert_eq!(vec!["ctrl+e", "ctrl+u"], end.clearing_keys()[..2]);
+    assert_eq!(1 + 14 * 2 + 1, end.clearing_keys().len());
+    // What was sent and came back with a stop is known by the part in sight.
+    let sent = "Sand the shed door first. Then water the beans and the peas";
+    assert!(end.shows(&sent.replace("water", "Water")));
+    assert!(!end.shows("Water the beans and the tulips"));
+    assert!(end.has_stand_ins());
+
+    let start = scrolled(&bare, "❯\u{A0}", &more);
+    assert_eq!("Water the beans\nand the peas\n↓ 10 more", start.text);
+    assert_eq!(12, start.lines);
+    assert!(start.shows("Water the beans and the peas, then sand the door"));
+    assert!(!start.shows("Sand the door"));
+
+    let middle = scrolled(&named, "  ", &more);
+    assert_eq!(24, middle.lines);
+    assert!(!middle.is_empty());
+}
+
+/// `!` at the start of the box makes what follows a shell command, which runs
+/// without a question.
+#[test]
+fn a_box_left_for_a_shell_command_is_not_empty() {
+    let left = ClaudeInputBox::parse(&screen(&["!\u{A0}\r"])).unwrap();
+    assert_eq!(("!", 1), (left.text.as_str(), left.lines));
+    // The key that joins a line to the one above leaves the shell mode.
+    assert!(left.clearing_keys().contains(&"backspace".to_string()));
+    let typed = ClaudeInputBox::parse(&screen(&["!\u{A0}ls -la\r"])).unwrap();
+    assert_eq!("!ls -la", typed.text);
+}
+
+#[test]
+fn a_named_box_with_only_a_suggestion_is_empty() {
+    let lines = [
+        edge(&labelled("red-kite")),
+        format!("❯\u{A0}{ESC}[7mn{ESC}[0m{ESC}[2mow water the beans{ESC}[0m\r"),
+        rule(),
+        footer().join("\n"),
+    ];
+    let parsed = ClaudeInputBox::parse(&lines.join("\n"));
+    assert_eq!(Some(true), parsed.map(|it| it.is_empty()));
+}
+
+/// A status line may draw rules of its own under the box, and an answer a
+/// table over it.
+#[test]
+fn the_box_is_the_lowest_pair_of_edges_with_a_prompt_between() {
+    let lines = [
+        "  ─────────────────────────────────── ─".to_string(),
+        edge(&"─".repeat(80)),
+        "  the answer's own rules\r".to_string(),
+        edge(&"─".repeat(80)),
+        edge(&labelled("ultracode")),
+        "❯\u{A0}Water the beans\r".to_string(),
+        rule(),
+        "  Opus 5.6\r".to_string(),
+        edge(&"─".repeat(80)),
+        "  ~/garden\r".to_string(),
+        edge(&"─".repeat(80)),
+        "  ⏵⏵ auto mode on".to_string(),
+    ];
+    let plain: Vec<String> = lines
+        .iter()
+        .map(|line| ClaudeInputBox::plain_text(line).trim_end().to_string())
+        .collect();
+    let edges = ClaudeBoxEdges::find(&plain);
+    assert_eq!(Some(ClaudeBoxEdges { top: 4, bottom: 6 }), edges);
+    assert_eq!(Some("ultracode"), ClaudeBoxEdges::label(&plain[4]));
+    assert_eq!(None, ClaudeBoxEdges::label(&plain[6]));
+    assert_eq!(
+        Some("Water the beans"),
+        ClaudeInputBox::parse(&lines.join("\n"))
+            .as_ref()
+            .map(|it| it.text.as_str())
+    );
+    // The label beside what is out of sight, and one that fills the edge.
+    let scrolled = format!("─── ↑ 5 more {} red-kite ─", "─".repeat(56));
+    assert_eq!(Some("red-kite"), ClaudeBoxEdges::label(&scrolled));
+    assert_eq!(None, ClaudeBoxEdges::label("─── ↑ 5 more ─────────────"));
+    assert_eq!(
+        Some("a-name-as-long-as-the-scr…"),
+        ClaudeBoxEdges::label(" a-name-as-long-as-the-scr… ─")
+    );
+}
+
+/// The box of a session with a name leaves its top edge under a dialog.
+#[test]
+fn a_dialog_over_a_named_box_is_not_a_box() {
+    let dialog = [
+        rule(),
+        " Bash command\r".to_string(),
+        "\r".to_string(),
+        "   rm -rf build\r".to_string(),
+        "\r".to_string(),
+        " Do you want to proceed?\r".to_string(),
+        " ❯ 1. Yes\r".to_string(),
+        "   2. No\r".to_string(),
+        "\r".to_string(),
+        " Esc to cancel\r".to_string(),
+        edge(&labelled("red-kite")),
+    ]
+    .join("\n");
+    assert_eq!(None, ClaudeInputBox::parse(&dialog));
+    let shown = AgentScreenText::dialog(&ClaudeInputBox::plain_text(&dialog), 40);
+    assert!(shown.ends_with(" Esc to cancel"), "{shown}");
+    let layout = AgentDialogLayout::claude(&ClaudeInputBox::plain_text(&dialog)).unwrap();
+    assert_eq!(2, layout.choices.len());
+    assert_eq!(Some("Esc to cancel"), layout.footer.as_deref());
 }

@@ -3,15 +3,15 @@ import MuxviewCore
 import UIKit
 
 /// Starts an agent in a new Herdr pane: what to do, in which folder (one it
-/// has worked in, or any other on the server), and for Claude Code with
-/// which permission mode, model and effort.
+/// has worked in, or any other on the server), with which permission mode,
+/// model and effort, and for Claude Code whether Ultracode is on.
 @MainActor
 final class AgentNewSessionViewController: UITableViewController, UITextViewDelegate {
     /// The agent as started, the message it was started with, and when
     /// Start was tapped (a Codex begins its thread after that).
     var onStarted: ((HerdrAgent, String?, Date) -> Void)?
 
-    private enum Row { case project, permissions, model, effort }
+    private enum Row { case project, permissions, model, effort, ultracode }
 
     private let context: AgentContext
     /// Folders the agent has worked in, newest first, as the list knows them
@@ -43,8 +43,9 @@ final class AgentNewSessionViewController: UITableViewController, UITextViewDele
     private var rows: [Row] {
         guard AgentStartOptions.applies(to: context.kind) else { return [.project] }
         // Codex's and Grok Build's models come from the list each keeps; without one, its settings decide.
-        return AgentStartOptions.models(for: context.kind, codex: context.codexModels).isEmpty
+        let picked: [Row] = AgentStartOptions.models(for: context.kind, codex: context.codexModels).isEmpty
             ? [.project, .permissions, .effort] : [.project, .permissions, .model, .effort]
+        return context.kind == .claude ? picked + [.ultracode] : picked
     }
 
     @available(*, unavailable)
@@ -190,6 +191,9 @@ final class AgentNewSessionViewController: UITableViewController, UITextViewDele
                 self?.change { $0.effort = level }
             }
             id = "agent-new-effort"
+        case .ultracode:
+            showUltracode(in: cell)
+            return cell
         }
         content.text = label
         cell.contentConfiguration = content
@@ -207,12 +211,38 @@ final class AgentNewSessionViewController: UITableViewController, UITextViewDele
         return cell
     }
 
+    /// Claude Code's Ultracode: on or off, beside the effort it leaves as it is.
+    private func showUltracode(in cell: UITableViewCell) {
+        cell.selectionStyle = .none
+        var content = UIListContentConfiguration.subtitleCell()
+        content.text = MuxviewL10n.string("agent_ultracode")
+        content.secondaryText = MuxviewL10n.string("agent_ultracode_detail")
+        content.secondaryTextProperties.color = VisualTokens.metaLabel
+        cell.contentConfiguration = content
+        cell.accessibilityIdentifier = "agent-new-ultracode"
+        let toggle = UISwitch()
+        toggle.isOn = options.known(for: context.kind).ultracode
+        toggle.accessibilityLabel = content.text
+        toggle.accessibilityHint = content.secondaryText
+        toggle.accessibilityIdentifier = "agent-new-ultracode-switch"
+        toggle.addAction(UIAction { [weak self] action in
+            guard let toggle = action.sender as? UISwitch else { return }
+            // The switch shows it already; drawn again it would stop halfway.
+            self?.keep { $0.ultracode = toggle.isOn }
+        }, for: .valueChanged)
+        cell.accessoryView = toggle
+    }
+
     /// Sets an option, keeps it for the server, and shows it.
     private func change(_ edit: (inout AgentStartOptions) -> Void) {
+        keep(edit)
+        tableView.reloadSections(IndexSet(integer: 1), with: .none)
+    }
+
+    private func keep(_ edit: (inout AgentStartOptions) -> Void) {
         edit(&options)
         context.startOptions = options
         options = context.startOptions
-        tableView.reloadSections(IndexSet(integer: 1), with: .none)
     }
 
     private func projectMenu() -> UIMenu {
@@ -325,8 +355,9 @@ final class AgentNewSessionViewController: UITableViewController, UITextViewDele
     }
 }
 
-/// The pickers for how XFiles starts Claude Code: its permission mode, model
-/// and effort, each with "Not set" first, which adds nothing.
+/// The pickers for how XFiles starts an agent: its permission mode, model
+/// and effort, each with "Not set" first, which adds nothing, and Claude
+/// Code's Ultracode, on or off.
 @MainActor
 enum AgentStartMenus {
     /// "Claude Code uses its own default." under Not set.
@@ -351,7 +382,7 @@ enum AgentStartMenus {
             ) { _ in pick(mode) }
         })
         if image != nil { menu.subtitle = AgentSettingsCopy.modeTitle(current) }
-        return menu
+        return menu.showingDetailsWhole()
     }
 
     /// Given on the command line, the model holds for that session only.
@@ -399,6 +430,31 @@ enum AgentStartMenus {
         })
         if image != nil { menu.subtitle = AgentSettingsCopy.effortTitle(current) }
         return menu
+    }
+
+    /// Checked while Claude Code starts with Ultracode on; a tap turns it over.
+    static func ultracode(_ options: AgentStartOptions, pick: @escaping (Bool) -> Void) -> UIAction {
+        let on = options.known(for: .claude).ultracode
+        return UIAction(
+            title: MuxviewL10n.string("agent_ultracode"),
+            subtitle: MuxviewL10n.string("agent_ultracode_detail"),
+            image: UIImage(systemName: "flowchart"),
+            state: on ? .on : .off
+        ) { _ in pick(!on) }
+    }
+}
+
+extension UIMenu {
+    /// This menu with the words under its rows whole. A menu cuts them after
+    /// three lines, which in the longer languages left out that Ultracode
+    /// uses more tokens and that Bypass is only for a server to restore.
+    func showingDetailsWhole() -> UIMenu {
+        if #available(iOS 17.4, *) {
+            let preferences = UIMenuDisplayPreferences()
+            preferences.maximumNumberOfTitleLines = 30
+            displayPreferences = preferences
+        }
+        return self
     }
 }
 #endif

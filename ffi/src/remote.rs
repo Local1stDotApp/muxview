@@ -12,8 +12,9 @@ use muxview_core::{
     AgentDialogLayoutPart, AgentError, AgentFolder, AgentHost, AgentHostFiles, AgentLiveChoice,
     AgentLiveMatch, AgentLiveMatchRow, AgentLiveOutcome, AgentLiveState, AgentLiveStep,
     AgentLiveSummary, AgentRemote, AgentRestingScreen, AgentServer, AgentSession, AgentSessionScan,
-    AgentStartOptions, ClaudeInputBox, ClaudeScreensBackgroundAgent, ClaudeScreensQuestion,
-    ClaudeScreensQuestionChoice, ClaudeSwitchOutcome, CodexModelCatalog, CodexPickStep,
+    AgentStartOptions, ClaudeInputBox, ClaudeScreensBackgroundAgent,
+    ClaudeScreensBackgroundWorkflow, ClaudeScreensQuestion, ClaudeScreensQuestionChoice,
+    ClaudeScreensWorkflowState, ClaudeSwitchOutcome, CodexModelCatalog, CodexPickStep,
     CodexScreensPicker, CodexScreensPickerRow, HerdrAgent, HerdrAgentStatus,
 };
 
@@ -208,7 +209,22 @@ pub enum ClaudeSwitchOutcome {
 pub struct ClaudeScreensBackgroundAgent {
     pub name: String,
     pub activity: String,
-    pub elapsed: Option<String>,
+    pub stats: String,
+}
+
+#[uniffi::remote(Record)]
+pub struct ClaudeScreensBackgroundWorkflow {
+    pub name: String,
+    pub state: ClaudeScreensWorkflowState,
+    pub percent: i32,
+    pub stats: String,
+}
+
+#[uniffi::remote(Enum)]
+pub enum ClaudeScreensWorkflowState {
+    Running,
+    Completed,
+    Failed,
 }
 
 #[uniffi::remote(Record)]
@@ -676,6 +692,10 @@ impl FfiAgentRemote {
         level: String,
     ) -> FfiResult<ClaudeSwitchOutcome> {
         Ok(self.remote.switch_effort(&agent, &level)?)
+    }
+
+    pub fn switch_ultracode(&self, agent: HerdrAgent, on: bool) -> FfiResult<ClaudeSwitchOutcome> {
+        Ok(self.remote.switch_ultracode(&agent, on)?)
     }
 
     /// The resting screens of `agents`, by pane id.

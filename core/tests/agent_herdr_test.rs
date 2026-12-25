@@ -2,8 +2,13 @@
 //! from Herdr 0.9.5 running Claude Code 2.1.322 (2026-11-12).
 
 mod rex_lines;
+mod temp_dir;
+
+use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
 
 use muxview_core::prelude::*;
+use temp_dir::TempDir;
 
 const LIST_WITH_HOOK: &str = r#"{"id":"cli:agent:list","result":{"agents":[{"agent":"claude","agent_session":{"agent":"claude","kind":"id","source":"herdr:claude","value":"f52dbfce-0ad1-4d3e-8917-3f2ca95a152c"},"agent_status":"blocked","cwd":"/home/dev/code/xfiles","focused":true,"foreground_cwd":"/home/dev/code/xfiles","interactive_ready":true,"name":"cc2","pane_id":"w1:p1","revision":8,"state_change_seq":8,"tab_id":"w1:t1","terminal_id":"term_660109987c5811","terminal_title":"✳ Hello.txt file creation","terminal_title_stripped":"Hello.txt file creation","workspace_id":"w1"},{"agent":"claude","agent_status":"working","cwd":"/home/dev/notes","focused":false,"pane_id":"w1:p2","revision":2,"tab_id":"w1:t2","terminal_id":"term_2","terminal_title_stripped":"Claude Code","workspace_id":"w1"}],"type":"agent_list"}}"#;
 
@@ -49,6 +54,7 @@ fn start_options(
         mode: mode.map(str::to_string),
         effort: effort.map(str::to_string),
         model: model.map(str::to_string),
+        ultracode: false,
     }
 }
 
@@ -169,6 +175,34 @@ fn error_reply_throws_its_code() {
         "agent cc2 is blocked and requires interactive input",
         blocked_error.message
     );
+}
+
+/// Code with the word "error" in it, on the screen of an agent at work, was
+/// taken for Herdr's own error: the title's menu showed nothing, and no
+/// dialog could be read.
+#[test]
+fn a_screen_that_shows_an_error_is_still_a_screen() {
+    let screen = "● Read(api/replies.json)\n  {\"error\": \"no such garden\"}\n  {\"error\":{\"code\":\"x\"}}\n\n❯ \n  ? for shortcuts\n";
+    assert_eq!(Ok(screen.to_string()), HerdrReply::screen(screen.into()));
+    let top = "{\n  \"error\": \"no such garden\"\n}\n\n❯ \n";
+    assert_eq!(Ok(top.to_string()), HerdrReply::screen(top.into()));
+    assert_eq!(Ok(top.to_string()), HerdrCore::screen(top));
+    // Codex's last line is its footer, whatever it says.
+    let last = "› Ask Codex\n\n  gpt-5.6 high · \"error\"";
+    assert_eq!(Ok(last.to_string()), HerdrReply::screen(last.into()));
+
+    let gone = r#"{"error":{"code":"agent_not_found","message":"agent target w9:p9 not found"},"id":"cli:agent:read"}"#;
+    for failed in [
+        format!("{gone}\n"),
+        format!("Welcome to studio\n\n{gone}\n"),
+    ] {
+        let error = herdr_error(HerdrReply::screen(failed));
+        assert_eq!("agent_not_found", error.code);
+        assert_eq!("agent target w9:p9 not found", error.message);
+    }
+    let missing = herdr_error(HerdrReply::screen("xf-no-herdr\n".into()));
+    assert_eq!(HerdrError::NO_REPLY, missing.code);
+    assert!(HerdrCore::screen(r#"{"error":{"kind":"not_found","message":"no t9"}}"#).is_err());
 }
 
 #[test]
@@ -295,6 +329,81 @@ fn commands_are_the_same_text_as_on_ios() {
     );
 }
 
+/// With the pane scrolled back at the desk, `visible` is the history: the box,
+/// the footer and any menu are out of it.
+#[test]
+fn a_pane_scrolled_back_at_the_desk_is_read_at_its_bottom() {
+    let home = TempDir::new("muxview-herdr");
+    let bin = home.path().join("bin");
+    std::fs::create_dir_all(&bin).expect("a folder for herdr");
+    let herdr = bin.join("herdr");
+    std::fs::write(
+        &herdr,
+        "#!/bin/sh\ncase \"$*\" in *\"pane get w1:p1\"*) cat \"$HOME/pane\";; *) echo \"$@\";; esac\n",
+    )
+    .expect("herdr");
+    std::fs::set_permissions(&herdr, std::fs::Permissions::from_mode(0o755)).expect("its mode");
+    let mut agent = HerdrAgent::new("w1:p1");
+    agent.name = Some("xf-63c7b81c19ce".to_string());
+    agent.session = Some("work".to_string());
+    let screen = |shell: &str, pane: &str, command: &str| {
+        std::fs::write(home.path().join("pane"), pane).expect("the pane");
+        let output = Command::new("/bin/sh")
+            .args(["-c", command])
+            .env("HOME", home.path())
+            .env("SHELL", shell)
+            .output()
+            .expect("a shell");
+        String::from_utf8(output.stdout).expect("text")
+    };
+    let pane = |back: i32, first: bool| {
+        // Herdr writes the fields in any order.
+        let offset = format!(r#""offset_from_bottom":{back}"#);
+        let most = r#""max_offset_from_bottom":67"#;
+        let scroll = if first {
+            format!(r#"{offset},{most},"viewport_rows":40"#)
+        } else {
+            format!(r#""viewport_rows":40,{most},{offset}"#)
+        };
+        format!(
+            r#"{{"id":"cli:pane:get","result":{{"pane":{{"scroll":{{{scroll}}},"revision":2}}}}}}"#
+        )
+    };
+    let whole = HerdrCLI::new("work").read_screen(&agent, true);
+    let bottoms = HerdrCLI::screen_bottoms(std::slice::from_ref(&agent), 24, false);
+    let read = "--session work agent read xf-63c7b81c19ce --source";
+    let shells = ["/bin/sh", "/bin/bash", "/bin/dash", "/bin/zsh"];
+    for shell in shells
+        .into_iter()
+        .filter(|it| std::path::Path::new(it).exists())
+    {
+        for first in [true, false] {
+            assert_eq!(
+                format!("{read} visible --format ansi\n"),
+                screen(shell, &pane(0, first), &whole),
+                "{shell}"
+            );
+            assert_eq!(
+                format!("{read} recent --lines 40 --format ansi\n"),
+                screen(shell, &pane(30, first), &whole),
+                "{shell}"
+            );
+        }
+        // An older Herdr doesn't say.
+        let silent = r#"{"id":"cli:pane:get","result":{"pane":{"revision":2}}}"#;
+        assert_eq!(
+            format!("{read} visible --format ansi\n"),
+            screen(shell, silent, &whole),
+            "{shell}"
+        );
+        assert_eq!(
+            format!("xf-screen work/w1:p1\n{read} recent --lines 24\nxf-done\n"),
+            screen(shell, &pane(1, true), &bottoms),
+            "{shell}"
+        );
+    }
+}
+
 #[test]
 fn start_options_are_claude_codes_own_flags() {
     assert_eq!(
@@ -326,6 +435,27 @@ fn start_options_are_claude_codes_own_flags() {
         Vec::<String>::new(),
         start_options(Some("bypassPermissions"), None, None).arguments(AgentKind::Codex, None)
     );
+    // Ultracode goes with any effort: `--effort ultracode` would set it too.
+    let ultracode = |effort| AgentStartOptions {
+        ultracode: true,
+        ..start_options(None, effort, None)
+    };
+    let settings = r#"{"ultracode":true}"#;
+    assert_eq!(
+        strings(&["--effort", "high", "--settings", settings]),
+        ultracode(Some("high")).arguments(AgentKind::Claude, None)
+    );
+    assert!(!ultracode(None).is_empty(AgentKind::Claude));
+    let sid = "0b8f7f1e-5b1a-4a53-9f59-6a1f0d2c7e11";
+    assert_eq!(
+        strings(&["--settings", settings, "--resume", sid]),
+        HerdrCLI::agent_arguments(AgentKind::Claude, Some(sid), &ultracode(None), None),
+        "a session continued in a new process has it off"
+    );
+    for kind in [AgentKind::Codex, AgentKind::Grok, AgentKind::Agy] {
+        assert!(ultracode(None).is_empty(kind));
+        assert_eq!(Vec::<String>::new(), ultracode(None).arguments(kind, None));
+    }
     // A value a newer version stored is left out, not passed on.
     let newer = start_options(Some("dontAsk"), Some("ludicrous"), None);
     assert_eq!(

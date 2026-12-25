@@ -99,6 +99,7 @@ fn start_options_checked_against_the_list() {
         mode: Some(AgentStartOptions::CODEX_ASK.into()),
         effort: Some("ultra".into()),
         model: Some("gpt-5.6-terra".into()),
+        ultracode: false,
     };
     assert_eq!(picked.known(AgentKind::Codex, Some(&catalog)), picked);
     assert_eq!(
@@ -125,6 +126,7 @@ fn start_options_checked_against_the_list() {
             mode: Some(AgentStartOptions::CODEX_ASK.into()),
             effort: None,
             model: Some("gpt-6-luna".into()),
+            ultracode: false,
         }
     );
     // A model Codex no longer lists is dropped.

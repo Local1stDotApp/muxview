@@ -5,7 +5,9 @@
 "agent_approvals" = "Goedkeuringen";
 "agent_back" = "Terug";
 "agent_background" = "Op de achtergrond";
+"agent_background_more_agents" = "Meer agents: %d";
 "agent_background_shells" = "Shell-opdrachten: %d";
+"agent_background_trouble" = "Gestopt, of een onderdeel is mislukt";
 "agent_bypass_needs_start" = "Claude Code zet Machtigingen overslaan alleen bij het starten aan, en {app} weet niet welk gesprek in dit paneel loopt. Start het opnieuw vanuit de terminal.";
 "agent_bypass_restart_body" = "Claude Code zet Machtigingen overslaan alleen bij het starten aan. {app} sluit Claude Code in dit paneel op %1$@ af en start het opnieuw met dit gesprek:\n\n%2$@\n\nHet gesprek gaat gewoon door.";
 "agent_bypass_restart_title" = "Opnieuw starten met Machtigingen overslaan?";
@@ -201,8 +203,9 @@
 "agent_stop" = "Stop";
 "agent_subagent_description_footer" = "Geeft aan wanneer %@ werk aan deze subagent moet overdragen.";
 "agent_subagents" = "Subagents";
+"agent_switch_after_answer" = "Nadat je Claude Code hebt geantwoord";
+"agent_switch_blocked" = "Claude Code vraagt je iets. Beantwoord dat eerst en probeer het dan opnieuw.";
 "agent_switch_box_not_empty" = "Het invoervak van Claude Code bevat tekst, dus er is niets gewijzigd. Maak het leeg in de terminal en probeer het opnieuw.";
-"agent_switch_idle_only" = "Als Claude Code wacht";
 "agent_switch_no_choice" = "Het menu van Claude Code heeft geen ‘%@’, dus er is niets gewijzigd.";
 "agent_switch_no_menu" = "Claude Code toonde zijn menu niet, dus er is niets gewijzigd. Probeer het opnieuw of wijzig het in de terminal.";
 "agent_switch_saves_continue" = "Ga door";
@@ -218,6 +221,7 @@
 "agent_terminal_attach_hint" = "Uploadt naar de server en voegt het pad in";
 "agent_terminal_attach_paste" = "Plak van klembord";
 "agent_terminal_attach_photos" = "Fotobibliotheek";
+"agent_terminal_blank" = "De terminal is leeg.";
 "agent_terminal_paste_busy" = "Er wordt al een bestand geplakt.";
 "agent_terminal_paste_failed" = "Dat bestand kon niet worden geplakt.";
 "agent_terminal_paste_not_connected" = "Maak eerst verbinding en plak daarna bestanden.";
@@ -230,6 +234,8 @@
 "agent_transcript_earlier_failed" = "Eerdere berichten konden niet worden geladen. Tik om het opnieuw te proberen.";
 "agent_transcript_loading_earlier" = "Eerdere berichten laden…";
 "agent_transcript_you" = "Jij";
+"agent_ultracode" = "Ultracode";
+"agent_ultracode_detail" = "Plant voor elke grotere taak een dynamische workflow. Gebruikt meer tokens.";
 "agent_unset_detail" = "%@ gebruikt zijn eigen standaard.";
 "agent_untitled" = "Naamloze sessie";
 "agent_use_recycle_bin" = "Prullenbak gebruiken";

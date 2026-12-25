@@ -41,6 +41,12 @@ object ClaudeLiveSwitch {
 
     /** Claude Code did not exit for a restart; nothing was started. */
     val RESTART_FAILED: String get() = claudeSwitchCodes().restartFailed
+
+    /**
+     * Claude Code works, or waits for work in the background, so it was not
+     * restarted. (At a question a switch fails with [HerdrError.AGENT_BLOCKED].)
+     */
+    val AGENT_BUSY: String get() = claudeSwitchCodes().agentBusy
 }
 
 /**
@@ -61,6 +67,14 @@ fun AgentRemote.switchModel(agent: HerdrAgent, alias: String): ClaudeSwitchOutco
 /** Sets [level] (`low` … `max`) in Claude Code's `/effort` slider for this session only. */
 fun AgentRemote.switchEffort(agent: HerdrAgent, level: String): ClaudeSwitchOutcome =
     core { it.switchEffort(agent.toFfi(), level) }.toOutcome()
+
+/**
+ * Turns Ultracode on or off with the switch in Claude Code's `/effort`, for
+ * this session only; the effort stays as it was. Fails with
+ * [ClaudeLiveSwitch.CHOICE_MISSING] where Claude Code has no such switch.
+ */
+fun AgentRemote.switchUltracode(agent: HerdrAgent, on: Boolean): ClaudeSwitchOutcome =
+    core { it.switchUltracode(agent.toFfi(), on) }.toOutcome()
 
 /**
  * Answers the question a switch brought up, by the choice's digit. Claude

@@ -6,7 +6,9 @@
     <string name="agent_approvals">Approbations</string>
     <string name="agent_back">Retour</string>
     <string name="agent_background">En arrière-plan</string>
+    <string name="agent_background_more_agents">Autres agents : %d</string>
     <string name="agent_background_shells">Commandes shell : %d</string>
+    <string name="agent_background_trouble">Arrêté, ou une partie a échoué</string>
     <string name="agent_bypass_needs_start">Claude Code n’active « Ignorer les autorisations » qu’au démarrage, et {app} ne sait pas quelle conversation tourne dans ce volet. Relancez-le depuis son terminal.</string>
     <string name="agent_bypass_restart_body">Claude Code n’active « Ignorer les autorisations » qu’au démarrage. {app} quitte Claude Code dans ce volet sur %1$s et le relance sur cette conversation :\n\n%2$s\n\nLa conversation continue.</string>
     <string name="agent_bypass_restart_title">Redémarrer avec « Ignorer les autorisations » ?</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">Arrêter</string>
     <string name="agent_subagent_description_footer">Indique à %s quand confier du travail à ce sous-agent.</string>
     <string name="agent_subagents">Sous-agents</string>
+    <string name="agent_switch_after_answer">Après avoir répondu à Claude Code</string>
+    <string name="agent_switch_blocked">Claude Code vous pose une question. Répondez-y d’abord, puis réessayez.</string>
     <string name="agent_switch_box_not_empty">La zone de saisie de Claude Code contient du texte : rien n’a été modifié. Videz-la dans le terminal, puis réessayez.</string>
-    <string name="agent_switch_idle_only">Quand Claude Code attend</string>
     <string name="agent_switch_no_choice">Le menu de Claude Code ne propose pas « %s » : rien n’a été modifié.</string>
     <string name="agent_switch_no_menu">Claude Code n’a pas affiché son menu : rien n’a été modifié. Réessayez, ou changez-le dans son terminal.</string>
     <string name="agent_switch_saves_continue">Continuer</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">Envoie sur le serveur et insère le chemin</string>
     <string name="agent_terminal_attach_paste">Coller depuis le presse-papiers</string>
     <string name="agent_terminal_attach_photos">Photothèque</string>
+    <string name="agent_terminal_blank">Le terminal est vide.</string>
     <string name="agent_terminal_paste_busy">Un fichier est déjà en cours de collage.</string>
     <string name="agent_terminal_paste_failed">Impossible de coller ce fichier.</string>
     <string name="agent_terminal_paste_not_connected">Connectez-vous d’abord, puis collez des fichiers.</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">Impossible de charger les messages précédents. Touchez pour réessayer.</string>
     <string name="agent_transcript_loading_earlier">Chargement des messages précédents…</string>
     <string name="agent_transcript_you">Vous</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">Planifie un workflow dynamique pour chaque tâche d’envergure. Consomme plus de tokens.</string>
     <string name="agent_unset_detail">%s utilise son propre réglage par défaut.</string>
     <string name="agent_untitled">Session sans titre</string>
     <string name="agent_use_recycle_bin">Utiliser la corbeille</string>

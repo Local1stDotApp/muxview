@@ -731,6 +731,11 @@ public protocol FfiAgentConversationProtocol: AnyObject, Sendable {
     func picked(effort: String?) 
     
     /**
+     * The app turned Claude Code's Ultracode on or off.
+     */
+    func pickedUltracode(on: Bool) 
+    
+    /**
      * Reads what one of Codex's own slash commands printed, off its screen,
      * once it settles; blocks while it does. False when nothing came.
      */
@@ -996,6 +1001,18 @@ open func picked(effort: String?)  {try! rustCall() {
     uniffi_muxview_ffi_fn_method_ffiagentconversation_picked(
             self.uniffiCloneHandle(),
         FfiConverterOptionString.lower(effort),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The app turned Claude Code's Ultracode on or off.
+     */
+open func pickedUltracode(on: Bool)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_picked_ultracode(
+            self.uniffiCloneHandle(),
+        FfiConverterBool.lower(on),uniffiCallStatus
     )
 }
 }
@@ -1840,6 +1857,8 @@ public protocol FfiAgentRemoteProtocol: AnyObject, Sendable {
     
     func switchPermissionMode(agent: HerdrAgent, mode: String) throws  -> Bool
     
+    func switchUltracode(agent: HerdrAgent, on: Bool) throws  -> ClaudeSwitchOutcome
+    
     /**
      * `sessions` with the details of `wanted` read.
      */
@@ -2363,6 +2382,17 @@ open func switchPermissionMode(agent: HerdrAgent, mode: String)throws  -> Bool  
             self.uniffiCloneHandle(),
         FfiConverterTypeHerdrAgent_lower(agent),
         FfiConverterString.lower(mode),uniffiCallStatus
+    )
+})
+}
+    
+open func switchUltracode(agent: HerdrAgent, on: Bool)throws  -> ClaudeSwitchOutcome  {
+    return try  FfiConverterTypeClaudeSwitchOutcome_lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentremote_switch_ultracode(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeHerdrAgent_lower(agent),
+        FfiConverterBool.lower(on),uniffiCallStatus
     )
 })
 }
@@ -4074,15 +4104,17 @@ public struct AgentRuns: Equatable, Hashable {
     public let alias: String?
     public let effort: String?
     public let plan: Bool
+    public let ultracode: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(mode: String?, model: String?, alias: String?, effort: String?, plan: Bool) {
+    public init(mode: String?, model: String?, alias: String?, effort: String?, plan: Bool, ultracode: Bool) {
         self.mode = mode
         self.model = model
         self.alias = alias
         self.effort = effort
         self.plan = plan
+        self.ultracode = ultracode
     }
 
     
@@ -4105,7 +4137,8 @@ public struct FfiConverterTypeAgentRuns: FfiConverterRustBuffer {
                 model: FfiConverterOptionString.read(from: &buf), 
                 alias: FfiConverterOptionString.read(from: &buf), 
                 effort: FfiConverterOptionString.read(from: &buf), 
-                plan: FfiConverterBool.read(from: &buf)
+                plan: FfiConverterBool.read(from: &buf), 
+                ultracode: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -4115,6 +4148,7 @@ public struct FfiConverterTypeAgentRuns: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.alias, into: &buf)
         FfiConverterOptionString.write(value.effort, into: &buf)
         FfiConverterBool.write(value.plan, into: &buf)
+        FfiConverterBool.write(value.ultracode, into: &buf)
     }
 }
 
@@ -4200,13 +4234,15 @@ public struct AgentStartOptions: Equatable, Hashable {
     public let mode: String?
     public let effort: String?
     public let model: String?
+    public let ultracode: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(mode: String?, effort: String?, model: String?) {
+    public init(mode: String?, effort: String?, model: String?, ultracode: Bool) {
         self.mode = mode
         self.effort = effort
         self.model = model
+        self.ultracode = ultracode
     }
 
     
@@ -4227,7 +4263,8 @@ public struct FfiConverterTypeAgentStartOptions: FfiConverterRustBuffer {
             try AgentStartOptions(
                 mode: FfiConverterOptionString.read(from: &buf), 
                 effort: FfiConverterOptionString.read(from: &buf), 
-                model: FfiConverterOptionString.read(from: &buf)
+                model: FfiConverterOptionString.read(from: &buf), 
+                ultracode: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -4235,6 +4272,7 @@ public struct FfiConverterTypeAgentStartOptions: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.mode, into: &buf)
         FfiConverterOptionString.write(value.effort, into: &buf)
         FfiConverterOptionString.write(value.model, into: &buf)
+        FfiConverterBool.write(value.ultracode, into: &buf)
     }
 }
 
@@ -4393,14 +4431,14 @@ public func FfiConverterTypeClaudeScreensActivity_lift(_ buf: RustBuffer) throws
 public struct ClaudeScreensBackgroundAgent: Equatable, Hashable {
     public let name: String
     public let activity: String
-    public let elapsed: String?
+    public let stats: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(name: String, activity: String, elapsed: String?) {
+    public init(name: String, activity: String, stats: String) {
         self.name = name
         self.activity = activity
-        self.elapsed = elapsed
+        self.stats = stats
     }
 
     
@@ -4421,14 +4459,14 @@ public struct FfiConverterTypeClaudeScreensBackgroundAgent: FfiConverterRustBuff
             try ClaudeScreensBackgroundAgent(
                 name: FfiConverterString.read(from: &buf), 
                 activity: FfiConverterString.read(from: &buf), 
-                elapsed: FfiConverterOptionString.read(from: &buf)
+                stats: FfiConverterString.read(from: &buf)
         )
     }
 
     public static func write(_ value: ClaudeScreensBackgroundAgent, into buf: inout [UInt8]) {
         FfiConverterString.write(value.name, into: &buf)
         FfiConverterString.write(value.activity, into: &buf)
-        FfiConverterOptionString.write(value.elapsed, into: &buf)
+        FfiConverterString.write(value.stats, into: &buf)
     }
 }
 
@@ -4445,6 +4483,68 @@ public func FfiConverterTypeClaudeScreensBackgroundAgent_lift(_ buf: RustBuffer)
 #endif
 @Sendable public func FfiConverterTypeClaudeScreensBackgroundAgent_lower(_ value: ClaudeScreensBackgroundAgent) -> RustBuffer {
     return FfiConverterTypeClaudeScreensBackgroundAgent.lower(value)
+}
+
+
+public struct ClaudeScreensBackgroundWorkflow: Equatable, Hashable {
+    public let name: String
+    public let state: ClaudeScreensWorkflowState
+    public let percent: Int32
+    public let stats: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, state: ClaudeScreensWorkflowState, percent: Int32, stats: String) {
+        self.name = name
+        self.state = state
+        self.percent = percent
+        self.stats = stats
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ClaudeScreensBackgroundWorkflow: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeClaudeScreensBackgroundWorkflow: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ClaudeScreensBackgroundWorkflow {
+        return
+            try ClaudeScreensBackgroundWorkflow(
+                name: FfiConverterString.read(from: &buf), 
+                state: FfiConverterTypeClaudeScreensWorkflowState.read(from: &buf), 
+                percent: FfiConverterInt32.read(from: &buf), 
+                stats: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ClaudeScreensBackgroundWorkflow, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterTypeClaudeScreensWorkflowState.write(value.state, into: &buf)
+        FfiConverterInt32.write(value.percent, into: &buf)
+        FfiConverterString.write(value.stats, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeClaudeScreensBackgroundWorkflow_lift(_ buf: RustBuffer) throws -> ClaudeScreensBackgroundWorkflow {
+    return try FfiConverterTypeClaudeScreensBackgroundWorkflow.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeClaudeScreensBackgroundWorkflow_lower(_ value: ClaudeScreensBackgroundWorkflow) -> RustBuffer {
+    return FfiConverterTypeClaudeScreensBackgroundWorkflow.lower(value)
 }
 
 
@@ -5452,13 +5552,15 @@ public struct FfiClaudeSwitchCodes: Equatable, Hashable {
     public let menuMissing: String
     public let choiceMissing: String
     public let restartFailed: String
+    public let agentBusy: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(menuMissing: String, choiceMissing: String, restartFailed: String) {
+    public init(menuMissing: String, choiceMissing: String, restartFailed: String, agentBusy: String) {
         self.menuMissing = menuMissing
         self.choiceMissing = choiceMissing
         self.restartFailed = restartFailed
+        self.agentBusy = agentBusy
     }
 
     
@@ -5479,7 +5581,8 @@ public struct FfiConverterTypeFfiClaudeSwitchCodes: FfiConverterRustBuffer {
             try FfiClaudeSwitchCodes(
                 menuMissing: FfiConverterString.read(from: &buf), 
                 choiceMissing: FfiConverterString.read(from: &buf), 
-                restartFailed: FfiConverterString.read(from: &buf)
+                restartFailed: FfiConverterString.read(from: &buf), 
+                agentBusy: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -5487,6 +5590,7 @@ public struct FfiConverterTypeFfiClaudeSwitchCodes: FfiConverterRustBuffer {
         FfiConverterString.write(value.menuMissing, into: &buf)
         FfiConverterString.write(value.choiceMissing, into: &buf)
         FfiConverterString.write(value.restartFailed, into: &buf)
+        FfiConverterString.write(value.agentBusy, into: &buf)
     }
 }
 
@@ -8663,6 +8767,79 @@ public func FfiConverterTypeAgentOutboxState_lift(_ buf: RustBuffer) throws -> A
 
 
 
+public enum ClaudeScreensWorkflowState: Equatable, Hashable {
+    
+    case running
+    case completed
+    case failed
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension ClaudeScreensWorkflowState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeClaudeScreensWorkflowState: FfiConverterRustBuffer {
+    typealias SwiftType = ClaudeScreensWorkflowState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ClaudeScreensWorkflowState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .running
+        
+        case 2: return .completed
+        
+        case 3: return .failed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: ClaudeScreensWorkflowState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .running:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .completed:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .failed:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeClaudeScreensWorkflowState_lift(_ buf: RustBuffer) throws -> ClaudeScreensWorkflowState {
+    return try FfiConverterTypeClaudeScreensWorkflowState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeClaudeScreensWorkflowState_lower(_ value: ClaudeScreensWorkflowState) -> RustBuffer {
+    return FfiConverterTypeClaudeScreensWorkflowState.lower(value)
+}
+
+
+
+
 public enum ClaudeSwitchOutcome: Equatable, Hashable {
     
     case done(effort: String?
@@ -8890,7 +9067,7 @@ public func FfiConverterTypeFfiAgentKind_lift(_ buf: RustBuffer) throws -> FfiAg
 
 public enum FfiConversationBackground: Equatable, Hashable {
     
-    case claude(agents: [ClaudeScreensBackgroundAgent], shells: Int32, titles: [String]
+    case claude(agents: [ClaudeScreensBackgroundAgent], moreAgents: Int32, workflows: [ClaudeScreensBackgroundWorkflow], shells: Int32, titles: [String]
     )
     case codex(shells: Int32, commands: [String]?
     )
@@ -8915,7 +9092,7 @@ public struct FfiConverterTypeFfiConversationBackground: FfiConverterRustBuffer 
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .claude(agents: try FfiConverterSequenceTypeClaudeScreensBackgroundAgent.read(from: &buf), shells: try FfiConverterInt32.read(from: &buf), titles: try FfiConverterSequenceString.read(from: &buf)
+        case 1: return .claude(agents: try FfiConverterSequenceTypeClaudeScreensBackgroundAgent.read(from: &buf), moreAgents: try FfiConverterInt32.read(from: &buf), workflows: try FfiConverterSequenceTypeClaudeScreensBackgroundWorkflow.read(from: &buf), shells: try FfiConverterInt32.read(from: &buf), titles: try FfiConverterSequenceString.read(from: &buf)
         )
         
         case 2: return .codex(shells: try FfiConverterInt32.read(from: &buf), commands: try FfiConverterOptionSequenceString.read(from: &buf)
@@ -8929,9 +9106,11 @@ public struct FfiConverterTypeFfiConversationBackground: FfiConverterRustBuffer 
         switch value {
         
         
-        case let .claude(agents,shells,titles):
+        case let .claude(agents,moreAgents,workflows,shells,titles):
             writeInt(&buf, Int32(1))
             FfiConverterSequenceTypeClaudeScreensBackgroundAgent.write(agents, into: &buf)
+            FfiConverterInt32.write(moreAgents, into: &buf)
+            FfiConverterSequenceTypeClaudeScreensBackgroundWorkflow.write(workflows, into: &buf)
             FfiConverterInt32.write(shells, into: &buf)
             FfiConverterSequenceString.write(titles, into: &buf)
             
@@ -10992,6 +11171,31 @@ fileprivate struct FfiConverterSequenceTypeClaudeScreensBackgroundAgent: FfiConv
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeClaudeScreensBackgroundWorkflow: FfiConverterRustBuffer {
+    typealias SwiftType = [ClaudeScreensBackgroundWorkflow]
+
+    public static func write(_ value: [ClaudeScreensBackgroundWorkflow], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeClaudeScreensBackgroundWorkflow.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ClaudeScreensBackgroundWorkflow] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ClaudeScreensBackgroundWorkflow]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeClaudeScreensBackgroundWorkflow.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeClaudeScreensQuestionChoice: FfiConverterRustBuffer {
     typealias SwiftType = [ClaudeScreensQuestionChoice]
 
@@ -12149,11 +12353,11 @@ public func screensKeysPressed(key: String, kind: FfiAgentKind, dialog: String) 
 })
 }
 /**
- * The lines under `kind`'s box (mode, model, context); null when the
- * screen shows none.
+ * The lines around `kind`'s box (mode, model, context), or the terminal's
+ * last ones while it shows none; empty only when the terminal is.
  */
-public func screensStatusLines(kind: FfiAgentKind, screen: String) -> [String]?  {
-    return try!  FfiConverterOptionSequenceString.lift(try! rustCall() {
+public func screensStatusLines(kind: FfiAgentKind, screen: String) -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_muxview_ffi_fn_func_screens_status_lines(
         FfiConverterTypeFfiAgentKind_lower(kind),
@@ -12969,7 +13173,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_screens_keys_pressed() != 8800) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_muxview_ffi_checksum_func_screens_status_lines() != 64549) {
+    if (uniffi_muxview_ffi_checksum_func_screens_status_lines() != 5965) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_func_session_search_batches() != 51570) {
@@ -13191,6 +13395,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_picked() != 36814) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_picked_ultracode() != 26327) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_command_output() != 9360) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13363,6 +13570,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_switch_permission_mode() != 40110) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentremote_switch_ultracode() != 24400) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentremote_with_details() != 29380) {

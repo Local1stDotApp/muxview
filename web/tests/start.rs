@@ -46,6 +46,15 @@ fn claude_code_offers_its_modes_models_and_efforts() {
         AgentStartOptions::EFFORTS,
         strings(efforts.get("").unwrap())
     );
+    assert_eq!(Some(true), choices.get("ultracode").unwrap().as_bool());
+}
+
+#[test]
+fn only_claude_code_starts_with_ultracode() {
+    for kind in [AgentKind::Codex, AgentKind::Grok, AgentKind::Agy] {
+        let choices = start_choices(kind, None);
+        assert_eq!(Some(false), choices.get("ultracode").unwrap().as_bool());
+    }
 }
 
 #[test]

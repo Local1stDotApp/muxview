@@ -5,6 +5,8 @@
 
 import { api, ApiError, path } from "../../core/api";
 import type { Head, Item, Live, OutboxEntry, Runs, TranscriptEvent } from "../../core/api";
+import { backgroundRows } from "../../core/background";
+import type { BackgroundRow } from "../../core/background";
 import type { Completer } from "../../core/completer";
 import { copyText } from "../../core/copy";
 import { draft, moveDraft, readDrafts, setDraft } from "../../core/drafts";
@@ -90,6 +92,8 @@ export class ConversationController {
   streamId: string | null = null;
   hostName: string;
   live: Live | null = null;
+  /** What the agent still runs in the background, as rows. */
+  background: BackgroundRow[] = [];
   runs: Runs | null = null;
   /** The session has no log yet (a terminal started before its first message). */
   noLog = false;
@@ -492,6 +496,7 @@ export class ConversationController {
 
   private applyLive(next: Live): void {
     this.live = next;
+    this.background = backgroundRows(next.background ?? null, this.kind, this.background);
     describeOpen(this.openKey, { state: this.running() ? stateOf(next.dialog ? "blocked" : next.status) : null });
     if (this.answering && this.answered !== null && next.dialog?.text !== this.answered) this.answerSettled();
     this.workingAt = performance.now();

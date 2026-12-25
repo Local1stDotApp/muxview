@@ -303,13 +303,13 @@ impl AgentScreens {
     }
 
     /// What an agent shows in its empty box: Claude Code's suggestion
-    /// (`Try "how does <filepath> work?"`), Codex's "Ask Codex to do
-    /// anything", the Antigravity CLI's mode ("Auto mode: … (shift+tab to
-    /// cycle)"). Grok Build shows none.
+    /// (`Try "how does <filepath> work?"`), its note on queued messages or whom
+    /// a message goes to, Codex's "Ask Codex to do anything", the Antigravity
+    /// CLI's mode ("Auto mode: … (shift+tab to cycle)"). Grok Build shows none.
     pub fn is_hint(kind: AgentKind, text: &str) -> bool {
         let shown = text.trim();
         match kind {
-            AgentKind::Claude => shown.starts_with("Try \"") && shown.ends_with('"'),
+            AgentKind::Claude => ClaudeInputBox::is_hint(shown),
             AgentKind::Codex => shown == "Ask Codex to do anything",
             AgentKind::Agy => shown.ends_with("(shift+tab to cycle)") && shown.contains(" mode"),
             AgentKind::Grok => false,
@@ -326,14 +326,21 @@ impl AgentScreens {
         }
     }
 
-    /// What the agent shows around its box besides what was typed.
-    pub fn status_lines(kind: AgentKind, screen: &str) -> Option<Vec<String>> {
-        match kind {
+    /// What the agent shows around its box besides what was typed. While it
+    /// shows no box (a dialog or a menu is up, it is starting) or nothing
+    /// around it, the terminal's last lines, so a client asked for them always
+    /// has something to show. Empty only when the terminal is.
+    pub fn status_lines(kind: AgentKind, screen: &str) -> Vec<String> {
+        let around = match kind {
             AgentKind::Claude => ClaudeScreens::status_lines(screen),
             AgentKind::Codex => CodexScreens::status_lines(screen),
             AgentKind::Grok => GrokScreens::status_lines(screen),
             AgentKind::Agy => AgyScreens::status_lines(screen),
-        }
+        };
+        around.filter(|lines| !lines.is_empty()).unwrap_or_else(|| {
+            let last = Self::dialog(kind, screen);
+            last.trim_end().lines().map(str::to_string).collect()
+        })
     }
 
     /// The dialog a blocked agent waits at, as its terminal draws it.
@@ -356,13 +363,17 @@ impl AgentScreens {
 
     /// A dialog the agent shows while Herdr reads it as idle: Codex's pickers
     /// and questions, Grok's trust question, what Claude Code asks before its
-    /// box first shows. A message typed then would answer it. None when none
+    /// box first shows, or before a switch during a turn. A message typed then
+    /// would answer it. None when none
     /// is up, and for agents whose every dialog Herdr reads as blocked.
     pub fn idle_dialog(kind: AgentKind, screen: &str) -> Option<String> {
         match kind {
             AgentKind::Codex => CodexScreens::dialog(screen),
             AgentKind::Grok => GrokScreens::dialog(screen),
-            AgentKind::Claude => ClaudeScreens::start_question(screen),
+            AgentKind::Claude => ClaudeScreens::start_question(screen).or_else(|| {
+                let asks = ClaudeScreens::front(screen) == Some(ClaudeScreensFront::Asks);
+                asks.then(|| AgentScreenText::dialog(screen, 40))
+            }),
             AgentKind::Agy => None,
         }
     }
@@ -389,6 +400,11 @@ impl AgentScreens {
             .into_iter()
             .map(|key| (key.clone(), key))
             .collect();
+        // Claude Code's detailed transcript, over a dialog: it takes only the
+        // way out of it.
+        if kind == AgentKind::Claude && dialog.trim_start().starts_with("dialog waiting · ") {
+            return vec![pair("esc", "esc")];
+        }
         if kind == AgentKind::Grok {
             if dialog.contains("Tab:") {
                 keys.push(pair("tab", "tab"));

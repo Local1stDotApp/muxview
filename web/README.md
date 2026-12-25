@@ -36,8 +36,9 @@ CLIs you use at your desk.
   the screen without the colours that mark them). Clicking a running
   session's title opens a panel with what the terminal shows around the
   agent's input box, such as Claude Code's status line and mode or Codex's
-  footer, as in the apps; while the panel is open, the page refreshes it
-  every 2 seconds.
+  footer, as in the apps, or with the terminal's last lines while a dialog
+  or a menu is in the box's place. While the panel is open, the page
+  refreshes it every 2 seconds, and says why if it can't read the terminal.
 - Shows the terminal's screen in place of the conversation while the page
   can't tell which log a running session writes to, as the apps do; a
   Codex session started from the page, for one, shows its screen until its
@@ -51,10 +52,14 @@ CLIs you use at your desk.
   offered the hook in its first minute, while the page waits for its log to
   appear.
 - Lists what the agent is still running in the background, under the
-  conversation, as the apps do: the agents and the count of shell commands
-  Claude Code shows under its footer, with each command's description from
-  its log, and Codex's background terminals (only a count until you send
-  `/ps` from the page to name them).
+  conversation, as the apps do: the agents, dynamic workflows and count of
+  shell commands Claude Code shows under its footer, with each command's
+  description from its log, and Codex's background terminals (only a count
+  until you send `/ps` from the page to name them). An agent shows what it
+  is doing, its time and its tokens. A workflow shows a progress bar, how
+  many of its agents are done, its time and its tokens; the bar turns green
+  with a check mark once it has finished, or red with an exclamation mark if
+  it failed, was stopped, or something in it failed.
 - Shows what Codex's own slash commands print when you send one from the
   page, such as `/status` or `/ps`. Codex prints the output only on its
   screen and never writes it to its log, so the page reads it there and
@@ -102,9 +107,11 @@ CLIs you use at your desk.
 - Starts a new session in a new Herdr tab. Pick a folder the agent has
   worked in, the home folder, or any folder on the host via "Other
   folder…" (where you can also make a new folder), plus the permissions,
-  model and effort options available for that agent. The browser remembers
-  your picks for each host and agent, and "Continue this session" uses
-  them too. Any starting message is sent once the agent is at its prompt.
+  model and effort options available for that agent. For Claude Code there
+  is also Ultracode, which has it plan a dynamic workflow for each
+  substantive task. The browser remembers your picks for each host and
+  agent, and "Continue this session" uses them too. Any starting message is
+  sent once the agent is at its prompt.
   Because Codex is not given a session id when it starts, the page follows
   the new terminal until Codex's log file appears, then switches to that
   session.
@@ -122,18 +129,21 @@ CLIs you use at your desk.
   menu (⋯) with the agent's own keys and pickers, as you would at the desk:
   Shift+Tab, `/model` and `/effort` in Claude Code, Grok Build and the
   Antigravity CLI; `/permissions`, `/model` and Shift+Tab for Plan mode in
-  Codex. The pickers of Codex, Grok Build and the Antigravity CLI show one
-  step at a time, in the agent's own words. In Claude Code and Codex, the
-  page keeps each switch to that session. Grok Build saves every switch to
-  `~/.grok/config.toml`, and the Antigravity CLI saves the model and effort
-  to `~/.gemini/antigravity-cli/settings.json`, so the page asks before the
-  first such switch in a conversation and names the file. A question the
-  agent asks during a switch, such as Claude Code's "Switch model?", shows
-  with the agent's own answers. When Shift+Tab can't reach Bypass
-  permissions in Claude Code, the page offers to restart Claude Code in that
-  mode, and shows the host and the exact command first. For a session that
-  is not running, the same menu sets the options "Continue this session"
-  uses.
+  Codex. Claude Code's Ultracode is a switch of its own under the effort
+  levels. Claude Code takes these switches while it works too, but not while
+  it is asking you something. The pickers of Codex, Grok Build and the
+  Antigravity CLI show one step at a time, in the agent's own words. In
+  Claude Code and Codex, the page keeps each switch to that session. Grok
+  Build saves every switch to `~/.grok/config.toml`, and the Antigravity CLI
+  saves the model and effort to `~/.gemini/antigravity-cli/settings.json`,
+  so the page asks before the first such switch in a conversation and names
+  the file. A question the agent asks during a switch, such as Claude Code's
+  "Switch model?", shows with the agent's own answers. When Shift+Tab can't
+  reach Bypass permissions in Claude Code, the page offers to restart Claude
+  Code in that mode, and shows the host and the exact command first; for
+  that, Claude Code must be at its prompt, with nothing running in the
+  background. For a session that is not running, the same menu sets the
+  options "Continue this session" uses.
 - Keeps the sessions you open open, so you can move between a few without
   going back to the list. Each shows where you left it, with its unsent
   message. From the second one on, a phone shows dots under the title, one
@@ -420,17 +430,17 @@ open session. It changes as the page needs; it is not a stable interface yet.
 | `GET /api/hosts/{host}/agents` | The agents' folders on a host, and whether Herdr runs there. |
 | `GET …/agents/{kind}/sessions`, `POST …/sessions/details` | Sessions and whether a new one can start; titles for more sessions. |
 | `GET …/agents/{kind}/projects`, `GET …/agents/{kind}/project?key=` | The folders the sessions ran in, the one with the newest session first, each with its session count; one folder with its sessions. |
-| `GET …/agents/{kind}/new`, `POST …/agents/{kind}/start` | Options for a new session (folders, permissions, models, effort levels; `?project=` adds a folder that is not among the newest 30); starting one, in any folder of the host given by its full path. In the paths below, a session the page has no id for yet is written as `agent:<agent id>`. |
+| `GET …/agents/{kind}/new`, `POST …/agents/{kind}/start` | Options for a new session (folders, permissions, models, effort levels, and whether Ultracode is an option; `?project=` adds a folder that is not among the newest 30); starting one, in any folder of the host given by its full path. In the paths below, a session the page has no id for yet is written as `agent:<agent id>`. |
 | `GET …/agents/{kind}/folders?path=`, `POST …/agents/{kind}/folders` | The folders in `path` on the host, or in the home folder if no path is given; making the folder `name` in `parent`. |
 | `GET …/agents/{kind}/search?q=` | A search of the sessions' logs: one JSON line per batch (`hits`, each a session id and the words around the match, plus `searched` and `total`), then `done` or `error`. Closing the request stops it. |
-| `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state, including what runs in the background), `runs` (the mode, model and effort the session runs, and the file the agent saves a switch in, where it saves one), `session` (the session id of a terminal started from the page, once it is known), `moved` (the new conversation started by `/new` or a similar command sent from the page), `earlier` (whether a read further back found anything, or why it failed), `takeBack` (the message the agent put back in its input box after a Stop), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
+| `GET …/sessions/{id}/events` | Server-sent events: `transcript` (rows from a given position onward, plus pending messages), `live` (the terminal's state, including what runs in the background), `runs` (the mode, model and effort the session runs, whether Ultracode is on, and the file the agent saves a switch in, where it saves one), `session` (the session id of a terminal started from the page, once it is known), `moved` (the new conversation started by `/new` or a similar command sent from the page), `earlier` (whether a read further back found anything, or why it failed), `takeBack` (the message the agent put back in its input box after a Stop), `missing`, `problem`. A browser that reconnects within five minutes resumes the same stream. |
 | `POST /api/streams/{stream}/earlier` | Earlier entries of a long log; with `{"matching": words}`, back to the newest earlier entry that holds them (for Find). |
 | `POST …/sessions/{id}/send`, `/keys`, `/stop`, `/continue` | A message (it appears at once on the page whose `stream` id comes with it), a dialog's key, the agent's own key to stop a turn, a new tab for the session. |
-| `POST …/sessions/{id}/took-back`, `GET …/sessions/{id}/status-lines` | That the page put a stopped message back in its own box (the server then leaves it out of the conversation and stops showing it as on its way); what the terminal shows around the agent's input box. |
+| `POST …/sessions/{id}/took-back`, `GET …/sessions/{id}/status-lines` | That the page put a stopped message back in its own box (the server then leaves it out of the conversation and stops showing it as on its way); what the terminal shows around the agent's input box, or its last lines while a dialog or a menu is in the box's place. |
 | `POST …/sessions/{id}/integration` | Installing Herdr's integration hook for Claude Code or Codex, after the page has shown what it changes. |
-| `GET …/agents/{kind}/choices` | The permissions, models and effort levels "Continue this session" can use. |
-| `GET …/sessions/{id}/settings` | The modes a running session can switch to, and for Claude Code its models and effort levels too. The server also reads the terminal again, and sends the pages open on the session a new `runs` if something was switched there. |
-| `POST …/sessions/{id}/switch`, `/answer`, `/restart` | A switch of mode, model, effort or Codex's Plan mode, with the page's `stream` id; the answer to a question the agent asks during a switch; restarting Claude Code in Bypass permissions. |
+| `GET …/agents/{kind}/choices` | The permissions, models and effort levels "Continue this session" can use, and whether Ultracode is one of its options. |
+| `GET …/sessions/{id}/settings` | The modes a running session can switch to, and for Claude Code its models, effort levels and Ultracode too. The server also reads the terminal again, and sends the pages open on the session a new `runs` if something was switched there. |
+| `POST …/sessions/{id}/switch`, `/answer`, `/restart` | A switch of mode, model, effort, Claude Code's Ultracode or Codex's Plan mode (these two `on` or `off`), with the page's `stream` id; the answer to a question the agent asks during a switch; restarting Claude Code in Bypass permissions. |
 | `POST …/sessions/{id}/picker`, `/picker/pick`, `/picker/close` | Opening the agent's own picker, picking a row from the current step, closing the picker. |
 | `GET …/agents/{kind}/setup` | What Setup shows: document counts, the instructions and settings files; Claude Code's model, its models, permissions mode and plugins; Codex's model, approvals, sandbox, plugins and model list. |
 | `GET …/agents/{kind}/documents/{doc}`, `…/documents/{doc}/one?path=` | The skills, subagents, commands, memory notes or rules; one of them as a form (description and text). |

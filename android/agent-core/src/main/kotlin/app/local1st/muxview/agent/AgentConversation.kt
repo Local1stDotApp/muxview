@@ -103,6 +103,8 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
         val effort: String? = null,
         /** Codex is in Plan mode. */
         val plan: Boolean = false,
+        /** Claude Code's Ultracode is on: a workflow on every task, whatever the effort. */
+        val ultracode: Boolean = false,
     )
 
     sealed interface Dialog {
@@ -115,16 +117,45 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
 
     /** What the agent still runs in the background, as its screen shows it. */
     sealed interface Background {
-        /** Claude Code's agents, and its shell commands: how many, and the words its log has for them. */
-        data class Claude(val agents: List<Agent>, val shells: Int, val titles: List<String>) : Background {
+        /**
+         * Claude Code's agents and workflows, as it lists them under its
+         * footer, those that ended a moment ago with them, and its shell
+         * commands: how many, and the words its log has for them.
+         */
+        data class Claude(
+            val agents: List<Agent>,
+            /** Agents its list keeps out of sight ("↓ 7 more"). */
+            val moreAgents: Int,
+            val workflows: List<Workflow>,
+            val shells: Int,
+            val titles: List<String>,
+        ) : Background {
             data class Agent(
                 /** The agent's type, as Claude Code names it (`general-purpose`). */
                 val name: String,
                 /** What it is doing, in its own words; may be empty. */
                 val activity: String,
-                /** How long it has run (`6s`, `33m 25s`). */
-                val elapsed: String?,
+                /** How long it has run and at what cost (`33m 25s · ↓ 31.2k tokens`, `stopped · 4s`); may be empty. */
+                val stats: String,
             )
+
+            /** Many agents run by one script, which Claude Code lists as one row with how far it has got. */
+            data class Workflow(
+                val name: String,
+                val state: State,
+                /** How far its bar goes, 0 to 100. */
+                val percent: Int,
+                /** What its row says after the bar (`8/9 · 49m06s · ↓ 2.2m tokens`); may be empty. */
+                val stats: String,
+            ) {
+                enum class State {
+                    RUNNING,
+                    COMPLETED,
+
+                    /** It failed or was stopped, or an agent of it failed and it goes on: Claude Code marks all three alike. */
+                    FAILED,
+                }
+            }
         }
 
         /** Codex's background terminals: how many, and their commands once a `/ps` sent from here named them. */
@@ -270,6 +301,9 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
     /** A model was picked in Claude Code's `/model` from here: the effort its picker said the model runs at. */
     fun picked(effort: String?) = native.picked(effort)
 
+    /** Claude Code's Ultracode was turned on or off from here. */
+    fun pickedUltracode(on: Boolean) = native.pickedUltracode(on)
+
     /** What the session runs, read off [agent]'s screen, where the desk may have switched it since the last look. */
     fun readScreen(agent: HerdrAgent): Runs = runs(failure.calling { native.readScreen(agent.toFfi()) })
 
@@ -309,7 +343,7 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
         return change.transcript.toTranscript(entries)
     }
 
-    private fun runs(runs: AgentRuns) = Runs(runs.mode, runs.model, runs.alias, runs.effort, runs.plan)
+    private fun runs(runs: AgentRuns) = Runs(runs.mode, runs.model, runs.alias, runs.effort, runs.plan, runs.ultracode)
 
     private fun outbox(messages: List<FfiOutboxMessage>) = AgentOutbox(
         messages.map { AgentOutbox.Message(it.id, it.text, AgentOutbox.State.valueOf(it.state.name)) },
@@ -345,9 +379,18 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
                 background = when (val background = found.background) {
                     null -> null
                     is FfiConversationBackground.Claude -> Background.Claude(
-                        background.agents.map { Background.Claude.Agent(it.name, it.activity, it.elapsed) },
-                        background.shells,
-                        background.titles,
+                        agents = background.agents.map { Background.Claude.Agent(it.name, it.activity, it.stats) },
+                        moreAgents = background.moreAgents,
+                        workflows = background.workflows.map {
+                            Background.Claude.Workflow(
+                                it.name,
+                                Background.Claude.Workflow.State.valueOf(it.state.name),
+                                it.percent,
+                                it.stats,
+                            )
+                        },
+                        shells = background.shells,
+                        titles = background.titles,
                     )
                     is FfiConversationBackground.Codex -> Background.Codex(background.shells, background.commands)
                 },

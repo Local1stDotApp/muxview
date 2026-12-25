@@ -11,7 +11,8 @@ use muxview_core::json::Json;
 use muxview_core::{
     AgentConversation, AgentConversationAgent, AgentConversationBackground,
     AgentConversationDialog, AgentConversationLive, AgentConversationTarget, AgentHome, AgentKind,
-    AgentLiveState, AgentSession, ClaudeScreensActivity, HerdrAgent, Result, time,
+    AgentLiveState, AgentSession, ClaudeScreensActivity, ClaudeScreensWorkflowState, HerdrAgent,
+    Result, time,
 };
 use tokio::sync::Notify;
 
@@ -551,11 +552,16 @@ fn working_payload(activity: &ClaudeScreensActivity) -> Json {
 }
 
 /// What the agent still runs in the background, for the block under the
-/// conversation.
-fn background_payload(background: &AgentConversationBackground) -> Json {
+/// conversation: Claude Code's agents, how many more its list keeps out of
+/// sight, its workflows with how far each has got, and its shell commands;
+/// or Codex's terminals.
+pub fn background_payload(background: &AgentConversationBackground) -> Json {
+    let said = |text: &str| (!text.is_empty()).then(|| text.to_string());
     match background {
         AgentConversationBackground::Claude {
             agents,
+            more_agents,
+            workflows,
             shells,
             titles,
         } => {
@@ -564,12 +570,34 @@ fn background_payload(background: &AgentConversationBackground) -> Json {
                 .map(|agent| {
                     obj! {
                         "name" => &agent.name,
-                        "activity" => (!agent.activity.is_empty()).then(|| agent.activity.clone()),
-                        "elapsed" => agent.elapsed.clone(),
+                        "activity" => said(&agent.activity),
+                        "stats" => said(&agent.stats),
                     }
                 })
                 .collect();
-            obj! { "agents" => agents, "shells" => *shells, "titles" => titles.clone() }
+            let workflows: Vec<Json> = workflows
+                .iter()
+                .map(|workflow| {
+                    let state = match workflow.state {
+                        ClaudeScreensWorkflowState::Running => "running",
+                        ClaudeScreensWorkflowState::Completed => "completed",
+                        ClaudeScreensWorkflowState::Failed => "failed",
+                    };
+                    obj! {
+                        "name" => &workflow.name,
+                        "state" => state,
+                        "percent" => workflow.percent,
+                        "stats" => said(&workflow.stats),
+                    }
+                })
+                .collect();
+            obj! {
+                "agents" => agents,
+                "moreAgents" => *more_agents,
+                "workflows" => workflows,
+                "shells" => *shells,
+                "titles" => titles.clone(),
+            }
         }
         AgentConversationBackground::Codex { shells, commands } => {
             obj! { "shells" => *shells, "commands" => commands.clone() }

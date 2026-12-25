@@ -50,6 +50,7 @@ fn start_options(
         mode: mode.map(str::to_string),
         effort: effort.map(str::to_string),
         model: model.map(str::to_string),
+        ultracode: false,
     }
 }
 

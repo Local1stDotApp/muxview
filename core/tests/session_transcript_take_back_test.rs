@@ -103,6 +103,75 @@ fn a_rewind_drops_the_turns_after_the_point_it_went_back_to() {
     );
 }
 
+/// Claude Code goes on from the line in front of a message that was stopped
+/// before its answer: with a command, with work in the background that reports
+/// back, or with a note. The next message then follows that. Seen with Claude
+/// Code 2.1.358, 2026-12-25.
+#[test]
+fn a_stopped_message_leaves_for_what_claude_code_does_next() {
+    let caveat = r#"{"parentUuid":"a1","type":"user","isMeta":true,"message":{"role":"user","content":"<local-command-caveat>Run directly in Claude Code.</local-command-caveat>"},"uuid":"c1"}"#;
+    let command = user("c2", Some("c1"), "<command-name>/effort</command-name>");
+    let printed = user(
+        "c3",
+        Some("c2"),
+        "<local-command-stdout>Set effort level to max (this session only)</local-command-stdout>",
+    );
+    let notice = |parent: &str| {
+        user(
+            "n1",
+            Some(parent),
+            "<task-notification><task-id>w1</task-id><status>completed</status><summary>Workflow done</summary></task-notification>",
+        )
+    };
+    let note = r#"{"parentUuid":"a1","type":"system","subtype":"informational","content":"Workflow saved","uuid":"i1"}"#;
+    let start = [
+        user("u1", None, "Plant the beans"),
+        assistant("a1", "u1", "Planted."),
+        user("u2", Some("a1"), "Water them"),
+    ];
+    let after = |lines: &[String]| {
+        let entries = parse(&[&start[..], lines].concat());
+        let texts = entries.iter().map(|it| it.text.clone());
+        texts.collect::<Vec<_>>()
+    };
+    let shown = ["Plant the beans", "Planted."];
+    assert_eq!(
+        [
+            &shown[..],
+            &[
+                "/effort",
+                "Set effort level to max (this session only)",
+                "Water them well"
+            ]
+        ]
+        .concat(),
+        after(&[
+            caveat.into(),
+            command,
+            printed,
+            user("u3", Some("c3"), "Water them well")
+        ])
+    );
+    assert_eq!(
+        [&shown[..], &["Workflow done"]].concat(),
+        after(&[notice("a1")])
+    );
+    assert_eq!(
+        [&shown[..], &["Workflow saved", "Workflow done"]].concat(),
+        after(&[note.into(), notice("i1")])
+    );
+    // One that was answered stays, and so does one in its turn.
+    let answered = assistant("a2", "u2", "Watered.");
+    assert_eq!(
+        [&shown[..], &["Water them", "Watered.", "Workflow done"]].concat(),
+        after(&[answered, notice("a1")])
+    );
+    assert_eq!(
+        [&shown[..], &["Water them", "Workflow done"]].concat(),
+        after(&[notice("u2")])
+    );
+}
+
 #[test]
 fn the_same_line_written_twice_is_not_a_take_back() {
     let entries = parse(&[

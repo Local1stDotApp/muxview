@@ -6,7 +6,9 @@
     <string name="agent_approvals">स्वीकृतियाँ</string>
     <string name="agent_back">वापस</string>
     <string name="agent_background">बैकग्राउंड में</string>
+    <string name="agent_background_more_agents">और एजेंट: %d</string>
     <string name="agent_background_shells">शेल कमांड: %d</string>
+    <string name="agent_background_trouble">रोका गया, या इसमें कुछ विफल हुआ</string>
     <string name="agent_bypass_needs_start">Claude Code अनुमतियाँ बायपास करना सिर्फ़ शुरू होते समय चालू करता है, और {app} नहीं जानता कि इस फलक में कौन-सी बातचीत चल रही है। इसे उसके टर्मिनल से फिर से शुरू करें।</string>
     <string name="agent_bypass_restart_body">Claude Code अनुमतियाँ बायपास करना सिर्फ़ शुरू होते समय चालू करता है। {app} %1$s पर इस फलक में Claude Code बंद करके इसी बातचीत पर फिर से शुरू करेगा:\n\n%2$s\n\nबातचीत जारी रहेगी।</string>
     <string name="agent_bypass_restart_title">अनुमतियाँ बायपास करके फिर से शुरू करें?</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">रोकें</string>
     <string name="agent_subagent_description_footer">%s को बताता है कि कब इस सब-एजेंट को काम सौंपना है।</string>
     <string name="agent_subagents">सब-एजेंट</string>
+    <string name="agent_switch_after_answer">Claude Code को जवाब देने के बाद</string>
+    <string name="agent_switch_blocked">Claude Code आपसे कुछ पूछ रहा है। पहले उसका जवाब दें, फिर दोबारा कोशिश करें।</string>
     <string name="agent_switch_box_not_empty">Claude Code के अपने इनपुट बॉक्स में टेक्स्ट है, इसलिए कुछ नहीं बदला। टर्मिनल में उसे साफ़ करें, फिर से कोशिश करें।</string>
-    <string name="agent_switch_idle_only">जब Claude Code इंतज़ार कर रहा हो</string>
     <string name="agent_switch_no_choice">Claude Code के मेनू में “%s” नहीं है, इसलिए कुछ नहीं बदला।</string>
     <string name="agent_switch_no_menu">Claude Code ने अपना मेनू नहीं दिखाया, इसलिए कुछ नहीं बदला। फिर से कोशिश करें, या उसके टर्मिनल में बदलें।</string>
     <string name="agent_switch_saves_continue">जारी रखें</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">सर्वर पर अपलोड करके पाथ डालता है</string>
     <string name="agent_terminal_attach_paste">क्लिपबोर्ड से पेस्ट करें</string>
     <string name="agent_terminal_attach_photos">फ़ोटो लाइब्रेरी</string>
+    <string name="agent_terminal_blank">टर्मिनल खाली है।</string>
     <string name="agent_terminal_paste_busy">एक फ़ाइल पहले से पेस्ट हो रही है।</string>
     <string name="agent_terminal_paste_failed">वह फ़ाइल पेस्ट नहीं हो सकी।</string>
     <string name="agent_terminal_paste_not_connected">पहले कनेक्ट करें, फिर फ़ाइलें पेस्ट करें।</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">पिछले संदेश लोड नहीं हो सके। फिर से कोशिश करने के लिए टैप करें।</string>
     <string name="agent_transcript_loading_earlier">पिछले संदेश लोड हो रहे हैं…</string>
     <string name="agent_transcript_you">आप</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">हर बड़े काम के लिए डायनेमिक वर्कफ़्लो की योजना बनाता है। ज़्यादा टोकन लगते हैं।</string>
     <string name="agent_unset_detail">%s अपना डिफ़ॉल्ट इस्तेमाल करता है।</string>
     <string name="agent_untitled">बिना शीर्षक का सत्र</string>
     <string name="agent_use_recycle_bin">रीसायकल बिन इस्तेमाल करें</string>

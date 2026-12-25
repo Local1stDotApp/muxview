@@ -5,7 +5,9 @@
 "agent_approvals" = "Onaylar";
 "agent_back" = "Geri";
 "agent_background" = "Arka planda";
+"agent_background_more_agents" = "Diğer ajanlar: %d";
 "agent_background_shells" = "Kabuk komutları: %d";
+"agent_background_trouble" = "Durduruldu ya da bir bölümü başarısız oldu";
 "agent_bypass_needs_start" = "Claude Code, İzinleri atla modunu yalnızca başlarken açar ve {app} bu bölmede hangi sohbetin çalıştığını bilemiyor. Terminalinden yeniden başlatın.";
 "agent_bypass_restart_body" = "Claude Code, İzinleri atla modunu yalnızca başlarken açar. {app}, %1$@ üzerindeki bu bölmede Claude Code’u kapatıp bu sohbette yeniden başlatır:\n\n%2$@\n\nSohbet devam eder.";
 "agent_bypass_restart_title" = "İzinleri atla ile yeniden başlatılsın mı?";
@@ -201,8 +203,9 @@
 "agent_stop" = "Durdur";
 "agent_subagent_description_footer" = "%@ işi bu alt ajana ne zaman devredeceğini bu açıklamadan anlar.";
 "agent_subagents" = "Alt ajanlar";
+"agent_switch_after_answer" = "Claude Code’u yanıtladıktan sonra";
+"agent_switch_blocked" = "Claude Code size bir şey soruyor. Önce yanıtlayın, sonra yeniden deneyin.";
 "agent_switch_box_not_empty" = "Claude Code’un giriş kutusunda metin var, bu yüzden hiçbir şey değişmedi. Terminalde temizleyip yeniden deneyin.";
-"agent_switch_idle_only" = "Claude Code beklerken";
 "agent_switch_no_choice" = "Claude Code menüsünde “%@” yok, bu yüzden hiçbir şey değişmedi.";
 "agent_switch_no_menu" = "Claude Code menüsünü göstermedi, bu yüzden hiçbir şey değişmedi. Yeniden deneyin ya da terminalinden değiştirin.";
 "agent_switch_saves_continue" = "Devam";
@@ -218,6 +221,7 @@
 "agent_terminal_attach_hint" = "Sunucuya yükler ve yolu ekler";
 "agent_terminal_attach_paste" = "Panodan Yapıştır";
 "agent_terminal_attach_photos" = "Fotoğraf Arşivi";
+"agent_terminal_blank" = "Terminal boş.";
 "agent_terminal_paste_busy" = "Zaten bir dosya yapıştırılıyor.";
 "agent_terminal_paste_failed" = "Bu dosya yapıştırılamadı.";
 "agent_terminal_paste_not_connected" = "Önce bağlanın, sonra dosya yapıştırın.";
@@ -230,6 +234,8 @@
 "agent_transcript_earlier_failed" = "Önceki mesajlar yüklenemedi. Yeniden denemek için dokunun.";
 "agent_transcript_loading_earlier" = "Önceki mesajlar yükleniyor…";
 "agent_transcript_you" = "Siz";
+"agent_ultracode" = "Ultracode";
+"agent_ultracode_detail" = "Her kapsamlı görev için dinamik bir iş akışı planlar. Daha fazla token kullanır.";
 "agent_unset_detail" = "%@ kendi varsayılanını kullanır.";
 "agent_untitled" = "Adsız oturum";
 "agent_use_recycle_bin" = "Geri Dönüşüm Kutusu’nu kullan";

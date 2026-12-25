@@ -5,7 +5,9 @@
 "agent_approvals" = "Подтверждения";
 "agent_back" = "Назад";
 "agent_background" = "В фоне";
+"agent_background_more_agents" = "Ещё агентов: %d";
 "agent_background_shells" = "Команды оболочки: %d";
+"agent_background_trouble" = "Остановлен, или в нём произошёл сбой";
 "agent_bypass_needs_start" = "Claude Code включает режим без проверки разрешений только при запуске, а {app} не знает, какой разговор идёт в этой панели. Перезапустите его из терминала.";
 "agent_bypass_restart_body" = "Claude Code включает режим без проверки разрешений только при запуске. {app} завершит Claude Code в этой панели на %1$@ и снова запустит его в этом разговоре:\n\n%2$@\n\nРазговор продолжится.";
 "agent_bypass_restart_title" = "Перезапустить без проверки разрешений?";
@@ -201,8 +203,9 @@
 "agent_stop" = "Остановить";
 "agent_subagent_description_footer" = "Подсказывает %@, когда передавать работу этому субагенту.";
 "agent_subagents" = "Субагенты";
+"agent_switch_after_answer" = "Когда вы ответите Claude Code";
+"agent_switch_blocked" = "Claude Code задаёт вам вопрос. Сначала ответьте, затем попробуйте снова.";
 "agent_switch_box_not_empty" = "В поле ввода Claude Code есть текст, поэтому ничего не изменилось. Очистите его в терминале и попробуйте снова.";
-"agent_switch_idle_only" = "Когда Claude Code ждёт";
 "agent_switch_no_choice" = "В меню Claude Code нет «%@», поэтому ничего не изменилось.";
 "agent_switch_no_menu" = "Claude Code не показал своё меню, поэтому ничего не изменилось. Попробуйте снова или измените это в его терминале.";
 "agent_switch_saves_continue" = "Продолжить";
@@ -218,6 +221,7 @@
 "agent_terminal_attach_hint" = "Загружает на сервер и вставляет путь";
 "agent_terminal_attach_paste" = "Вставить из буфера обмена";
 "agent_terminal_attach_photos" = "Медиатека";
+"agent_terminal_blank" = "Терминал пуст.";
 "agent_terminal_paste_busy" = "Файл уже вставляется.";
 "agent_terminal_paste_failed" = "Не удалось вставить этот файл.";
 "agent_terminal_paste_not_connected" = "Сначала подключитесь, затем вставьте файлы.";
@@ -230,6 +234,8 @@
 "agent_transcript_earlier_failed" = "Не удалось загрузить предыдущие сообщения. Коснитесь, чтобы повторить.";
 "agent_transcript_loading_earlier" = "Загрузка предыдущих сообщений…";
 "agent_transcript_you" = "Вы";
+"agent_ultracode" = "Ultracode";
+"agent_ultracode_detail" = "Планирует динамический рабочий процесс для каждой крупной задачи. Расходует больше токенов.";
 "agent_unset_detail" = "%@ использует собственное значение по умолчанию.";
 "agent_untitled" = "Сессия без названия";
 "agent_use_recycle_bin" = "Использовать корзину";

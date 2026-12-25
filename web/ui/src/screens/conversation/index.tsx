@@ -1,21 +1,24 @@
 // One conversation, followed live: the log's rows, what was typed and is on
 // its way, the agent at work, and the composer floating over the foot.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { ReactNode, Ref, RefObject } from "react";
-import { DialogTrigger, Button as AriaButton, Dialog, Popover } from "react-aria-components";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { CSSProperties, ReactNode, Ref, RefObject } from "react";
+import { DialogTrigger, Button as AriaButton, Dialog } from "react-aria-components";
 import { api } from "../../core/api";
+import { backgroundSpoken } from "../../core/background";
+import type { BackgroundRow } from "../../core/background";
 import { t } from "../../core/l10n";
 import { listBack } from "../../core/nav";
 import { showing } from "../../core/open";
 import { agentName } from "../../core/options";
 import type { SwitchDialog } from "../../core/switcher";
+import { message } from "../../core/toast";
 import { agentHref } from "../../app/router";
 import type { Route } from "../../app/router";
 import { arrive, BackButton, Bar, Empty, Loading, Problem, Screen, Spinner, useBusy } from "../../ui/kit";
-import { MenuButton, Sheet } from "../../ui/overlays";
+import { MenuButton, Popup, Sheet } from "../../ui/overlays";
 import type { MenuRow } from "../../ui/overlays";
-import { ArrowDownIcon, ChevronDownIcon, MoreIcon, PreviousMessageIcon } from "../../ui/icons";
+import { ArrowDownIcon, CheckIcon, ChevronDownIcon, ExclamationIcon, MoreIcon, PreviousMessageIcon } from "../../ui/icons";
 import { Composer, WorkingRow, keepFocus } from "./composer";
 import { OpenDots, useOpen, useOpenSwipe } from "../open";
 import { followsViewport } from "./controller";
@@ -179,7 +182,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
     ...c.local.map((entry) => ({ text: entry.text, state: "sending" })),
   ];
   const working = running && live?.status === "working";
-  const background = running ? backgroundLines(live?.background ?? null, route.kind) : [];
+  const background = running ? c.background : [];
 
   let status: ReactNode = null;
   if (c.problem) status = <Problem error={c.problem} />;
@@ -280,16 +283,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
             ))}
           </div>
           {working ? <WorkingRow kind={route.kind} working={live?.working ?? null} at={c.workingAt} /> : null}
-          {background.length > 0 ? (
-            <div className="row background-work">
-              <div className="background-title">{t("agent_background")}</div>
-              {background.map((line, index) => (
-                <div key={index} className="background-line">
-                  {line}
-                </div>
-              ))}
-            </div>
-          ) : null}
+          {background.length > 0 ? <BackgroundWork rows={background} /> : null}
           {status}
         </div>
       </div>
@@ -297,29 +291,50 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
   );
 }
 
-/** What the agent still runs in the background, as the apps list it under the conversation. */
-function backgroundLines(work: { shells: number; agents?: { name: string; activity: string | null; elapsed: string | null }[]; titles?: string[]; commands?: string[] | null } | null, kind: string): string[] {
-  const lines: string[] = [];
-  if (!work) return lines;
-  for (const agent of work.agents ?? []) lines.push([agent.name, agent.activity, agent.elapsed].filter(Boolean).join(" · "));
-  const count = t("agent_background_shells", work.shells);
-  if (kind === "codex") {
-    // Codex's `/ps` names them; until it has, how to ask.
-    if (work.commands) lines.push(`${count} · ${work.commands.join(", ")}`);
-    else lines.push(count, t("agent_codex_background_hint"));
-  } else if (work.shells > 0) {
-    lines.push(work.titles?.length ? `${count} · ${work.titles.join(", ")}` : count);
-  }
-  return lines;
+/**
+ * What the agent still runs in the background, as the apps list it under the
+ * conversation. It is read again every 2 seconds or so while the times tick
+ * on: each row keeps its place, and a workflow's bar moves on from where it
+ * was. A screen reader hears the block as one text.
+ */
+function BackgroundWork({ rows }: { rows: BackgroundRow[] }) {
+  return (
+    <div className="row background-work">
+      <div className="background-spoken">{backgroundSpoken(rows)}</div>
+      <div aria-hidden="true">
+        <div className="background-title">{t("agent_background")}</div>
+        {rows.map(({ key, parts, workflow }) => (
+          <div key={key} className="background-line">
+            {/* Each part in its own direction: an English name in an Arabic page. A dot stays on the line of the part before it. */}
+            {parts.map((part, index) => (
+              <Fragment key={index}>
+                {index > 0 ? "\u00a0· " : null}
+                <bdi>{part}</bdi>
+              </Fragment>
+            ))}
+            {workflow ? (
+              <>
+                {workflow.state === "running" ? null : (
+                  // On the line's last word's line, wherever that wraps.
+                  <span className={`background-mark is-${workflow.state}`}>{"\u00a0"}{workflow.state === "completed" ? <CheckIcon /> : <ExclamationIcon />}</span>
+                )}
+                <progress className={`background-bar is-${workflow.state}`} max={100} value={workflow.percent} />
+              </>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /**
  * The title of a running session, as in the apps: a tap shows what its
  * terminal shows around the input box (Claude Code's status line and mode,
- * Codex's footer), read when it opens and every 2 seconds while it is open.
+ * Codex's footer), or its last lines while a dialog or a menu is in the box's
+ * place, read when it opens and every 2 seconds while it is open.
  */
 function StatusTitle({ c, title, running, titleRef }: { c: ConversationController; title: string; running: boolean; titleRef: RefObject<HTMLSpanElement | null> }) {
-  const [open, setOpen] = useState(false);
   if (!running) {
     return (
       // The title's own direction places the ellipsis: an English title in an Arabic page is cut at its end.
@@ -328,6 +343,12 @@ function StatusTitle({ c, title, running, titleRef }: { c: ConversationControlle
       </h1>
     );
   }
+  return <StatusMenu c={c} title={title} titleRef={titleRef} />;
+}
+
+/** The title while the session runs. It goes when that ends, and is closed when it comes back. */
+function StatusMenu({ c, title, titleRef }: { c: ConversationController; title: string; titleRef: RefObject<HTMLSpanElement | null> }) {
+  const [open, setOpen] = useState(false);
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
       <AriaButton className="bar-title bar-title-btn" aria-label={`${title} · ${t("agent_terminal_status")}`}>
@@ -337,30 +358,32 @@ function StatusTitle({ c, title, running, titleRef }: { c: ConversationControlle
         <ChevronDownIcon size={14} />
       </AriaButton>
       {/* It opens under the subtitle, so the line it explains stays in sight. */}
-      <Popover className="popover status-popover" placement="bottom" offset={30} containerPadding={10}>
+      <Popup className="status-popover" placement="bottom" offset={30}>
         <Dialog className="status-dialog" aria-label={t("agent_terminal_status")}>
           <StatusLines base={c.base} />
         </Dialog>
-      </Popover>
+      </Popup>
     </DialogTrigger>
   );
 }
 
 function StatusLines({ base }: { base: string }) {
   const [lines, setLines] = useState<string[] | null>(null);
-  const [read, setRead] = useState(false);
+  /** Why nothing could be read yet. */
+  const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
     let open = true;
     let timer = 0;
     const look = async (): Promise<void> => {
       try {
         const answer = await api<{ lines: string[] | null }>("GET", `${base}/status-lines`);
-        if (open && answer.lines) setLines(answer.lines);
-      } catch {
+        // None from a server of the version before while a dialog is up.
+        if (open) setLines((before) => answer.lines ?? before ?? []);
+      } catch (error) {
         // What was read last stays.
+        if (open) setProblem(message(error));
       }
       if (!open) return;
-      setRead(true);
       timer = window.setTimeout(() => void look(), 2_000);
     };
     void look();
@@ -369,8 +392,42 @@ function StatusLines({ base }: { base: string }) {
       window.clearTimeout(timer);
     };
   }, [base]);
-  if (!read) return <Spinner size={18} />;
-  return <pre className="status-lines">{lines && lines.length > 0 ? lines.join("\n") : "—"}</pre>;
+  if (lines?.length) {
+    return (
+      <div className="status-lines">
+        {lines.map((line, index) => (
+          <StatusLine key={index} line={line} />
+        ))}
+      </div>
+    );
+  }
+  if (lines) return <p className="status-note">{t("agent_terminal_blank")}</p>;
+  if (problem) return <p className="status-note">{problem}</p>;
+  return <Spinner size={18} />;
+}
+
+/**
+ * A line of the terminal, whole however narrow the window: it goes on under
+ * its own words, once the spaces that set its columns apart have shrunk.
+ */
+function StatusLine({ line }: { line: string }) {
+  const words = line.trimStart();
+  const indent = line.length - words.length;
+  return (
+    <div className="status-line" style={{ "--indent": `${indent + 2}ch`, "--columns": line.length } as CSSProperties}>
+      {line.slice(0, indent)}
+      {words.split(/( {3,})/).map((part, index) =>
+        index % 2 === 1 ? (
+          <span key={index} className="status-gap" style={{ "--gap": part.length } as CSSProperties}>
+            {part}
+          </span>
+        ) : (
+          // An arrow stays on its number's line: "↓ 4.0k tokens".
+          part.replace(/([↑↓]) /g, "$1\u00a0")
+        ),
+      )}
+    </div>
+  );
 }
 
 /**

@@ -1,15 +1,16 @@
-// Start options: the permissions, model and effort a new agent process gets
-// on its command line, as the apps offer them. The page keeps the ones last
-// picked for each host and agent; Continue uses them too.
+// Start options: the permissions, model, effort and Ultracode a new agent
+// process gets on its command line, as the apps offer them. The page keeps
+// the ones last picked for each host and agent; Continue uses them too.
 
 import { t } from "./l10n";
 
-export interface StartOptions { mode?: string | null; model?: string | null; effort?: string | null }
+export interface StartOptions { mode?: string | null; model?: string | null; effort?: string | null; ultracode?: boolean }
 
 /** A Codex or Grok Build model carries the name and summary from the list the agent keeps. */
 export interface ModelChoice { id: string; title?: string; detail?: string | null }
 
-export interface StartChoices { modes: string[]; models: ModelChoice[]; efforts: Record<string, string[]> }
+/** [ultracode]: whether the agent has it. Only Claude Code does; a server of the version before doesn't say. */
+export interface StartChoices { modes: string[]; models: ModelChoice[]; efforts: Record<string, string[]>; ultracode?: boolean }
 
 const storageKey = (host: string, kind: string): string => `muxview.start.${host}.${kind}`;
 
@@ -104,12 +105,13 @@ export function modelDetail(model: string | null | undefined, kind: string, choi
   return model === "opusplan" ? t("agent_model_opusplan_detail") : null;
 }
 
-/** "Bypass permissions · Effort: Max", or null when nothing is added. */
+/** "Bypass permissions · Effort: Max · Ultracode", or null when nothing is added. */
 export function startSummary(options: StartOptions, kind: string, choices?: ModelChoice[]): string | null {
   const parts = [
     options.mode ? modeTitle(options.mode) : null,
     options.model ? modelTitle(options.model, kind, choices) : null,
     options.effort ? t("agent_effort_value", effortTitle(options.effort)) : null,
+    options.ultracode ? t("agent_ultracode") : null,
   ].filter((part): part is string => Boolean(part));
   return parts.length > 0 ? parts.join(" · ") : null;
 }

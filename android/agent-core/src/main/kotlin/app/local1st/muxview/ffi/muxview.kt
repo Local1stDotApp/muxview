@@ -1019,6 +1019,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_picked(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_picked_ultracode(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_command_output(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_screen(
@@ -1135,6 +1137,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_switch_permission_mode(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_switch_ultracode(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentremote_with_details(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_fficancelled_cancelled(
@@ -1223,6 +1227,8 @@ internal object UniffiLib {
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_outbox(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_picked(`ptr`: Long,`effort`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_picked_ultracode(`ptr`: Long,`on`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_read_command_output(`ptr`: Long,`agent`: RustBuffer.ByValue,`command`: RustBuffer.ByValue,`before`: RustBuffer.ByValue,`outboxId`: RustBuffer.ByValue,`at`: Int,uniffi_out_err: Pointer, 
     ): Byte
@@ -1358,6 +1364,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_switch_permission_mode(`ptr`: Long,`agent`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_muxview_ffi_fn_method_ffiagentremote_switch_ultracode(`ptr`: Long,`agent`: RustBuffer.ByValue,`on`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentremote_with_details(`ptr`: Long,`sessionsNow`: RustBuffer.ByValue,`wanted`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_clone_fficancelled(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1832,7 +1840,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_screens_keys_pressed() and 0xFFFF) != 8800) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_muxview_ffi_checksum_func_screens_status_lines() and 0xFFFF) != 64549) {
+    if ((lib.uniffi_muxview_ffi_checksum_func_screens_status_lines() and 0xFFFF) != 5965) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_func_session_search_batches() and 0xFFFF) != 51570) {
@@ -2054,6 +2062,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_picked() and 0xFFFF) != 36814) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_picked_ultracode() and 0xFFFF) != 26327) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_command_output() and 0xFFFF) != 9360) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2226,6 +2237,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_switch_permission_mode() and 0xFFFF) != 40110) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_switch_ultracode() and 0xFFFF) != 24400) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentremote_with_details() and 0xFFFF) != 29380) {
@@ -2826,6 +2840,11 @@ public interface FfiAgentConversationInterface {
     fun `picked`(`effort`: kotlin.String?)
     
     /**
+     * The app turned Claude Code's Ultracode on or off.
+     */
+    fun `pickedUltracode`(`on`: kotlin.Boolean)
+    
+    /**
      * Reads what one of Codex's own slash commands printed, off its screen,
      * once it settles; blocks while it does. False when nothing came.
      */
@@ -3195,6 +3214,22 @@ open class FfiAgentConversation: Disposable, AutoCloseable, FfiAgentConversation
         it,
         
         FfiConverterOptionalString.lower(`effort`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The app turned Claude Code's Ultracode on or off.
+     */override fun `pickedUltracode`(`on`: kotlin.Boolean)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentconversation_picked_ultracode(
+        it,
+        
+        FfiConverterBoolean.lower(`on`),_status)
 }
     }
     
@@ -4419,6 +4454,8 @@ public interface FfiAgentRemoteInterface {
     
     fun `switchPermissionMode`(`agent`: HerdrAgent, `mode`: kotlin.String): kotlin.Boolean
     
+    fun `switchUltracode`(`agent`: HerdrAgent, `on`: kotlin.Boolean): ClaudeSwitchOutcome
+    
     /**
      * `sessions` with the details of `wanted` read.
      */
@@ -5199,6 +5236,22 @@ open class FfiAgentRemote: Disposable, AutoCloseable, FfiAgentRemoteInterface
         
         FfiConverterTypeHerdrAgent.lower(`agent`),
         FfiConverterString.lower(`mode`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(FfiException::class)override fun `switchUltracode`(`agent`: HerdrAgent, `on`: kotlin.Boolean): ClaudeSwitchOutcome {
+            return FfiConverterTypeClaudeSwitchOutcome.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentremote_switch_ultracode(
+        it,
+        
+        FfiConverterTypeHerdrAgent.lower(`agent`),
+        FfiConverterBoolean.lower(`on`),_status)
 }
     }
     )
@@ -7152,6 +7205,8 @@ data class AgentRuns (
     val `effort`: kotlin.String?
     , 
     val `plan`: kotlin.Boolean
+    , 
+    val `ultracode`: kotlin.Boolean
     
 ){
     
@@ -7173,6 +7228,7 @@ public object FfiConverterTypeAgentRuns: FfiConverterRustBuffer<AgentRuns> {
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -7181,7 +7237,8 @@ public object FfiConverterTypeAgentRuns: FfiConverterRustBuffer<AgentRuns> {
             FfiConverterOptionalString.allocationSize(value.`model`) +
             FfiConverterOptionalString.allocationSize(value.`alias`) +
             FfiConverterOptionalString.allocationSize(value.`effort`) +
-            FfiConverterBoolean.allocationSize(value.`plan`)
+            FfiConverterBoolean.allocationSize(value.`plan`) +
+            FfiConverterBoolean.allocationSize(value.`ultracode`)
     )
 
     override fun write(value: AgentRuns, buf: ByteBuffer) {
@@ -7190,6 +7247,7 @@ public object FfiConverterTypeAgentRuns: FfiConverterRustBuffer<AgentRuns> {
             FfiConverterOptionalString.write(value.`alias`, buf)
             FfiConverterOptionalString.write(value.`effort`, buf)
             FfiConverterBoolean.write(value.`plan`, buf)
+            FfiConverterBoolean.write(value.`ultracode`, buf)
     }
 }
 
@@ -7249,6 +7307,8 @@ data class AgentStartOptions (
     val `effort`: kotlin.String?
     , 
     val `model`: kotlin.String?
+    , 
+    val `ultracode`: kotlin.Boolean
     
 ){
     
@@ -7268,19 +7328,22 @@ public object FfiConverterTypeAgentStartOptions: FfiConverterRustBuffer<AgentSta
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: AgentStartOptions) = (
             FfiConverterOptionalString.allocationSize(value.`mode`) +
             FfiConverterOptionalString.allocationSize(value.`effort`) +
-            FfiConverterOptionalString.allocationSize(value.`model`)
+            FfiConverterOptionalString.allocationSize(value.`model`) +
+            FfiConverterBoolean.allocationSize(value.`ultracode`)
     )
 
     override fun write(value: AgentStartOptions, buf: ByteBuffer) {
             FfiConverterOptionalString.write(value.`mode`, buf)
             FfiConverterOptionalString.write(value.`effort`, buf)
             FfiConverterOptionalString.write(value.`model`, buf)
+            FfiConverterBoolean.write(value.`ultracode`, buf)
     }
 }
 
@@ -7402,7 +7465,7 @@ data class ClaudeScreensBackgroundAgent (
     , 
     val `activity`: kotlin.String
     , 
-    val `elapsed`: kotlin.String?
+    val `stats`: kotlin.String
     
 ){
     
@@ -7421,20 +7484,68 @@ public object FfiConverterTypeClaudeScreensBackgroundAgent: FfiConverterRustBuff
         return ClaudeScreensBackgroundAgent(
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: ClaudeScreensBackgroundAgent) = (
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterString.allocationSize(value.`activity`) +
-            FfiConverterOptionalString.allocationSize(value.`elapsed`)
+            FfiConverterString.allocationSize(value.`stats`)
     )
 
     override fun write(value: ClaudeScreensBackgroundAgent, buf: ByteBuffer) {
             FfiConverterString.write(value.`name`, buf)
             FfiConverterString.write(value.`activity`, buf)
-            FfiConverterOptionalString.write(value.`elapsed`, buf)
+            FfiConverterString.write(value.`stats`, buf)
+    }
+}
+
+
+
+data class ClaudeScreensBackgroundWorkflow (
+    val `name`: kotlin.String
+    , 
+    val `state`: ClaudeScreensWorkflowState
+    , 
+    val `percent`: kotlin.Int
+    , 
+    val `stats`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeClaudeScreensBackgroundWorkflow: FfiConverterRustBuffer<ClaudeScreensBackgroundWorkflow> {
+    override fun read(buf: ByteBuffer): ClaudeScreensBackgroundWorkflow {
+        return ClaudeScreensBackgroundWorkflow(
+            FfiConverterString.read(buf),
+            FfiConverterTypeClaudeScreensWorkflowState.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ClaudeScreensBackgroundWorkflow) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterTypeClaudeScreensWorkflowState.allocationSize(value.`state`) +
+            FfiConverterInt.allocationSize(value.`percent`) +
+            FfiConverterString.allocationSize(value.`stats`)
+    )
+
+    override fun write(value: ClaudeScreensBackgroundWorkflow, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterTypeClaudeScreensWorkflowState.write(value.`state`, buf)
+            FfiConverterInt.write(value.`percent`, buf)
+            FfiConverterString.write(value.`stats`, buf)
     }
 }
 
@@ -8222,6 +8333,8 @@ data class FfiClaudeSwitchCodes (
     val `choiceMissing`: kotlin.String
     , 
     val `restartFailed`: kotlin.String
+    , 
+    val `agentBusy`: kotlin.String
     
 ){
     
@@ -8241,19 +8354,22 @@ public object FfiConverterTypeFfiClaudeSwitchCodes: FfiConverterRustBuffer<FfiCl
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: FfiClaudeSwitchCodes) = (
             FfiConverterString.allocationSize(value.`menuMissing`) +
             FfiConverterString.allocationSize(value.`choiceMissing`) +
-            FfiConverterString.allocationSize(value.`restartFailed`)
+            FfiConverterString.allocationSize(value.`restartFailed`) +
+            FfiConverterString.allocationSize(value.`agentBusy`)
     )
 
     override fun write(value: FfiClaudeSwitchCodes, buf: ByteBuffer) {
             FfiConverterString.write(value.`menuMissing`, buf)
             FfiConverterString.write(value.`choiceMissing`, buf)
             FfiConverterString.write(value.`restartFailed`, buf)
+            FfiConverterString.write(value.`agentBusy`, buf)
     }
 }
 
@@ -10709,6 +10825,43 @@ public object FfiConverterTypeAgentOutboxState: FfiConverterRustBuffer<AgentOutb
 
 
 
+
+enum class ClaudeScreensWorkflowState {
+    
+    RUNNING,
+    COMPLETED,
+    FAILED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeClaudeScreensWorkflowState: FfiConverterRustBuffer<ClaudeScreensWorkflowState> {
+    override fun read(buf: ByteBuffer) = try {
+        
+        ClaudeScreensWorkflowState.entries[buf.getInt() - 1]
+        
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ClaudeScreensWorkflowState) = 4UL
+
+    override fun write(value: ClaudeScreensWorkflowState, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 sealed class ClaudeSwitchOutcome {
     
     data class Done(
@@ -10914,6 +11067,8 @@ sealed class FfiConversationBackground {
     
     data class Claude(
         val `agents`: List<app.local1st.muxview.ffi.ClaudeScreensBackgroundAgent>, 
+        val `moreAgents`: kotlin.Int, 
+        val `workflows`: List<app.local1st.muxview.ffi.ClaudeScreensBackgroundWorkflow>, 
         val `shells`: kotlin.Int, 
         val `titles`: List<kotlin.String>) : FfiConversationBackground()
         
@@ -10952,6 +11107,8 @@ public object FfiConverterTypeFfiConversationBackground : FfiConverterRustBuffer
             1 -> FfiConversationBackground.Claude(
                 FfiConverterSequenceTypeClaudeScreensBackgroundAgent.read(buf),
                 FfiConverterInt.read(buf),
+                FfiConverterSequenceTypeClaudeScreensBackgroundWorkflow.read(buf),
+                FfiConverterInt.read(buf),
                 FfiConverterSequenceString.read(buf),
                 )
             2 -> FfiConversationBackground.Codex(
@@ -10968,6 +11125,8 @@ public object FfiConverterTypeFfiConversationBackground : FfiConverterRustBuffer
             (
                 4UL
                 + FfiConverterSequenceTypeClaudeScreensBackgroundAgent.allocationSize(value.`agents`)
+                + FfiConverterInt.allocationSize(value.`moreAgents`)
+                + FfiConverterSequenceTypeClaudeScreensBackgroundWorkflow.allocationSize(value.`workflows`)
                 + FfiConverterInt.allocationSize(value.`shells`)
                 + FfiConverterSequenceString.allocationSize(value.`titles`)
             )
@@ -10987,6 +11146,8 @@ public object FfiConverterTypeFfiConversationBackground : FfiConverterRustBuffer
             is FfiConversationBackground.Claude -> {
                 buf.putInt(1)
                 FfiConverterSequenceTypeClaudeScreensBackgroundAgent.write(value.`agents`, buf)
+                FfiConverterInt.write(value.`moreAgents`, buf)
+                FfiConverterSequenceTypeClaudeScreensBackgroundWorkflow.write(value.`workflows`, buf)
                 FfiConverterInt.write(value.`shells`, buf)
                 FfiConverterSequenceString.write(value.`titles`, buf)
                 Unit
@@ -13575,6 +13736,34 @@ public object FfiConverterSequenceTypeClaudeScreensBackgroundAgent: FfiConverter
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeClaudeScreensBackgroundWorkflow: FfiConverterRustBuffer<List<ClaudeScreensBackgroundWorkflow>> {
+    override fun read(buf: ByteBuffer): List<ClaudeScreensBackgroundWorkflow> {
+        val len = buf.getInt()
+        return List<ClaudeScreensBackgroundWorkflow>(len) {
+            FfiConverterTypeClaudeScreensBackgroundWorkflow.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ClaudeScreensBackgroundWorkflow>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeClaudeScreensBackgroundWorkflow.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ClaudeScreensBackgroundWorkflow>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeClaudeScreensBackgroundWorkflow.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeClaudeScreensQuestionChoice: FfiConverterRustBuffer<List<ClaudeScreensQuestionChoice>> {
     override fun read(buf: ByteBuffer): List<ClaudeScreensQuestionChoice> {
         val len = buf.getInt()
@@ -14954,10 +15143,10 @@ public object FfiConverterMapStringTypeHerdrAgent: FfiConverterRustBuffer<Map<ko
     
 
         /**
-         * The lines under `kind`'s box (mode, model, context); null when the
-         * screen shows none.
-         */ fun `screensStatusLines`(`kind`: FfiAgentKind, `screen`: kotlin.String): List<kotlin.String>? {
-            return FfiConverterOptionalSequenceString.lift(
+         * The lines around `kind`'s box (mode, model, context), or the terminal's
+         * last ones while it shows none; empty only when the terminal is.
+         */ fun `screensStatusLines`(`kind`: FfiAgentKind, `screen`: kotlin.String): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_muxview_ffi_fn_func_screens_status_lines(
     

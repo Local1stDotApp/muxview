@@ -219,14 +219,16 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// The session the unsent text is kept under: as opened, so it is found again.
     private lazy var draftKey: String? = sessionId ?? openedAgentId
 
-    /// A switch of the running session's mode, model or effort is under way:
-    /// the spinner shows in the button that started it.
+    /// A switch of the running session's mode, model, effort or Ultracode is
+    /// under way: the spinner shows in the button that started it.
     private var switching = false
     /// Counts the steps of the switches from here: one that ends leaves the
     /// spinner of the next alone.
     private var switchTurn = 0
     /// One of the agent's pickers, or its question, waits for a pick here.
     private var pickerOpen = false
+    /// What a tap came to, not shown yet (`tell`).
+    private var untold: UIAlertController?
     /// The files the person agreed on this screen that the agent may save a
     /// switch in (`AgentKind.liveSwitchSaves`): asked once a screen.
     private var liveSavesAgreed: Set<String> = []
@@ -374,10 +376,16 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         // Every 2 s; a tick while a look is out (a slow link) waits for the next.
         pollTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, !self.polling else { return }
-                self.poll()
+                guard let self else { return }
+                if let untold = self.untold { self.tell(untold) }
+                if !self.polling { self.poll() }
             }
         }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if let untold { tell(untold) }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -1111,46 +1119,58 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     }
 
     /// What the session runs: its model as the agent names it, the effort,
-    /// Codex's Plan mode before its permissions (the line is cut at its end),
-    /// the mode.
+    /// Claude Code's Ultracode beside it, Codex's Plan mode before its
+    /// permissions (the line is cut at its end), the mode.
     private func updateSubtitle() {
         let parts = [
             runs?.model,
             runs?.effort.map { MuxviewL10n.format("agent_effort_value", AgentSettingsCopy.effortTitle($0)) },
+            runs?.ultracode == true ? MuxviewL10n.string("agent_ultracode") : nil,
             runs?.plan == true ? MuxviewL10n.string("agent_mode_plan") : nil,
             runs?.mode.map(AgentSettingsCopy.modeTitle),
         ].compactMap { $0 }
         let subtitle = parts.isEmpty ? nil : parts.joined(separator: " · ")
         if agent != nil {
-            // While it runs, a tap on the title shows what its terminal shows
-            // around the input box (a status line, the footer, notices).
-            let view = AgentTitleView(title: title ?? "", subtitle: subtitle, opens: true)
-            view.onTap = { [weak self, weak view] in
-                guard let self, let view else { return }
-                self.showTerminalStatus(from: view)
-            }
-            navigationItem.titleView = view
+            runningTitle.show(title: title ?? "", subtitle: subtitle)
+            if navigationItem.titleView !== runningTitle { navigationItem.titleView = runningTitle }
             if #available(iOS 26.0, *) { navigationItem.subtitle = nil }
         } else if #available(iOS 26.0, *) {
             navigationItem.titleView = nil
             navigationItem.subtitle = subtitle
         } else {
-            navigationItem.titleView = subtitle.map { AgentTitleView(title: title ?? "", subtitle: $0) }
+            navigationItem.titleView = subtitle.map { subtitle in
+                let view = AgentTitleView()
+                view.show(title: title ?? "", subtitle: subtitle)
+                return view
+            }
         }
     }
 
-    /// The lines Claude Code or Codex shows around its input box, read off
-    /// its screen now; nil when the box is not on screen (a dialog is up).
-    private func terminalStatus() async -> [String]? {
-        guard let remote = context.remote, let agent else { return nil }
-        let kind = context.kind
-        let screen = (try? await BlockingWork.run(priority: .userInitiated) { try remote.screen(agent) }) ?? ""
-        return AgentScreens.statusLines(kind: kind, screen: screen)
-    }
+    /// The title while the agent runs: a tap on it shows what its terminal
+    /// shows around the input box (a status line, the footer, notices). One
+    /// view, changed in place: a new one for each change took a tap under
+    /// way with it, and the place its open menu points at.
+    private lazy var runningTitle: AgentTitleView = {
+        let view = AgentTitleView(opens: true)
+        view.onTap = { [weak self, weak view] in
+            guard let self, let view else { return }
+            self.showTerminalStatus(from: view)
+        }
+        return view
+    }()
 
+    /// Opens over the title what the agent's terminal shows around its input
+    /// box, or its last lines while a dialog or a menu hides the box.
     private func showTerminalStatus(from view: UIView) {
-        guard presentedViewController == nil else { return }
-        let status = AgentTerminalStatusViewController { [weak self] in await self?.terminalStatus() }
+        guard presentedViewController == nil, let remote = context.remote, let opened = agent else { return }
+        let kind = context.kind
+        let status = AgentTerminalStatusViewController { [weak self] in
+            // One that ended meanwhile is asked too: its answer says so.
+            let agent = self?.agent ?? opened
+            return try await BlockingWork.run(priority: .userInitiated) {
+                AgentScreens.statusLines(kind: kind, screen: try remote.screen(agent))
+            }
+        }
         status.modalPresentationStyle = .popover
         if let popover = status.popoverPresentationController {
             popover.sourceView = view
@@ -1266,19 +1286,26 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
                 self?.changeStartOptions { $0.effort = level }
             }
             // Codex's and Grok Build's models come from the list each keeps; without one, its settings decide.
-            let start = AgentStartOptions.models(for: kind, codex: context.codexModels).isEmpty ? [permissions, effort] : [permissions, model, effort]
-            actions.append(UIMenu(options: .displayInline, children: start))
+            var start: [UIMenuElement] = AgentStartOptions.models(for: kind, codex: context.codexModels).isEmpty
+                ? [permissions, effort] : [permissions, model, effort]
+            if kind == .claude {
+                start.append(AgentStartMenus.ultracode(options) { [weak self] on in
+                    self?.changeStartOptions { $0.ultracode = on }
+                })
+            }
+            actions.append(UIMenu(options: .displayInline, children: start).showingDetailsWhole())
         } else if let agent {
             actions.append(liveControls(for: agent))
         }
         return actions
     }
 
-    // MARK: - This session's mode, model and effort
+    // MARK: - This session's mode, model, effort and Ultracode
 
-    /// Permissions, Model and Effort of the running session, and Codex's Plan
-    /// mode. What it runs is read off its screen as the menu opens: the desk
-    /// may have switched it since the last look.
+    /// Permissions, Model and Effort of the running session, with Claude
+    /// Code's Ultracode under Effort, and Codex's Plan mode. What it runs is
+    /// read off its screen as the menu opens: the desk may have switched it
+    /// since the last look.
     private func liveControls(for agent: HerdrAgent) -> UIMenuElement {
         UIDeferredMenuElement.uncached { [weak self] completion in
             guard let self, let conversation = self.conversation else { return completion([]) }
@@ -1303,32 +1330,38 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     }
 
     /// What the agent still runs in the background, as its screen last showed
-    /// it.
-    private var backgroundLines: [String]? {
+    /// it: a row each.
+    private var backgroundRows: [TranscriptBackgroundView.Row]? {
         switch background {
         case nil: return nil
         case .codex(let shells, let commands)?:
             // Codex's line over its box: "1 background terminal running". Its
             // `/ps` names them; sent from here, its list is read off the screen.
             let count = MuxviewL10n.format("agent_background_shells", shells)
-            guard let commands else { return [count, MuxviewL10n.string("agent_codex_background_hint")] }
-            return [count + " · " + commands.joined(separator: ", ")]
-        case .claude(let agents, let shells, let titles)?:
-            var lines = agents.map { agent in
-                [agent.name, agent.activity.isEmpty ? nil : agent.activity, agent.elapsed]
-                    .compactMap { $0 }.joined(separator: " · ")
+            guard let commands else { return [.text(count), .text(MuxviewL10n.string("agent_codex_background_hint"))] }
+            return [.text(count + " · " + commands.joined(separator: ", "))]
+        case .claude(let agents, let moreAgents, let workflows, let shells, let titles)?:
+            var rows = agents.map { agent in
+                TranscriptBackgroundView.Row.text(
+                    [agent.name, agent.activity, agent.stats].filter { !$0.isEmpty }.joined(separator: " · ")
+                )
             }
+            // Claude Code's list shows a few of them and counts the rest.
+            if moreAgents > 0 { rows.append(.text(MuxviewL10n.format("agent_background_more_agents", moreAgents))) }
+            rows += workflows.map(TranscriptBackgroundView.Row.workflow)
             if shells > 0 {
                 let count = MuxviewL10n.format("agent_background_shells", shells)
-                lines.append(titles.isEmpty ? count : count + " · " + titles.joined(separator: ", "))
+                rows.append(.text(titles.isEmpty ? count : count + " · " + titles.joined(separator: ", ")))
             }
-            return lines
+            return rows
         }
     }
 
     private func liveMenu(for agent: HerdrAgent) -> UIMenu {
-        let idle = agent.status.acceptsPrompt
-        let blocked = agent.status == .blocked
+        // Claude Code opens its pickers during a turn too, and the turn goes
+        // on; only at a question is there no box to open them from.
+        let asks = agent.status == .blocked
+        let later = MuxviewL10n.string("agent_switch_after_answer")
         let mode = runs?.mode
         let permissions = UIMenu(
             title: MuxviewL10n.string("agent_permissions"),
@@ -1336,12 +1369,12 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             children: AgentStartOptions.modes.map { option in
                 UIAction(
                     title: AgentSettingsCopy.modeTitle(option),
-                    subtitle: blocked ? MuxviewL10n.string("agent_switch_idle_only") : AgentSettingsCopy.modeDetail(option),
-                    attributes: blocked ? .disabled : [],
+                    subtitle: asks ? later : AgentSettingsCopy.modeDetail(option),
+                    attributes: asks ? .disabled : [],
                     state: option == mode ? .on : .off
                 ) { [weak self] _ in self?.switchMode(to: option) }
             }
-        )
+        ).showingDetailsWhole()
         permissions.subtitle = mode.map(AgentSettingsCopy.modeTitle)
         let modelNow = runs?.alias
         let model = UIMenu(
@@ -1350,27 +1383,39 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             children: AgentStartOptions.liveModels.map { option in
                 UIAction(
                     title: AgentSettingsCopy.modelTitle(option),
-                    subtitle: idle ? nil : MuxviewL10n.string("agent_switch_idle_only"),
-                    attributes: idle ? [] : .disabled,
+                    subtitle: asks ? later : nil,
+                    attributes: asks ? .disabled : [],
                     state: option == modelNow ? .on : .off
                 ) { [weak self] _ in self?.switchModel(to: option) }
             }
         )
         model.subtitle = runs?.model
         let effortNow = runs?.effort
+        let levels = AgentStartOptions.efforts.map { option in
+            UIAction(
+                title: AgentSettingsCopy.effortTitle(option),
+                subtitle: asks ? later : nil,
+                attributes: asks ? .disabled : [],
+                state: option == effortNow ? .on : .off
+            ) { [weak self] _ in self?.switchEffort(to: option) }
+        }
+        // A switch of its own beside the levels, as in Claude Code's
+        // `/effort`: it holds at any of them.
+        let ultracodeNow = runs?.ultracode ?? false
+        let ultracode = UIAction(
+            title: MuxviewL10n.string("agent_ultracode"),
+            subtitle: asks ? later : MuxviewL10n.string("agent_ultracode_detail"),
+            attributes: asks ? .disabled : [],
+            state: ultracodeNow ? .on : .off
+        ) { [weak self] _ in self?.switchUltracode(on: !ultracodeNow) }
         let effort = UIMenu(
             title: MuxviewL10n.string("agent_effort"),
             image: UIImage(systemName: "gauge.with.dots.needle.67percent"),
-            children: AgentStartOptions.efforts.map { option in
-                UIAction(
-                    title: AgentSettingsCopy.effortTitle(option),
-                    subtitle: idle ? nil : MuxviewL10n.string("agent_switch_idle_only"),
-                    attributes: idle ? [] : .disabled,
-                    state: option == effortNow ? .on : .off
-                ) { [weak self] _ in self?.switchEffort(to: option) }
-            }
+            children: levels + [UIMenu(options: .displayInline, children: [ultracode]).showingDetailsWhole()]
         )
-        effort.subtitle = effortNow.map(AgentSettingsCopy.effortTitle)
+        let now = [effortNow.map(AgentSettingsCopy.effortTitle), ultracodeNow ? MuxviewL10n.string("agent_ultracode") : nil]
+            .compactMap { $0 }
+        effort.subtitle = now.isEmpty ? nil : now.joined(separator: " · ")
         return UIMenu(options: .displayInline, children: [permissions, model, effort])
     }
 
@@ -1392,7 +1437,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
                     state: option == preset ? .on : .off
                 ) { [weak self] _ in self?.switchCodexPermissions(to: option) }
             }
-        )
+        ).showingDetailsWhole()
         permissions.subtitle = preset.map(AgentSettingsCopy.modeTitle)
         let now = [runs?.model, runs?.effort.map(AgentSettingsCopy.effortTitle)].compactMap { $0 }.joined(separator: " · ")
         let modelEffort = UIAction(
@@ -1472,12 +1517,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             popover.sourceRect = CGRect(x: view.bounds.maxX - 40, y: view.safeAreaInsets.top, width: 1, height: 1)
             popover.permittedArrowDirections = .up
         }
-        guard presentedViewController == nil, view.window != nil else {
-            closeCodexPicker()
-            return
-        }
         pickerOpen = true
-        present(sheet, animated: true)
+        bringUp(sheet, hidden: { [weak self] in self?.closeCodexPicker() })
     }
 
     private func pickCodex(row: Int, in picker: CodexScreens.Picker, shown: [String]) {
@@ -1518,7 +1559,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
                     state: option == mode ? .on : .off
                 ) { [weak self] _ in self?.switchLiveMode(to: option) }
             }
-        )
+        ).showingDetailsWhole()
         permissions.subtitle = mode.map(AgentSettingsCopy.modeTitle)
         let effortNow = runs?.effort.map(AgentSettingsCopy.effortTitle)
         let now = [runs?.model, effortNow].compactMap { $0 }.joined(separator: " · ")
@@ -1560,7 +1601,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
 
     /// Shift+Tab until the screen shows `mode`, as at the desk.
     private func switchLiveMode(to mode: String) {
-        guard agent != nil, !busy else { return }
+        guard agent != nil else { return }
         confirmSaves(in: context.kind.liveModeSaves(from: runs?.mode, to: mode), with: "Shift+Tab") { [weak self] in
             self?.drive(choice: AgentSettingsCopy.modeTitle(mode), { remote, agent in try remote.setLiveMode(agent, to: mode) })
         }
@@ -1569,7 +1610,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// The agent's `/model` or `/effort`: its steps show one after another
     /// in its words, picked as at the desk.
     private func openLivePicker(_ choice: AgentLiveChoice) {
-        guard agent != nil, !busy else { return }
+        guard agent != nil else { return }
         confirmSaves(in: context.kind.liveSwitchSaves(.model), with: choice == .effort ? "/effort" : "/model") { [weak self] in
             self?.drive({ remote, agent in try remote.openLivePicker(agent, for: choice) }) { [weak self] step in
                 self?.presentLiveStep(step)
@@ -1603,12 +1644,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             popover.sourceRect = CGRect(x: view.bounds.maxX - 40, y: view.safeAreaInsets.top, width: 1, height: 1)
             popover.permittedArrowDirections = .up
         }
-        guard presentedViewController == nil, view.window != nil else {
-            closeLivePicker()
-            return
-        }
         pickerOpen = true
-        present(sheet, animated: true)
+        bringUp(sheet, hidden: { [weak self] in self?.closeLivePicker() })
     }
 
     private func pickLive(row: Int, in step: AgentLiveStep) {
@@ -1631,14 +1668,26 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// The spinner goes once a look has read what the session runs now. While
     /// one of the agent's pickers, left open by `next`, waits for a pick here,
     /// looks leave its screen alone: a picker is not a question to show.
-    /// Nothing starts while the screen is busy; a step that `goesOn` from
-    /// one, such as closing that picker, goes ahead.
+    /// A pick made while a message is on its way waits for that; a step that
+    /// `goesOn` from a pick, such as closing that picker, goes ahead.
     private func drive<T: Sendable>(
         choice: String? = nil, goesOn: Bool = false,
         _ step: @escaping @Sendable (AgentRemote, HerdrAgent) throws -> T,
         next: @escaping (T) -> Void = { _ in }
     ) {
-        guard let agent, let remote = context.remote, goesOn || !busy else { return }
+        guard let agent, let remote = context.remote else { return }
+        if busy, !goesOn {
+            switching = true
+            updateMenu()
+            Task { [weak self] in
+                while self?.busy == true { try? await Task.sleep(nanoseconds: 50_000_000) }
+                guard let self else { return }
+                self.switching = false
+                self.updateMenu()
+                self.drive(choice: choice, step, next: next)
+            }
+            return
+        }
         switchTurn += 1
         let turn = switchTurn
         pickerOpen = false
@@ -1690,30 +1739,50 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         drive(choice: level, { remote, agent in try remote.switchEffort(agent, to: level) }) { [weak self] in self?.followClaude($0) }
     }
 
-    /// After a pick in Claude Code's `/model` or `/effort`; it may ask first.
-    private func followClaude(_ outcome: ClaudeSwitchOutcome) {
-        switch outcome {
-        case .done(let effort): conversation?.picked(effort: effort)
-        case .question(let question, let effort): ask(question, effort: effort)
+    /// The switch beside the levels in Claude Code's `/effort`; the level
+    /// stays as it is.
+    private func switchUltracode(on: Bool) {
+        drive(choice: MuxviewL10n.string("agent_ultracode"), { remote, agent in try remote.switchUltracode(agent, on: on) }) { [weak self] in
+            self?.followClaude($0, ultracode: on)
         }
+    }
+
+    /// After a pick in Claude Code's `/model` or `/effort`; it may ask first.
+    /// `ultracode`: what the pick turned Ultracode to, if it was that.
+    private func followClaude(_ outcome: ClaudeSwitchOutcome, ultracode: Bool? = nil) {
+        switch outcome {
+        case .done(let effort): picked(effort: effort, ultracode: ultracode)
+        case .question(let question, let effort): ask(question, effort: effort, ultracode: ultracode)
+        }
+    }
+
+    /// The pick shows here at once: Claude Code doesn't log one made during a
+    /// turn until a later answer runs at it.
+    private func picked(effort: String?, ultracode: Bool?) {
+        conversation?.picked(effort: effort)
+        if let ultracode { conversation?.picked(ultracode: ultracode) }
     }
 
     /// Claude Code's own question before a switch, with its own answers; the
     /// first goes ahead, at `effort`.
-    private func ask(_ question: ClaudeScreens.Question, effort: String?) {
+    private func ask(_ question: ClaudeScreens.Question, effort: String?, ultracode: Bool?) {
         let alert = UIAlertController(title: question.title, message: question.message, preferredStyle: .alert)
         for (index, choice) in question.choices.enumerated() {
             // The last answer is Claude Code's "No, go back".
             let last = index == question.choices.count - 1
             alert.addAction(UIAlertAction(title: choice.label, style: last ? .cancel : .default) { [weak self] _ in
                 self?.drive(goesOn: true, { remote, agent in try remote.answer(agent, key: choice.key) }) { [weak self] _ in
-                    if index == 0 { self?.conversation?.picked(effort: effort) }
+                    if index == 0 { self?.picked(effort: effort, ultracode: ultracode) }
                 }
             })
         }
         alert.view.accessibilityIdentifier = "agent-switch-question"
+        // With the page out of sight, or under a sheet, looks go on, and the
+        // question shows as a card.
+        guard view.window != nil, presentedViewController == nil || presentedViewController is AgentTerminalStatusViewController
+        else { return }
         pickerOpen = true
-        present(alert, animated: true)
+        tell(alert)
     }
 
     /// Claude Code takes Bypass permissions only at start: it can be ended
@@ -1722,12 +1791,12 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         guard let sessionId else {
             let alert = UIAlertController(title: nil, message: MuxviewL10n.string("agent_bypass_needs_start"), preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: MuxviewL10n.string("agent_ok"), style: .default))
-            present(alert, animated: true)
+            tell(alert)
             return
         }
         guard let options = conversation?.bypassOptions() else { return }
         let command = (["claude"] + HerdrCLI.agentArguments(kind: .claude, resume: sessionId, options: options))
-            .joined(separator: " ")
+            .map(Self.typed).joined(separator: " ")
         let alert = UIAlertController(
             title: MuxviewL10n.string("agent_bypass_restart_title"),
             message: MuxviewL10n.format("agent_bypass_restart_body", context.hostName, command),
@@ -1738,7 +1807,15 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             self?.restart(sessionId: sessionId, options: options)
         })
         alert.view.accessibilityIdentifier = "agent-bypass-restart"
-        present(alert, animated: true)
+        tell(alert)
+    }
+
+    /// A word of a command as a person types it: in quotes where the shell
+    /// would take it apart, such as Ultracode's `{"ultracode":true}`.
+    private static func typed(_ word: String) -> String {
+        let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_./:=@%+,"))
+        if !word.isEmpty, word.unicodeScalars.allSatisfy(plain.contains) { return word }
+        return "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     private func restart(sessionId: String, options: AgentStartOptions) {
@@ -1881,7 +1958,7 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         let text = working ? activityText() : nil
         transcriptView?.agentWorking = working
         transcriptView?.setActivity(text)
-        transcriptView?.setBackground(backgroundLines)
+        transcriptView?.setBackground(backgroundRows)
         screenActivity.text = text
         // A new conversation with no log yet shows the agent at work where its
         // first message will be, over the screen's own note.
@@ -3071,7 +3148,8 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         case (_, AgentRemote.restartFailed): MuxviewL10n.string("agent_restart_failed")
         case (.claude, AgentRemote.menuMissing): MuxviewL10n.string("agent_switch_no_menu")
         case (.claude, AgentRemote.choiceMissing): MuxviewL10n.format("agent_switch_no_choice", choice ?? "")
-        case (.claude, HerdrError.agentBlocked): MuxviewL10n.string("agent_switch_when_idle")
+        case (.claude, AgentRemote.agentBusy): MuxviewL10n.string("agent_switch_when_idle")
+        case (.claude, HerdrError.agentBlocked): MuxviewL10n.string("agent_switch_blocked")
         case (.claude, HerdrError.inputNotEmpty): MuxviewL10n.string("agent_switch_box_not_empty")
         case (.codex, AgentRemote.menuMissing): MuxviewL10n.string("agent_codex_switch_no_menu")
         case (.codex, AgentRemote.choiceMissing): MuxviewL10n.format("agent_codex_switch_no_choice", choice ?? "")
@@ -3098,10 +3176,34 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     }
 
     private func report(_ error: Error) {
-        guard presentedViewController == nil, view.window != nil else { return }
         let alert = UIAlertController(title: nil, message: error.localizedDescription, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: MuxviewL10n.string("agent_ok"), style: .default))
-        present(alert, animated: true)
+        tell(alert)
+    }
+
+    /// Shows what a tap came to. With the page out of sight, or under a sheet,
+    /// it waits until the person is back.
+    private func tell(_ alert: UIAlertController) {
+        untold = nil
+        bringUp(alert, hidden: { [weak self] in self?.untold = alert })
+    }
+
+    /// Brings `alert` up; the terminal's lines over the title make room for
+    /// it. `hidden` runs when it can't come up: the page is out of sight, or
+    /// under a sheet.
+    private func bringUp(_ alert: UIAlertController, hidden: @escaping () -> Void) {
+        guard view.window != nil else { return hidden() }
+        guard let over = presentedViewController else { return present(alert, animated: true) }
+        guard let lines = over as? AgentTerminalStatusViewController else { return hidden() }
+        let again = { [weak self] in
+            guard let self else { return }
+            self.bringUp(alert, hidden: hidden)
+        }
+        if lines.isBeingDismissed, let closing = lines.transitionCoordinator {
+            closing.animate(alongsideTransition: nil) { _ in again() }
+        } else {
+            lines.dismiss(animated: false, completion: again)
+        }
     }
 }
 
@@ -3148,30 +3250,26 @@ enum AgentBarIcons {
 /// a tap on it shows its terminal's status (a chevron says so).
 private final class AgentTitleView: UIView {
     var onTap: (() -> Void)?
+    private let opens: Bool
+    private let top = UILabel()
+    private let bottom = UILabel()
+    private var title = ""
 
-    init(title: String, subtitle: String?, opens: Bool = false) {
+    init(opens: Bool = false) {
+        self.opens = opens
         super.init(frame: .zero)
-        let top = UILabel()
-        let headline = UIFont.preferredFont(forTextStyle: .headline)
-        let shown = NSMutableAttributedString(string: title, attributes: [.font: headline, .foregroundColor: UIColor.label])
-        if opens, let chevron = UIImage(systemName: "chevron.down.circle.fill")?.withTintColor(.tertiaryLabel, renderingMode: .alwaysOriginal) {
-            let symbol = NSTextAttachment(image: chevron)
-            symbol.bounds = CGRect(x: 0, y: (headline.capHeight - 14) / 2, width: 14, height: 14)
-            shown.append(NSAttributedString(string: " "))
-            shown.append(NSAttributedString(attachment: symbol))
-        }
-        top.attributedText = shown
         top.adjustsFontForContentSizeCategory = true
         top.textAlignment = .center
         top.lineBreakMode = .byTruncatingMiddle
-        let bottom = UILabel()
-        bottom.text = subtitle
-        bottom.isHidden = subtitle == nil
         bottom.font = .preferredFont(forTextStyle: .caption1)
         bottom.adjustsFontForContentSizeCategory = true
         bottom.textColor = .secondaryLabel
         bottom.textAlignment = .center
         bottom.lineBreakMode = .byTruncatingTail
+        // A phone has room for about half of the longest line: a little
+        // smaller shows one more part of it whole.
+        bottom.adjustsFontSizeToFitWidth = true
+        bottom.minimumScaleFactor = 0.9
         let stack = UIStackView(arrangedSubviews: [top, bottom])
         stack.axis = .vertical
         stack.alignment = .center
@@ -3185,12 +3283,34 @@ private final class AgentTitleView: UIView {
         ])
         isAccessibilityElement = true
         accessibilityTraits = opens ? [.header, .button] : .header
-        accessibilityLabel = [title, subtitle].compactMap { $0 }.joined(separator: ", ")
         if opens {
             accessibilityHint = MuxviewL10n.string("agent_terminal_status")
             accessibilityIdentifier = "agent-title"
             addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
         }
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _: UITraitCollection) in self.showTitle() }
+    }
+
+    func show(title: String, subtitle: String?) {
+        self.title = title
+        showTitle()
+        bottom.text = subtitle
+        bottom.isHidden = subtitle == nil
+        accessibilityLabel = [title, subtitle].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    private func showTitle() {
+        // The bar keeps its titles from the largest text sizes, so the size
+        // is this view's own: the chevron stands by the letters' middle.
+        let headline = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traitCollection)
+        let shown = NSMutableAttributedString(string: title, attributes: [.font: headline, .foregroundColor: UIColor.label])
+        if opens, let chevron = UIImage(systemName: "chevron.down.circle.fill")?.withTintColor(.tertiaryLabel, renderingMode: .alwaysOriginal) {
+            let symbol = NSTextAttachment(image: chevron)
+            symbol.bounds = CGRect(x: 0, y: (headline.capHeight - 14) / 2, width: 14, height: 14)
+            shown.append(NSAttributedString(string: " "))
+            shown.append(NSAttributedString(attachment: symbol))
+        }
+        top.attributedText = shown
     }
 
     @objc private func tapped() { onTap?() }
@@ -3206,15 +3326,22 @@ private final class AgentTitleView: UIView {
 }
 
 /// What the agent's terminal shows around its input box, as it shows it:
-/// read when this opens and every 2 s while it is open.
+/// read when this opens and every 2 s while it is open. A spinner until the
+/// first read is in; then the lines, that the terminal is blank, or why it
+/// can't be read.
 private final class AgentTerminalStatusViewController: UIViewController, UIPopoverPresentationControllerDelegate {
-    private let load: () async -> [String]?
+    private let load: () async throws -> [String]
+    private let scroll = UIScrollView()
     private let label = UILabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var timer: Timer?
     private var loading = false
+    /// A read came through: a later one that fails leaves what it showed.
+    private var hasRead = false
+    /// Room around the text.
+    private static let margins = UIEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
 
-    init(load: @escaping () async -> [String]?) {
+    init(load: @escaping () async throws -> [String]) {
         self.load = load
         super.init(nibName: nil, bundle: nil)
     }
@@ -3225,22 +3352,34 @@ private final class AgentTerminalStatusViewController: UIViewController, UIPopov
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
+        scroll.backgroundColor = .clear
+        scroll.alwaysBounceVertical = false
+        scroll.translatesAutoresizingMaskIntoConstraints = false
         label.numberOfLines = 0
-        label.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .monospacedSystemFont(ofSize: 12, weight: .regular))
         label.adjustsFontForContentSizeCategory = true
         label.textColor = .secondaryLabel
         label.accessibilityIdentifier = "agent-terminal-status"
         label.translatesAutoresizingMaskIntoConstraints = false
         spinner.translatesAutoresizingMaskIntoConstraints = false
         spinner.startAnimating()
-        view.addSubview(label)
+        view.addSubview(scroll)
+        scroll.addSubview(label)
         view.addSubview(spinner)
+        let margins = Self.margins
+        let text = scroll.contentLayoutGuide
         NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 14),
-            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            // The popover's arrow takes its room out of the safe area.
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            label.topAnchor.constraint(equalTo: text.topAnchor, constant: margins.top),
+            label.bottomAnchor.constraint(equalTo: text.bottomAnchor, constant: -margins.bottom),
+            label.leadingAnchor.constraint(equalTo: text.leadingAnchor, constant: margins.left),
+            label.trailingAnchor.constraint(equalTo: text.trailingAnchor, constant: -margins.right),
+            text.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
             spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            spinner.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 14),
+            spinner.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
         ])
         preferredContentSize = CGSize(width: 340, height: 60)
         refresh()
@@ -3259,23 +3398,92 @@ private final class AgentTerminalStatusViewController: UIViewController, UIPopov
         timer = nil
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        fit()
+    }
+
     private func refresh() {
         guard !loading else { return }
         loading = true
         Task { [weak self] in
-            guard let self else { return }
-            let lines = await self.load()
-            self.loading = false
-            self.spinner.stopAnimating()
-            // A dialog up hides the box; what was read last stays.
-            guard let lines else {
-                if self.label.text == nil { self.label.text = "—" }
-                return
+            guard let load = self?.load else { return }
+            let read: Result<[String], Error>
+            do {
+                read = .success(try await load())
+            } catch {
+                read = .failure(error)
             }
-            self.label.text = lines.isEmpty ? "—" : lines.joined(separator: "\n")
-            let width = min(self.view.window?.windowScene?.screen.bounds.width ?? 390, 560) - 24
-            let fit = self.label.sizeThatFits(CGSize(width: width - 32, height: .greatestFiniteMagnitude))
-            self.preferredContentSize = CGSize(width: width, height: fit.height + 28)
+            guard let self else { return }
+            self.loading = false
+            self.show(read)
+        }
+    }
+
+    private func show(_ read: Result<[String], Error>) {
+        switch read {
+        case .success(let lines):
+            hasRead = true
+            if lines.isEmpty { say(MuxviewL10n.string("agent_terminal_blank")) } else { showLines(lines) }
+        case .failure(let error):
+            guard !hasRead else { return }
+            say(error.localizedDescription)
+        }
+        guard spinner.isAnimating else { return }
+        spinner.stopAnimating()
+        UIAccessibility.post(notification: .layoutChanged, argument: label)
+    }
+
+    /// The terminal's own lines, set as it sets them: from the left in a
+    /// right-to-left language too.
+    private func showLines(_ lines: [String]) {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .left
+        style.baseWritingDirection = .leftToRight
+        label.attributedText = NSAttributedString(string: Self.drawnAsText(lines.joined(separator: "\n")), attributes: [
+            .font: UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .monospacedSystemFont(ofSize: 12, weight: .regular)),
+            .paragraphStyle: style,
+        ])
+        fit()
+    }
+
+    /// A sign such as the ⏸ of "manual mode on" stays the plain sign it is in
+    /// a terminal; iOS would draw it as an emoji.
+    private static func drawnAsText(_ text: String) -> String {
+        text.reduce(into: "") { drawn, character in
+            drawn.append(character)
+            let scalars = character.unicodeScalars
+            guard scalars.count == 1, let sign = scalars.first, !sign.isASCII,
+                  sign.properties.isEmoji, !sign.properties.isEmojiPresentation
+            else { return }
+            drawn.unicodeScalars.append("\u{FE0E}")
+        }
+    }
+
+    /// Words of this app's.
+    private func say(_ words: String) {
+        label.attributedText = NSAttributedString(string: words, attributes: [.font: UIFont.preferredFont(forTextStyle: .footnote)])
+        fit()
+    }
+
+    /// As wide as the longest line, so a terminal's rows keep their columns
+    /// where the window has the room; no narrower again while it is open, as
+    /// the numbers in them change all the time. As tall as the text and the
+    /// arrow's inset, up to most of the window: past that it scrolls, and
+    /// there is still somewhere to tap to close it.
+    private func fit() {
+        guard let window = view.window, label.text?.isEmpty == false else { return }
+        let margins = Self.margins
+        let sides = margins.left + margins.right
+        let room = window.bounds.width - 24
+        let text = label.sizeThatFits(CGSize(width: room - sides, height: .greatestFiniteMagnitude))
+        let whole = ceil(text.height) + margins.top + margins.bottom + view.safeAreaInsets.top + view.safeAreaInsets.bottom
+        let size = CGSize(
+            width: min(max(ceil(text.width) + sides, preferredContentSize.width), room),
+            height: min(whole, (window.bounds.height * 0.7).rounded())
+        )
+        if abs(size.width - preferredContentSize.width) > 0.5 || abs(size.height - preferredContentSize.height) > 0.5 {
+            preferredContentSize = size
         }
     }
 

@@ -1380,9 +1380,15 @@ textarea.field {
   cursor: pointer;
 }
 
-.select-row.disabled {
+.select-row.disabled,
+.switch-row.disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* The row fades whole. */
+.switch-row.disabled .switch {
+  opacity: 1;
 }
 
 .select-row:has(.select-native:focus-visible) {
@@ -1611,8 +1617,22 @@ textarea.field {
 
 /* ---- Menus and popovers ---- */
 
+/*
+ * What menus open in (Popup), over the sheets and the toasts. It stays put
+ * while the page scrolls on to the end of a conversation that grows, and as
+ * it has no height, it takes no taps of its own.
+ */
+#menus {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 300;
+}
+
 .popover {
-  z-index: 100;
+  /* Its words' width at once: of its own it takes only the room at its right, and grows as it is moved. */
+  width: max-content;
   min-width: 230px;
   max-width: min(340px, calc(100vw - 20px));
   overflow-y: auto;
@@ -1635,7 +1655,7 @@ textarea.field {
 }
 
 .more-menu {
-  min-width: 270px;
+  min-width: min(270px, calc(100vw - 20px));
 }
 
 .menu {
@@ -1699,9 +1719,13 @@ textarea.field {
   color: var(--text-2);
 }
 
+/* The title keeps its words; what is picked gives way. */
+.menu-text:has(+ .menu-value) {
+  flex: 1 0 auto;
+}
+
 .menu-value {
-  flex: none;
-  max-width: 45%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1745,8 +1769,10 @@ textarea.field {
   }
 }
 
+/* As wide as the terminal's lines where the window has room for them. */
 .status-popover {
-  max-width: min(600px, calc(100vw - 20px));
+  --room: min(960px, 100vw - 20px);
+  max-width: var(--room);
   min-width: 160px;
 }
 
@@ -1757,16 +1783,39 @@ textarea.field {
   outline: none;
 }
 
+/* Lines longer than the window wrap, so nothing is out of sight sideways, and the popover scrolls. */
 .status-lines {
-  margin: 0;
   max-width: 100%;
-  overflow-x: auto;
   font-family: var(--mono);
   font-size: var(--text-xs);
   line-height: 1.5;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   direction: ltr;
+  text-align: left;
   color: var(--text);
+}
+
+.status-line {
+  /* A blank one, as in a dialog, keeps its place. */
+  min-height: 1.5em;
+  padding-left: var(--indent);
+  text-indent: calc(-1 * var(--indent));
+}
+
+/* The spaces between the terminal's columns: all of them while the line fits
+   the window (less its padding, 28px), else two, which go where it wraps. */
+.status-gap {
+  white-space: normal;
+  word-spacing: clamp(1ch, (var(--room) - 28px - var(--columns) * 1ch) * 999, var(--gap) * 1ch - 1ch);
+}
+
+.status-note {
+  margin: 0;
+  max-width: 340px;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  color: var(--text-2);
 }
 
 /* ---- Toasts ---- */
@@ -2101,6 +2150,9 @@ textarea.field {
   padding-bottom: 0;
 }
 
+/* The page keeps the reader's place itself. A browser that did so too, by what
+   shows under the rows (the working line, the background block), would scroll
+   the page as each row comes, and the bar would leave as if the reader had. */
 .conversation-column {
   flex: 1;
   display: flex;
@@ -2109,6 +2161,7 @@ textarea.field {
   max-width: var(--column);
   margin-inline: auto;
   padding: var(--space-3) max(var(--space-4), var(--safe-right)) 0 max(var(--space-4), var(--safe-left));
+  overflow-anchor: none;
 }
 
 .conversation-column > .state {
@@ -2119,7 +2172,6 @@ textarea.field {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  overflow-anchor: none;
 }
 
 .conversation .rows.outgoing {
@@ -2646,6 +2698,7 @@ pre.code {
 }
 
 .background-work {
+  position: relative;
   margin-top: var(--space-3);
   padding: 10px var(--space-3);
   border-radius: var(--radius-md);
@@ -2660,8 +2713,95 @@ pre.code {
   color: var(--text);
 }
 
+/* The whole block in one text for a screen reader; the rows are what the eye
+   sees. It lies over them, as large as the block, so that a finger feeling
+   its way over the screen finds it there. */
+.background-spoken {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* A mouse selects the rows' words through it. */
+@media (hover: hover) and (pointer: fine) {
+  .background-spoken {
+    pointer-events: none;
+  }
+}
+
+/* The times tick on without moving the words after them. */
 .background-line {
   overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.background-line + .background-line {
+  margin-top: 3px;
+}
+
+.background-mark {
+  white-space: nowrap;
+}
+
+.background-mark .icon {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+}
+
+/* How far a workflow has got: the browser's own progress bar, drawn slim,
+   nearer to its row's words than to the next row's. */
+.background-bar {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  max-width: 280px;
+  height: 4px;
+  margin-block: 2px 9px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--fill-2);
+  color: var(--accent);
+}
+
+:is(.background-bar, .background-mark).is-completed {
+  color: var(--good);
+}
+
+:is(.background-bar, .background-mark).is-failed {
+  color: var(--bad);
+}
+
+.background-line:last-child > .background-bar {
+  margin-bottom: 4px;
+}
+
+.background-bar::-webkit-progress-bar {
+  background: none;
+}
+
+.background-bar::-webkit-progress-value {
+  border-radius: var(--radius-full);
+  background: currentColor;
+  transition: width 400ms var(--ease);
+}
+
+.background-bar::-moz-progress-bar {
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+/* base.css's rule for less motion doesn't reach into the bar. */
+@media (prefers-reduced-motion: reduce) {
+  .background-bar::-webkit-progress-value {
+    transition: none;
+  }
 }
 
 /* A session without a log yet: what its terminal shows. */

@@ -15,6 +15,9 @@ pub struct AgentStartOptions {
     /// command line it holds for that session only, unlike `/model`, which
     /// Claude Code also saves as the default for new sessions.
     pub model: Option<String>,
+    /// Claude Code starts with Ultracode on, at whatever effort. It holds for
+    /// the process, so a session continued without this has it off.
+    pub ultracode: bool,
 }
 
 impl AgentStartOptions {
@@ -24,6 +27,10 @@ impl AgentStartOptions {
     /// Bypass permissions. XFiles turns that one on only for a session it
     /// starts, never in a settings file.
     pub const MODES: &[&str] = &["default", "acceptEdits", "plan", "auto", Self::BYPASS_MODE];
+
+    /// Settings for one process, as `--settings` takes them; Claude Code
+    /// never writes the key to a file.
+    const ULTRACODE_SETTINGS: &str = r#"{"ultracode":true}"#;
 
     /// `claude --effort` levels, lowest first.
     pub const EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
@@ -92,6 +99,7 @@ impl AgentStartOptions {
                     .clone()
                     .filter(|effort| efforts.contains(effort)),
                 model,
+                ultracode: false,
             };
         }
         if kind != AgentKind::Codex {
@@ -100,6 +108,7 @@ impl AgentStartOptions {
                 mode: keep(&self.mode, Self::modes(kind)),
                 effort: keep(&self.effort, Self::efforts(kind)),
                 model: self.model.clone().filter(|model| models.contains(model)),
+                ultracode: self.ultracode && kind == AgentKind::Claude,
             };
         }
         let model = listed_model();
@@ -111,12 +120,12 @@ impl AgentStartOptions {
             mode: keep(&self.mode, Self::CODEX_MODES),
             effort,
             model,
+            ultracode: false,
         }
     }
 
     pub fn is_empty(&self, kind: AgentKind) -> bool {
-        let options = self.known(kind, None);
-        options.mode.is_none() && options.effort.is_none() && options.model.is_none()
+        self.known(kind, None) == AgentStartOptions::default()
     }
 
     /// What goes on the agent's command line ahead of its own arguments.
@@ -139,6 +148,10 @@ impl AgentStartOptions {
                 }
                 if let Some(effort) = &options.effort {
                     add(&["--effort", effort]);
+                }
+                if options.ultracode {
+                    // `--effort ultracode` would set the effort too.
+                    add(&["--settings", Self::ULTRACODE_SETTINGS]);
                 }
             }
             AgentKind::Codex => {

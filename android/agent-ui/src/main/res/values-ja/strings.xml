@@ -6,7 +6,9 @@
     <string name="agent_approvals">承認</string>
     <string name="agent_back">戻る</string>
     <string name="agent_background">バックグラウンド</string>
+    <string name="agent_background_more_agents">ほかのエージェント：%d</string>
     <string name="agent_background_shells">シェルコマンド：%d</string>
+    <string name="agent_background_trouble">停止したか、一部が失敗しました</string>
     <string name="agent_bypass_needs_start">Claude Code が「権限確認をスキップ」を有効にできるのは起動時だけで、{app} にはこのペインの会話がわかりません。ターミナルから再起動してください。</string>
     <string name="agent_bypass_restart_body">Claude Code が「権限確認をスキップ」を有効にできるのは起動時だけです。{app} は %1$s のこのペインで Claude Code を終了し、この会話で再起動します：\n\n%2$s\n\n会話はそのまま続きます。</string>
     <string name="agent_bypass_restart_title">「権限確認をスキップ」で再起動しますか？</string>
@@ -202,8 +204,9 @@
     <string name="agent_stop">停止</string>
     <string name="agent_subagent_description_footer">このサブエージェントに作業を任せる場面を %s に伝えます。</string>
     <string name="agent_subagents">サブエージェント</string>
+    <string name="agent_switch_after_answer">Claude Code に回答したあと</string>
+    <string name="agent_switch_blocked">Claude Code が質問しています。先に回答してから、もう一度試してください。</string>
     <string name="agent_switch_box_not_empty">Claude Code の入力欄にテキストがあるため、何も変更していません。ターミナルで消してから、もう一度試してください。</string>
-    <string name="agent_switch_idle_only">Claude Code が待機中のとき</string>
     <string name="agent_switch_no_choice">Claude Code のメニューに「%s」がないため、何も変更していません。</string>
     <string name="agent_switch_no_menu">Claude Code がメニューを表示しなかったため、何も変更していません。もう一度試すか、ターミナルで変更してください。</string>
     <string name="agent_switch_saves_continue">続ける</string>
@@ -219,6 +222,7 @@
     <string name="agent_terminal_attach_hint">サーバーにアップロードしてパスを挿入します</string>
     <string name="agent_terminal_attach_paste">クリップボードからペースト</string>
     <string name="agent_terminal_attach_photos">写真ライブラリ</string>
+    <string name="agent_terminal_blank">ターミナルには何も表示されていません。</string>
     <string name="agent_terminal_paste_busy">すでにファイルをペースト中です。</string>
     <string name="agent_terminal_paste_failed">そのファイルをペーストできませんでした。</string>
     <string name="agent_terminal_paste_not_connected">先に接続してからファイルをペーストしてください。</string>
@@ -231,6 +235,8 @@
     <string name="agent_transcript_earlier_failed">以前のメッセージを読み込めませんでした。タップして再試行。</string>
     <string name="agent_transcript_loading_earlier">以前のメッセージを読み込み中…</string>
     <string name="agent_transcript_you">あなた</string>
+    <string name="agent_ultracode">Ultracode</string>
+    <string name="agent_ultracode_detail">まとまった作業ごとに動的ワークフローを計画します。トークンの使用量が増えます。</string>
     <string name="agent_unset_detail">%s 自身のデフォルトを使います。</string>
     <string name="agent_untitled">無題のセッション</string>
     <string name="agent_use_recycle_bin">ゴミ箱を使う</string>
