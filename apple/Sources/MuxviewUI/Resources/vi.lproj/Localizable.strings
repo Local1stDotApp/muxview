@@ -177,6 +177,9 @@
 "agent_ready" = "Sẵn sàng";
 "agent_restart" = "Khởi động lại";
 "agent_restart_failed" = "Claude Code chưa thoát nên chưa được khởi động lại.";
+"agent_resume_failed" = "%@ không quay lại phiên đó. Hãy kiểm tra terminal rồi thử lại.";
+"agent_resume_none" = "Không có phiên nào khác trong thư mục này";
+"agent_resume_title" = "Tiếp tục một phiên";
 "agent_rule" = "Quy tắc";
 "agent_rules" = "Quy tắc";
 "agent_rules_footer" = "Mỗi quy tắc nêu một công cụ và những gì công cụ đó được phép đụng tới, ví dụ Bash(git log:*) hoặc Read(./.env).";

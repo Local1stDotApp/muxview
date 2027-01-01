@@ -178,6 +178,9 @@
     <string name="agent_ready">Готов</string>
     <string name="agent_restart">Перезапустить</string>
     <string name="agent_restart_failed">Claude Code не завершился, поэтому перезапуска не было.</string>
+    <string name="agent_resume_failed">%s не вернулся к этой сессии. Проверьте его терминал и попробуйте снова.</string>
+    <string name="agent_resume_none">В этой папке нет других сессий</string>
+    <string name="agent_resume_title">Возобновить сессию</string>
     <string name="agent_rule">Правило</string>
     <string name="agent_rules">Правила</string>
     <string name="agent_rules_footer">Правило указывает инструмент и то, к чему ему можно обращаться, например Bash(git log:*) или Read(./.env).</string>

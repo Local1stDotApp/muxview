@@ -15,7 +15,8 @@ import type { Finder } from "../../core/find";
 import { takeFirst } from "../../core/handoff";
 import { t } from "../../core/l10n";
 import { replaceAddress, replaceWith } from "../../core/nav";
-import { savedOptions } from "../../core/options";
+import { agentName, savedOptions } from "../../core/options";
+import { resumeAsked } from "../../core/resume";
 import { createSwitcher } from "../../core/switcher";
 import type { Switcher } from "../../core/switcher";
 import { describeOpen, openKey, renameOpen, stateOf } from "../../core/open";
@@ -132,6 +133,11 @@ export class ConversationController {
   /** When the working line was read, so its time counts on from there. */
   workingAt = 0;
   resuming = false;
+  /** `/resume` was typed: the list of sessions is up, with these words to look for. Null when it isn't. */
+  resumeWords: string | null = null;
+  /** The session picked from it, until the agent is there; then why it didn't go, if it didn't. */
+  goingTo: string | null = null;
+  resumeProblem: string | null = null;
   stopping = false;
   findShowing = false;
   /** The session was opened from a search: Find runs on its words once the conversation shows. */
@@ -352,14 +358,7 @@ export class ConversationController {
       replaceAddress(`${agentHref(this.hostId, this.kind)}/${encodeURIComponent(id)}`);
     });
     source.addEventListener("moved", (event) => {
-      const id = data<{ id: string }>(event).id;
-      // A /new or /clear sent from here began another conversation: it takes
-      // this one's place, as in the apps, and this one stays in the list.
-      // What was typed since goes along, as the apps keep their box.
-      moveDraft(this.hostId, this.kind, this.draftId, id);
-      renameOpen(this.hostId, this.kind, this.draftId, id, false);
-      this.over = true;
-      replaceWith(`${agentHref(this.hostId, this.kind)}/${encodeURIComponent(id)}`);
+      this.movedTo(data<{ id: string }>(event).id);
     });
     source.addEventListener("transcript", (event) => this.applyTranscript(data<TranscriptEvent>(event)));
     // Claude Code put a message stopped before its answer back in its own box:
@@ -407,6 +406,19 @@ export class ConversationController {
       this.connection = "open";
       this.changed();
     };
+  }
+
+  /**
+   * A /new or /clear sent from here began another conversation, or the agent
+   * went back to an earlier one: it takes this one's place, as in the apps,
+   * and this one stays in the list. What was typed since goes along, as the
+   * apps keep their box, unless an earlier session has a draft of its own.
+   */
+  private movedTo(id: string): void {
+    if (!draft(this.hostId, this.kind, id)) moveDraft(this.hostId, this.kind, this.draftId, id);
+    renameOpen(this.hostId, this.kind, this.draftId, id, false);
+    this.over = true;
+    replaceWith(`${agentHref(this.hostId, this.kind)}/${encodeURIComponent(id)}`);
   }
 
   private applyTranscript(event: TranscriptEvent): void {
@@ -501,7 +513,7 @@ export class ConversationController {
     if (this.answering && this.answered !== null && next.dialog?.text !== this.answered) this.answerSettled();
     this.workingAt = performance.now();
     const running = this.running();
-    if (this.first && running && (next.status === "idle" || next.status === "done") && !next.dialog) {
+    if (this.first && running && (next.status === "idle" || next.status === "done") && !next.dialog && !this.firstGoesBack()) {
       this.firstSent = this.first;
       this.first = null;
       this.queue.push(this.firstSent);
@@ -519,6 +531,18 @@ export class ConversationController {
     if (!field) return;
     const text = field.value;
     if (!text.trim() || this.sendBlocked() || this.resuming) return;
+    const asked = resumeAsked(text, this.kind);
+    if (asked) {
+      if (asked.session && !this.streamId) {
+        toast(t("agent_web_still_connecting"));
+        return;
+      }
+      field.value = "";
+      this.onEdited();
+      if (asked.session) void this.goBackTo(asked.session, text);
+      else this.showResume(asked.words);
+      return;
+    }
     if (!this.live?.agent && this.live?.resumes) {
       this.resumeAndSend(text);
       return;
@@ -571,6 +595,82 @@ export class ConversationController {
         this.resuming = false;
         this.changed();
       });
+  }
+
+  /**
+   * The list `/resume` opens, or null to put it away. A session picked from
+   * it is then gone to only where the agent goes back to it in this terminal.
+   */
+  showResume(words: string | null): void {
+    this.resumeWords = words;
+    this.resumeProblem = null;
+    this.changed();
+  }
+
+  /**
+   * Back to an earlier session: in this terminal where the agent rests in
+   * it, else on that session's own page. Nothing is sent meanwhile. [typed]:
+   * the message that named it, put back in the box if it doesn't go.
+   */
+  async goBackTo(id: string, typed = ""): Promise<void> {
+    if (this.resuming) return;
+    const listed = this.resumeWords !== null;
+    this.resuming = true;
+    this.goingTo = id;
+    this.resumeProblem = null;
+    this.changed();
+    try {
+      const went = await api<{ here: boolean; id: string }>("POST", `${this.base}/resume`, { stream: this.streamId, session: id });
+      const putAway = listed && this.resumeWords === null;
+      this.resumeWords = null;
+      // The stream may have said so first, or the reader gone elsewhere.
+      if (this.closed) return;
+      if (went.here) this.movedTo(went.id);
+      else if (!putAway) replaceWith(`${agentHref(this.hostId, this.kind)}/${encodeURIComponent(went.id)}`);
+    } catch (error) {
+      const words = this.resumeFailed(error);
+      if (typed) this.putBack(typed);
+      if (this.resumeWords === null) toast(words);
+      else this.resumeProblem = words;
+    } finally {
+      this.resuming = false;
+      this.goingTo = null;
+      this.changed();
+    }
+  }
+
+  /** A session started with `/resume` as its first message opens the list, as the box does. */
+  private firstGoesBack(): boolean {
+    const first = this.first;
+    const asked = first && resumeAsked(first.text, this.kind);
+    if (!first || !asked) return false;
+    this.first = null;
+    this.local = this.local.filter((entry) => entry !== first);
+    if (asked.session) void this.goBackTo(asked.session, first.text);
+    else this.showResume(asked.words);
+    return true;
+  }
+
+  /** A message that went nowhere is in the box again, ahead of what was typed since. */
+  private putBack(typed: string): void {
+    const field = this.closed ? null : this.field;
+    const since = field ? field.value : this.initialDraft();
+    const text = since.trim() ? `${typed}\n${since}` : typed;
+    if (!field) {
+      if (!this.over) this.saveDraft(text);
+      return;
+    }
+    field.value = text;
+    this.onEdited();
+  }
+
+  private resumeFailed(error: unknown): string {
+    switch (error instanceof ApiError ? error.code : undefined) {
+      case "not_resumed": return t("agent_resume_failed", agentName(this.kind));
+      case "no_session": return t("agent_search_none");
+      case "input_not_empty": return t("agent_live_switch_box_not_empty", agentName(this.kind));
+      default: return message(error);
+    }
   }
 
   private async pump(): Promise<void> {
@@ -1275,6 +1375,7 @@ export class ConversationController {
     this.leftAt = null;
     this.answerSettled();
     this.switcher.toggleMenu(false);
+    this.resumeWords = null;
     // The agent's own menu was open in its terminal: how that went is read anew.
     if (this.held) this.over = true;
   }

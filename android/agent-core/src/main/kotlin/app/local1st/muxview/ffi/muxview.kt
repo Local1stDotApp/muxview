@@ -835,6 +835,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_sessions_live(
     ): Int
+    external fun uniffi_muxview_ffi_checksum_func_agent_resume_asked(
+    ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_activity_parenthetical(
     ): Int
     external fun uniffi_muxview_ffi_checksum_func_claude_is_side_question(
@@ -1024,6 +1026,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_command_output(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_screen(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_resumable(
+    ): Int
+    external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_resume(
     ): Int
     external fun uniffi_muxview_ffi_checksum_method_ffiagentconversation_sending(
     ): Int
@@ -1233,6 +1239,10 @@ internal object UniffiLib {
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_read_command_output(`ptr`: Long,`agent`: RustBuffer.ByValue,`command`: RustBuffer.ByValue,`before`: RustBuffer.ByValue,`outboxId`: RustBuffer.ByValue,`at`: Int,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_read_screen(`ptr`: Long,`agent`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_resumable(`ptr`: Long,`words`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_resume(`ptr`: Long,`agent`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_method_ffiagentconversation_sending(`ptr`: Long,`id`: Int,uniffi_out_err: Pointer, 
     ): Unit
@@ -1453,6 +1463,8 @@ internal object UniffiLib {
     external fun uniffi_muxview_ffi_fn_func_session_project_name(`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_sessions_live(`sessions`: RustBuffer.ByValue,`agents`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muxview_ffi_fn_func_agent_resume_asked(`text`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muxview_ffi_fn_func_claude_activity_parenthetical(`activity`: RustBuffer.ByValue,`seconds`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1786,6 +1798,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_muxview_ffi_checksum_func_sessions_live() and 0xFFFF) != 15513) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_muxview_ffi_checksum_func_agent_resume_asked() and 0xFFFF) != 38667) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_muxview_ffi_checksum_func_claude_activity_parenthetical() and 0xFFFF) != 60724) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2069,6 +2084,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_screen() and 0xFFFF) != 32294) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_resumable() and 0xFFFF) != 14393) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_resume() and 0xFFFF) != 60237) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muxview_ffi_checksum_method_ffiagentconversation_sending() and 0xFFFF) != 33926) {
@@ -2857,6 +2878,18 @@ public interface FfiAgentConversationInterface {
     fun `readScreen`(`agent`: HerdrAgent): AgentRuns
     
     /**
+     * The sessions `/resume` offers here: the folder's others, newest first,
+     * those that hold `words`, at most `limit`.
+     */
+    fun `resumable`(`words`: kotlin.String, `limit`: kotlin.Int): FfiResumable
+    
+    /**
+     * Goes back to session `id`: in `agent`'s own terminal where it can
+     * (looks show it then), else the app opens that session by itself.
+     */
+    fun `resume`(`agent`: HerdrAgent?, `id`: kotlin.String): FfiResumed
+    
+    /**
      * Message `id`, which waited, goes to the agent now.
      */
     fun `sending`(`id`: kotlin.Int)
@@ -3270,6 +3303,46 @@ open class FfiAgentConversation: Disposable, AutoCloseable, FfiAgentConversation
         it,
         
         FfiConverterTypeHerdrAgent.lower(`agent`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The sessions `/resume` offers here: the folder's others, newest first,
+     * those that hold `words`, at most `limit`.
+     */
+    @Throws(FfiException::class)override fun `resumable`(`words`: kotlin.String, `limit`: kotlin.Int): FfiResumable {
+            return FfiConverterTypeFfiResumable.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentconversation_resumable(
+        it,
+        
+        FfiConverterString.lower(`words`),
+        FfiConverterInt.lower(`limit`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Goes back to session `id`: in `agent`'s own terminal where it can
+     * (looks show it then), else the app opens that session by itself.
+     */
+    @Throws(FfiException::class)override fun `resume`(`agent`: HerdrAgent?, `id`: kotlin.String): FfiResumed {
+            return FfiConverterTypeFfiResumed.lift(
+    callWithHandle {
+    uniffiRustCallWithError(FfiException) { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_method_ffiagentconversation_resume(
+        it,
+        
+        FfiConverterOptionalTypeHerdrAgent.lower(`agent`),
+        FfiConverterString.lower(`id`),_status)
 }
     }
     )
@@ -7193,6 +7266,53 @@ public object FfiConverterTypeAgentRestingScreen: FfiConverterRustBuffer<AgentRe
 
 
 /**
+ * What a message that goes back to an earlier session asks for.
+ */
+data class AgentResumeAsked (
+    /**
+     * The session it names by its whole id, in lowercase.
+     */
+    val `session`: kotlin.String?
+    , 
+    /**
+     * Else the words after the command, to look for among the sessions.
+     */
+    val `words`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeAgentResumeAsked: FfiConverterRustBuffer<AgentResumeAsked> {
+    override fun read(buf: ByteBuffer): AgentResumeAsked {
+        return AgentResumeAsked(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: AgentResumeAsked) = (
+            FfiConverterOptionalString.allocationSize(value.`session`) +
+            FfiConverterString.allocationSize(value.`words`)
+    )
+
+    override fun write(value: AgentResumeAsked, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`session`, buf)
+            FfiConverterString.write(value.`words`, buf)
+    }
+}
+
+
+
+/**
  * What the session runs, as the app shows it.
  */
 data class AgentRuns (
@@ -9612,6 +9732,61 @@ public object FfiConverterTypeFfiRange: FfiConverterRustBuffer<FfiRange> {
     override fun write(value: FfiRange, buf: ByteBuffer) {
             FfiConverterInt.write(value.`start`, buf)
             FfiConverterInt.write(value.`end`, buf)
+    }
+}
+
+
+
+/**
+ * What `/resume` offers in a conversation.
+ */
+data class FfiResumable (
+    /**
+     * Newest first.
+     */
+    val `sessions`: List<FfiAgentSession>
+    , 
+    /**
+     * The agents that run some of them, by session id in lowercase.
+     */
+    val `running`: Map<kotlin.String, HerdrAgent>
+    , 
+    /**
+     * The folder holds more that match.
+     */
+    val `more`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiResumable: FfiConverterRustBuffer<FfiResumable> {
+    override fun read(buf: ByteBuffer): FfiResumable {
+        return FfiResumable(
+            FfiConverterSequenceTypeFfiAgentSession.read(buf),
+            FfiConverterMapStringTypeHerdrAgent.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiResumable) = (
+            FfiConverterSequenceTypeFfiAgentSession.allocationSize(value.`sessions`) +
+            FfiConverterMapStringTypeHerdrAgent.allocationSize(value.`running`) +
+            FfiConverterBoolean.allocationSize(value.`more`)
+    )
+
+    override fun write(value: FfiResumable, buf: ByteBuffer) {
+            FfiConverterSequenceTypeFfiAgentSession.write(value.`sessions`, buf)
+            FfiConverterMapStringTypeHerdrAgent.write(value.`running`, buf)
+            FfiConverterBoolean.write(value.`more`, buf)
     }
 }
 
@@ -12358,6 +12533,89 @@ public object FfiConverterTypeFfiMarkdownMarker : FfiConverterRustBuffer<FfiMark
 
 
 
+/**
+ * Where the session picked from `/resume` was taken up.
+ */
+sealed class FfiResumed {
+    
+    /**
+     * In the conversation's own terminal: the next look moves there.
+     */
+    object Here : FfiResumed()
+    
+    
+    /**
+     * Not there: the app opens that session's own page. `agent` runs it in
+     * another terminal; null when none does.
+     */
+    data class Apart(
+        val `agent`: app.local1st.muxview.ffi.HerdrAgent?) : FfiResumed()
+        
+    {
+        
+
+        companion object
+    }
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiResumed : FfiConverterRustBuffer<FfiResumed>{
+    override fun read(buf: ByteBuffer): FfiResumed {
+        return when(buf.getInt()) {
+            1 -> FfiResumed.Here
+            2 -> FfiResumed.Apart(
+                FfiConverterOptionalTypeHerdrAgent.read(buf),
+                )
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: FfiResumed): ULong = when(value) {
+        is FfiResumed.Here -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is FfiResumed.Apart -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterOptionalTypeHerdrAgent.allocationSize(value.`agent`)
+            )
+        }
+    }
+
+    override fun write(value: FfiResumed, buf: ByteBuffer) {
+        when(value) {
+            is FfiResumed.Here -> {
+                buf.putInt(1)
+                Unit
+            }
+            is FfiResumed.Apart -> {
+                buf.putInt(2)
+                FfiConverterOptionalTypeHerdrAgent.write(value.`agent`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 sealed class FfiSearchPlace {
     
     object Title : FfiSearchPlace()
@@ -12782,6 +13040,38 @@ public object FfiConverterOptionalTypeAgentDialogLayout: FfiConverterRustBuffer<
         } else {
             buf.put(1)
             FfiConverterTypeAgentDialogLayout.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeAgentResumeAsked: FfiConverterRustBuffer<AgentResumeAsked?> {
+    override fun read(buf: ByteBuffer): AgentResumeAsked? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeAgentResumeAsked.read(buf)
+    }
+
+    override fun allocationSize(value: AgentResumeAsked?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeAgentResumeAsked.allocationSize(value)
+        }
+    }
+
+    override fun write(value: AgentResumeAsked?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeAgentResumeAsked.write(value, buf)
         }
     }
 }
@@ -14876,6 +15166,22 @@ public object FfiConverterMapStringTypeHerdrAgent: FfiConverterRustBuffer<Map<ko
         
         FfiConverterSequenceTypeFfiLiveMatchRow.lower(`sessions`),
         FfiConverterSequenceTypeHerdrAgent.lower(`agents`),
+        FfiConverterTypeFfiAgentKind.lower(`kind`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * What `text` asks for where it is `kind`'s `/resume`, which opens the
+         * folder's sessions in the app; null for any other message.
+         */ fun `agentResumeAsked`(`text`: kotlin.String, `kind`: FfiAgentKind): AgentResumeAsked? {
+            return FfiConverterOptionalTypeAgentResumeAsked.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_muxview_ffi_fn_func_agent_resume_asked(
+    
+        
+        FfiConverterString.lower(`text`),
         FfiConverterTypeFfiAgentKind.lower(`kind`),_status)
 }
     )

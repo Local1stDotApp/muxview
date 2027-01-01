@@ -71,8 +71,9 @@ impl CodexScreens {
     /// Herdr types a message after whatever the box holds, as with Claude
     /// Code, so the box is read and emptied before each message. Codex draws
     /// it as a `›` line over its footer, the lines after the first two columns
-    /// in, on a shaded band with a blank line under it. An empty box shows a
-    /// hint in dim text ("Ask Codex to do anything").
+    /// in, on a shaded band with a blank line under it, or (0.179) between two
+    /// rules. An empty box shows a hint in dim text ("Ask Codex to do
+    /// anything").
     pub fn input_box(ansi_screen: &str) -> Option<ClaudeInputBox> {
         let rows: Vec<StyledLine> = ansi_screen.split('\n').map(StyledLine::new).collect();
         let lines: Vec<String> = rows
@@ -88,7 +89,8 @@ impl CodexScreens {
         // The prompt mark and the space after it.
         let start = text::utf16_len(&first.plain).min(2) as i32;
         let mut texts = vec![first.text(start)];
-        for row in &rows[start_row + 1..at] {
+        let end = if is_rule(&lines[at - 1]) { at - 1 } else { at };
+        for row in &rows[start_row + 1..end] {
             texts.push(if row.plain.is_empty() {
                 String::new()
             } else {
@@ -138,8 +140,8 @@ impl CodexScreens {
     }
 
     /// The conversation over Codex's input box, from a read of its screen
-    /// (with scrollback): the lines above the box, without the blank lines and
-    /// the background line right over it. None when the box is not on screen
+    /// (with scrollback): the lines above the box, without the blank lines, the
+    /// rule and the background line right over it. None when the box is not on screen
     /// (a picker, a question or a full-screen view is up).
     pub fn conversation(screen: &str) -> Option<Vec<String>> {
         let lines = plain_lines(screen);
@@ -155,7 +157,7 @@ impl CodexScreens {
                 && words[0].parse::<i32>().is_ok()
                 && words[1] == "background"
                 && words[2].starts_with("terminal");
-            if !(line.is_empty() || is_background) {
+            if !(line.is_empty() || is_rule(line) || is_background) {
                 break;
             }
             end -= 1;
@@ -497,7 +499,7 @@ fn footer_index(lines: &[String]) -> Option<usize> {
     // Up from the bottom, past the shortcuts line under the footer (`← for
     // agents · ? for shortcuts`, the same shape) and the end of a thread name
     // that wrapped onto the next line (Codex 0.173), to the line right under
-    // the blank one beneath the box. While Codex shows a new effort big in
+    // the blank one or the rule beneath the box. While Codex shows a new effort big in
     // the footer's place (`M A X`), there is none.
     for index in (last.saturating_sub(4).max(1)..=last).rev() {
         let line = &lines[index];
@@ -508,7 +510,7 @@ fn footer_index(lines: &[String]) -> Option<usize> {
         {
             continue;
         }
-        if !lines[index - 1].trim().is_empty() {
+        if !lines[index - 1].trim().is_empty() && !is_rule(&lines[index - 1]) {
             continue;
         }
         if box_index(lines, index).is_some() {
@@ -534,11 +536,18 @@ fn box_index(lines: &[String], footer: usize) -> Option<usize> {
         if line.starts_with('›') {
             return numbered_row(line).is_none().then_some(index);
         }
-        if !line.is_empty() && !line.starts_with("  ") {
+        let under_box = index + 1 == footer && is_rule(line);
+        if !line.is_empty() && !line.starts_with("  ") && !under_box {
             return None;
         }
     }
     None
+}
+
+/// The rule Codex 0.179 draws over its box and under it.
+fn is_rule(line: &str) -> bool {
+    let line = line.trim_end();
+    line.chars().count() >= 8 && line.chars().all(|c| c == '─')
 }
 
 /// The choice number on a picker row: `› 1. Yes`, `  2. No`.

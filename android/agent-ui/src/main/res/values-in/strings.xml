@@ -178,6 +178,9 @@
     <string name="agent_ready">Siap</string>
     <string name="agent_restart">Mulai ulang</string>
     <string name="agent_restart_failed">Claude Code tidak keluar, jadi tidak dimulai ulang.</string>
+    <string name="agent_resume_failed">%s tidak kembali ke sesi itu. Periksa terminalnya, lalu coba lagi.</string>
+    <string name="agent_resume_none">Tidak ada sesi lain di folder ini</string>
+    <string name="agent_resume_title">Lanjutkan Sesi</string>
     <string name="agent_rule">Aturan</string>
     <string name="agent_rules">Aturan</string>
     <string name="agent_rules_footer">Aturan menyebut sebuah alat dan apa yang boleh disentuhnya, misalnya Bash(git log:*) atau Read(./.env).</string>

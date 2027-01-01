@@ -110,6 +110,13 @@ impl HerdrError {
     /// The agent's terminal ended, or runs no agent now.
     pub const AGENT_GONE: &str = "agent_not_found";
 
+    /// The agent did not go back to the session it was sent to with its own
+    /// `/resume`.
+    pub const NOT_RESUMED: &str = "not_resumed";
+
+    /// No session on the server has the id asked for.
+    pub const NO_SESSION: &str = "no_session";
+
     pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
         HerdrError {
             code: code.into(),

@@ -57,8 +57,10 @@ impl AgentProcessSession {
     }
 
     /// `xf_sid <kind> <pid>`: the session id the process runs, or nothing.
-    /// Grok Build lists every session a process has open, the one its `/new`
-    /// began last: the latest `opened_at` is the one it runs. For the
+    /// Grok Build lists every session a process has open and when it opened
+    /// each; one gone back to with `/resume` keeps the time it had, so the
+    /// last message typed in each (`prompt_history.jsonl`) counts as well: the
+    /// one opened or typed in last is the one it runs. For the
     /// Antigravity CLI the open files are read: `/proc` on Linux, `lsof` on a
     /// Mac. No globs: zsh, a common login shell, stops at one that matches
     /// nothing; and `${p}`, as zsh reads `$p[…]` as a subscript.
@@ -69,7 +71,7 @@ impl AgentProcessSession {
     pub const LOOKUP: &str = concat!(
         r"xf_sid() { k=$1; p=$2; i=; case $k in",
         " ",
-        r#"grok) f="$HOME/.grok/active_sessions.json"; [ -f "$f" ] && i=$(tr -d '\n\r' < "$f" | tr '}' '\n' | grep "\"pid\": *${p}[^0-9]" | while IFS= read -r l; do s=$(printf '%s\n' "$l" | grep -o '"session_id": *"[0-9a-fA-F-]*"' | grep -o '[0-9a-fA-F-]\{36\}'); t=$(printf '%s\n' "$l" | grep -o '"opened_at": *"[^"]*"' | cut -d'"' -f4); [ -n "$s" ] && printf '%s %s\n' "$t" "$s"; done | sort | tail -n 1 | grep -o '[0-9a-fA-F-]\{36\}$') ;;"#,
+        r#"grok) f="$HOME/.grok/active_sessions.json"; [ -f "$f" ] && i=$(tr -d '\n\r' < "$f" | tr '}' '\n' | grep "\"pid\": *${p}[^0-9]" | while IFS= read -r l; do s=$(printf '%s\n' "$l" | grep -o '"session_id": *"[0-9a-fA-F-]*"' | grep -o '[0-9a-fA-F-]\{36\}'); t=$(printf '%s\n' "$l" | grep -o '"opened_at": *"[^"]*"' | cut -d'"' -f4); [ -n "$s" ] || continue; printf '%s %s\n' "$t" "$s"; find "$HOME/.grok/sessions" -name prompt_history.jsonl -exec grep -h -F "\"session_id\":\"$s\"" {} + 2>/dev/null | grep -o '^{"timestamp":"[^"]*"' | cut -d'"' -f4 | sort | tail -n 1 | while IFS= read -r t; do printf '%s %s\n' "$t" "$s"; done; done | sort | tail -n 1 | grep -o '[0-9a-fA-F-]\{36\}$') ;;"#,
         " ",
         r#"agy) if [ -d "/proc/$p/fd" ]; then o=$(ls -l "/proc/$p/fd" 2>/dev/null); else o=$(lsof -p "$p" -Fn 2>/dev/null); fi; i=$(printf '%s\n' "$o" | grep -o 'antigravity-cli/presence/[0-9a-fA-F-]*\.lock' | head -n 1 | grep -o '[0-9a-fA-F-]\{36\}') ;;"#,
         " ",
@@ -80,6 +82,7 @@ impl AgentProcessSession {
 
     pub const MARKER: &str = "xf-ps ";
     pub const RECORD_MARKER: &str = "xf-rec ";
+    pub const HAS_MARKER: &str = "xf-has";
     pub const DONE_MARKER: &str = "xf-done";
 
     /// For Herdr's panes, in one round trip: each pane's foreground processes
@@ -98,23 +101,7 @@ impl AgentProcessSession {
             if !AgentProcessSession::reads(kind) {
                 continue;
             }
-            let cli = HerdrCLI::new(
-                agent
-                    .session
-                    .as_deref()
-                    .unwrap_or(HerdrCLI::HERDR_DEFAULT_SESSION),
-            );
-            let mut words = cli.program();
-            words.extend(
-                ["pane", "process-info", "--pane", agent.pane_id.as_str()].map(str::to_string),
-            );
-            let info = words
-                .iter()
-                .map(|word| AgentShell::quote(word))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let pids = info
-                + r#" </dev/null 2>/dev/null | grep -o '"pid": *[0-9]*' | grep -o '[0-9]*$' | "#;
+            let pids = Self::pids_of_pane(agent) + " | ";
             lines.push(if kind == AgentKind::Claude {
                 pids + r#"while IFS= read -r p; do r=$(xf_rec "$p"); "#
                     + &format!(
@@ -137,6 +124,68 @@ impl AgentProcessSession {
         }
         lines.push(format!("echo {}", AgentProcessSession::DONE_MARKER));
         AgentShell::login(&lines)
+    }
+
+    /// `xf_has <kind> <pid> <session id>`: whether the process has that
+    /// session open. Grok Build lists the sessions each process has open;
+    /// Codex and the Antigravity CLI hold a lock named after the one they
+    /// write (`thread-writer-locks/<id>.lock`, `presence/<id>.lock`), and a
+    /// Codex without such locks its log.
+    const HAS: &str = concat!(
+        r"xf_has() { k=$1; p=$2; i=$3; case $k in",
+        " ",
+        r#"grok) f="$HOME/.grok/active_sessions.json"; [ -f "$f" ] && tr -d '\n\r' < "$f" | tr '}' '\n' | grep "\"pid\": *${p}[^0-9]" | grep -q -i -F "$i" ;;"#,
+        " ",
+        r#"*) if [ -d "/proc/$p/fd" ]; then o=$(ls -l "/proc/$p/fd" 2>/dev/null); else o=$(lsof -p "$p" -Fn 2>/dev/null); fi; printf '%s\n' "$o" | grep -q -i -E "(thread-writer-locks|presence)/${i}\.lock|/rollout-[^/]*${i}[^/]*\.jsonl" ;;"#,
+        " ",
+        "esac; }"
+    );
+
+    /// Whether one of `agent`'s processes has session `id` open: prints
+    /// `xf-has` if so, then `xf-done`. Not for a Claude Code, whose record
+    /// names the one it runs. A process known by its id may be the launcher
+    /// npm installs, whose child is the agent.
+    pub fn has_command(agent: &HerdrAgent, id: &str) -> Option<String> {
+        let kind = agent.kind().filter(|kind| *kind != AgentKind::Claude)?;
+        if !is_session_id(id) {
+            return None;
+        }
+        let pids = if agent.known_by_process() {
+            let pid = agent.process_id.filter(|pid| *pid > 0)?;
+            format!(
+                "{{ echo {pid}; ps -A -o pid=,ppid= 2>/dev/null | awk '$2 == {pid} {{ print $1 }}'; }}"
+            )
+        } else {
+            Self::pids_of_pane(agent)
+        };
+        Some(AgentShell::login(&[
+            Self::HAS.to_string(),
+            format!(
+                r#"{pids} | while IFS= read -r p; do xf_has {} "$p" {id} && {{ echo {}; break; }}; done"#,
+                kind.raw_value(),
+                Self::HAS_MARKER
+            ),
+            format!("echo {}", Self::DONE_MARKER),
+        ]))
+    }
+
+    /// Prints the ids of the foreground processes of `agent`'s Herdr pane.
+    fn pids_of_pane(agent: &HerdrAgent) -> String {
+        let cli = HerdrCLI::new(
+            agent
+                .session
+                .as_deref()
+                .unwrap_or(HerdrCLI::HERDR_DEFAULT_SESSION),
+        );
+        let mut words = cli.program();
+        words
+            .extend(["pane", "process-info", "--pane", agent.pane_id.as_str()].map(str::to_string));
+        let info = words
+            .iter()
+            .map(|word| AgentShell::quote(word))
+            .collect::<Vec<_>>()
+            .join(" ");
+        info + r#" </dev/null 2>/dev/null | grep -o '"pid": *[0-9]*' | grep -o '[0-9]*$'"#
     }
 
     /// For processes whose ids are known: `xf-ps <id> <session id>` each, or
@@ -230,7 +279,7 @@ impl AgentProcessSession {
 }
 
 /// Thirty-six hex digits and dashes, as a session id is written.
-fn is_session_id(text: &str) -> bool {
+pub(crate) fn is_session_id(text: &str) -> bool {
     text.len() == 36 && text.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
 }
 
@@ -257,6 +306,17 @@ pub struct ProcessSessionClock {
     /// When each `connection|agent` was last asked, in ms; every method
     /// locks it.
     asked: Mutex<HashMap<String, i64>>,
+    /// What `connection|agent`'s process named as the agent went back to
+    /// another session it has open (see `pass`).
+    passed: Mutex<HashMap<String, ProcessSessionPass>>,
+}
+
+struct ProcessSessionPass {
+    agent: HerdrAgent,
+    said: String,
+    went: String,
+    /// The last list left the agent out.
+    missed: bool,
 }
 
 impl ProcessSessionClock {
@@ -267,7 +327,66 @@ impl ProcessSessionClock {
     pub fn new() -> Self {
         ProcessSessionClock {
             asked: Mutex::new(HashMap::new()),
+            passed: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// `agent` went back to session `went` with `/resume` while its process
+    /// goes on naming `said`: Grok Build notes when it opened each session,
+    /// and one it has open already keeps the time it had until something is
+    /// typed there. None when the process names the one it went to.
+    pub fn pass(&self, connection: &str, agent: &HerdrAgent, said: Option<&str>, went: &str) {
+        let key = format!("{connection}|{}", agent.id());
+        let mut passed = locked(&self.passed);
+        match said {
+            Some(said) => passed.insert(
+                key,
+                ProcessSessionPass {
+                    agent: agent.clone(),
+                    said: said.to_lowercase(),
+                    went: went.to_lowercase(),
+                    missed: false,
+                },
+            ),
+            None => passed.remove(&key),
+        };
+    }
+
+    /// The session `agent` went back to, when `said`, what its process
+    /// names, is the one it left for it (see `pass`). A process that names
+    /// any other has moved on, and is taken at its word from then on.
+    pub fn passed(&self, connection: &str, agent: &str, said: &str) -> Option<String> {
+        let mut passed = locked(&self.passed);
+        let key = format!("{connection}|{agent}");
+        let pass = passed.get(&key)?;
+        if pass.said.eq_ignore_ascii_case(said) {
+            return Some(pass.went.clone());
+        }
+        passed.remove(&key);
+        None
+    }
+
+    /// Drops the agents of `connection` that are gone, and gives the ones
+    /// that only the last list left out, as Herdr's does now and then: what
+    /// is known of those is kept for one more list.
+    pub fn forget(&self, connection: &str, except: &[HerdrAgent]) -> Vec<HerdrAgent> {
+        let listed: HashSet<String> = except
+            .iter()
+            .map(|agent| format!("{connection}|{}", agent.id()))
+            .collect();
+        let prefix = format!("{connection}|");
+        let mut held = Vec::new();
+        locked(&self.passed).retain(|key, pass| {
+            if !key.starts_with(&prefix) {
+                return true;
+            }
+            let missed = std::mem::replace(&mut pass.missed, !listed.contains(key));
+            if pass.missed && !missed {
+                held.push(pass.agent.clone());
+            }
+            !(pass.missed && missed)
+        });
+        held
     }
 
     /// The clock every list shares (one per process).

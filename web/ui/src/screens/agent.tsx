@@ -14,7 +14,7 @@ import { clock, dayTitle, relativeTime } from "../core/time";
 import { keep, keptValue, useResource } from "../app/resource";
 import { agentHref, hasUnsaved, isHome, parseRoute, sameAgent } from "../app/router";
 import type { Route } from "../app/router";
-import { AgentMark, BackButton, Bar, Empty, IconLink, InlineLoading, Loading, LiveWord, Problem, Screen, SectionTitle, useLayout } from "../ui/kit";
+import { AgentMark, BackButton, Bar, Empty, IconLink, InlineLoading, Loading, LiveWord, Problem, Screen, SectionTitle, Spinner, useLayout } from "../ui/kit";
 import { BackIcon, ComposeIcon, SearchIcon, CloseIcon } from "../ui/icons";
 import { SetupTab } from "./setup";
 
@@ -287,7 +287,7 @@ function Snippet({ snippet, query }: { snippet: string; query: string }) {
   );
 }
 
-function SessionRow({
+export function SessionRow({
   session,
   home,
   found,
@@ -295,6 +295,8 @@ function SessionRow({
   withProject = true,
   current = false,
   watch,
+  onPick,
+  busy = false,
 }: {
   session: Session;
   home: string;
@@ -302,12 +304,32 @@ function SessionRow({
   timeOfDay?: boolean;
   withProject?: boolean;
   current?: boolean;
-  watch: (element: HTMLElement | null) => void;
+  watch?: (element: HTMLElement | null) => void;
+  /** A tap picks it from a list, rather than opening its page. */
+  onPick?: () => void;
+  /** Picked, and on its way: a spinner in place of its time. */
+  busy?: boolean;
 }) {
   const href = `${home}/${encodeURIComponent(session.id)}` + (found ? `?find=${encodeURIComponent(found.query)}` : "");
   const when = timeOfDay ? clock(session.mtime * 1000) : relativeTime(session.mtime);
   return (
-    <a className="session-row" href={href} data-id={session.id} ref={session.details ? undefined : watch} aria-current={current ? "page" : undefined}>
+    <a
+      className="session-row"
+      href={href}
+      data-id={session.id}
+      ref={session.details ? undefined : watch}
+      aria-current={current ? "page" : undefined}
+      aria-busy={busy || undefined}
+      onClick={
+        onPick &&
+        ((event) => {
+          // One opened in a tab of its own goes there, as any link.
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onPick();
+        })
+      }
+    >
       <div className="session-top">
         {/* As in the apps: a title not read yet is a quiet mark, and a session without one is Untitled. */}
         {session.title ? (
@@ -317,7 +339,7 @@ function SessionRow({
         ) : (
           <span className={session.details ? "session-title untitled" : "session-title pending"}>{session.details ? t("agent_untitled") : "…"}</span>
         )}
-        <span className="session-time">{when}</span>
+        {busy ? <Spinner size={14} /> : <span className="session-time">{when}</span>}
       </div>
       {session.live || (withProject && session.project) ? (
         <div className="session-sub">
@@ -353,7 +375,7 @@ function OtherRow({ agent, home, current }: { agent: OtherAgent; home: string; c
 // ---- Sessions ----
 
 /** A page of the session list, as in the apps. */
-const SESSIONS_PAGE = 50;
+export const SESSIONS_PAGE = 50;
 /** Between looks at who is working or waiting while a session list shows, as in the apps. */
 const LIST_LOOK_MS = 3_000;
 
@@ -728,7 +750,7 @@ function SessionsTab({
   );
 }
 
-function SearchField({ value, onChange, sticky }: { value: string; onChange: (value: string) => void; sticky: boolean }) {
+export function SearchField({ value, onChange, sticky, autoFocus }: { value: string; onChange: (value: string) => void; sticky: boolean; autoFocus?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className={sticky ? "search sticky" : "search"}>
@@ -746,6 +768,7 @@ function SearchField({ value, onChange, sticky }: { value: string; onChange: (va
         spellCheck={false}
         enterKeyHint="search"
         dir="auto"
+        autoFocus={autoFocus}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={(event) => {

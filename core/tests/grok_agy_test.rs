@@ -1605,15 +1605,33 @@ fn grok_lookup_picks_the_newest_session_of_its_process() {
         .join("\n"),
     )
     .unwrap();
-    let script = format!("{}; xf_sid grok 4242", AgentProcessSession::LOOKUP);
-    let output = Command::new("/bin/sh")
-        .arg("-c")
-        .arg(script)
-        .env("HOME", home.text())
-        .output()
-        .expect("a shell");
-    let out = String::from_utf8_lossy(&output.stdout);
-    assert_eq!("22222222-2222-4222-8222-222222222222", out.trim());
+    let runs = || {
+        let script = format!("{}; xf_sid grok 4242", AgentProcessSession::LOOKUP);
+        let output = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(script)
+            .env("HOME", home.text())
+            .output()
+            .expect("a shell");
+        String::from_utf8_lossy(&output.stdout).trim().to_string()
+    };
+    assert_eq!("22222222-2222-4222-8222-222222222222", runs());
+    // `/resume` back to the first keeps its `opened_at`; what is typed there
+    // next says so (2.0.25). Another process's messages say nothing.
+    let folder = home.path().join(".grok/sessions/%2Fhome%2Fdev%2Fproject");
+    std::fs::create_dir_all(&folder).unwrap();
+    let typed = |minute: u32, id: &str| {
+        format!(
+            r#"{{"timestamp":"2026-12-03T00:{minute}:00.951104Z","session_id":"{id}","prompt":"Plant","is_bash":false}}"#
+        ) + "\n"
+    };
+    let first = "11111111-1111-4111-8111-111111111111";
+    let other = "33333333-3333-4333-8333-333333333333";
+    let history = folder.join("prompt_history.jsonl");
+    std::fs::write(&history, typed(35, first) + &typed(50, other)).unwrap();
+    assert_eq!("22222222-2222-4222-8222-222222222222", runs());
+    std::fs::write(&history, typed(35, first) + &typed(44, first)).unwrap();
+    assert_eq!(first, runs());
 }
 
 #[test]

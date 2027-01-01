@@ -148,5 +148,8 @@ public protocol OpenPages: AnyObject {
     /// Shows `page`, opening it when it is not open yet. `presenter` is the
     /// screen the person was on.
     func show(_ page: OpenPage, from presenter: UIViewController?)
+
+    /// Closes `page` for good; an agent goes on in its own terminal.
+    func close(_ page: OpenPage)
 }
 #endif

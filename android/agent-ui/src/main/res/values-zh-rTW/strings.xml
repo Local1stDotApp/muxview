@@ -178,6 +178,9 @@
     <string name="agent_ready">就緒</string>
     <string name="agent_restart">重新啟動</string>
     <string name="agent_restart_failed">Claude Code 沒有結束，所以沒有重新啟動。</string>
+    <string name="agent_resume_failed">%s 沒有回到那個工作階段。請查看它的終端機，然後再試。</string>
+    <string name="agent_resume_none">這個資料夾裡沒有其他工作階段</string>
+    <string name="agent_resume_title">繼續先前的工作階段</string>
     <string name="agent_rule">規則</string>
     <string name="agent_rules">規則</string>
     <string name="agent_rules_footer">每條規則會指定一個工具及其可存取的範圍，例如 Bash(git log:*) 或 Read(./.env)。</string>

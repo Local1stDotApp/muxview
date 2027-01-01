@@ -117,6 +117,12 @@ class HerdrError(val code: String, override val message: String) : Exception(mes
 
         /** Claude Code's input box kept text XFiles could not clear, so the message was not typed after it. */
         const val INPUT_NOT_EMPTY = "input_not_empty"
+
+        /** The agent did not go back to the session it was sent to with its own `/resume`. */
+        const val NOT_RESUMED = "not_resumed"
+
+        /** No session on the server has the id asked for. */
+        const val NO_SESSION = "no_session"
     }
 }
 

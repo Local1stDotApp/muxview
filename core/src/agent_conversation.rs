@@ -416,6 +416,34 @@ pub struct AgentConversation {
     look: Mutex<LookState>,
     outgoing: Mutex<Outgoing>,
     flags: Mutex<Flags>,
+    /// The sessions `resumable` read, by log path: a list asked for again
+    /// reads only what changed. Locked only for a moment, with nothing else.
+    resumable: Mutex<IndexMap<String, AgentSession>>,
+}
+
+/// What `/resume` offers in a conversation (`AgentConversation::resumable`).
+#[derive(Debug, Clone, Default)]
+pub struct AgentResumable {
+    /// Newest first.
+    pub sessions: Vec<AgentSession>,
+    /// The agents that run some of them, by session id in lowercase.
+    pub running: HashMap<String, HerdrAgent>,
+    /// The folder holds more that match.
+    pub more: bool,
+}
+
+/// Where `AgentConversation::resume` found the session.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "made once a pick and moved straight out; a box would only add an allocation"
+)]
+#[derive(Debug, Clone, PartialEq)]
+pub enum AgentResumed {
+    /// In the conversation's own terminal: looks give it as `moved_to`.
+    Here,
+    /// Not there; the client opens the session's own page. `agent` runs it
+    /// in another terminal; without one, the page offers to continue it.
+    Apart { agent: Option<HerdrAgent> },
 }
 
 /// What one look found that a client draws. The conversation itself (the
@@ -595,6 +623,7 @@ impl AgentConversation {
             look: Mutex::new(LookState::default()),
             outgoing: Mutex::new(Outgoing::default()),
             flags: Mutex::new(flags),
+            resumable: Mutex::new(IndexMap::new()),
         }
     }
 
@@ -1259,6 +1288,165 @@ impl AgentConversation {
             self.memory.forget_opened(self.kind, before);
         }
         self.move_to(AgentConversationTarget::Terminal(agent.id()));
+    }
+
+    /// The sessions `/resume` offers in this conversation: the folder's
+    /// others, newest first, as the CLI's own picker lists them, at most
+    /// `limit`. With `words`, those whose title or prompts hold them. A log
+    /// without a message yet is left out. Blocking.
+    pub fn resumable(&self, words: &str, limit: usize) -> Result<AgentResumable> {
+        let known = lock(&self.resumable).clone();
+        let listed = self.remote.sessions(&self.home, &known, 0)?;
+        let current = self.session_id();
+        let is_current = |session: &AgentSession| {
+            current
+                .as_deref()
+                .is_some_and(|id| id.eq_ignore_ascii_case(&session.id))
+        };
+        let own = match listed.iter().find(|session| is_current(session)) {
+            Some(own) => self
+                .remote
+                .with_details(std::slice::from_ref(own), std::slice::from_ref(own))?
+                .pop(),
+            None => None,
+        };
+        let agents = match self.uses_herdr.then(|| self.remote.live_state()) {
+            Some(Ok(AgentLiveState::Running { agents })) => agents,
+            _ => Vec::new(),
+        };
+        let pane = self
+            .flags()
+            .pane
+            .clone()
+            .or_else(|| self.terminal().map(str::to_string));
+        let running = self
+            .memory
+            .by_session(self.kind, &agents, Some(&self.home), false);
+        // Before the first look only its session tells which pane it is in.
+        let cwd = agents
+            .iter()
+            .find(|agent| Some(agent.id()) == pane)
+            .or_else(|| running.get(&current.as_ref()?.to_lowercase()))
+            .and_then(|agent| agent.cwd.clone());
+        let in_folder =
+            |session: &AgentSession| AgentResume::in_folder(session, own.as_ref(), cwd.as_deref());
+        let candidates: Vec<AgentSession> = listed
+            .into_iter()
+            .filter(|session| !is_current(session) && in_folder(session) != Some(false))
+            .collect();
+        let mut found: Vec<AgentSession> = Vec::new();
+        for batch in candidates.chunks(Self::RESUMABLE_BATCH) {
+            let read = self.remote.with_details(batch, batch)?;
+            let mut known = lock(&self.resumable);
+            for session in &read {
+                known.insert(session.path.clone(), session.clone());
+            }
+            drop(known);
+            found.extend(read.into_iter().filter(|session| {
+                let untitled = session.display_title().is_none();
+                // One that only ran `/clear` has nothing to go back to; in a
+                // long one the title is out of reach.
+                let long = session.size > i64::from(AgentSessionScan::TAIL_BYTES);
+                in_folder(session) == Some(true)
+                    && (!untitled || long)
+                    && (words.trim().is_empty()
+                        || AgentSessionSearch::title_matches(session, words))
+            }));
+            if found.len() > limit {
+                break;
+            }
+        }
+        let more = found.len() > limit;
+        found.truncate(limit);
+        Ok(AgentResumable {
+            running: found
+                .iter()
+                .filter_map(|session| {
+                    let id = session.id.to_lowercase();
+                    let agent = running.get(&id)?.clone();
+                    if Some(agent.id()) == pane && self.cleared(&agent, &id) {
+                        return None;
+                    }
+                    Some((id, agent))
+                })
+                .collect(),
+            sessions: found,
+            more,
+        })
+    }
+
+    /// How many logs `resumable` reads at a time.
+    const RESUMABLE_BATCH: usize = 60;
+
+    /// Goes back to session `id`, which `/resume` named or a client's list of
+    /// `resumable` gave: in `agent`'s own terminal, with its own `/resume`,
+    /// when it rests there; then looks show that session. A session that runs
+    /// in another terminal is left there, and an agent at work is not taken
+    /// off it: the client opens that session by itself. Blocking.
+    pub fn resume(&self, agent: Option<&HerdrAgent>, id: &str) -> Result<AgentResumed> {
+        let id = id.to_lowercase();
+        let Some(session) = self.remote.session(&self.home, &id)? else {
+            return Err(AgentError::herdr(
+                HerdrError::NO_SESSION,
+                "No session has that id",
+            ));
+        };
+        let old = self.session_id();
+        let apart = |agent| Ok(AgentResumed::Apart { agent });
+        if !self.uses_herdr {
+            return apart(None);
+        }
+        // No other page may type a message between this look and the move.
+        let _keys = agent.map(|agent| self.remote.keys_of(agent));
+        let AgentLiveState::Running { agents } = self.remote.live_state()? else {
+            return apart(None);
+        };
+        let running = self
+            .memory
+            .by_session(self.kind, &agents, Some(&self.home), true)
+            .shift_remove(&id)
+            .filter(|it| !(agent.is_some_and(|own| own.id() == it.id()) && self.cleared(it, &id)));
+        if running.is_some() {
+            return apart(running);
+        }
+        let now = agent.and_then(|agent| agents.iter().find(|other| other.id() == agent.id()));
+        let Some(agent) = now else {
+            return apart(None);
+        };
+        let own = self.flags().session.clone();
+        let here = AgentResume::in_folder(&session, own.as_ref(), agent.cwd.as_deref());
+        let rests = matches!(
+            self.shown_agent(agent.clone()).status,
+            HerdrAgentStatus::Idle | HerdrAgentStatus::Done
+        ) && !self.left_work();
+        if here != Some(true) || !rests {
+            return apart(None);
+        }
+        if let Some(holder) = self.remote.codex_holder(&agents, agent, &id) {
+            return apart(Some(holder));
+        }
+        self.flags().following = true;
+        let went = self
+            .remote
+            .resume_in_place(agent, &self.home, old.as_deref(), &id);
+        if went.is_ok() {
+            if let Some(old) = &old {
+                self.memory.forget_opened(self.kind, old);
+            }
+            self.memory.awaited(&agent.id());
+            self.memory.opened(self.kind, &id, agent);
+            self.memory.forget_closed_idle(self.kind, &id);
+            self.move_to(AgentConversationTarget::Session(id.clone()));
+        }
+        self.flags().following = false;
+        went.map(|()| AgentResumed::Here)
+    }
+
+    /// Whether `agent` left session `id` for a new one that has no log yet:
+    /// Herdr may go on naming `id` for a Codex after its `/new`.
+    fn cleared(&self, agent: &HerdrAgent, id: &str) -> bool {
+        let awaiting = self.memory.awaiting(&agent.id());
+        awaiting.is_some_and(|it| it.cleared.as_deref() == Some(id))
     }
 
     fn follow(

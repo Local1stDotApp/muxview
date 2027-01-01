@@ -107,6 +107,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
@@ -584,6 +586,8 @@ private class OwnPages : OpenPages {
         if (page.isOver()) row.close(page)
     }
 
+    override fun close(page: OpenPage) = row.close(page)
+
     fun closeAll() = row.pages.toList().forEach(row::close)
 }
 
@@ -873,7 +877,7 @@ private fun AgentHome(
                 // The search field rides with the bar, so it keeps its focus and words
                 // while the list under it scrolls or turns into results.
                 if (tab == HomeTab.SESSIONS && sessions != null) {
-                    SessionSearchField(search, onSearch)
+                    SessionSearchField(search.query, "xfiles_agent_search", onSearch)
                 }
             }
         },
@@ -905,10 +909,10 @@ private fun AgentHome(
 }
 
 @Composable
-private fun SessionSearchField(search: SessionSearch, onSearch: (String) -> Unit) {
+internal fun SessionSearchField(query: String, tag: String, onSearch: (String) -> Unit) {
     Surface(color = Color.Transparent) {
         TextField(
-            value = search.query,
+            value = query,
             onValueChange = onSearch,
             singleLine = true,
             shape = CircleShape,
@@ -920,17 +924,17 @@ private fun SessionSearchField(search: SessionSearch, onSearch: (String) -> Unit
             ),
             placeholder = { Text(stringResource(R.string.agent_search_sessions)) },
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            trailingIcon = if (search.query.isEmpty()) null else {
+            trailingIcon = if (query.isEmpty()) null else {
                 {
                     TooltipIconButton(
                         stringResource(R.string.agent_close),
                         Icons.Outlined.Close,
-                        modifier = Modifier.testTag("xfiles_agent_search_clear"),
+                        modifier = Modifier.testTag(tag + "_clear"),
                     ) { onSearch("") }
                 }
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = GroupInset, vertical = 8.dp).testTag("xfiles_agent_search"),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = GroupInset, vertical = 8.dp).testTag(tag),
         )
     }
 }
@@ -1062,14 +1066,7 @@ private fun SessionList(
         shownHead[0] = head
         if (Snapshot.withoutReadObservation { listState.firstVisibleItemIndex } == 0) listState.requestScrollToItem(0)
     }
-    val days = remember(rest) {
-        rest.groupBy { session ->
-            DateUtils.getRelativeTimeSpanString(
-                (session.mtime * 1000).toLong(), System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS,
-                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR,
-            ).toString()
-        }.toList()
-    }
+    val days = remember(rest) { byDay(rest) }
     LazyColumn(Modifier.fillMaxSize().testTag("xfiles_agent_sessions"), state = listState, contentPadding = listPadding(padding)) {
         if (herdrMissing) {
             item(key = "banner") {
@@ -1125,26 +1122,40 @@ private fun SessionList(
         // The end of the rows shown so far; the next page comes as it scrolls in.
         if (older.size > rest.size) {
             item(key = "more") {
-                Row(
-                    Modifier.fillMaxWidth().padding(16.dp).testTag("xfiles_agent_loading_more"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    LoadingIndicator(Modifier.size(SmallIndicator))
-                    Text(
-                        stringResource(R.string.agent_sessions_loading_more),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                LoadingMoreRow()
                 LaunchedEffect(shownSessions) { onMore() }
             }
         }
     }
 }
 
+/** Sessions, newest first, under the day each was last written ("Today"). */
+internal fun byDay(sessions: List<AgentSession>): List<Pair<String, List<AgentSession>>> = sessions.groupBy { session ->
+    DateUtils.getRelativeTimeSpanString(
+        (session.mtime * 1000).toLong(), System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS,
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR,
+    ).toString()
+}.toList()
+
+/** The end of the rows shown so far, while the next page comes. */
+@Composable
+internal fun LoadingMoreRow() {
+    Row(
+        Modifier.fillMaxWidth().padding(16.dp).testTag("xfiles_agent_loading_more"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LoadingIndicator(Modifier.size(SmallIndicator))
+        Text(
+            stringResource(R.string.agent_sessions_loading_more),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /** A page of the session list. */
-private const val SESSIONS_PAGE = 50
+internal const val SESSIONS_PAGE = 50
 
 /** A row on screen asks for its title, once per version of its log. */
 @Composable
@@ -1337,7 +1348,7 @@ private fun statusWords(status: HerdrAgentStatus, background: Int): Pair<String,
  * in the background, for one that ended its turn.
  */
 @Composable
-private fun SessionRow(
+internal fun SessionRow(
     session: AgentSession,
     agent: HerdrAgent?,
     projectName: String?,
@@ -1348,11 +1359,16 @@ private fun SessionRow(
     snippet: String? = null,
     query: String = "",
     tag: String? = null,
+    enabled: Boolean = true,
+    /** The tap started network work: a spinner where the time goes. */
+    busy: Boolean = false,
+    /** Why the last tap came to nothing. */
+    error: String? = null,
     onClick: () -> Unit,
 ) {
     val time = remember(session.mtime) { DateFormat.getTimeFormat(android).format(java.util.Date((session.mtime * 1000).toLong())) }
     Row(
-        Modifier.segmentRow(segment, MaterialTheme.colorScheme.surfaceContainer, onClick = onClick)
+        Modifier.segmentRow(segment, MaterialTheme.colorScheme.surfaceContainer, enabled, onClick)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1388,8 +1404,17 @@ private fun SessionRow(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            if (error != null) {
+                Text(
+                    error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 2.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
         }
-        Text(time, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (busy) LoadingIndicator(Modifier.size(SmallIndicator))
+        else Text(time, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -177,6 +177,9 @@
 "agent_ready" = "준비됨";
 "agent_restart" = "다시 시작";
 "agent_restart_failed" = "Claude Code가 종료되지 않아 다시 시작하지 않았습니다.";
+"agent_resume_failed" = "%@이(가) 그 세션으로 돌아가지 않았습니다. 터미널을 확인한 뒤 다시 시도하세요.";
+"agent_resume_none" = "이 폴더에 다른 세션이 없습니다";
+"agent_resume_title" = "세션 재개";
 "agent_rule" = "규칙";
 "agent_rules" = "규칙";
 "agent_rules_footer" = "규칙에는 도구와 그 도구가 다룰 대상을 적습니다. 예: Bash(git log:*), Read(./.env)";

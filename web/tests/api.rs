@@ -353,3 +353,25 @@ async fn folders_need_a_sign_in_a_known_host_and_the_header_to_make_one() {
     .await;
     assert_eq!(404, unknown.status);
 }
+
+#[tokio::test]
+async fn going_back_to_a_session_needs_a_sign_in_a_known_host_and_the_header() {
+    let address = start().await;
+    let path = |host: &str| format!("/api/hosts/{host}/agents/claude/sessions/beans/resume");
+    let bearer = bearer(TOKEN);
+    let signed = ("Authorization", bearer.as_str());
+    let body = Some(r#"{"stream":"s","session":"peas"}"#);
+    for method in ["GET", "POST"] {
+        let sent = body.filter(|_| method == "POST");
+        let answer = call(address, method, &path("desk"), &[], sent).await;
+        assert_eq!(401, answer.status, "{method}");
+        let headers = [signed, ("X-Muxview", "1")];
+        let answer = call(address, method, &path("barn"), &headers, sent).await;
+        assert_eq!(404, answer.status, "{method}");
+    }
+    let session = sign_in(address, &[]).await;
+    let cookie = session.header("set-cookie");
+    let cookie = cookie.split(';').next().unwrap_or("").to_string();
+    let answer = call(address, "POST", &path("desk"), &[("Cookie", &cookie)], body).await;
+    assert_eq!(403, answer.status);
+}

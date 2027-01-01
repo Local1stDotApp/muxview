@@ -748,6 +748,18 @@ public protocol FfiAgentConversationProtocol: AnyObject, Sendable {
     func readScreen(agent: HerdrAgent) throws  -> AgentRuns
     
     /**
+     * The sessions `/resume` offers here: the folder's others, newest first,
+     * those that hold `words`, at most `limit`.
+     */
+    func resumable(words: String, limit: Int32) throws  -> FfiResumable
+    
+    /**
+     * Goes back to session `id`: in `agent`'s own terminal where it can
+     * (looks show it then), else the app opens that session by itself.
+     */
+    func resume(agent: HerdrAgent?, id: String) throws  -> FfiResumed
+    
+    /**
      * Message `id`, which waited, goes to the agent now.
      */
     func sending(id: Int32) 
@@ -1045,6 +1057,36 @@ open func readScreen(agent: HerdrAgent)throws  -> AgentRuns  {
     uniffi_muxview_ffi_fn_method_ffiagentconversation_read_screen(
             self.uniffiCloneHandle(),
         FfiConverterTypeHerdrAgent_lower(agent),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The sessions `/resume` offers here: the folder's others, newest first,
+     * those that hold `words`, at most `limit`.
+     */
+open func resumable(words: String, limit: Int32)throws  -> FfiResumable  {
+    return try  FfiConverterTypeFfiResumable_lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_resumable(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(words),
+        FfiConverterInt32.lower(limit),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Goes back to session `id`: in `agent`'s own terminal where it can
+     * (looks show it then), else the app opens that session by itself.
+     */
+open func resume(agent: HerdrAgent?, id: String)throws  -> FfiResumed  {
+    return try  FfiConverterTypeFfiResumed_lift(try rustCallWithError(FfiConverterTypeFfiError_lift) {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_method_ffiagentconversation_resume(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionTypeHerdrAgent.lower(agent),
+        FfiConverterString.lower(id),uniffiCallStatus
     )
 })
 }
@@ -4092,6 +4134,75 @@ public func FfiConverterTypeAgentRestingScreen_lift(_ buf: RustBuffer) throws ->
 #endif
 @Sendable public func FfiConverterTypeAgentRestingScreen_lower(_ value: AgentRestingScreen) -> RustBuffer {
     return FfiConverterTypeAgentRestingScreen.lower(value)
+}
+
+
+/**
+ * What a message that goes back to an earlier session asks for.
+ */
+public struct AgentResumeAsked: Equatable, Hashable {
+    /**
+     * The session it names by its whole id, in lowercase.
+     */
+    public let session: String?
+    /**
+     * Else the words after the command, to look for among the sessions.
+     */
+    public let words: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The session it names by its whole id, in lowercase.
+         */session: String?, 
+        /**
+         * Else the words after the command, to look for among the sessions.
+         */words: String) {
+        self.session = session
+        self.words = words
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AgentResumeAsked: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAgentResumeAsked: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AgentResumeAsked {
+        return
+            try AgentResumeAsked(
+                session: FfiConverterOptionString.read(from: &buf), 
+                words: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AgentResumeAsked, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.session, into: &buf)
+        FfiConverterString.write(value.words, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAgentResumeAsked_lift(_ buf: RustBuffer) throws -> AgentResumeAsked {
+    return try FfiConverterTypeAgentResumeAsked.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeAgentResumeAsked_lower(_ value: AgentResumeAsked) -> RustBuffer {
+    return FfiConverterTypeAgentResumeAsked.lower(value)
 }
 
 
@@ -7267,6 +7378,85 @@ public func FfiConverterTypeFfiRange_lift(_ buf: RustBuffer) throws -> FfiRange 
 }
 
 
+/**
+ * What `/resume` offers in a conversation.
+ */
+public struct FfiResumable: Equatable, Hashable {
+    /**
+     * Newest first.
+     */
+    public let sessions: [FfiAgentSession]
+    /**
+     * The agents that run some of them, by session id in lowercase.
+     */
+    public let running: [String: HerdrAgent]
+    /**
+     * The folder holds more that match.
+     */
+    public let more: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Newest first.
+         */sessions: [FfiAgentSession], 
+        /**
+         * The agents that run some of them, by session id in lowercase.
+         */running: [String: HerdrAgent], 
+        /**
+         * The folder holds more that match.
+         */more: Bool) {
+        self.sessions = sessions
+        self.running = running
+        self.more = more
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiResumable: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiResumable: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiResumable {
+        return
+            try FfiResumable(
+                sessions: FfiConverterSequenceTypeFfiAgentSession.read(from: &buf), 
+                running: FfiConverterDictionaryStringTypeHerdrAgent.read(from: &buf), 
+                more: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiResumable, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeFfiAgentSession.write(value.sessions, into: &buf)
+        FfiConverterDictionaryStringTypeHerdrAgent.write(value.running, into: &buf)
+        FfiConverterBool.write(value.more, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiResumable_lift(_ buf: RustBuffer) throws -> FfiResumable {
+    return try FfiConverterTypeFfiResumable.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiResumable_lower(_ value: FfiResumable) -> RustBuffer {
+    return FfiConverterTypeFfiResumable.lower(value)
+}
+
+
 public struct FfiSearchMatch: Equatable, Hashable {
     public let place: FfiSearchPlace
     public let occurrence: Int32
@@ -9975,6 +10165,85 @@ public func FfiConverterTypeFfiMarkdownMarker_lift(_ buf: RustBuffer) throws -> 
 
 
 
+/**
+ * Where the session picked from `/resume` was taken up.
+ */
+
+public enum FfiResumed: Equatable, Hashable {
+    
+    /**
+     * In the conversation's own terminal: the next look moves there.
+     */
+    case here
+    /**
+     * Not there: the app opens that session's own page. `agent` runs it in
+     * another terminal; null when none does.
+     */
+    case apart(agent: HerdrAgent?
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiResumed: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiResumed: FfiConverterRustBuffer {
+    typealias SwiftType = FfiResumed
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiResumed {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .here
+        
+        case 2: return .apart(agent: try FfiConverterOptionTypeHerdrAgent.read(from: &buf)
+        )
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiResumed, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .here:
+            writeInt(&buf, Int32(1))
+        
+        
+        case let .apart(agent):
+            writeInt(&buf, Int32(2))
+            FfiConverterOptionTypeHerdrAgent.write(agent, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiResumed_lift(_ buf: RustBuffer) throws -> FfiResumed {
+    return try FfiConverterTypeFfiResumed.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiResumed_lower(_ value: FfiResumed) -> RustBuffer {
+    return FfiConverterTypeFfiResumed.lower(value)
+}
+
+
+
 
 public enum FfiSearchPlace: Equatable, Hashable {
     
@@ -10407,6 +10676,30 @@ fileprivate struct FfiConverterOptionTypeAgentDialogLayout: FfiConverterRustBuff
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeAgentDialogLayout.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeAgentResumeAsked: FfiConverterRustBuffer {
+    typealias SwiftType = AgentResumeAsked?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAgentResumeAsked.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAgentResumeAsked.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -12147,6 +12440,19 @@ public func sessionsLive(sessions: [FfiLiveMatchRow], agents: [HerdrAgent], kind
 })
 }
 /**
+ * What `text` asks for where it is `kind`'s `/resume`, which opens the
+ * folder's sessions in the app; null for any other message.
+ */
+public func agentResumeAsked(text: String, kind: FfiAgentKind) -> AgentResumeAsked?  {
+    return try!  FfiConverterOptionTypeAgentResumeAsked.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_muxview_ffi_fn_func_agent_resume_asked(
+        FfiConverterString.lower(text),
+        FfiConverterTypeFfiAgentKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+/**
  * The working line's parenthesis `seconds` after it was read.
  */
 public func claudeActivityParenthetical(activity: ClaudeScreensActivity, seconds: Int32) -> String?  {
@@ -13119,6 +13425,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_muxview_ffi_checksum_func_sessions_live() != 15513) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_muxview_ffi_checksum_func_agent_resume_asked() != 38667) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_muxview_ffi_checksum_func_claude_activity_parenthetical() != 60724) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13402,6 +13711,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_read_screen() != 32294) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_resumable() != 14393) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_resume() != 60237) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muxview_ffi_checksum_method_ffiagentconversation_sending() != 33926) {

@@ -177,6 +177,9 @@
 "agent_ready" = "待機中";
 "agent_restart" = "再起動";
 "agent_restart_failed" = "Claude Code が終了しなかったため、再起動していません。";
+"agent_resume_failed" = "%@ はそのセッションに戻りませんでした。ターミナルを確認してから、もう一度試してください。";
+"agent_resume_none" = "このフォルダにほかのセッションはありません";
+"agent_resume_title" = "セッションを再開";
 "agent_rule" = "ルール";
 "agent_rules" = "ルール";
 "agent_rules_footer" = "ルールには、ツールとその対象を書きます。例：Bash(git log:*)、Read(./.env)";

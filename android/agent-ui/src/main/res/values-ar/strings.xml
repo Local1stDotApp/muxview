@@ -178,6 +178,9 @@
     <string name="agent_ready">جاهز</string>
     <string name="agent_restart">إعادة التشغيل</string>
     <string name="agent_restart_failed">لم يُغلق Claude Code، لذا لم تتم إعادة تشغيله.</string>
+    <string name="agent_resume_failed">لم يرجع ⁦%s⁩ إلى تلك الجلسة. تحقّق من الطرفية ثم حاول مجددًا.</string>
+    <string name="agent_resume_none">لا توجد جلسات أخرى في هذا المجلد</string>
+    <string name="agent_resume_title">استئناف جلسة</string>
     <string name="agent_rule">القاعدة</string>
     <string name="agent_rules">القواعد</string>
     <string name="agent_rules_footer">تحدّد القاعدة أداةً وما يُسمح لها بالوصول إليه، مثل ⁦Bash(git log:*)⁩ أو ⁦Read(./.env)⁩.</string>

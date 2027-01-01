@@ -178,6 +178,9 @@
     <string name="agent_ready">Pronto</string>
     <string name="agent_restart">Reiniciar</string>
     <string name="agent_restart_failed">O Claude Code não foi encerrado, então não foi reiniciado.</string>
+    <string name="agent_resume_failed">O %s não voltou para essa sessão. Confira o terminal dele e tente de novo.</string>
+    <string name="agent_resume_none">Nenhuma outra sessão nesta pasta</string>
+    <string name="agent_resume_title">Retomar uma sessão</string>
     <string name="agent_rule">Regra</string>
     <string name="agent_rules">Regras</string>
     <string name="agent_rules_footer">Uma regra indica uma ferramenta e no que ela pode mexer, por exemplo Bash(git log:*) ou Read(./.env).</string>

@@ -759,3 +759,35 @@ fn compactions_in_the_log() {
         SessionTranscript::parse(&log).unwrap().entries
     );
 }
+
+/// Codex 0.179 draws its box between two rules in place of the shaded band.
+#[test]
+fn the_box_between_two_rules() {
+    let rule = format!("{ESC}[0m{ESC}[38;2;128;128;128m{}{ESC}[0m", "─".repeat(60));
+    let screen = |input: &str| {
+        [
+            "• Planted.",
+            "",
+            "  Worked for 2s • 10:49 AM",
+            "",
+            &rule,
+            &format!("{ESC}[0m{ESC}[1m›{ESC}[0m {input}"),
+            &rule,
+            &footer(),
+            &shortcuts(),
+        ]
+        .join("\n")
+    };
+    let empty = screen(&format!("{ESC}[0m{ESC}[2mAsk Codex to do anything{ESC}[0m"));
+    assert_eq!(Some(true), CodexScreens::input_is_empty(&empty));
+    let typed = CodexScreens::input_box(&screen("Water the peas")).expect("a box");
+    assert_eq!("Water the peas", typed.text);
+    let plain = ClaudeInputBox::plain_text(&empty);
+    let footer = CodexScreens::footer(&plain).expect("a footer");
+    assert_eq!("GPT-6-Luna", footer.model);
+    assert_eq!(Some("max".to_string()), footer.effort);
+    assert_eq!(
+        Some("  Worked for 2s • 10:49 AM".to_string()),
+        CodexScreens::conversation(&plain).and_then(|lines| lines.last().cloned())
+    );
+}

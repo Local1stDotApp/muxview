@@ -178,6 +178,9 @@
     <string name="agent_ready">Gereed</string>
     <string name="agent_restart">Opnieuw starten</string>
     <string name="agent_restart_failed">Claude Code is niet afgesloten, dus het is niet opnieuw gestart.</string>
+    <string name="agent_resume_failed">%s is niet teruggegaan naar die sessie. Kijk in de terminal en probeer het opnieuw.</string>
+    <string name="agent_resume_none">Geen andere sessies in deze map</string>
+    <string name="agent_resume_title">Sessie hervatten</string>
     <string name="agent_rule">Regel</string>
     <string name="agent_rules">Regels</string>
     <string name="agent_rules_footer">Een regel noemt een tool en waar die aan mag komen, bijvoorbeeld Bash(git log:*) of Read(./.env).</string>

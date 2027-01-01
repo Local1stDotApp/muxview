@@ -178,6 +178,9 @@
     <string name="agent_ready">就绪</string>
     <string name="agent_restart">重新启动</string>
     <string name="agent_restart_failed">Claude Code 没有退出，所以没有重新启动。</string>
+    <string name="agent_resume_failed">%s 没有回到那个会话。请查看它的终端，然后再试。</string>
+    <string name="agent_resume_none">这个文件夹里没有其他会话</string>
+    <string name="agent_resume_title">恢复会话</string>
     <string name="agent_rule">规则</string>
     <string name="agent_rules">规则</string>
     <string name="agent_rules_footer">每条规则指定一个工具及其可访问的范围，例如 Bash(git log:*) 或 Read(./.env)。</string>

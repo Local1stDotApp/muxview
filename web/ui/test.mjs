@@ -24,6 +24,37 @@ deepStrictEqual(token("😀 @sr", 6), { kind: "file", start: 3, end: 6, query: "
 deepStrictEqual(apply("😀 @sr", { kind: "file", start: 3, end: 6, query: "sr" }, "@src/"), { text: "😀 @src/", cursor: 8 });
 console.log(`completion: ${count + 2} samples pass`);
 
+// What goes back to an earlier session, as the core's AgentResume::asked
+// reads it: the agent's own command, alone, with words or with a whole id.
+// The commands are the core's list.
+const resumeBundle = await build({ entryPoints: ["src/core/resume.ts"], bundle: true, format: "esm", write: false, target: "es2022" });
+const { resumeAsked } = await import("data:text/javascript," + encodeURIComponent(resumeBundle.outputFiles[0].text));
+const wholeId = "0c11aa00-1111-4222-8333-444455556666";
+const resumes = [
+  ["/resume", "claude", { session: null, words: "" }],
+  ["/continue", "claude", { session: null, words: "" }],
+  ["/continue", "codex", null],
+  ["/resume", "codex", { session: null, words: "" }],
+  ["/resume", "grok", { session: null, words: "" }],
+  ["/resume", "agy", { session: null, words: "" }],
+  ["  /resume   the bean  bed \n", "claude", { session: null, words: "the bean  bed" }],
+  ["/resume\tbeans", "codex", { session: null, words: "beans" }],
+  [`/resume ${wholeId.toUpperCase()}`, "claude", { session: wholeId, words: "" }],
+  [`/resume ${wholeId.slice(0, 8)}`, "claude", { session: null, words: "0c11aa00" }],
+  [`/resume ${wholeId} now`, "claude", { session: null, words: `${wholeId} now` }],
+  ["/resumed", "claude", null],
+  ["/Resume", "claude", null],
+  ["please /resume", "claude", null],
+  ["/resume\nthe beans", "claude", null],
+  ["/resume the\r\nbeans", "claude", null],
+  ["", "claude", null],
+  ["/resume", "another", null],
+];
+for (const [text, kind, expected] of resumes) deepStrictEqual(resumeAsked(text, kind), expected, `${JSON.stringify(text)} to ${kind}`);
+const listedCommands = readFileSync(new URL("../../core/src/agent_resume.rs", import.meta.url), "utf8").match(/AgentKind::Claude => &\[([^\]]*)\]/)[1];
+for (const [, command] of listedCommands.matchAll(/"([^"]+)"/g)) deepStrictEqual(resumeAsked(command, "claude")?.words, "", `${command}, as the core has it`);
+console.log(`resume: ${resumes.length} samples pass`);
+
 // The shared samples in spec/find/cases.json against Find's matching
 // (fold.ts), as TranscriptSearch's tests run them in the apps: the ranges a
 // row marks, and the count find.ts makes of each place's matches.

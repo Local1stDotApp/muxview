@@ -71,6 +71,25 @@ public final class AgentConversation: @unchecked Sendable {
         case agent(Agent)
     }
 
+    /// What `/resume` offers (`resumable`).
+    public struct Resumable: Sendable {
+        /// Newest first.
+        public let sessions: [AgentSession]
+        /// The agents that run some of them, by session id in lowercase.
+        public let running: [String: HerdrAgent]
+        /// The folder holds more that match.
+        public let more: Bool
+    }
+
+    /// Where a session picked from `/resume` was taken up.
+    public enum Resumed: Sendable {
+        /// In the conversation's own terminal: the next look moves there.
+        case here
+        /// Not there: the app opens that session's own page. The agent runs it
+        /// in another terminal; nil when none does.
+        case apart(HerdrAgent?)
+    }
+
     public struct Agent: Sendable {
         public let agent: HerdrAgent
         /// Herdr's word, or blocked at a question Herdr reads as idle, or idle
@@ -365,6 +384,24 @@ public final class AgentConversation: @unchecked Sendable {
     /// it then); nil when none was, or none is to be followed.
     public func followIfNew(_ agent: HerdrAgent, text: String, sentAt: Date) -> String? {
         native.followIfNew(agent: agent.ffi, text: text, sentAtMs: Int64((sentAt.timeIntervalSince1970 * 1000).rounded()))
+    }
+
+    /// The sessions `/resume` offers here: the folder's others, newest first,
+    /// those that hold `words`, at most `limit`.
+    public func resumable(_ words: String, limit: Int) throws -> Resumable {
+        let found = try bridge.failure.calling { try native.resumable(words: words, limit: Int32(clamping: limit)) }
+        return Resumable(
+            sessions: found.sessions.map(AgentSession.init), running: found.running.mapValues { HerdrAgent($0) }, more: found.more
+        )
+    }
+
+    /// Goes back to session `id`: in `agent`'s own terminal where it can
+    /// (looks show it then), else the app opens that session by itself.
+    public func resume(_ agent: HerdrAgent?, id: String) throws -> Resumed {
+        switch try bridge.failure.calling({ try native.resume(agent: agent?.ffi, id: id) }) {
+        case .here: .here
+        case .apart(let running): .apart(running.map { HerdrAgent($0) })
+        }
     }
 
     /// Codex began a new thread in the same process: looks follow the

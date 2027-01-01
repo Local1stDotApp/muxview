@@ -178,6 +178,9 @@
     <string name="agent_ready">Sẵn sàng</string>
     <string name="agent_restart">Khởi động lại</string>
     <string name="agent_restart_failed">Claude Code chưa thoát nên chưa được khởi động lại.</string>
+    <string name="agent_resume_failed">%s không quay lại phiên đó. Hãy kiểm tra terminal rồi thử lại.</string>
+    <string name="agent_resume_none">Không có phiên nào khác trong thư mục này</string>
+    <string name="agent_resume_title">Tiếp tục một phiên</string>
     <string name="agent_rule">Quy tắc</string>
     <string name="agent_rules">Quy tắc</string>
     <string name="agent_rules_footer">Mỗi quy tắc nêu một công cụ và những gì công cụ đó được phép đụng tới, ví dụ Bash(git log:*) hoặc Read(./.env).</string>

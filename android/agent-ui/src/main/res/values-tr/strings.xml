@@ -178,6 +178,9 @@
     <string name="agent_ready">Hazır</string>
     <string name="agent_restart">Yeniden başlat</string>
     <string name="agent_restart_failed">Claude Code kapanmadı, bu yüzden yeniden başlatılmadı.</string>
+    <string name="agent_resume_failed">%s o oturuma dönmedi. Terminalini kontrol edip yeniden deneyin.</string>
+    <string name="agent_resume_none">Bu klasörde başka oturum yok</string>
+    <string name="agent_resume_title">Bir Oturumu Sürdür</string>
     <string name="agent_rule">Kural</string>
     <string name="agent_rules">Kurallar</string>
     <string name="agent_rules_footer">Bir kural, bir aracı ve neye dokunabileceğini belirtir; örneğin Bash(git log:*) veya Read(./.env).</string>

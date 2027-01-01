@@ -2324,7 +2324,9 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         // Taken before the answer landed: one more look, at once.
         if let landed = answerLandedAt, lookedAt <= landed { pollAgain = true }
         if let moved = look.movedTo {
-            guard let live = agent else { return }
+            // The sessions to go back to are on screen over this one, which
+            // answers their pick; the next look moves.
+            guard let live = agent, !showsResumable else { return }
             switch moved {
             // The conversation a /new began, or the one that took a message after a /new at the desk.
             case .session(let id): show(conversation: id, in: live)
@@ -2580,6 +2582,19 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         guard let text = firstMessage, let agent, agent.status.acceptsPrompt,
               let remote = context.remote, !busy
         else { return }
+        if let asked = AgentResume.asked(text, kind: context.kind) {
+            // Its list opens over this screen, once that is there and drawn.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.firstMessage != nil, self.viewIfLoaded?.window != nil, !self.busy else { return }
+                self.firstMessage = nil
+                if let id = self.firstMessageId { self.conversation?.unsent(id) }
+                self.firstMessageId = nil
+                self.syncOutgoing()
+                self.render()
+                self.goBack(asked, typed: text)
+            }
+            return
+        }
         firstMessage = nil
         busy = true
         sendingMessage = true
@@ -2725,6 +2740,10 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
             }
             return
         }
+        if let asked = AgentResume.asked(text, kind: context.kind) {
+            goBack(asked)
+            return
+        }
         if agent == nil, resumesOnSend, !busy {
             resumeAndSend(text)
             return
@@ -2834,9 +2853,15 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
     /// it, with nothing of the old one carried over.
     private func show(conversation id: String, in agent: HerdrAgent) {
         guard let navigationController, navigationController.topViewController === self else { return }
+        // What was typed since goes along, unless an earlier session has a draft of its own.
+        if let typed = field.text, !typed.isEmpty, context.draft(session: id).isEmpty {
+            context.setDraft(typed, session: id)
+            if let draftKey { context.setDraft("", session: draftKey) }
+        }
         let next = AgentSessionViewController(
             context: context, session: nil, agent: agent.running(sessionId: id), clearedFrom: sessionId
         )
+        context.closeOthers(showing: id, than: page, in: agent, from: self)
         next.take(over: page, from: self)
         var stack = navigationController.viewControllers
         stack[stack.count - 1] = next
@@ -2845,6 +2870,112 @@ final class AgentSessionViewController: UIViewController, UITextViewDelegate {
         fade.duration = 0.25
         navigationController.view.layer.add(fade, forKey: nil)
         navigationController.setViewControllers(stack, animated: false)
+    }
+
+    // MARK: - /resume
+
+    private var showsResumable: Bool {
+        (presentedViewController as? UINavigationController)?.viewControllers.first is AgentResumeViewController
+    }
+
+    /// Where a session gone back to shows: here, when the agent took it up in
+    /// its own terminal, else on the session's own page.
+    private enum WentBack {
+        case here
+        case apart(AgentSession?, HerdrAgent?)
+    }
+
+    /// `/resume` opens the folder's other sessions here instead of the CLI's
+    /// own list in its terminal; a session named by its id is gone to at once.
+    private func goBack(_ asked: AgentResume) {
+        guard conversation != nil, !busy else { return }
+        let typed = field.text ?? ""
+        field.text = ""
+        fitField()
+        if let draftKey { context.setDraft("", session: draftKey) }
+        followCompletion()
+        updateBottom()
+        goBack(asked, typed: typed)
+    }
+
+    private func goBack(_ asked: AgentResume, typed: String) {
+        guard let conversation else { return }
+        guard let id = asked.session else {
+            AgentResumeViewController.present(
+                conversation: conversation, words: asked.words, from: self,
+                onLateFailure: { [weak self] in self?.report($0) },
+                onPick: { [weak self] session in
+                    guard let went = try await self?.goBack(to: session.id, known: session) else { return nil }
+                    return { [weak self] in self?.arrive(went) }
+                }
+            )
+            return
+        }
+        Task { [weak self] in
+            do {
+                let went = try await self?.goBack(to: id)
+                guard let self else { return }
+                switch went {
+                // Nothing opens over what the person went on to.
+                case .apart where self.viewIfLoaded?.window == nil, nil: self.putBack(typed)
+                case let went?: self.arrive(went)
+                }
+            } catch {
+                self?.putBack(typed)
+                self?.report(error)
+            }
+            self?.updateBottom()
+        }
+    }
+
+    private func arrive(_ went: WentBack) {
+        switch went {
+        case .here: poll()
+        case .apart(let session, let running): context.open(session, agent: running, from: self)
+        }
+    }
+
+    /// Goes back to session `id`. No message goes out meanwhile, nor after the
+    /// agent took it up here until this screen moves there: it would be read
+    /// in the other session.
+    private func goBack(to id: String, known: AgentSession? = nil) async throws -> WentBack? {
+        guard let conversation, let remote = context.remote, !busy else { return nil }
+        let agent = self.agent
+        let home = context.home
+        busy = true
+        sendingMessage = true
+        updateBottom()
+        var moves = false
+        defer {
+            if !moves {
+                busy = false
+                sendingMessage = false
+                updateBottom()
+            }
+        }
+        do {
+            let went = try await BlockingWork.run(priority: .userInitiated) { () -> WentBack in
+                guard case .apart(let running) = try conversation.resume(agent, id: id) else { return .here }
+                return .apart(try known ?? remote.sessions(home: home, ids: [id]).first, running)
+            }
+            if case .here = went { moves = true }
+            return went
+        } catch {
+            throw resumeFailure(error)
+        }
+    }
+
+    /// The words for a session that was not gone back to.
+    private func resumeFailure(_ failure: Error) -> Error {
+        guard let herdr = failure as? HerdrError else { return failure }
+        switch herdr.code {
+        case HerdrError.notResumed:
+            return HerdrError(code: herdr.code, message: MuxviewL10n.format("agent_resume_failed", context.kind.displayName))
+        case HerdrError.noSession:
+            return HerdrError(code: herdr.code, message: MuxviewL10n.string("agent_search_none"))
+        default:
+            return switchFailure(failure)
+        }
     }
 
     /// A message typed into a session whose idle tab XFiles closed: Herdr

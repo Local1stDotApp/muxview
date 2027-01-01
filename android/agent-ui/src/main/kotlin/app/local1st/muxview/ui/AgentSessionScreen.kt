@@ -14,6 +14,8 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.material.icons.outlined.Check
 import app.local1st.muxview.agent.AgentRemote
+import app.local1st.muxview.agent.AgentResume
+import app.local1st.muxview.agent.AgentResumeAsked
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.outlined.ExpandCircleDown
 import app.local1st.muxview.agent.AgentAttachments
@@ -94,6 +96,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -266,6 +269,8 @@ internal fun AgentSessionScreen(
     args: AgentPage.Session,
     onBack: () -> Unit,
     onReplace: (AgentPage.Session) -> Unit = {},
+    /** Opens another conversation, on the page that shows it already if one does. */
+    onOpen: (AgentPage.Session) -> Unit = {},
 ) {
     val initialSession = args.session
     val initialAgent = args.agent
@@ -274,6 +279,7 @@ internal fun AgentSessionScreen(
     val newConversationAtMs = args.newConversationAtMs
     val startedAtMs = args.startedAtMs
     val place = LocalOpenPlace.current
+    val inView by rememberUpdatedState(place.shown)
     val openPage = LocalOpenPage.current
     val scope = rememberCoroutineScope()
     // After a /new Herdr may go on naming the conversation before it for the pane.
@@ -442,6 +448,11 @@ internal fun AgentSessionScreen(
     // Bypass permissions needs a restart: the session id and how it starts again.
     var bypassOffer by remember { mutableStateOf<Pair<String, AgentStartOptions>?>(null) }
     var bypassNeedsStart by remember { mutableStateOf(false) }
+    // The folder's other sessions, for the `/resume` typed here, until one is
+    // picked; the one the agent is on its way to; the one it didn't go to, and why.
+    var resumePicker by remember { mutableStateOf<AgentResumeAsked?>(null) }
+    var resuming by remember { mutableStateOf<String?>(null) }
+    var resumeFailed by remember { mutableStateOf<Pair<String, String>?>(null) }
     // Find in the conversation, Safari style: a field where the message field is.
     var finding by remember { mutableStateOf(false) }
     var findField by remember { mutableStateOf(TextFieldValue("")) }
@@ -596,7 +607,15 @@ internal fun AgentSessionScreen(
             val oldId = session?.id ?: live.sessionId?.lowercase() ?: discoveredId
             when (target) {
                 // The conversation a /new began, or the one that took a message after a /new at the desk.
-                is AgentConversation.Target.Session -> onReplace(AgentPage.Session(null, live.running(target.id), clearedFrom = oldId))
+                is AgentConversation.Target.Session -> {
+                    // What was typed since goes along, unless an earlier session has a draft of its own.
+                    val typed = message
+                    if (typed.isNotBlank() && context.draft(target.id).isEmpty()) {
+                        setMessage("")
+                        context.setDraft(typed, target.id)
+                    }
+                    onReplace(AgentPage.Session(null, live.running(target.id), clearedFrom = oldId))
+                }
                 // Codex's new thread, whose log comes with its first message.
                 is AgentConversation.Target.Terminal -> onReplace(
                     AgentPage.Session(null, live.withoutSession(), clearedFrom = oldId, newConversationAtMs = System.currentTimeMillis()),
@@ -809,53 +828,6 @@ internal fun AgentSessionScreen(
         }
     }
 
-    // Herdr starts an agent, then hands it the message: a start that waited for
-    // the first answer would keep the New Session sheet up through it. The send
-    // runs in the screen's scope: the effect below restarts as `busy` changes,
-    // and a send cancelled with it would leave the screen busy for good.
-    fun sendFirstMessage() {
-        val text = firstMessage ?: return
-        val live = agent ?: return
-        if (!live.status.acceptsPrompt || busy) return
-        firstMessage = null
-        busy = true
-        val sentAt = System.currentTimeMillis()
-        val id = firstMessageId
-        id?.let { conversation.sending(it) }
-        syncOutgoing()
-        scope.launch {
-            val failure = withContext(Dispatchers.IO) { runCatching { context.remote.prompt(live, text) }.exceptionOrNull() }
-            busy = false
-            when {
-                failure == null -> {
-                    lastSentAt = sentAt
-                    conversation.noteSent(text)
-                    firstMessageId = null
-                    // Gone from the outbox while it was sent: the log has it already.
-                    id?.let { conversation.sent(it) }
-                    syncOutgoing()
-                    followIfNewConversation(text, live, sentAt)
-                }
-                // A question came up first; the message waits for its answer.
-                (failure as? HerdrError)?.code == HerdrError.AGENT_BLOCKED -> {
-                    firstMessage = text
-                    id?.let { conversation.hold(it) }
-                    syncOutgoing()
-                }
-                // Not sent: it goes back in the field, to send again.
-                else -> {
-                    id?.let { conversation.unsent(it) }
-                    syncOutgoing()
-                    firstMessageId = null
-                    restoreUnsent(text)
-                    error = if ((failure as? HerdrError)?.code == HerdrError.INPUT_NOT_EMPTY) inputNotEmpty else failure.message
-                }
-            }
-            pollNow++
-        }
-    }
-    LaunchedEffect(agent?.status, firstMessage, busy) { sendFirstMessage() }
-
     fun startContinuing(onDone: (Boolean) -> Unit = {}) {
         val known = session ?: return onDone(false)
         val cwd = known.cwd ?: return onDone(false)
@@ -907,7 +879,131 @@ internal fun AgentSessionScreen(
         }
     }
 
+    // Goes back to session `id`: `listed`, picked from the list, or named whole in
+    // the message `typed`. In this terminal the next look moves the screen there;
+    // otherwise the session opens on a page of its own.
+    fun resume(id: String, listed: AgentSession? = null, typed: String = "") {
+        if (busy) return
+        val live = agent
+        busy = true
+        resuming = id
+        resumeFailed = null
+        error = null
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    when (val went = conversation.resume(live, id)) {
+                        AgentConversation.Resumed.Here -> null
+                        is AgentConversation.Resumed.Apart ->
+                            AgentPage.Session(listed ?: context.remote.sessions(context.home, listOf(id)).firstOrNull(), went.agent)
+                    }
+                }
+            }
+            val closed = listed != null && resumePicker == null
+            result.onSuccess { apart ->
+                if (apart != null && !inView) {
+                    // Nothing opens over what the person went on to: the message, or the list, waits here.
+                    if (listed == null) restoreUnsent(typed)
+                    return@onSuccess
+                }
+                resumePicker = null
+                if (apart == null) {
+                    // Busy until the look: a message sent meanwhile would show in the conversation left.
+                    agent = live
+                    pollNow++
+                    return@launch
+                }
+                // Not once the person has closed the list.
+                if (!closed) onOpen(apart)
+            }.onFailure { failure ->
+                val reason = when ((failure as? HerdrError)?.code) {
+                    HerdrError.NOT_RESUMED -> resources.getString(R.string.agent_resume_failed, context.kind.displayName)
+                    HerdrError.NO_SESSION -> resources.getString(R.string.agent_search_none)
+                    HerdrError.INPUT_NOT_EMPTY -> resources.getString(R.string.agent_live_switch_box_not_empty, context.kind.displayName)
+                    else -> failure.message
+                } ?: failure.toString()
+                if (listed == null) restoreUnsent(typed)
+                if (resumePicker == null) error = reason else resumeFailed = id to reason
+            }
+            busy = false
+            resuming = null
+        }
+    }
+
+    // Herdr starts an agent, then hands it the message: a start that waited for
+    // the first answer would keep the New Session sheet up through it. The send
+    // runs in the screen's scope: the effect below restarts as `busy` changes,
+    // and a send cancelled with it would leave the screen busy for good.
+    fun sendFirstMessage() {
+        val text = firstMessage ?: return
+        val live = agent ?: return
+        if (!live.status.acceptsPrompt || busy) return
+        firstMessage = null
+        AgentResume.asked(text, context.kind)?.let { asked ->
+            firstMessageId?.let { conversation.unsent(it) }
+            firstMessageId = null
+            syncOutgoing()
+            val id = asked.session
+            if (id != null) resume(id, typed = text) else resumePicker = asked
+            return
+        }
+        busy = true
+        val sentAt = System.currentTimeMillis()
+        val id = firstMessageId
+        id?.let { conversation.sending(it) }
+        syncOutgoing()
+        scope.launch {
+            val failure = withContext(Dispatchers.IO) { runCatching { context.remote.prompt(live, text) }.exceptionOrNull() }
+            busy = false
+            when {
+                failure == null -> {
+                    lastSentAt = sentAt
+                    conversation.noteSent(text)
+                    firstMessageId = null
+                    // Gone from the outbox while it was sent: the log has it already.
+                    id?.let { conversation.sent(it) }
+                    syncOutgoing()
+                    followIfNewConversation(text, live, sentAt)
+                }
+                // A question came up first; the message waits for its answer.
+                (failure as? HerdrError)?.code == HerdrError.AGENT_BLOCKED -> {
+                    firstMessage = text
+                    id?.let { conversation.hold(it) }
+                    syncOutgoing()
+                }
+                // Not sent: it goes back in the field, to send again.
+                else -> {
+                    id?.let { conversation.unsent(it) }
+                    syncOutgoing()
+                    firstMessageId = null
+                    restoreUnsent(text)
+                    error = if ((failure as? HerdrError)?.code == HerdrError.INPUT_NOT_EMPTY) inputNotEmpty else failure.message
+                }
+            }
+            pollNow++
+        }
+    }
+    LaunchedEffect(agent?.status, firstMessage, busy) { sendFirstMessage() }
+
+    // `/resume` is never sent as typed: the agent would open its own picker in the
+    // terminal, and nothing would show here.
+    fun takesResume(text: String): Boolean {
+        val asked = AgentResume.asked(text, context.kind) ?: return false
+        val id = asked.session
+        // First: as it loses the focus, the field hands back the word the keyboard was in.
+        if (id == null) focusManager.clearFocus()
+        setMessage("")
+        if (id != null) {
+            resume(id, typed = text)
+        } else {
+            resumeFailed = null
+            resumePicker = asked
+        }
+        return true
+    }
+
     fun send() {
+        if (!busy && takesResume(message.trim())) return
         if (agent == null && resumesOnSend() && !busy) {
             resumeAndSend()
             return
@@ -2430,8 +2526,9 @@ internal fun AgentSessionScreen(
                                         .testTag("xfiles_agent_message"),
                                 )
                                 val stops = message.isBlank() && status == HerdrAgentStatus.WORKING
-                                if (stops && stopping && answerQueued) {
-                                    Box(Modifier.padding(8.dp).size(40.dp).testTag("xfiles_agent_stopping"), Alignment.Center) {
+                                if (resuming != null || (stops && stopping && answerQueued)) {
+                                    val tag = if (resuming != null) "xfiles_agent_resuming" else "xfiles_agent_stopping"
+                                    Box(Modifier.padding(8.dp).size(40.dp).testTag(tag), Alignment.Center) {
                                         LoadingIndicator(Modifier.size(SmallIndicator))
                                     }
                                 } else {
@@ -2587,6 +2684,17 @@ internal fun AgentSessionScreen(
                     }
                 }
             }
+        }
+    }
+
+    // Over the conversation, which goes on being looked at under it.
+    AnimatedContent(resumePicker, transitionSpec = pageMotion { if (it == null) 0 else 1 }, label = "resume") { asked ->
+        if (asked != null) {
+            AgentResumeScreen(
+                conversation, asked.words, resuming, resumeFailed,
+                onPick = { resume(it.id, listed = it) },
+                onClose = { resumePicker = null },
+            )
         }
     }
 }

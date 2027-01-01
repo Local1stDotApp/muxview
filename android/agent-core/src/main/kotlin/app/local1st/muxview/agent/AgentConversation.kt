@@ -12,6 +12,7 @@ import app.local1st.muxview.ffi.FfiConversationDialog
 import app.local1st.muxview.ffi.FfiConversationLive
 import app.local1st.muxview.ffi.FfiConversationTarget
 import app.local1st.muxview.ffi.FfiOutboxMessage
+import app.local1st.muxview.ffi.FfiResumed
 import app.local1st.muxview.ffi.FfiTranscriptChange
 import java.util.concurrent.ConcurrentHashMap
 
@@ -170,6 +171,25 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
     /** The line the agent took back after a Stop, and where it sits in the log. */
     data class TakenBack(val index: Int, val text: String)
 
+    /** What `/resume` offers in a conversation. */
+    data class Resumable(
+        /** Newest first. */
+        val sessions: List<AgentSession>,
+        /** The agents that run some of them, by session id in lowercase. */
+        val running: Map<String, HerdrAgent>,
+        /** The folder holds more that match. */
+        val more: Boolean,
+    )
+
+    /** Where the session picked from `/resume` was taken up. */
+    sealed interface Resumed {
+        /** In the conversation's own terminal: the next look moves there. */
+        data object Here : Resumed
+
+        /** Not there: the app opens that session's own page. [agent] runs it in another terminal; null when none does. */
+        data class Apart(val agent: HerdrAgent?) : Resumed
+    }
+
     /** One look, and the conversation as it stands after it. */
     data class Look(
         /** The session of a terminal started here, found on this look. */
@@ -320,6 +340,17 @@ class AgentConversation(remote: AgentRemote, home: AgentHome, target: Target) : 
      */
     fun followIfNew(agent: HerdrAgent, text: String, sentAtMs: Long): String? =
         failure.calling { native.followIfNew(agent.toFfi(), text, sentAtMs) }
+
+    /** The sessions `/resume` offers here: the folder's others, newest first, those that hold [words], at most [limit]. */
+    fun resumable(words: String, limit: Int): Resumable = failure.calling { native.resumable(words, limit) }.let { found ->
+        Resumable(found.sessions.map { it.toSession() }, found.running.mapValues { it.value.toAgent() }, found.more)
+    }
+
+    /** Goes back to session [id]: in [agent]'s own terminal where it can, else the app opens that session by itself. */
+    fun resume(agent: HerdrAgent?, id: String): Resumed = when (val went = failure.calling { native.resume(agent?.toFfi(), id) }) {
+        FfiResumed.Here -> Resumed.Here
+        is FfiResumed.Apart -> Resumed.Apart(went.agent?.toAgent())
+    }
 
     /** Codex began a new thread in the same process: looks follow the terminal until its log is written. */
     fun followFreshThread(agent: HerdrAgent, sentAtMs: Long) = native.followFreshThread(agent.toFfi(), sentAtMs)

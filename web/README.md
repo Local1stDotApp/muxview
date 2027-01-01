@@ -125,6 +125,13 @@ CLIs you use at your desk.
   `/new` or `/clear` in Claude Code at the desk and Herdr's integration hook
   isn't set up, the server finds the new conversation in the logs and tells
   Herdr, so the old one no longer shows as running.
+- Lists the folder's other sessions when you send `/resume` (or Claude
+  Code's `/continue`), the newest first, with a search box; words after the
+  command search at once, and a whole session id goes straight there. The
+  one you pick opens in the same Herdr tab, with the agent's own
+  `/resume <id>`. The page opens it by itself instead when the agent is
+  working or agents it started still are, or when that session already runs
+  in another tab, so no turn is cut off.
 - Switches a running session's permissions, model and effort from the More
   menu (⋯) with the agent's own keys and pickers, as you would at the desk:
   Shift+Tab, `/model` and `/effort` in Claude Code, Grok Build and the

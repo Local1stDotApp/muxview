@@ -178,6 +178,9 @@
     <string name="agent_ready">Ready</string>
     <string name="agent_restart">Restart</string>
     <string name="agent_restart_failed">Claude Code didn’t exit, so it wasn’t restarted.</string>
+    <string name="agent_resume_failed">%s didn’t go back to that session. Check its terminal, then try again.</string>
+    <string name="agent_resume_none">No other sessions in this folder</string>
+    <string name="agent_resume_title">Resume a Session</string>
     <string name="agent_rule">Rule</string>
     <string name="agent_rules">Rules</string>
     <string name="agent_rules_footer">A rule names a tool and what it may touch, for example Bash(git log:*) or Read(./.env).</string>

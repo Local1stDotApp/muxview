@@ -178,6 +178,9 @@
     <string name="agent_ready">तैयार</string>
     <string name="agent_restart">फिर से शुरू करें</string>
     <string name="agent_restart_failed">Claude Code बंद नहीं हुआ, इसलिए फिर से शुरू नहीं किया गया।</string>
+    <string name="agent_resume_failed">%s उस सत्र में वापस नहीं गया। उसका टर्मिनल देखें और फिर से कोशिश करें।</string>
+    <string name="agent_resume_none">इस फ़ोल्डर में कोई और सत्र नहीं है</string>
+    <string name="agent_resume_title">सत्र फिर से शुरू करें</string>
     <string name="agent_rule">नियम</string>
     <string name="agent_rules">नियम</string>
     <string name="agent_rules_footer">नियम में एक टूल और वह किस चीज़ तक पहुँच सकता है, यह लिखा जाता है, जैसे Bash(git log:*) या Read(./.env)।</string>

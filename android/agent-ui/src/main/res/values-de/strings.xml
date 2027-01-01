@@ -178,6 +178,9 @@
     <string name="agent_ready">Bereit</string>
     <string name="agent_restart">Neu starten</string>
     <string name="agent_restart_failed">Claude Code wurde nicht beendet, daher wurde es nicht neu gestartet.</string>
+    <string name="agent_resume_failed">%s ist nicht zu dieser Sitzung zurückgekehrt. Sieh im Terminal nach und versuche es erneut.</string>
+    <string name="agent_resume_none">Keine anderen Sitzungen in diesem Ordner</string>
+    <string name="agent_resume_title">Sitzung fortsetzen</string>
     <string name="agent_rule">Regel</string>
     <string name="agent_rules">Regeln</string>
     <string name="agent_rules_footer">Eine Regel nennt ein Tool und worauf es zugreifen darf, zum Beispiel Bash(git log:*) oder Read(./.env).</string>

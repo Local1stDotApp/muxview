@@ -177,6 +177,9 @@
 "agent_ready" = "جاهز";
 "agent_restart" = "إعادة التشغيل";
 "agent_restart_failed" = "لم يُغلق Claude Code، لذا لم تتم إعادة تشغيله.";
+"agent_resume_failed" = "لم يرجع ⁦%@⁩ إلى تلك الجلسة. تحقّق من الطرفية ثم حاول مجددًا.";
+"agent_resume_none" = "لا توجد جلسات أخرى في هذا المجلد";
+"agent_resume_title" = "استئناف جلسة";
 "agent_rule" = "القاعدة";
 "agent_rules" = "القواعد";
 "agent_rules_footer" = "تحدّد القاعدة أداةً وما يُسمح لها بالوصول إليه، مثل ⁦Bash(git log:*)⁩ أو ⁦Read(./.env)⁩.";

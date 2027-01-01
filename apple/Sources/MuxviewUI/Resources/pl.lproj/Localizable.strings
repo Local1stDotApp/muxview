@@ -177,6 +177,9 @@
 "agent_ready" = "Gotowy";
 "agent_restart" = "Uruchom ponownie";
 "agent_restart_failed" = "Claude Code się nie zamknął, więc nie został uruchomiony ponownie.";
+"agent_resume_failed" = "%@ nie wrócił do tej sesji. Sprawdź jego terminal i spróbuj ponownie.";
+"agent_resume_none" = "Brak innych sesji w tym folderze";
+"agent_resume_title" = "Wznów sesję";
 "agent_rule" = "Reguła";
 "agent_rules" = "Reguły";
 "agent_rules_footer" = "Reguła wskazuje narzędzie i to, do czego ma ono dostęp, na przykład Bash(git log:*) albo Read(./.env).";

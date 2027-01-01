@@ -165,6 +165,9 @@ interface OpenPages {
 
     /** The way back in [page]'s header. */
     fun back(page: OpenPage)
+
+    /** Closes [page] for good. */
+    fun close(page: OpenPage)
 }
 
 /**

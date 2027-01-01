@@ -210,17 +210,13 @@ impl AgentRemote {
         let connection = self.host.id();
         let memory = CoreSessionMemory::shared();
         let moved = PaneSessionMemory::shared();
-        let by_process: Vec<HerdrAgent> = listed
+        let held = ProcessSessionClock::shared().forget(&connection, listed);
+        let (by_process, in_panes): (Vec<HerdrAgent>, Vec<HerdrAgent>) = listed
             .iter()
-            .filter(|agent| agent.known_by_process())
+            .chain(&held)
             .cloned()
-            .collect();
+            .partition(HerdrAgent::known_by_process);
         memory.forget(&connection, &by_process);
-        let in_panes: Vec<HerdrAgent> = listed
-            .iter()
-            .filter(|agent| !agent.known_by_process())
-            .cloned()
-            .collect();
         moved.forget(&connection, &in_panes);
         // What Herdr names for each pane, before a move found here replaces it.
         let mut named: HashMap<String, Option<String>> = HashMap::new();
@@ -266,7 +262,11 @@ impl AgentRemote {
             })
             .cloned()
             .collect();
-        let found = self.process_sessions(&due);
+        let mut found = self.process_sessions(&due);
+        found.retain(|id, said| {
+            let agent = due.iter().find(|agent| agent.id() == *id);
+            agent.is_none_or(|agent| !self.went_back(agent, said))
+        });
         if found.is_empty() {
             return agents;
         }
@@ -307,6 +307,27 @@ impl AgentRemote {
                 agent.running(id)
             })
             .collect()
+    }
+
+    /// Whether `agent`'s process names `said` only because it opened that
+    /// session last, and the agent went back to another it has open. Not once
+    /// that one is open no more: a new process runs in the terminal.
+    fn went_back(&self, agent: &HerdrAgent, said: &str) -> bool {
+        let connection = self.host.id();
+        let clock = ProcessSessionClock::shared();
+        let Some(went) = clock.passed(&connection, &agent.id(), said) else {
+            return false;
+        };
+        let asked = AgentProcessSession::has_command(agent, &went)
+            .and_then(|command| self.run(&command, 12).ok());
+        let gone = asked.is_some_and(|output| {
+            Self::said(&output, AgentProcessSession::DONE_MARKER)
+                && !Self::said(&output, AgentProcessSession::HAS_MARKER)
+        });
+        if gone {
+            clock.pass(&connection, agent, None, &went);
+        }
+        !gone
     }
 
     /// The session each of `agents` runs by its process's word
@@ -381,7 +402,11 @@ impl AgentRemote {
         else {
             return Ok(None);
         };
-        if id == old_session_id.to_lowercase() {
+        // The one it was in before it went back with `/resume` is not new.
+        let clock = ProcessSessionClock::shared();
+        if id == old_session_id.to_lowercase()
+            || clock.passed(&self.host.id(), &agent.id(), &id).is_some()
+        {
             return Ok(None);
         }
         if agent.known_by_process() {
@@ -1627,8 +1652,13 @@ impl AgentRemote {
             let Some(id) = by_process.get(&agent.id()) else {
                 continue;
             };
-            // Another pane already running that session keeps it.
-            if *id == end.id.to_lowercase() || !claimed.contains(id) {
+            // Another pane already running that session keeps it; this one may
+            // have gone back to the session before the one it left.
+            let own = agent.session_id.as_deref();
+            if *id == end.id.to_lowercase()
+                || own.is_some_and(|own| own.eq_ignore_ascii_case(id))
+                || !claimed.contains(id)
+            {
                 picks.insert(agent.id(), id.clone());
             }
         }
@@ -1719,6 +1749,112 @@ impl AgentRemote {
         };
         let _ = self.report(agent, AgentKind::Claude, &found, Some("clear"));
         Ok(Some(found))
+    }
+
+    // ---- An earlier session in the same process ----
+
+    /// Sends `agent`, which rests in session `old` of `home`, back to session
+    /// `id` with its own `/resume`, and waits until it is there. Herdr is
+    /// told, as the hook would. Fails with `HerdrError::NOT_RESUMED` when
+    /// nothing says so: the CLI refused it, or asks something first.
+    pub fn resume_in_place(
+        &self,
+        agent: &HerdrAgent,
+        home: &AgentHome,
+        old: Option<&str>,
+        id: &str,
+    ) -> Result<()> {
+        let id = id.to_lowercase();
+        let only = std::slice::from_ref(agent);
+        // A Claude Code without a record to go by, or one that stopped
+        // following it (see `AgentProcessSession::record_session`), is seen
+        // to leave its log, unless that one looked left all along: a session
+        // taken up again writes only with the next message.
+        let watched = old.filter(|old| {
+            home.kind == AgentKind::Claude
+                && self.process_sessions(only).get(&agent.id()) != Some(&old.to_lowercase())
+                && self.left(home, old) == Some(false)
+        });
+        self.prompt(agent, &AgentResume::message(home.kind, &id))?;
+        for _ in 0..Self::RESUME_LOOKS {
+            sleep(Self::RESUME_LOOK_MS);
+            let there = match AgentProcessSession::has_command(agent, &id) {
+                Some(command) => self
+                    .run(&command, 12)
+                    .is_ok_and(|output| Self::said(&output, AgentProcessSession::HAS_MARKER)),
+                None => {
+                    self.process_sessions(only).get(&agent.id()) == Some(&id)
+                        || watched.is_some_and(|old| self.left(home, old) == Some(true))
+                }
+            };
+            // A process may have had that session open before; its box, empty
+            // again, says that the command was taken.
+            let taken = || {
+                let shown = self.input_box(agent).ok().flatten();
+                shown.is_some_and(|shown| shown.is_empty())
+            };
+            if there && taken() {
+                self.note_resumed(agent, home.kind, &id);
+                return Ok(());
+            }
+        }
+        Err(AgentError::herdr(
+            HerdrError::NOT_RESUMED,
+            format!(
+                "{} did not go back to that session",
+                home.kind.display_name()
+            ),
+        ))
+    }
+
+    /// The Codex of `agents` other than `own` that holds session `id`: Codex
+    /// lets no second one write a session, and asks in its terminal instead.
+    /// Without Herdr's hook nothing but its process tells.
+    pub(crate) fn codex_holder(
+        &self,
+        agents: &[HerdrAgent],
+        own: &HerdrAgent,
+        id: &str,
+    ) -> Option<HerdrAgent> {
+        if own.kind() != Some(AgentKind::Codex) {
+            return None;
+        }
+        let holds = |agent: &&HerdrAgent| {
+            agent.kind() == Some(AgentKind::Codex)
+                && agent.id() != own.id()
+                && AgentProcessSession::has_command(agent, id)
+                    .and_then(|command| self.run(&command, 12).ok())
+                    .is_some_and(|output| Self::said(&output, AgentProcessSession::HAS_MARKER))
+        };
+        agents.iter().find(holds).cloned()
+    }
+
+    const RESUME_LOOKS: usize = 16;
+    const RESUME_LOOK_MS: u64 = 500;
+
+    /// Whether Claude Code has left session `id`'s log; None when that can't
+    /// be read.
+    fn left(&self, home: &AgentHome, id: &str) -> Option<bool> {
+        let command = AgentIdleTabs::log_command(home, &[id.to_string()], false);
+        let logs = AgentIdleTabs::parse_logs(&self.run(&command, 12).ok()?, home.kind)?;
+        Some(logs.get(&id.to_lowercase())?.file.left)
+    }
+
+    /// Remembers that `agent` runs session `id` now, and tells Herdr.
+    fn note_resumed(&self, agent: &HerdrAgent, kind: AgentKind, id: &str) {
+        let connection = self.host.id();
+        if AgentProcessSession::reads(kind) {
+            let said = self
+                .process_sessions(std::slice::from_ref(agent))
+                .remove(&agent.id())
+                .filter(|said| said != id);
+            ProcessSessionClock::shared().pass(&connection, agent, said.as_deref(), id);
+        }
+        if !agent.known_by_process() {
+            PaneSessionMemory::shared().remember(&connection, agent, None, id);
+        }
+        // Grok Build's Herdr does not take; the memory holds for it.
+        let _ = self.report(agent, kind, id, Some("resume"));
     }
 
     fn not_set_up() -> AgentError {

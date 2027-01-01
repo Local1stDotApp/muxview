@@ -177,6 +177,9 @@
 "agent_ready" = "Hazır";
 "agent_restart" = "Yeniden başlat";
 "agent_restart_failed" = "Claude Code kapanmadı, bu yüzden yeniden başlatılmadı.";
+"agent_resume_failed" = "%@ o oturuma dönmedi. Terminalini kontrol edip yeniden deneyin.";
+"agent_resume_none" = "Bu klasörde başka oturum yok";
+"agent_resume_title" = "Bir Oturumu Sürdür";
 "agent_rule" = "Kural";
 "agent_rules" = "Kurallar";
 "agent_rules_footer" = "Bir kural, bir aracı ve neye dokunabileceğini belirtir; örneğin Bash(git log:*) veya Read(./.env).";

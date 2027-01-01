@@ -395,7 +395,10 @@
    },
    {
     "name": "resume",
-    "description": "Resume a previous session"
+    "description": "Resume a previous session",
+    "aliases": [
+     "continue"
+    ]
    },
    {
     "name": "rewind",
@@ -1154,6 +1157,10 @@
    {
     "name": "rename",
     "description": "Rename the current conversation"
+   },
+   {
+    "name": "resume",
+    "description": "Browse and resume past conversations"
    },
    {
     "name": "skills",

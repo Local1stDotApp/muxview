@@ -81,7 +81,14 @@ private fun SessionPageScreen(session: SessionPage, pages: OpenPages) {
                 session.context, session, args,
                 onBack = { pages.back(page) },
                 // Only while it is the conversation shown: one on its way out replaces nothing.
-                onReplace = { next -> if (session.args == args) session.args = next },
+                onReplace = { next ->
+                    if (session.args == args) {
+                        // The session `/resume` went back to may have a page of its own; one is enough.
+                        if (next.agent?.sessionId != null) session.context.pageOf(next, pages)?.takeIf { it !== page }?.let(pages::close)
+                        session.args = next
+                    }
+                },
+                onOpen = { next -> session.context.open(pages, next, page) },
             )
         }
     }

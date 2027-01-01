@@ -160,9 +160,20 @@ final class AgentContext {
         )
     }
 
+    /// `page` moves to session `id`: another page that shows it closes, so
+    /// that one conversation never has two.
+    func closeOthers(showing id: String, than page: OpenPage?, in agent: HerdrAgent, from presenter: UIViewController) {
+        guard let pages = pages(from: presenter) else { return }
+        self.page(showing: nil, agent: agent.running(sessionId: id), among: pages.pages.filter { $0 !== page }).map(pages.close)
+    }
+
     /// Where conversations open: the app's tabs, or the row of these screens.
+    /// A conversation has a navigation controller of its own inside the row.
     private func pages(from presenter: UIViewController) -> (any OpenPages)? {
-        host.openPages ?? presenter.navigationController as? AgentAppNavigationController
+        if let tabs = host.openPages { return tabs }
+        var screens = presenter.navigationController
+        while let outer = screens, !(outer is AgentAppNavigationController) { screens = outer.navigationController }
+        return screens as? AgentAppNavigationController
     }
 
     /// Opens one of the agent's files over `presenter`: in the app's own

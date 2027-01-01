@@ -1549,6 +1549,32 @@ textarea.field {
   overscroll-behavior: contain;
 }
 
+/* As tall, but over a phone's keyboard as short as it takes: the field and Cancel stay in sight. */
+.resume-sheet .sheet-body {
+  display: flex;
+  flex: 0 1 calc(52dvh + 60px);
+  flex-direction: column;
+}
+
+.resume-rows {
+  flex: 1 0 96px;
+  height: auto;
+  margin-top: var(--space-2);
+  border-radius: var(--radius-md);
+}
+
+/* The rows lie on the sheet itself. */
+.resume-rows .list-rows {
+  background: none;
+  box-shadow: none;
+}
+
+/* One is picked: the others wait. */
+.resume-rows[aria-busy] .session-row:not([aria-busy]) {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
 .step-rows {
   display: flex;
   flex-direction: column;
@@ -1610,7 +1636,7 @@ textarea.field {
     padding: 22px 22px 18px;
   }
 
-  .step-sheet {
+  :is(.step-sheet, .resume-sheet) {
     max-width: 520px;
   }
 }

@@ -7,9 +7,9 @@ use http::{Method, StatusCode};
 use indexmap::{IndexMap, IndexSet};
 use muxview_core::json::Json;
 use muxview_core::{
-    AgentError, AgentFolders, AgentHome, AgentKind, AgentLiveState, AgentPath, AgentScreens,
-    AgentSession, AgentSessionScan, AgentStartOptions, ClaudeScreens, ClaudeScreensSideQuestion,
-    CodexCommandOutput, CodexNewSession, HerdrAgentStatus,
+    AgentError, AgentFolders, AgentHome, AgentKind, AgentLiveState, AgentPath, AgentResumed,
+    AgentScreens, AgentSession, AgentSessionScan, AgentStartOptions, ClaudeScreens,
+    ClaudeScreensSideQuestion, CodexCommandOutput, CodexNewSession, HerdrAgentStatus,
 };
 
 use crate::auth::Auth;
@@ -104,6 +104,8 @@ enum Endpoint {
     Picker,
     Pick,
     ClosePicker,
+    Resumable,
+    Resume,
     Attachments,
     Drafts,
     SaveDraft,
@@ -166,6 +168,16 @@ static ROUTES: &[(Method, &str, Endpoint)] = &[
         Method::GET,
         "/api/hosts/{host}/agents/{kind}/sessions/{id}/complete",
         Endpoint::Complete,
+    ),
+    (
+        Method::GET,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/resume",
+        Endpoint::Resumable,
+    ),
+    (
+        Method::POST,
+        "/api/hosts/{host}/agents/{kind}/sessions/{id}/resume",
+        Endpoint::Resume,
     ),
     (
         Method::GET,
@@ -510,6 +522,8 @@ async fn handle(state: &Arc<WebState>, request: Request) -> Reply {
         Some(Endpoint::Picker) => switching::picker(state, call).await,
         Some(Endpoint::Pick) => switching::pick(state, call).await,
         Some(Endpoint::ClosePicker) => switching::close_picker(state, &call).await,
+        Some(Endpoint::Resumable) => resumable(state, &call).await,
+        Some(Endpoint::Resume) => resume(state, call).await,
         Some(Endpoint::Attachments) => crate::attachments::attachments(state, call).await,
         Some(Endpoint::Drafts) => drafts(state, &call),
         Some(Endpoint::SaveDraft) => save_draft(state, call).await,
@@ -1766,6 +1780,90 @@ async fn continue_session(state: &WebState, mut call: Call) -> Reply {
         let _ = host.close_idle_tabs(&home, &keep, true);
     });
     reply
+}
+
+/// What `/resume` offers in the page's conversation: the folder's other
+/// sessions, those that hold `words`.
+async fn resumable(state: &WebState, call: &Call) -> Reply {
+    if let Some(answer) = denied(state, call, false) {
+        return answer;
+    }
+    let (host, home) = match target(state, call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let named = obj! { "stream" => call.query.get("stream") };
+    let id = call.param("id");
+    let Some(stream) = shown_stream(state, Some(&named), &host, home.kind, &id) else {
+        return failed(call, WebError::NotRunning);
+    };
+    let words = call.query.get("words").unwrap_or_default().to_string();
+    let limit = call
+        .query
+        .get("limit")
+        .and_then(|limit| limit.parse::<usize>().ok())
+        .map_or(RESUMABLE, |limit| limit.clamp(1, MAX_RESUMABLE));
+    let found = io(move || {
+        let found = stream.conversation.resumable(&words, limit)?;
+        let rows: Vec<Json> = found
+            .sessions
+            .iter()
+            .map(|session| {
+                let agent = found.running.get(&session.id.to_lowercase());
+                views::session(session, agent, &IndexMap::new(), None)
+            })
+            .collect();
+        Ok(obj! { "sessions" => rows, "more" => found.more })
+    })
+    .await;
+    match found {
+        Ok(found) => Reply::json(StatusCode::OK, &found),
+        Err(error) => failed(call, error),
+    }
+}
+
+/// How many sessions `resumable` gives when the page names no number, and
+/// the most it gives.
+const RESUMABLE: usize = 50;
+const MAX_RESUMABLE: usize = 1_000;
+
+/// Goes back to the session picked from `resumable`, or named after
+/// `/resume`. `here`: in the conversation's own terminal, and its stream
+/// says `moved`; else the page opens that session by itself.
+async fn resume(state: &WebState, mut call: Call) -> Reply {
+    if let Some(answer) = denied(state, &call, true) {
+        return answer;
+    }
+    let (host, home) = match target(state, &call).await {
+        Ok(target) => target,
+        Err(answer) => return answer,
+    };
+    let id = call.param("id");
+    let body = body(&mut call).await;
+    let picked = body
+        .as_ref()
+        .and_then(|body| body.get("session"))
+        .map(Json::text)
+        .unwrap_or_default();
+    let Some(stream) = shown_stream(state, body.as_ref(), &host, home.kind, &id) else {
+        return failed(&call, WebError::NotRunning);
+    };
+    let resumed = {
+        let (stream, picked) = (stream.clone(), picked.clone());
+        io(move || {
+            let agent = host.agent(home.kind, &id)?;
+            Ok(stream.conversation.resume(agent.as_ref(), &picked)?)
+        })
+        .await
+    };
+    stream.wake.notify_one();
+    match resumed {
+        Ok(resumed) => Reply::json(
+            StatusCode::OK,
+            &obj! { "here" => resumed == AgentResumed::Here, "id" => picked.to_lowercase() },
+        ),
+        Err(error) => failed(&call, error),
+    }
 }
 
 /// Whether the page came over HTTPS, as a proxy in front says.

@@ -177,6 +177,9 @@
 "agent_ready" = "Siap";
 "agent_restart" = "Mulai ulang";
 "agent_restart_failed" = "Claude Code tidak keluar, jadi tidak dimulai ulang.";
+"agent_resume_failed" = "%@ tidak kembali ke sesi itu. Periksa terminalnya, lalu coba lagi.";
+"agent_resume_none" = "Tidak ada sesi lain di folder ini";
+"agent_resume_title" = "Lanjutkan Sesi";
 "agent_rule" = "Aturan";
 "agent_rules" = "Aturan";
 "agent_rules_footer" = "Aturan menyebut sebuah alat dan apa yang boleh disentuhnya, misalnya Bash(git log:*) atau Read(./.env).";

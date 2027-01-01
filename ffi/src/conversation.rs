@@ -6,12 +6,13 @@
 //! leaves nothing behind. What the core remembers about a server is shared
 //! by every conversation on it through one `FfiAgentHostMemory`.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use muxview_core::{
     AgentCommandOutput, AgentConversation, AgentConversationBackground, AgentConversationDialog,
     AgentConversationLive, AgentConversationTarget, AgentDialogLayout, AgentHostMemory,
-    AgentLiveState, AgentOutboxMessage, AgentOutboxState, AgentRemote, AgentRuns,
+    AgentLiveState, AgentOutboxMessage, AgentOutboxState, AgentRemote, AgentResumed, AgentRuns,
     AgentStartOptions, ClaudeScreensActivity, ClaudeScreensBackgroundAgent,
     ClaudeScreensBackgroundWorkflow, ClaudeScreensSideQuestion, HerdrAgent, HerdrAgentStatus,
     SessionTranscript,
@@ -226,6 +227,31 @@ pub struct AgentRuns {
     pub effort: Option<String>,
     pub plan: bool,
     pub ultracode: bool,
+}
+
+/// What `/resume` offers in a conversation.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FfiResumable {
+    /// Newest first.
+    pub sessions: Vec<FfiAgentSession>,
+    /// The agents that run some of them, by session id in lowercase.
+    pub running: HashMap<String, HerdrAgent>,
+    /// The folder holds more that match.
+    pub more: bool,
+}
+
+/// Where the session picked from `/resume` was taken up.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "UniFFI hands it to the app by value once a pick; a box would only add an allocation"
+)]
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum FfiResumed {
+    /// In the conversation's own terminal: the next look moves there.
+    Here,
+    /// Not there: the app opens that session's own page. `agent` runs it in
+    /// another terminal; null when none does.
+    Apart { agent: Option<HerdrAgent> },
 }
 
 /// One look, and the conversation as it stands after it.
@@ -590,6 +616,28 @@ impl FfiAgentConversation {
         self.conversation
             .follow_if_new(&agent, &text, sent_at_ms)
             .and_then(|follow| follow.run())
+    }
+
+    /// The sessions `/resume` offers here: the folder's others, newest first,
+    /// those that hold `words`, at most `limit`.
+    pub fn resumable(&self, words: String, limit: i32) -> FfiResult<FfiResumable> {
+        let found = self
+            .conversation
+            .resumable(&words, usize::try_from(limit).unwrap_or_default())?;
+        Ok(FfiResumable {
+            sessions: found.sessions.into_iter().map(Into::into).collect(),
+            running: found.running,
+            more: found.more,
+        })
+    }
+
+    /// Goes back to session `id`: in `agent`'s own terminal where it can
+    /// (looks show it then), else the app opens that session by itself.
+    pub fn resume(&self, agent: Option<HerdrAgent>, id: String) -> FfiResult<FfiResumed> {
+        Ok(match self.conversation.resume(agent.as_ref(), &id)? {
+            AgentResumed::Here => FfiResumed::Here,
+            AgentResumed::Apart { agent } => FfiResumed::Apart { agent },
+        })
     }
 
     /// Codex began a new thread in the same process: looks follow the

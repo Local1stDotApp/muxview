@@ -5,11 +5,11 @@
 //! Pure functions: the apps fetch the screens and logs through the remote.
 
 use muxview_core::{
-    AgentDialogLayout, AgentDialogLayoutChoice, AgentKind, AgentLiveSwitch, AgentScreenText,
-    AgentScreens, AgentSessionSearch, AgentSessionSearchHit, AgentShell, ClaudeLiveSwitch,
-    ClaudeScreens, ClaudeScreensActivity, ClaudeScreensSideQuestion, ClaudeScreensSideQuestionKey,
-    ClaudeScreensStep, CodexCommandOutput, CodexNewSession, CodexScreensPicker, HerdrCLI,
-    HerdrCore, Rex,
+    AgentDialogLayout, AgentDialogLayoutChoice, AgentKind, AgentLiveSwitch, AgentResume,
+    AgentResumeAsked, AgentScreenText, AgentScreens, AgentSessionSearch, AgentSessionSearchHit,
+    AgentShell, ClaudeLiveSwitch, ClaudeScreens, ClaudeScreensActivity, ClaudeScreensSideQuestion,
+    ClaudeScreensSideQuestionKey, ClaudeScreensStep, CodexCommandOutput, CodexNewSession,
+    CodexScreensPicker, HerdrCLI, HerdrCore, Rex,
 };
 
 use crate::FfiAgentKind;
@@ -93,6 +93,22 @@ pub fn codex_picker_index_of(picker: CodexScreensPicker, label: String) -> Optio
 #[uniffi::export]
 pub fn claude_is_side_question(text: String) -> bool {
     ClaudeScreens::is_side_question(&text)
+}
+
+/// What a message that goes back to an earlier session asks for.
+#[uniffi::remote(Record)]
+pub struct AgentResumeAsked {
+    /// The session it names by its whole id, in lowercase.
+    pub session: Option<String>,
+    /// Else the words after the command, to look for among the sessions.
+    pub words: String,
+}
+
+/// What `text` asks for where it is `kind`'s `/resume`, which opens the
+/// folder's sessions in the app; null for any other message.
+#[uniffi::export]
+pub fn agent_resume_asked(text: String, kind: FfiAgentKind) -> Option<AgentResumeAsked> {
+    AgentResume::asked(&text, kind.into())
 }
 
 /// The lines around `kind`'s box (mode, model, context), or the terminal's

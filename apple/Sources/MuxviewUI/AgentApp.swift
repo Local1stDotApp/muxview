@@ -178,8 +178,12 @@ extension AgentAppNavigationController: OpenPages {
     public func show(_ page: OpenPage, from presenter: UIViewController?) {
         let onRow = topViewController === row
         let known = row.pages.contains { $0 === page }
-        page.openedFromFiles = false
-        page.openedFrom = onRow && row.current !== page ? row.current : nil
+        // One on the way here keeps its own way back: two that open each
+        // other would never lead back to the list.
+        if !(onRow && leadsHere(page)) {
+            page.openedFromFiles = false
+            page.openedFrom = onRow ? row.current : nil
+        }
         if page.list == nil, let listKey { page.list = lists[listKey].map { list in OpenList(key: listKey) { list } } }
         if !known { row.insert(page, after: onRow ? row.current : nil) }
         if onRow {
@@ -188,6 +192,18 @@ extension AgentAppNavigationController: OpenPages {
             row.select(page, animated: false)
             pushViewController(row, animated: true)
         }
+    }
+
+    public func close(_ page: OpenPage) { row.close(page) }
+
+    /// Whether `page` is the one on screen, or one the ways back from it pass.
+    private func leadsHere(_ page: OpenPage) -> Bool {
+        var at = row.current
+        while let here = at {
+            if here === page { return true }
+            at = here.openedFrom
+        }
+        return false
     }
 }
 

@@ -177,6 +177,9 @@
 "agent_ready" = "Готов";
 "agent_restart" = "Перезапустить";
 "agent_restart_failed" = "Claude Code не завершился, поэтому перезапуска не было.";
+"agent_resume_failed" = "%@ не вернулся к этой сессии. Проверьте его терминал и попробуйте снова.";
+"agent_resume_none" = "В этой папке нет других сессий";
+"agent_resume_title" = "Возобновить сессию";
 "agent_rule" = "Правило";
 "agent_rules" = "Правила";
 "agent_rules_footer" = "Правило указывает инструмент и то, к чему ему можно обращаться, например Bash(git log:*) или Read(./.env).";

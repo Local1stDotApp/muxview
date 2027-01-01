@@ -141,6 +141,10 @@ public struct HerdrError: Error, Equatable, Sendable, LocalizedError {
     /// Claude Code's input box kept text XFiles could not clear, so the
     /// message was not typed after it.
     public static let inputNotEmpty = "input_not_empty"
+    /// The agent did not go back to the session it was sent to (`/resume`).
+    public static let notResumed = "not_resumed"
+    /// No session on the server has the id asked for.
+    public static let noSession = "no_session"
 }
 
 /// One Herdr session on a server: the one a plain `herdr` at the desk uses, or

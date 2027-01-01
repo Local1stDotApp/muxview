@@ -26,6 +26,7 @@ import type { ConversationController } from "./controller";
 import { subtitleOf } from "./heading";
 import { conversationAt, keepConversation, onScreen } from "./kept";
 import { OpenPeek } from "./peek";
+import { ResumePicker } from "./resume";
 import { Row, openedOf } from "./rows";
 
 const outgoingWords: Record<string, string> = {
@@ -247,6 +248,7 @@ export function ConversationScreen({ route }: { route: Extract<Route, { page: "c
           <Composer c={c} composerRef={composerRef} />
           {peek ? <OpenPeek peek={peek} ref={peekRef} /> : null}
           <SwitchDialogs dialog={switchState.dialog} />
+          <ResumePicker c={c} />
         </>
       }
     >

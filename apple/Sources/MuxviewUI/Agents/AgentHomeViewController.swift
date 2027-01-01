@@ -778,7 +778,7 @@ final class AgentHomeViewController: UITableViewController, UISearchResultsUpdat
         setup?.installedPlugins.map(AgentPlugins.installed) ?? []
     }
 
-    private static let dayFormatter: DateFormatter = {
+    static let dayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
